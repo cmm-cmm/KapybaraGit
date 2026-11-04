@@ -16,7 +16,7 @@ const poolModule = new URL('../src/pool.ts', import.meta.url).href;
 
 async function fixture(t: TestContext) {
   const root = await mkdtemp(path.join(tmpdir(), 'fleet-settings-'));
-  t.after(() => rm(root, {recursive: true, force: true}));
+  t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
   const first = path.join(root, 'first'), second = path.join(root, 'second'), globalFile = path.join(root, 'global.gitconfig');
   await git(root, ['init', '--initial-branch=dev', first]); await git(root, ['init', '--initial-branch=dev', second]);
   const globalContents = '[user]\n\tname = Global Before\n\temail = global@example.test\n[core]\n\tpager = cat\n';
@@ -77,7 +77,7 @@ test('local edits affect only the selected repo and can revert to inherited glob
 test('identity reads expose include origins and a missing repo still allows global settings', async t => {
   const {root, globalFile, isolated} = await fixture(t);
   const include = path.join(root, 'included.config'); await writeFile(include, '[user]\nname = Included Identity\nemail = included@example.test\n');
-  await writeFile(globalFile, `[include]\npath = ${include}\n`);
+  await writeFile(globalFile, `[include]\npath = ${JSON.stringify(include.replaceAll('\\', '/'))}\n`);
   await isolated(`
     const data=await readIdentity(first);
     assert.equal(data.global.name.value,'Included Identity');

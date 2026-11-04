@@ -5,6 +5,7 @@ import type {Branch, RepoStatus} from './git.ts';
 import {isProtectedBranch} from './git.ts';
 import type {MouseMap} from './mouse.ts';
 import {appVersion} from './version.ts';
+import {actionButtons, contextActions} from './actions.ts';
 
 export type Page = 'workspace' | 'logs' | 'workers' | 'graph' | 'settings';
 export function ago(value?: string): string {
@@ -42,10 +43,11 @@ export function flowButtons(items: {key: string; label: string}[], size: number,
   return rows;
 }
 
-export function footerActions(inModal: boolean): {key: string; label: string}[] {
+export function footerActions(inModal: boolean, graph = false, focus?: number): {key: string; label: string}[] {
   return [
+    ...(graph ? focus === undefined ? contextActions('graph').filter(action => ['branch.create', 'branch.delete', 'tag.create', 'tag.delete', 'tag.push', 'tag.info'].includes(action.id)).map(action => ({key: action.key, label: action.label})) : actionButtons('graph', focus) : []),
     ...(inModal ? [{key: '1', label: 'workspace'}, {key: '2', label: 'Graph'}, {key: '3', label: 'Logs'}, {key: '4', label: 'Workers'}, {key: 'Esc', label: 'quay lại'}]
-      : [{key: 'Enter', label: 'menu'}, {key: 'm', label: 'merge repo'}, {key: 'B', label: 'merge tất cả'}, {key: 'F', label: 'Fetch all'}, {key: 'f', label: 'fetch repo'}, {key: 'a', label: 'thêm'}]),
+      : actionButtons('workspace')),
     {key: 'Ctrl+P', label: 'lệnh'}, {key: 'Tab', label: 'cột'}, {key: 'Space', label: 'chọn'}, {key: '?', label: 'help'}, {key: 'q', label: 'thoát'},
   ];
 }
@@ -135,7 +137,7 @@ export function workerView(workers: WorkerStatus[], jobs: Job[], size: number, h
     ...rows, c.dim('↑↓ / PgUp PgDn cuộn · Esc quay lại workspace')], size, tableHeight, true)];
 }
 
-export function actionMenu(title: string, items: {label: string; key: string}[], cursor: number, size: number, height: number, mouse?: MouseMap, activate?: (index: number) => Promise<void>): string[] {
+export function actionMenu(title: string, items: {label: string}[], cursor: number, size: number, height: number, mouse?: MouseMap, activate?: (index: number) => Promise<void>): string[] {
   mouse?.add(0, 0, size, height, undefined, delta => mouse.key(delta < 0 ? 'up' : 'down'));
   const content = viewport(items, cursor, Math.max(1, height - 6)).map(({item, index}, rowIndex) => {
     mouse?.add(2, rowIndex + 4, size - 4, 1, () => activate?.(index));
@@ -143,6 +145,6 @@ export function actionMenu(title: string, items: {label: string; key: string}[],
     return index === cursor ? c.selected(fit(row, size - 4)) : c.muted(row);
   });
   while (content.length < height - 6) content.push('');
-  return panel(title, [c.muted('Chọn thao tác cho repo · mọi merge đều có preview'), '', ...content,
+  return panel(title, [c.muted('Chọn một mục · Esc/chuột phải để quay lại'), '', ...content,
     `${keycap('↑↓', 'chọn')}  ${keycap('Enter', 'thực hiện')}  ${keycap('Esc', 'quay lại')}`], size, height, true);
 }

@@ -13,9 +13,12 @@ export function journalPath(configPath: string): string {
   return path.join(parsed.dir, `${parsed.name}.logs`, 'activity.jsonl');
 }
 
-function clean(message: string): string {
-  return plain(message).replace(/(https?:\/\/)[^\s/@]+(?::[^\s/@]*)?@/gi, '$1[redacted]@').slice(0, 8000);
+export function redact(message: string): string {
+  return message.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '').replace(/(https?:\/\/)[^\s/@]+(?::[^\s/@]*)?@/gi, '$1[redacted]@')
+    .replace(/([?&](?:token|access_token|api_key|password|secret)=)[^\s&#]+/gi, '$1[redacted]')
+    .replace(/(authorization\s*[:=]\s*(?:Bearer\s+)?)[^\s,;]+/gi, '$1[redacted]');
 }
+export const clean = (message: string): string => plain(redact(message)).slice(0, 8000);
 
 function valid(value: unknown): value is LogEntry {
   if (!value || typeof value !== 'object') return false;

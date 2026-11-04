@@ -4,10 +4,13 @@ import {homedir} from 'node:os';
 import path from 'node:path';
 import {protectedBranchNames, repository} from './git.ts';
 import type {Connection} from './git.ts';
+import {validateBindings} from './actions.ts';
+import {validateCustomCommands} from './custom-commands.ts';
+import type {CustomCommand} from './custom-commands.ts';
 
 export interface RepoContext {checked: boolean; selected: string[]; known: string[]}
 export interface RepoInfo {name: string; notes: string; addedAt: string; lastSyncAt?: string; lastMergeAt?: string; connection?: Connection; target?: string; context?: RepoContext}
-export interface Config {version: 1; repos: string[]; target: string; workerCount?: number; cacheEnabled?: boolean; mouseEnabled?: boolean; protectedBranches?: string[]; activeRepo?: string; metadata?: Record<string, RepoInfo>}
+export interface Config {version: 1; repos: string[]; target: string; workerCount?: number; cacheEnabled?: boolean; mouseEnabled?: boolean; protectedBranches?: string[]; activeRepo?: string; metadata?: Record<string, RepoInfo>; refreshSeconds?: number; autoFetchSeconds?: number; keybindings?: Record<string, string>; customCommands?: CustomCommand[]; theme?: 'dark' | 'light' | 'contrast'; sidePanelPercent?: number; wrapDiff?: boolean}
 const configHome = process.env.XDG_CONFIG_HOME || path.join(homedir(), '.config');
 const preferredConfig = path.join(configHome, 'kapybara-git', 'config.json');
 const legacyConfig = path.join(configHome, 'repo-fleet', 'config.json');
@@ -15,67 +18,83 @@ const legacyConfig = path.join(configHome, 'repo-fleet', 'config.json');
 export const configFile = process.env.KAPYBARA_GIT_CONFIG || process.env.REPO_FLEET_CONFIG ||
   (!existsSync(preferredConfig) && existsSync(legacyConfig) ? legacyConfig : preferredConfig);
 
+export function parseConfig(data: unknown): Config {
+  if (!data || typeof data !== 'object' || !('version' in data) || data.version !== 1 ||
+      !('repos' in data) || !Array.isArray(data.repos) || !data.repos.every(p => typeof p === 'string') ||
+      !('target' in data) || typeof data.target !== 'string' || !data.target) throw new Error('Cấu hình không hợp lệ.');
+  const result: Config = {version: 1, repos: [...new Set(data.repos)], target: data.target};
+  if ('protectedBranches' in data) {
+    if (!Array.isArray(data.protectedBranches) || !data.protectedBranches.every(name => typeof name === 'string' && name.trim())) throw new Error('Danh sách nhánh bảo vệ không hợp lệ.');
+    result.protectedBranches = protectedBranchNames(data.protectedBranches);
+  }
+  if ('workerCount' in data) {
+    if (typeof data.workerCount !== 'number' || !Number.isInteger(data.workerCount) || data.workerCount < 1 || data.workerCount > 4) throw new Error('Số worker phải là số nguyên từ 1 đến 4.');
+    result.workerCount = data.workerCount;
+  }
+  if ('cacheEnabled' in data) {
+    if (typeof data.cacheEnabled !== 'boolean') throw new Error('Thiết lập cache không hợp lệ.');
+    result.cacheEnabled = data.cacheEnabled;
+  }
+  if ('mouseEnabled' in data) {
+    if (typeof data.mouseEnabled !== 'boolean') throw new Error('Thiết lập chuột không hợp lệ.');
+    result.mouseEnabled = data.mouseEnabled;
+  }
+  if ('activeRepo' in data && typeof data.activeRepo === 'string' && result.repos.includes(data.activeRepo)) result.activeRepo = data.activeRepo;
+  if ('metadata' in data) {
+    if (!data.metadata || typeof data.metadata !== 'object' || Array.isArray(data.metadata)) throw new Error('Metadata không hợp lệ.');
+    result.metadata = {};
+    for (const root of result.repos) {
+      const info: unknown = (data.metadata as Record<string, unknown>)[root];
+      if (info === undefined) continue;
+      if (!info || typeof info !== 'object' || !('name' in info) || typeof info.name !== 'string' ||
+          !('notes' in info) || typeof info.notes !== 'string' || !('addedAt' in info) || typeof info.addedAt !== 'string' ||
+          !Number.isFinite(Date.parse(info.addedAt))) throw new Error(`Thông tin repo không hợp lệ: ${root}`);
+      const saved: RepoInfo = {name: info.name.slice(0, 120), notes: info.notes.slice(0, 1000), addedAt: info.addedAt};
+      if ('target' in info) {
+        if (typeof info.target !== 'string' || !info.target.trim()) throw new Error('Nhánh đích của repo không hợp lệ.');
+        saved.target = info.target;
+      }
+      if ('context' in info) {
+        const context = info.context as RepoContext;
+        if (!context || typeof context.checked !== 'boolean' || !Array.isArray(context.selected) || !context.selected.every(b => typeof b === 'string') || !Array.isArray(context.known) || !context.known.every(b => typeof b === 'string')) throw new Error('Ngữ cảnh repo không hợp lệ.');
+        saved.context = {checked: context.checked, selected: [...new Set(context.selected)], known: [...new Set(context.known)]};
+      }
+      for (const key of ['lastSyncAt', 'lastMergeAt'] as const) {
+        if (key in info) {
+          const value = (info as unknown as Record<string, unknown>)[key];
+          if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) throw new Error(`Thời gian ${key} không hợp lệ.`);
+          saved[key] = value;
+        }
+      }
+      if ('connection' in info) {
+        const connection = info.connection as Connection | undefined;
+        if (!connection || typeof connection.checkedAt !== 'string' || !Number.isFinite(Date.parse(connection.checkedAt)) ||
+            !Array.isArray(connection.remotes) || !connection.remotes.every(r => r && typeof r.name === 'string' && typeof r.online === 'boolean' &&
+              typeof r.latencyMs === 'number' && Number.isFinite(r.latencyMs) && (r.error === undefined || typeof r.error === 'string'))) throw new Error('Thông tin kết nối không hợp lệ.');
+        saved.connection = connection;
+      }
+      result.metadata[root] = saved;
+    }
+  }
+  for (const [name, minimum, maximum] of [['refreshSeconds', 5, 300], ['autoFetchSeconds', 30, 3600]] as const) {
+    if (name in data) {
+      const value = (data as Record<string, unknown>)[name];
+      if (typeof value !== 'number' || !Number.isInteger(value) || (value !== 0 && (value < minimum || value > maximum))) throw new Error(`${name}: dùng 0 để tắt hoặc số giây ${minimum}–${maximum}.`);
+      result[name] = value;
+    }
+  }
+  if ('keybindings' in data) result.keybindings = validateBindings(data.keybindings);
+  if ('customCommands' in data) result.customCommands = validateCustomCommands(data.customCommands);
+  if ('theme' in data) { if (typeof data.theme !== 'string' || !['dark', 'light', 'contrast'].includes(data.theme)) throw new Error('Theme cần dark/light/contrast.'); result.theme = data.theme as Config['theme']; }
+  if ('sidePanelPercent' in data) { if (typeof data.sidePanelPercent !== 'number' || !Number.isInteger(data.sidePanelPercent) || data.sidePanelPercent < 20 || data.sidePanelPercent > 45) throw new Error('Độ rộng cột trái cần 20–45%.'); result.sidePanelPercent = data.sidePanelPercent; }
+  if ('wrapDiff' in data) { if (typeof data.wrapDiff !== 'boolean') throw new Error('wrapDiff cần boolean.'); result.wrapDiff = data.wrapDiff; }
+  return result;
+}
+
 export async function loadConfig(file = configFile): Promise<Config> {
   try {
     const data: unknown = JSON.parse(await readFile(file, 'utf8'));
-    if (!data || typeof data !== 'object' || !('version' in data) || data.version !== 1 ||
-        !('repos' in data) || !Array.isArray(data.repos) || !data.repos.every(p => typeof p === 'string') ||
-        !('target' in data) || typeof data.target !== 'string' || !data.target) throw new Error('Cấu hình không hợp lệ.');
-    const result: Config = {version: 1, repos: [...new Set(data.repos)], target: data.target};
-    if ('protectedBranches' in data) {
-      if (!Array.isArray(data.protectedBranches) || !data.protectedBranches.every(name => typeof name === 'string' && name.trim())) throw new Error('Danh sách nhánh bảo vệ không hợp lệ.');
-      result.protectedBranches = protectedBranchNames(data.protectedBranches);
-    }
-    if ('workerCount' in data) {
-      if (typeof data.workerCount !== 'number' || !Number.isInteger(data.workerCount) || data.workerCount < 1 || data.workerCount > 4) throw new Error('Số worker phải là số nguyên từ 1 đến 4.');
-      result.workerCount = data.workerCount;
-    }
-    if ('cacheEnabled' in data) {
-      if (typeof data.cacheEnabled !== 'boolean') throw new Error('Thiết lập cache không hợp lệ.');
-      result.cacheEnabled = data.cacheEnabled;
-    }
-    if ('mouseEnabled' in data) {
-      if (typeof data.mouseEnabled !== 'boolean') throw new Error('Thiết lập chuột không hợp lệ.');
-      result.mouseEnabled = data.mouseEnabled;
-    }
-    if ('activeRepo' in data && typeof data.activeRepo === 'string' && result.repos.includes(data.activeRepo)) result.activeRepo = data.activeRepo;
-    if ('metadata' in data) {
-      if (!data.metadata || typeof data.metadata !== 'object' || Array.isArray(data.metadata)) throw new Error('Metadata không hợp lệ.');
-      result.metadata = {};
-      for (const root of result.repos) {
-        const info: unknown = (data.metadata as Record<string, unknown>)[root];
-        if (info === undefined) continue;
-        if (!info || typeof info !== 'object' || !('name' in info) || typeof info.name !== 'string' ||
-            !('notes' in info) || typeof info.notes !== 'string' || !('addedAt' in info) || typeof info.addedAt !== 'string' ||
-            !Number.isFinite(Date.parse(info.addedAt))) throw new Error(`Thông tin repo không hợp lệ: ${root}`);
-        const saved: RepoInfo = {name: info.name.slice(0, 120), notes: info.notes.slice(0, 1000), addedAt: info.addedAt};
-        if ('target' in info) {
-          if (typeof info.target !== 'string' || !info.target.trim()) throw new Error('Nhánh đích của repo không hợp lệ.');
-          saved.target = info.target;
-        }
-        if ('context' in info) {
-          const context = info.context as RepoContext;
-          if (!context || typeof context.checked !== 'boolean' || !Array.isArray(context.selected) || !context.selected.every(b => typeof b === 'string') || !Array.isArray(context.known) || !context.known.every(b => typeof b === 'string')) throw new Error('Ngữ cảnh repo không hợp lệ.');
-          saved.context = {checked: context.checked, selected: [...new Set(context.selected)], known: [...new Set(context.known)]};
-        }
-        for (const key of ['lastSyncAt', 'lastMergeAt'] as const) {
-          if (key in info) {
-            const value = (info as unknown as Record<string, unknown>)[key];
-            if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) throw new Error(`Thời gian ${key} không hợp lệ.`);
-            saved[key] = value;
-          }
-        }
-        if ('connection' in info) {
-          const connection = info.connection as Connection | undefined;
-          if (!connection || typeof connection.checkedAt !== 'string' || !Number.isFinite(Date.parse(connection.checkedAt)) ||
-              !Array.isArray(connection.remotes) || !connection.remotes.every(r => r && typeof r.name === 'string' && typeof r.online === 'boolean' &&
-                typeof r.latencyMs === 'number' && Number.isFinite(r.latencyMs) && (r.error === undefined || typeof r.error === 'string'))) throw new Error('Thông tin kết nối không hợp lệ.');
-          saved.connection = connection;
-        }
-        result.metadata[root] = saved;
-      }
-    }
-    return result;
+    return parseConfig(data);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {version: 1, repos: [], target: 'dev'};
     throw new Error(`Không đọc được ${file}: ${error instanceof Error ? error.message : String(error)}`);

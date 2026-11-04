@@ -3,13 +3,14 @@ import {git, GitError} from './git.ts';
 export interface GraphBranch {
   ref: string; name: string; kind: 'local' | 'remote'; sha: string; current: boolean; upstream: string; ahead: number; behind: number;
   remote?: string;
+  worktree?: string; merged?: boolean; upstreamRef?: string;
 }
 export interface GraphCommit {sha: string; shortSha: string; parents: string[]; author: string; date: string; decorations: string; subject: string}
 export interface GraphRow {graph: string; sha?: string}
-export interface GraphTag {ref: string; name: string; sha: string; kind: 'annotated' | 'lightweight'; tagger: string; date: string; subject: string}
+export interface GraphTag {ref: string; name: string; sha: string; objectSha: string; kind: 'annotated' | 'lightweight'; tagger: string; date: string; subject: string}
 export interface GraphData {
   root: string; ref?: string; limit: number; limited: boolean; currentBranch: string; headSha: string;
-  branches: GraphBranch[]; rows: GraphRow[]; commits: GraphCommit[]; tags?: GraphTag[];
+  branches: GraphBranch[]; rows: GraphRow[]; commits: GraphCommit[]; tags?: GraphTag[]; filePath?: string; readAt?: string;
 }
 
 async function readTags(root: string): Promise<GraphTag[]> {
@@ -24,12 +25,12 @@ async function readTags(root: string): Promise<GraphTag[]> {
       catch (error) { if (!(error instanceof GitError)) throw error; }
     }
     if (!sha || !/^[a-f0-9]{40,64}$/.test(sha) || !ref.startsWith('refs/tags/')) continue;
-    tags.push({ref, name: ref.slice('refs/tags/'.length), sha, kind: type === 'tag' ? 'annotated' : 'lightweight', tagger: tagger || '', date: date || '', subject: type === 'tag' ? subject || '' : ''});
+    tags.push({ref, name: ref.slice('refs/tags/'.length), sha, objectSha: objectSha!, kind: type === 'tag' ? 'annotated' : 'lightweight', tagger: tagger || '', date: date || '', subject: type === 'tag' ? subject || '' : ''});
   }
   return tags;
 }
 
-export async function readGraph(root: string, ref?: string, requestedLimit = 200): Promise<GraphData> {
+export async function readGraph(root: string, ref?: string, requestedLimit = 200, filePath?: string): Promise<GraphData> {
   const limit = Math.max(20, Math.min(1000, Math.floor(requestedLimit) || 200));
   const [rawRefs, currentBranch, rawRemotes, tags] = await Promise.all([
     git(root, ['for-each-ref', '--sort=refname', '--format=%(refname)%09%(objectname)%09%(upstream)%09%(upstream:track,nobracket)%09%(symref)', 'refs/heads/', 'refs/remotes/'], 30_000, 8_000_000),
@@ -45,19 +46,33 @@ export async function readGraph(root: string, ref?: string, requestedLimit = 200
     const name = ref!.slice(kind === 'local' ? 'refs/heads/'.length : 'refs/remotes/'.length);
     const remote = kind === 'remote' ? remoteNames.find(remote => name.startsWith(remote + '/')) : undefined;
     return [{ref: ref!, name, kind, sha: sha!, current: kind === 'local' && name === currentBranch,
-      upstream: upstream.replace(/^refs\/(remotes|heads)\//, ''), ahead: Number(track.match(/ahead (\d+)/)?.[1] || 0), behind: Number(track.match(/behind (\d+)/)?.[1] || 0), ...(remote ? {remote} : {})}];
+      upstream: upstream.replace(/^refs\/(remotes|heads)\//, ''), upstreamRef: upstream, ahead: Number(track.match(/ahead (\d+)/)?.[1] || 0), behind: Number(track.match(/behind (\d+)/)?.[1] || 0), ...(remote ? {remote} : {})}];
   });
   if (ref && !branches.some(b => b.ref === ref)) throw new Error('Nhánh đã bị xóa hoặc ref không hợp lệ. Nhấn r để tải lại.');
   let headSha = '';
   try { headSha = await git(root, ['rev-parse', '--verify', '--quiet', 'HEAD']); }
   catch (error) { if (branches.length) throw error; }
-  const result: GraphData = {root, ref, limit, limited: false, currentBranch: currentBranch || '(detached)', headSha, branches, rows: [], commits: [], tags};
+  const [trees, mergedOutput] = await Promise.all([
+    git(root, ['worktree', 'list', '--porcelain', '-z']),
+    headSha ? git(root, ['for-each-ref', '--merged=HEAD', '--format=%(refname)', 'refs/heads/']) : Promise.resolve(''),
+  ]);
+  const merged = new Set(mergedOutput.split('\n'));
+  const occupied = new Map<string, string>(); let worktreePath = '';
+  for (const field of trees.split('\0')) {
+    if (field.startsWith('worktree ')) worktreePath = field.slice(9);
+    else if (field.startsWith('branch ')) occupied.set(field.slice(7), worktreePath);
+  }
+  for (const branch of branches) if (branch.kind === 'local') {
+    branch.worktree = occupied.get(branch.ref);
+    branch.merged = branch.upstreamRef && branches.some(candidate => candidate.ref === branch.upstreamRef) ? branch.ahead === 0 : merged.has(branch.ref);
+  }
+  const result: GraphData = {root, ref, limit, limited: false, currentBranch: currentBranch || '(detached)', headSha, branches, rows: [], commits: [], tags, filePath, readAt: new Date().toISOString()};
   if (!headSha && !branches.length && !tags.length) return result;
   // Record/field delimiters separate topology from metadata without parsing a
   // branch name, subject or abbreviated SHA out of a decorated log line.
-  const args = ['log', '--graph', '--topo-order', '--decorate=short', '--no-color', '--no-show-signature', `--max-count=${limit + 1}`,
+  const args = ['--literal-pathspecs', 'log', '--graph', '--topo-order', '--decorate=short', '--no-color', '--no-show-signature', `--max-count=${limit + 1}`,
     '--pretty=format:%x1e%H%x00%h%x00%P%x00%an%x00%aI%x00%D%x00%s%x1f',
-    ...(ref ? [ref] : ['--all', ...(headSha ? ['HEAD'] : [])]), '--'];
+    ...(ref ? [ref] : ['--all', ...(headSha ? ['HEAD'] : [])]), '--', ...(filePath ? [filePath] : [])];
   const output = await git(root, args, 30_000, 8_000_000, 'error');
   for (const line of output.split('\n')) {
     const marker = line.indexOf('\x1e');
@@ -101,12 +116,12 @@ export async function readCommit(root: string, sha: string): Promise<CommitData>
   return result;
 }
 
-export async function readFileDiff(root: string, sha: string, fileIndex: number): Promise<FileDiff> {
+export async function readFileDiff(root: string, sha: string, fileIndex: number, word = false): Promise<FileDiff> {
   const commit = await readCommit(root, sha);
   if (!Number.isInteger(fileIndex) || fileIndex < 0 || !commit.files[fileIndex]) throw new Error('File không nằm trong commit đã chọn.');
   const file = commit.files[fileIndex]!;
   const paths = [...new Set([...(file.oldPath ? [file.oldPath] : []), file.path])];
-  const shared = ['--no-color', '--no-ext-diff', '--no-textconv', '--find-renames', '--unified=3'];
+  const shared = ['--no-color', '--no-ext-diff', '--no-textconv', '--find-renames', '--unified=3', ...(word ? ['--word-diff=plain'] : [])];
   const args = commit.parents[0] ? ['--literal-pathspecs', 'diff', ...shared, commit.parents[0], commit.sha, '--', ...paths]
     : ['--literal-pathspecs', 'show', '--format=', '--root', ...shared, '--no-show-signature', commit.sha, '--', ...paths];
   const output = await git(root, args, 30_000, 4_000_000, 'error');

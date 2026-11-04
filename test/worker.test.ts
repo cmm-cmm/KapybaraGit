@@ -41,7 +41,7 @@ test('default worker count is two and invalid initial sizes are rejected', async
 test('batch preparation uses each repository target and revalidates fresh Git before merging', async t => {
   const root = await mkdtemp(path.join(tmpdir(), 'kapybara-targets-'));
   const pool = new WorkerPool({size: 2});
-  t.after(async () => { await pool.close(); await rm(root, {recursive: true, force: true}); });
+  t.after(async () => { await pool.close(); await rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); });
   const repos = [path.join(root, 'api'), path.join(root, 'web')];
   for (const [index, repo] of repos.entries()) {
     await git(root, ['init', '--initial-branch=dev', repo]);
@@ -70,16 +70,16 @@ test('session workers check connections, queue same-repo jobs, prepare/merge and
   const metadata: {root: string; patch: Partial<RepoInfo>}[] = [];
   const messages: string[] = [];
   const pool = new WorkerPool({size: 2, onLog: text => messages.push(text), onMetadata: (root, patch) => metadata.push({root, patch})});
-  t.after(async () => { await pool.close(); await rm(root, {recursive: true, force: true}); });
+  t.after(async () => { await pool.close(); await rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); });
   const remote = path.join(root, 'remote.git'), seed = path.join(root, 'seed'), local = path.join(root, 'local');
   await git(root, ['init', '--bare', '--initial-branch=dev', remote]);
   await git(root, ['init', '--initial-branch=dev', seed]);
-  for (const [name, value] of [['user.name', 'Worker Test'], ['user.email', 'worker@example.test'], ['commit.gpgsign', 'false']]) await git(seed, ['config', name!, value!]);
+  for (const [name, value] of [['user.name', 'Worker Test'], ['user.email', 'worker@example.test'], ['commit.gpgsign', 'false'], ['core.autocrlf', 'false']]) await git(seed, ['config', name!, value!]);
   await writeFile(path.join(seed, 'base.txt'), 'base\n');
   await git(seed, ['add', '.']); await git(seed, ['commit', '-m', 'base']);
   await git(seed, ['remote', 'add', 'origin', remote]); await git(seed, ['push', '-u', 'origin', 'dev']);
-  await git(root, ['clone', remote, local]);
-  for (const [name, value] of [['user.name', 'Worker Test'], ['user.email', 'worker@example.test'], ['commit.gpgsign', 'false']]) await git(local, ['config', name!, value!]);
+  await git(root, ['clone', '-c', 'core.autocrlf=false', remote, local]);
+  for (const [name, value] of [['user.name', 'Worker Test'], ['user.email', 'worker@example.test'], ['commit.gpgsign', 'false'], ['core.autocrlf', 'false']]) await git(local, ['config', name!, value!]);
   await git(seed, ['switch', '-c', 'feature/worker']);
   await writeFile(path.join(seed, 'feature.txt'), 'worker\n');
   await git(seed, ['add', '.']); await git(seed, ['commit', '-m', 'worker feature']); await git(seed, ['push', '-u', 'origin', 'feature/worker']);

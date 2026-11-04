@@ -6,15 +6,17 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {git} from '../src/git.ts';
 import {readCommit, readGraph} from '../src/git-graph.ts';
-import {GraphBrowser} from '../src/graph-view.ts';
+import {GraphBrowser, renderGraph} from '../src/graph-view.ts';
+import {plain} from '../src/screen.ts';
 
 async function fixture(t: TestContext) {
   const root = await mkdtemp(path.join(tmpdir(), 'fleet-graph-'));
-  t.after(() => rm(root, {recursive: true, force: true}));
+  t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
   await git(root, ['init', '--initial-branch=dev']);
   await git(root, ['config', 'user.name', 'Graph Author']);
   await git(root, ['config', 'user.email', 'graph@example.test']);
   await git(root, ['config', 'commit.gpgsign', 'false']);
+  await git(root, ['config', 'tag.gpgsign', 'false']);
   const commit = async (file: string, content: string, subject: string) => {
     await writeFile(path.join(root, file), content); await git(root, ['add', '--', file]);
     await git(root, ['commit', '-m', subject]); return git(root, ['rev-parse', 'HEAD']);
@@ -105,4 +107,36 @@ test('branch browser filters, commit search navigation and refresh preserve the 
   await commit('three.txt', 'three', 'Third commit');
   browser.replace(await readGraph(root), true); assert.equal(browser.selectedCommit?.sha, one);
   browser.search('no match'); assert.equal(browser.matches.length, 0); assert.match(browser.notice, /Không tìm thấy/);
+});
+
+test('graph reads all tag names and annotated metadata without changing HEAD or dropping tag-only commits', async t => {
+  const {root, commit} = await fixture(t);
+  const sha = await commit('base.txt', 'base', 'Tagged commit');
+  await git(root, ['tag', 'v1.0.0', sha]);
+  await git(root, ['tag', '-a', 'v1.0.0,stable', '-m', 'Release stable\n\nRelease details.', sha]);
+  await git(root, ['tag', 'release/phiên-bản', sha]);
+  await git(root, ['-c', 'advice.nestedTag=false', 'tag', '-a', 'nested', '-m', 'Nested release', 'v1.0.0,stable']);
+  const tagOnlySha = await git(root, ['commit-tree', `${sha}^{tree}`, '-p', sha, '-m', 'Tag-only commit']);
+  await git(root, ['tag', 'tag-only', tagOnlySha]);
+  const blob = await git(root, ['rev-parse', `${sha}:base.txt`]);
+  await git(root, ['tag', 'blob-tag', blob]);
+  const graph = await readGraph(root);
+  assert.deepEqual(new Set(graph.tags!.filter(tag => tag.sha === sha).map(tag => tag.name)), new Set(['v1.0.0', 'v1.0.0,stable', 'release/phiên-bản', 'nested']));
+  assert.equal(graph.tags!.find(tag => tag.name === 'v1.0.0')?.kind, 'lightweight');
+  const annotated = graph.tags!.find(tag => tag.name === 'v1.0.0,stable')!;
+  assert.equal(annotated.kind, 'annotated'); assert.equal(annotated.tagger, 'Graph Author');
+  assert(annotated.date.startsWith('20')); assert.equal(annotated.subject, 'Release stable');
+  assert.equal(graph.tags!.find(tag => tag.name === 'nested')?.sha, sha);
+  assert(!graph.tags!.some(tag => tag.name === 'blob-tag'));
+  assert(graph.commits.some(commit => commit.sha === tagOnlySha));
+  const browser = new GraphBrowser(graph); browser.focus = 1; browser.search('v1.0.0,stable');
+  assert.equal(browser.selectedCommit?.sha, sha);
+  const rows = renderGraph(browser, 200, 22, 'repo').map(plain);
+  assert(rows.some(row => row.includes('tag:v1.0.0,stable')));
+  assert(rows.some(row => row.includes('tag:release/phiên-bản')));
+  assert(rows.some(row => row.includes('Tags:')));
+  assert.equal(await git(root, ['rev-parse', 'HEAD']), sha);
+  assert.equal(await git(root, ['branch', '--show-current']), 'dev');
+  const filtered = await readGraph(root, 'refs/heads/dev');
+  assert(!filtered.commits.some(commit => commit.sha === tagOnlySha));
 });

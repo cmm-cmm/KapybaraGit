@@ -8,7 +8,7 @@ import {LogBrowser} from '../src/log-view.ts';
 
 test('log browser reads previous sessions and combines repo, level, session and search filters', async t => {
   const root = await mkdtemp(path.join(tmpdir(), 'fleet-log-view-'));
-  t.after(() => rm(root, {recursive: true, force: true}));
+  t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
   const file = path.join(root, 'activity.jsonl');
   const previous = new Journal(file);
   previous.append('merge cũ thất bại', {repo: '/repos/removed', level: 'error', action: 'merge'});
@@ -36,7 +36,7 @@ test('log browser reads previous sessions and combines repo, level, session and 
 
 test('reading older log entries freezes the list until live mode resumes', async t => {
   const root = await mkdtemp(path.join(tmpdir(), 'fleet-log-live-'));
-  t.after(() => rm(root, {recursive: true, force: true}));
+  t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
   const journal = new Journal(path.join(root, 'activity.jsonl'));
   journal.append('one'); journal.append('two'); journal.append('three');
   const view = new LogBrowser(journal); view.open();

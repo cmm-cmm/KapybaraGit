@@ -1,6 +1,11 @@
 import {parentPort} from 'node:worker_threads';
-import {abortMerge, assertClean, assertMergeTarget, checkConnection, executePlans, fetchRemotes, planMerge, synchronize} from './git.ts';
+import {abortMerge, assertClean, assertMergeTarget, checkConnection, executePlans, fetchRemotes, gitMetrics, planMerge, status, synchronize} from './git.ts';
 import {readCommit, readFileDiff, readGraph} from './git-graph.ts';
+import {createTag, deleteTag, pushTag, readTagRemotes} from './git-tags.ts';
+import {createBranch, deleteBranch, renameBranch} from './git-branches.ts';
+import {compareRefs, comparisonDiff, inspect, inspectDiff, worktreeInfo} from './git-inspect.ts';
+import {diffHunks, executeOperation, prepareOperation} from './git-operations.ts';
+import {customRead} from './custom-commands.ts';
 import {inheritGlobalIdentity, readIdentity, writeIdentity} from './git-identity.ts';
 import type {Request, WorkerEvent} from './work.ts';
 import type {RepoInfo} from './store.ts';
@@ -19,6 +24,8 @@ async function sync(root: string) {
 }
 async function execute(request: Request): Promise<unknown> {
   switch (request.kind) {
+    case 'status': return status(request.payload.root);
+    case 'customRead': return customRead(request.payload.root, request.payload.command, request.payload.values);
     case 'check': {
       const results: Record<string, Awaited<ReturnType<typeof checkConnection>>> = {};
       for (const root of request.payload.roots) {
@@ -61,9 +68,60 @@ async function execute(request: Request): Promise<unknown> {
         log(`Merge hoàn tất → ${plan.target}`, {repo: plan.path, action: 'merge.complete', level: 'success'});
       }, request.payload.protectedBranches);
       return;
-    case 'graph': return readGraph(request.payload.root, request.payload.ref, request.payload.limit);
+    case 'graph': return readGraph(request.payload.root, request.payload.ref, request.payload.limit, request.payload.filePath);
+    case 'compare': return compareRefs(request.payload.root, request.payload.from, request.payload.to);
+    case 'compareDiff': return comparisonDiff(request.payload.comparison, request.payload.file, request.payload.word);
+    case 'inspect': return inspect(request.payload.root, request.payload.view);
+    case 'inspectDiff': return inspectDiff(request.payload.root, request.payload.view, request.payload.id, request.payload.sha, request.payload.staged);
+    case 'worktreeInfo': return worktreeInfo(request.payload.root);
+    case 'operationPlan': return prepareOperation(request.payload.root, request.payload.operation, request.payload.protectedBranches);
+    case 'operationApply': {
+      const {root, plan, protectedBranches} = request.payload;
+      if (root !== plan.root) throw new Error('Preview không thuộc repo đang khóa.');
+      await executeOperation(plan, protectedBranches);
+      log(`Hoàn tất ${plan.operation.kind} · ${plan.branch}`, {repo: root, action: `git.${plan.operation.kind}`, level: 'success'});
+      return;
+    }
+    case 'hunks': return diffHunks(request.payload.root, request.payload.path);
+    case 'branchRename': {
+      const {root, branch, name, protectedBranches} = request.payload;
+      await renameBranch(root, branch, name, protectedBranches);
+      log(`Đã đổi tên branch ${branch.name} → ${name}`, {repo: root, action: 'branch.rename', level: 'success'});
+      return;
+    }
+    case 'branchCreate': {
+      const {root, name, sha, protectedBranches} = request.payload;
+      await createBranch(root, name, sha, protectedBranches);
+      log(`Đã tạo branch local ${name} → ${sha.slice(0, 8)}`, {repo: root, action: 'branch.create', level: 'success'});
+      return;
+    }
+    case 'branchDelete': {
+      const {root, branch, protectedBranches} = request.payload;
+      await deleteBranch(root, branch, protectedBranches);
+      log(`Đã xóa branch local ${branch.name}`, {repo: root, action: 'branch.delete', level: 'success'});
+      return;
+    }
+    case 'tagRemotes': return readTagRemotes(request.payload.root);
+    case 'tagCreate': {
+      const {root, name, sha, message} = request.payload;
+      await createTag(root, name, sha, message);
+      log(`Đã tạo tag ${name} → ${sha.slice(0, 8)}`, {repo: root, action: 'tag.create', level: 'success'});
+      return;
+    }
+    case 'tagDelete': {
+      const {root, tag} = request.payload;
+      await deleteTag(root, tag);
+      log(`Đã xóa tag local ${tag.name}`, {repo: root, action: 'tag.delete', level: 'success'});
+      return;
+    }
+    case 'tagPush': {
+      const {root, tag, remote} = request.payload;
+      await pushTag(root, tag, remote);
+      log(`Đã push tag ${tag.name} → ${remote}`, {repo: root, action: 'tag.push', level: 'success'});
+      return;
+    }
     case 'commit': return readCommit(request.payload.root, request.payload.sha);
-    case 'diff': return readFileDiff(request.payload.root, request.payload.sha, request.payload.file);
+    case 'diff': return readFileDiff(request.payload.root, request.payload.sha, request.payload.file, request.payload.word);
     case 'identity': return readIdentity(request.payload.root);
     case 'configSet': {
       const {scope, key, value, root} = request.payload;
@@ -84,7 +142,9 @@ async function execute(request: Request): Promise<unknown> {
 }
 
 parentPort.on('message', async ({id, request}: {id: string; request: Request}) => {
-  try { send({type: 'result', id, result: await execute(request)}); }
-  catch (error) { send({type: 'result', id, error: error instanceof Error ? error.message : String(error)}); }
+  const before = gitMetrics();
+  const measurements = () => { const after = gitMetrics(); return {commands: after.count - before.count, gitMs: Math.round(after.totalMs - before.totalMs), failed: after.failed - before.failed}; };
+  try { send({type: 'result', id, result: await execute(request), metrics: measurements()}); }
+  catch (error) { send({type: 'result', id, error: error instanceof Error ? error.message : String(error), metrics: measurements()}); }
 });
 send({type: 'heartbeat'});

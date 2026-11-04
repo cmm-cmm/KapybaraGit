@@ -1,5 +1,6 @@
 import type {GraphBranch, GraphCommit, GraphData, GraphRow} from './git-graph.ts';
-import {color as c, fit, joinColumns, panel, safe, stackPanels, surface, viewport} from './screen.ts';
+import {isProtectedBranch} from './git.ts';
+import {color as c, fit, joinColumns, panel, panelWidth, plain, safe, stackPanels, surface, viewport} from './screen.ts';
 import type {MouseMap} from './mouse.ts';
 
 interface BranchOption {ref?: string; name: string; branch?: GraphBranch; refs?: string[]; remotes?: GraphBranch[]}
@@ -98,6 +99,7 @@ export class GraphBrowser {
 }
 
 const laneColors = [c.cyan, c.violet, c.green, c.yellow, c.blue];
+const synchronizedMarker = () => `${c.cyan('L')}${c.dim('/')}${c.violet('R')}`;
 function topology(prefix: string, commit: GraphCommit | undefined, head: boolean, skip: number): string {
   return [...prefix].slice(skip).map((char, index) => {
     const color = laneColors[Math.floor((index + skip) / 2) % laneColors.length]!;
@@ -129,13 +131,12 @@ function graphLine(row: GraphRow, data: GraphData, commits: Map<string, GraphCom
   // Horizontal scrolling skips graph lanes first, then the readable metadata.
   const skip = Math.max(0, horizontal - row.graph.length);
   if (!skip) return prefix + metadata;
-  const unstyled = `${commit.shortSha} ${commit.decorations ? `[${commit.decorations}] ` : ''}${commit.subject} · ${commit.author} · ${commit.date.slice(0, 10)}`;
-  return safe(unstyled).slice(skip);
+  return plain(metadata).slice(skip);
 }
 
-export function renderGraph(browser: GraphBrowser, size: number, height: number, repoLabel: string, mouse?: MouseMap): string[] {
+export function renderGraph(browser: GraphBrowser, size: number, height: number, repoLabel: string, mouse?: MouseMap, protectedBranches: readonly string[] = []): string[] {
   const {data} = browser;
-  const leftSize = Math.max(23, Math.min(36, Math.floor(size * .29))), rightSize = size - leftSize - 1;
+  const leftSize = panelWidth(size, .29, 23, 36), rightSize = size - leftSize - 1;
   const infoHeight = height >= 15 ? 6 : 0;
   const timelineHeight = height - (infoHeight ? infoHeight - 1 : 0);
   browser.branchCursor = Math.max(0, Math.min(browser.branchCursor, browser.options.length - 1));
@@ -149,16 +150,17 @@ export function renderGraph(browser: GraphBrowser, size: number, height: number,
       if (event.double && focused) await mouse.key('Enter');
     });
     const selected = item.ref === data.ref || !!(data.ref && item.refs?.includes(data.ref));
-    const type = !item.branch ? c.dim('◎') : item.remotes?.length ? c.green('L/R') : item.branch.kind === 'local' ? c.cyan('L') : c.violet('R');
+    const type = !item.branch ? c.dim('◎') : item.remotes?.length ? synchronizedMarker() : item.branch.kind === 'local' ? c.cyan('L') : c.violet('R');
     const head = item.branch?.current ? c.green(' HEAD') : '';
-    const tint = item.remotes?.length ? c.green : item.branch?.kind === 'local' ? c.cyan : item.branch?.kind === 'remote' ? c.violet : c.muted;
+    const name = item.branch?.kind === 'remote' && item.branch.remote ? item.name.slice(item.branch.remote.length + 1) : item.name;
+    const tint = item.branch && isProtectedBranch(name, protectedBranches) ? c.yellow : item.remotes?.length ? c.green : item.branch?.kind === 'local' ? c.cyan : item.branch?.kind === 'remote' ? c.violet : c.muted;
     const line = `${index === browser.branchCursor ? '›' : ' '} ${selected ? '●' : '○'} ${type} ${tint(safe(item.name))}${head}`;
     return index === browser.branchCursor && browser.focus === 0 ? surface(fit(line, leftSize - 4), 24) : line;
   });
   while (branchRows.length < height - 6) branchRows.push('');
   const option = browser.selectedBranch, picked = option.branch;
   const remoteNames = option.remotes?.map(remote => remote.name).join(', ');
-  const branchFooter = picked ? `↑${picked.ahead} ↓${picked.behind} · ${remoteNames || picked.upstream || 'không upstream'}` : `${c.cyan('L local')} ${c.violet('R remote')} ${c.green('L/R đồng nhất')}`;
+  const branchFooter = picked ? `↑${picked.ahead} ↓${picked.behind} · ${remoteNames || picked.upstream || 'không upstream'}` : `${c.cyan('L local')} ${c.violet('R remote')} ${synchronizedMarker()} đồng nhất`;
   const left = panel('BRANCHES · chọn để lọc graph', [c.muted(browser.branchQuery ? `Tìm: ${safe(browser.branchQuery)}` : `v loại: ${browser.branchMode.toUpperCase()}`),
     ...branchRows, c.dim(branchFooter), c.cyan('Enter mở · / tìm · a tất cả')], leftSize, height, browser.focus === 0);
 
@@ -176,7 +178,8 @@ export function renderGraph(browser: GraphBrowser, size: number, height: number,
   if (!rows.length) rows.push(c.muted('Repo chưa có commit.'));
   while (rows.length < count) rows.push('');
   const scope = data.ref ? data.branches.find(b => b.ref === data.ref)?.name || data.ref : 'tất cả branch';
-  const legend = `${c.cyan('● commit')} ${c.yellow('◆ merge · tag')} ${c.green('HEAD')} · ${safe(scope)}`;
+  const age = data.readAt ? Math.max(0, Math.floor((Date.now() - Date.parse(data.readAt)) / 1000)) : 0;
+  const legend = `${c.cyan('● commit')} ${c.yellow('◆ merge · tag')} ${c.green('HEAD')} · ${safe(data.filePath || scope)} · ${age}s`;
   const footer = browser.notice || (browser.commitQuery ? `Tìm: ${browser.commitQuery} · ${browser.matches.length} khớp · n/N tiếp/trước`
     : `${data.commits.length} commit${data.limited ? ' · + tải thêm' : ''} · Tab cột · Enter chi tiết · t tag`);
   let right = panel(`GIT GRAPH · ${safe(repoLabel)}`, [legend, ...rows, c.muted(safe(footer))], rightSize, timelineHeight, browser.focus === 1);

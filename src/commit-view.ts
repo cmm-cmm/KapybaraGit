@@ -1,5 +1,5 @@
 import type {ChangedFile, CommitData, DiffLine, FileDiff} from './git-graph.ts';
-import {color as c, fit, joinColumns, panel, safe, surface, viewport} from './screen.ts';
+import {color as c, fit, joinColumns, panel, panelWidth, rendering, safe, surface, viewport, wrapText} from './screen.ts';
 import type {MouseMap} from './mouse.ts';
 
 export class CommitBrowser {
@@ -14,6 +14,10 @@ export class CommitBrowser {
   diffQuery = '';
   notice = '';
   error = '';
+  word = false;
+  private wrapCache?: {diff: FileDiff; size: number; rows: {line: DiffLine; index: number; text: string; continuation: boolean}[]};
+  private wrapOffset = 0;
+  private wrapLogical = 0;
 
   constructor(data: CommitData) { this.data = data; }
   get files(): {file: ChangedFile; index: number}[] {
@@ -22,18 +26,37 @@ export class CommitBrowser {
   }
   get selectedFile(): {file: ChangedFile; index: number} | undefined { return this.files[this.fileCursor]; }
   load(index: number, diff: FileDiff) {
+    this.wrapCache = undefined; this.wrapOffset = 0;
     this.loadedIndex = index; this.diff = diff;
     this.offset = Math.max(0, diff.lines.findIndex(line => line.kind === 'hunk'));
     this.horizontal = 0; this.notice = ''; this.error = '';
   }
-  fail(index: number, error: string) { this.loadedIndex = index; this.diff = undefined; this.error = error; this.offset = 0; }
+  fail(index: number, error: string) { this.loadedIndex = index; this.diff = undefined; this.wrapCache = undefined; this.error = error; this.offset = 0; }
   move(delta: number) {
     if (this.focus === 0) this.fileCursor = Math.max(0, Math.min(this.files.length - 1, this.fileCursor + delta));
+    else if (rendering.wrapDiff && this.wrapCache?.rows.length) {
+      this.wrapOffset = Math.max(0, Math.min(this.wrapCache.rows.length - 1, this.wrapOffset + delta));
+      this.offset = this.wrapLogical = this.wrapCache.rows[this.wrapOffset]!.index;
+    }
     else this.offset = Math.max(0, Math.min((this.diff?.lines.length || 1) - 1, this.offset + delta));
   }
   jump(last: boolean) {
     if (this.focus === 0) this.fileCursor = last ? Math.max(0, this.files.length - 1) : 0;
+    else if (rendering.wrapDiff && this.wrapCache?.rows.length) { this.wrapOffset = last ? this.wrapCache.rows.length - 1 : 0; this.offset = this.wrapLogical = this.wrapCache.rows[this.wrapOffset]!.index; }
     else this.offset = last ? Math.max(0, (this.diff?.lines.length || 1) - 1) : 0;
+  }
+  wrapped(size: number, count: number) {
+    if (!this.diff) return [];
+    if (this.wrapCache?.diff !== this.diff || this.wrapCache.size !== size) {
+      const rows: {line: DiffLine; index: number; text: string; continuation: boolean}[] = [];
+      for (const [index, line] of this.diff.lines.entries()) {
+        for (const [chunk, text] of wrapText(line.text.replaceAll('\t', '    '), Math.max(1, size - 15), 100_001).entries()) rows.push({line, index, text, continuation: chunk > 0});
+        if (rows.length > 100_000) { rows.length = 0; this.notice = 'Diff vượt giới hạn wrap; dùng cuộn ngang để xem đầy đủ.'; break; }
+      }
+      this.wrapCache = {diff: this.diff, size, rows}; this.wrapOffset = 0; this.wrapLogical = -1;
+    }
+    if (this.offset !== this.wrapLogical) { this.wrapOffset = Math.max(0, this.wrapCache.rows.findIndex(row => row.index === this.offset)); this.wrapLogical = this.offset; }
+    return this.wrapCache.rows.slice(this.wrapOffset, this.wrapOffset + count);
   }
   get matches(): number[] {
     const query = this.diffQuery.toLocaleLowerCase();
@@ -57,12 +80,12 @@ export class CommitBrowser {
   }
 }
 
-function diffRow(line: DiffLine, browser: CommitBrowser, size: number): string {
-  const code = safe(line.text.replaceAll('\t', '    ')).slice(browser.horizontal);
+function diffRow(line: DiffLine, browser: CommitBrowser, size: number, override?: string, continuation = false): string {
+  const code = override ?? safe(line.text.replaceAll('\t', '    ')).slice(browser.horizontal);
   const old = line.oldLine === undefined ? '' : String(line.oldLine);
   const next = line.newLine === undefined ? '' : String(line.newLine);
   const sign = line.kind === 'add' ? '+' : line.kind === 'delete' ? '−' : ' ';
-  const numbered = `${c.dim(fit(old, 5))}${c.dim('│')}${c.dim(fit(next, 5))} ${sign} ${code}`;
+  const numbered = continuation ? `${' '.repeat(11)} ↪ ${code}` : `${c.dim(fit(old, 5))}${c.dim('│')}${c.dim(fit(next, 5))} ${sign} ${code}`;
   let row = line.kind === 'meta' || line.kind === 'hunk' ? code : numbered;
   if (line.kind === 'add') row = surface(c.green(fit(numbered, size)), 22);
   else if (line.kind === 'delete') row = surface(c.red(fit(numbered, size)), 52);
@@ -76,7 +99,7 @@ export function renderCommit(browser: CommitBrowser, size: number, height: numbe
   const {data, diff} = browser;
   const summaryHeight = height >= 17 ? 5 : 0;
   const contentHeight = height - (summaryHeight ? summaryHeight + 1 : 0);
-  const leftSize = Math.max(23, Math.min(39, Math.floor(size * .3))), rightSize = size - leftSize - 1;
+  const leftSize = panelWidth(size, .3, 23, 39), rightSize = size - leftSize - 1;
   const count = Math.max(1, contentHeight - 6);
   const contentMouse = mouse?.at(0, summaryHeight ? summaryHeight + 1 : 0);
   contentMouse?.add(0, 0, leftSize, contentHeight, () => { browser.focus = 0; }, delta => { browser.focus = 0; browser.move(delta * 3); });
@@ -97,14 +120,17 @@ export function renderCommit(browser: CommitBrowser, size: number, height: numbe
   const left = panel(`FILES · ${data.files.length} thay đổi`, [c.muted(browser.fileQuery ? `Tìm: ${browser.fileQuery}` : 'A thêm · M sửa · D xóa · R đổi tên'),
     ...files, c.cyan('Enter mở diff · / tìm file'), c.dim('Tab cột · i commit · Esc graph')], leftSize, contentHeight, browser.focus === 0);
 
-  const rows = (diff?.lines || []).slice(browser.offset, browser.offset + Math.max(1, contentHeight - 5)).map(line => diffRow(line, browser, rightSize - 4));
+  const visibleCount = Math.max(1, contentHeight - 5);
+  const wrapped = rendering.wrapDiff ? browser.wrapped(rightSize - 4, visibleCount) : [];
+  const rows = wrapped.length ? wrapped.map(item => diffRow(item.line, browser, rightSize - 4, item.text, item.continuation))
+    : (diff?.lines || []).slice(browser.offset, browser.offset + visibleCount).map(line => diffRow(line, browser, rightSize - 4));
   if (!rows.length) rows.push(browser.error ? c.red(browser.error) : c.muted(data.files.length ? 'Chọn file rồi nhấn Enter để xem thay đổi.' : 'Không có diff trong commit này.'));
   while (rows.length < contentHeight - 5) rows.push('');
-  const info = browser.error ? c.red('Không đọc được diff · chọn file khác hoặc mở log (2)') : diff ? `${c.green(`+${diff.additions}`)} ${c.red(`−${diff.deletions}`)}  ${diff.binary ? c.yellow('BINARY · không có diff văn bản') : c.dim('dòng cũ │ dòng mới · nội dung')}` : c.dim('Chọn file ở cột bên trái');
+  const info = browser.error ? c.red('Không đọc được diff · chọn file khác hoặc mở log (3)') : diff ? `${c.green(`+${diff.additions}`)} ${c.red(`−${diff.deletions}`)}  ${diff.binary ? c.yellow('BINARY · không có diff văn bản') : c.dim('dòng cũ │ dòng mới · nội dung')}` : c.dim('Chọn file ở cột bên trái');
   const footer = browser.notice || (browser.diffQuery ? `${browser.matches.length} kết quả · n/N tiếp/trước` : '↑↓ cuộn · ←→ ngang · / tìm · Tab file');
   const right = panel(diff ? `DIFF · ${safe(diff.file.path)}` : 'FILE DIFF', [info, ...rows, c.muted(footer)], rightSize, contentHeight, browser.focus === 1);
   const content = joinColumns([left, right]);
   if (!summaryHeight) return content;
   const basis = data.parents[0] ? `parent ${data.parents[0].slice(0, 8)}${data.parents.length > 1 ? ' · merge, so với parent đầu tiên' : ''}` : 'root commit · tất cả file mới';
-  return [...panel(`COMMIT · ${data.shortSha} · i xem message đầy đủ`, [c.bold(safe(data.subject)), c.muted(`${safe(data.author)} · ${data.date.slice(0, 19).replace('T', ' ')} · ${basis}`)], size, summaryHeight), '', ...content];
+  return [...panel(`COMMIT · ${data.shortSha} · i xem message đầy đủ`, [c.bold(safe(data.subject)), c.muted(`${safe(data.author)} · ${data.date.slice(0, 19).replace('T', ' ')} · ${basis}`)], size, summaryHeight), ' '.repeat(size), ...content];
 }

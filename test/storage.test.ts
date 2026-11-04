@@ -8,7 +8,7 @@ import {loadConfig, mergeTarget, saveConfig, updateRepoInfo} from '../src/store.
 import type {Config} from '../src/store.ts';
 
 test('application settings and every repository context survive reload independently', async t => {
-  const root = await mkdtemp(path.join(tmpdir(), 'kapybara-context-')); t.after(() => rm(root, {recursive: true, force: true}));
+  const root = await mkdtemp(path.join(tmpdir(), 'kapybara-context-')); t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
   const file = path.join(root, 'config.json');
   let config: Config = {version: 1, repos: ['/api', '/web'], target: 'dev', workerCount: 4, cacheEnabled: false, mouseEnabled: false, activeRepo: '/web'};
   config = updateRepoInfo(config, '/api', {target: 'release/api', context: {checked: false, selected: [], known: ['dev', 'feature/a']}});
@@ -27,7 +27,7 @@ test('application settings and every repository context survive reload independe
 });
 
 test('configuration rejects invalid worker limits and malformed repository contexts', async t => {
-  const root = await mkdtemp(path.join(tmpdir(), 'kapybara-invalid-config-')); t.after(() => rm(root, {recursive: true, force: true}));
+  const root = await mkdtemp(path.join(tmpdir(), 'kapybara-invalid-config-')); t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
   const file = path.join(root, 'config.json'), base: Config = {version: 1, repos: ['/api'], target: 'dev'};
   for (const workerCount of [0, 5, 1.5, '2', null]) {
     await writeFile(file, JSON.stringify({...base, workerCount}));
@@ -51,7 +51,7 @@ test('configuration rejects invalid worker limits and malformed repository conte
 
 test('repo metadata survives reload and old path-only configurations remain supported', async t => {
   const root = await mkdtemp(path.join(tmpdir(), 'fleet-storage-'));
-  t.after(() => rm(root, {recursive: true, force: true}));
+  t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
   const file = path.join(root, 'workspace.json');
   const old: Config = {version: 1, repos: ['/repos/api'], target: 'dev'};
   await saveConfig(old, file);
@@ -69,7 +69,7 @@ test('repo metadata survives reload and old path-only configurations remain supp
 
 test('persistent logs retain ordering, repo/level/search filters and session identity', async t => {
   const root = await mkdtemp(path.join(tmpdir(), 'fleet-journal-'));
-  t.after(() => rm(root, {recursive: true, force: true}));
+  t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
   const file = journalPath(path.join(root, 'workspace.json'));
   const journal = new Journal(file);
   await journal.load();
@@ -90,7 +90,7 @@ test('persistent logs retain ordering, repo/level/search filters and session ide
 
 test('log rotation bounds disk files and memory and recovers a partially written tail', async t => {
   const root = await mkdtemp(path.join(tmpdir(), 'fleet-rotation-'));
-  t.after(() => rm(root, {recursive: true, force: true}));
+  t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
   const file = path.join(root, 'activity.jsonl');
   const journal = new Journal(file, {maxBytes: 1000, maxEntries: 4});
   for (let i = 0; i < 20; i++) journal.append(`record ${i} ${'x'.repeat(40)}`);
@@ -108,7 +108,7 @@ test('log rotation bounds disk files and memory and recovers a partially written
 
 test('log write failures are visible and do not reject unobserved promises', async t => {
   const root = await mkdtemp(path.join(tmpdir(), 'fleet-log-error-'));
-  t.after(() => rm(root, {recursive: true, force: true}));
+  t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
   const blocker = path.join(root, 'file'); await writeFile(blocker, 'not a directory');
   const journal = new Journal(path.join(blocker, 'activity.jsonl'));
   journal.append('visible in memory'); await journal.flush();

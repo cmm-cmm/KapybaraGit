@@ -1,0 +1,43 @@
+name: Check
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: ['22.18.0', '24']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: git --version
+      - run: npm ci
+      - run: npm run check
+      - run: npm run package:smoke
+  minimum-git:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: git/git
+          ref: v2.38.2
+          path: .ci-git
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22.18.0'
+          cache: npm
+      - name: Build supported minimum Git
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libssl-dev libcurl4-openssl-dev libexpat1-dev zlib1g-dev
+          make -C .ci-git -j2 prefix="$RUNNER_TEMP/kapygit-git" NO_GETTEXT=YesPlease NO_TCLTK=YesPlease install
+          printf '%s\n' "$RUNNER_TEMP/kapygit-git/bin" >> "$GITHUB_PATH"
+      - run: git --version
+      - run: npm ci
+      - run: npm run check
+      - run: npm run package:smoke

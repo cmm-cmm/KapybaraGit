@@ -22,7 +22,7 @@ async function fixture(t: TestContext) {
   const root = await mkdtemp(path.join(tmpdir(), 'kapybara-protected-'));
   const remote = path.join(root, 'remote.git'), seed = path.join(root, 'seed'), local = path.join(root, 'local');
   const pool = new WorkerPool({size: 2});
-  t.after(async () => { await pool.close(); await rm(root, {recursive: true, force: true}); });
+  t.after(async () => { await pool.close(); await rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); });
   await git(root, ['init', '--bare', '--initial-branch=dev', remote]);
   await git(root, ['init', '--initial-branch=dev', seed]); await identity(seed);
   await commit(seed, 'base.txt'); await git(seed, ['remote', 'add', 'origin', remote]); await git(seed, ['push', '-u', 'origin', 'dev']);

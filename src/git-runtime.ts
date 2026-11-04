@@ -1,6 +1,13 @@
 import {spawn} from 'node:child_process';
 
 export type GitAvailability = {state: 'ready'; version: string} | {state: 'missing' | 'unavailable'; message: string};
+export const minimumGitVersion = '2.38.2';
+export function supportedGitVersion(value: string): boolean {
+  const match = /git version (\d+)\.(\d+)\.(\d+)/.exec(value);
+  if (!match) return false;
+  const [major, minor, patch] = match.slice(1).map(Number);
+  return major! > 2 || major === 2 && (minor! > 38 || minor === 38 && patch! >= 2);
+}
 
 export async function probeGit(options: {env?: NodeJS.ProcessEnv; timeoutMs?: number} = {}): Promise<GitAvailability> {
   return new Promise(resolve => {
@@ -18,7 +25,7 @@ export async function probeGit(options: {env?: NodeJS.ProcessEnv; timeoutMs?: nu
     child.on('close', code => {
       clearTimeout(timer);
       if (timedOut) resolve({state: 'unavailable', message: 'Git không phản hồi khi kiểm tra phiên bản.'});
-      else if (code === 0 && /^git version\s+\S+/.test(stdout.trim())) resolve({state: 'ready', version: stdout.trim()});
+      else if (code === 0 && /^git version\s+\S+/.test(stdout.trim())) resolve(supportedGitVersion(stdout.trim()) ? {state: 'ready', version: stdout.trim()} : {state: 'unavailable', message: `${stdout.trim()}: cần Git >= ${minimumGitVersion}. Cập nhật Git trước khi chạy.`});
       else resolve({state: 'unavailable', message: `Không thể xác nhận Git hoạt động. ${stderr.trim() || stdout.trim() || `Exit code ${code}`}`});
     });
   });
@@ -31,6 +38,6 @@ export function gitInstallInstructions(platform: NodeJS.Platform = process.platf
 }
 
 export function gitProblemLines(status: Exclude<GitAvailability, {state: 'ready'}>): string[] {
-  return [status.message, '', ...(status.state === 'missing' ? gitInstallInstructions() : ['Kiểm tra Git trong PATH và quyền thực thi của chương trình.']),
+  return [status.message, '', ...(status.state === 'missing' || status.message.includes('Cập nhật Git') ? gitInstallInstructions() : ['Kiểm tra Git trong PATH và quyền thực thi của chương trình.']),
     '', 'Kiểm tra lại bằng: git --version', 'Sau đó mở lại Kapybara Git.'];
 }

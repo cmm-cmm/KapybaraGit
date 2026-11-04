@@ -1,0 +1,109 @@
+# Kapybara Git · phím tắt
+
+Sinh từ `src/actions.ts` bằng `npm run generate`. Phím trong từng cột có thể khác nhau; Ctrl+P tìm lệnh theo màn hình hiện tại. Các tab 1–5, Esc, Ctrl+P và q được giữ cố định.
+
+| Action ID | Phím mặc định | Thao tác | Ngữ cảnh |
+| --- | --- | --- | --- |
+| `page.workspace` | `1` | Workspace | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
+| `page.graph` | `2` | Graph | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
+| `page.logs` | `3` | Logs | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
+| `page.workers` | `4` | Workers | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
+| `page.settings` | `5` | Settings | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
+| `branch.create` | `b` | Thêm branch local | graph |
+| `branch.delete` | `x` | Xóa branch local | graph |
+| `branch.rename` | `R` | Đổi tên branch local | graph |
+| `branch.info` | `i` | Upstream / worktree | graph |
+| `tag.create` | `c` | Tạo tag | graph |
+| `tag.delete` | `d` | Xóa tag local | graph |
+| `tag.push` | `p` | Push tag | graph |
+| `tag.info` | `t` | Chi tiết tag | graph |
+| `tags.list` | `T` | Danh sách tag | graph, workspace |
+| `compare.mark` | `u` | Đánh dấu ref A | graph |
+| `compare.open` | `o` | So sánh A → B | graph |
+| `history.path` | `F` | Lịch sử theo file | graph |
+| `history.workflow` | `M` | Git workflow (local) | graph |
+| `history.copy` | `y` | Sao chép SHA/tên branch | graph |
+| `history.pr` | `P` | Mở trang Pull Request | graph |
+| `diff.word` | `v` | Word diff / unified diff | commit |
+| `diff.external` | `E` | Mở difftool | commit |
+| `graph.next` | `n` | Kết quả tìm tiếp theo | graph |
+| `graph.previous` | `N` | Kết quả tìm trước | graph |
+| `graph.all` | `a` | Tất cả branch | graph |
+| `graph.mode` | `v` | Đổi loại L/R/tất cả | graph |
+| `graph.search` | `/` | Tìm trong cột | graph |
+| `app.diagnostics` | `D` | Chẩn đoán phiên | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
+| `app.custom` | `:` | Custom command (read-only) | workspace, graph |
+| `settings.export` | `x` | Xuất workspace | settings |
+| `settings.import` | `I` | Nhập workspace | settings |
+| `settings.savePreset` | `s` | Lưu preset | settings |
+| `settings.loadPreset` | `l` | Mở preset | settings |
+| `settings.keys` | `K` | Cấu hình phím | settings |
+| `settings.refresh` | `v` | Làm mới / auto-fetch | settings |
+| `settings.workers` | `w` | Số worker 1–4 | settings |
+| `settings.target` | `t` | Đích merge mặc định | settings |
+| `settings.repoTarget` | `b` | Đích merge repo | settings |
+| `settings.protected` | `p` | Nhánh được bảo vệ | settings |
+| `settings.cache` | `c` | Bật/tắt cache | settings |
+| `settings.mouse` | `m` | Bật/tắt chuột TUI | settings |
+| `settings.identity` | `d` | Danh tính Git | settings |
+| `tools.diff` | `Enter` | Xem chi tiết / mở repo | working, conflicts, stash, reflog, worktrees, submodules, tags |
+| `tools.stage` | `s` | Stage file | working, conflicts |
+| `tools.unstage` | `u` | Unstage file | working, conflicts |
+| `tools.hunk` | `h` | Chọn hunk/dòng | working |
+| `tools.commit` | `c` | Commit staged | working |
+| `tools.saveStash` | `S` | Lưu stash | working |
+| `tools.index` | `v` | Index / worktree | working |
+| `tools.conflicts` | `f` | Xung đột | working |
+| `tools.editor` | `e` | Mở editor | working, conflicts |
+| `tools.workflow` | `m` | Tiếp tục/hủy | working, conflicts |
+| `tools.stashApply` | `a` | Apply stash | stash |
+| `tools.stashPop` | `p` | Pop stash | stash |
+| `tools.stashDrop` | `d` | Drop stash | stash |
+| `tools.stashNew` | `n` | Lưu stash | stash |
+| `tools.recover` | `b` | Tạo branch phục hồi | reflog |
+| `tools.worktreeAdd` | `n` | Thêm worktree | worktrees |
+| `tools.worktreeRemove` | `d` | Xóa worktree | worktrees |
+| `tools.submoduleUpdate` | `u` | Cập nhật submodule | submodules |
+| `tools.tagDelete` | `d` | Xóa tag local | tags |
+| `tools.tagPush` | `p` | Push tag | tags |
+| `tools.search` | `/` | Tìm trong danh sách | working, conflicts, stash, reflog, worktrees, submodules, tags |
+| `tools.select` | `Space` | Chọn/bỏ file | working, conflicts |
+| `worktree.open` | `z` | Working tree | workspace, graph |
+| `stash.open` | `S` | Stash | workspace, graph |
+| `reflog.open` | `G` | Reflog / phục hồi | workspace, graph |
+| `worktrees.open` | `W` | Worktrees | workspace, graph |
+| `submodules.open` | `U` | Submodules | workspace, graph |
+| `repo.menu` | `Enter` | Menu repo | workspace |
+| `repo.merge` | `m` | Merge repo | workspace |
+| `repo.mergeChecked` | `b` | Merge các repo đã chọn | workspace |
+| `repo.mergeAll` | `B` | Merge tất cả | workspace |
+| `repo.fetchAll` | `F` | Fetch all | workspace |
+| `repo.sync` | `f` | Fetch repo | workspace |
+| `repo.add` | `a` | Thêm repo | workspace |
+| `repo.search` | `/` | Tìm repo | workspace |
+| `repo.scan` | `s` | Quét thư mục repo | workspace |
+| `repo.info` | `i` | Thông tin repo | workspace |
+| `repo.edit` | `e` | Tên và ghi chú repo | workspace |
+| `repo.target` | `t` | Đích merge repo | workspace |
+| `repo.remove` | `x` | Bỏ repo khỏi danh sách | workspace |
+| `repo.abort` | `A` | Hủy merge đang chờ | workspace |
+| `repo.connection` | `c` | Kiểm tra kết nối repo | workspace |
+| `repo.connections` | `C` | Kiểm tra mọi repo | workspace |
+| `repo.graph` | `g` | Mở Graph | workspace |
+| `repo.logs` | `L` | Log repo hiện tại | workspace |
+| `repo.allLogs` | `l` | Tất cả log | workspace |
+| `repo.workers` | `w` | Worker và hàng đợi | workspace |
+| `logs.repo` | `r` | Đổi phạm vi repo | logs |
+| `logs.level` | `v` | Đổi mức log | logs |
+| `logs.errors` | `e` | Chỉ lỗi / mọi mức | logs |
+| `logs.session` | `s` | Phiên hiện tại / tất cả | logs |
+| `logs.live` | `f` | Live / tạm dừng | logs |
+| `logs.search` | `/` | Tìm log | logs |
+| `logs.storage` | `p` | Thông tin lưu log | logs |
+| `diff.search` | `/` | Tìm file/nội dung diff | commit |
+| `diff.info` | `i` | Chi tiết commit | commit |
+| `view.refresh` | `r` | Tải lại | workspace, graph, commit, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
+| `app.commands` | `Ctrl+P` | Tìm lệnh | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
+| `app.help` | `?` | Trợ giúp | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
+| `app.back` | `Esc` | Quay lại | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
+| `app.quit` | `q` | Thoát | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |

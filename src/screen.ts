@@ -8,7 +8,30 @@ const rgb: Record<number, number[]> = {22: [16, 47, 39], 24: [24, 59, 84], 52: [
   231: [245, 249, 255], 236: [22, 34, 54], 238: [35, 49, 73], 240: [47, 64, 91], 243: [93, 111, 143], 245: [134, 153, 185], 253: [219, 230, 247]};
 const fg = (n: number) => colored ? rgb[n] ? `\x1b[38;2;${rgb[n].join(';')}m` : `\x1b[38;5;${n}m` : '';
 const bg = (n: number) => colored ? rgb[n] ? `\x1b[48;2;${rgb[n].join(';')}m` : `\x1b[48;5;${n}m` : '';
-export const canvas = colored ? `\x1b[0m${bg(234)}${fg(253)}` : '';
+export let canvas = colored ? `\x1b[0m${bg(234)}${fg(253)}` : '';
+const originalPalette = structuredClone(rgb);
+export interface RenderingOptions {theme?: 'dark' | 'light' | 'contrast'; sidePanelPercent?: number; wrapDiff?: boolean}
+export const rendering: RenderingOptions = {};
+export function setRendering(options: RenderingOptions = {}) {
+  Object.assign(rendering, {theme: options.theme || 'dark', sidePanelPercent: options.sidePanelPercent, wrapDiff: options.wrapDiff === true});
+  Object.assign(rgb, structuredClone(originalPalette));
+  if (rendering.theme === 'light') Object.assign(rgb, {22: [210, 240, 222], 24: [205, 225, 250], 52: [255, 220, 228], 81: [0, 90, 115], 111: [30, 75, 155], 121: [0, 110, 60], 147: [110, 50, 175], 210: [165, 25, 60], 222: [140, 85, 0], 231: [12, 24, 44], 234: [250, 251, 255], 235: [245, 248, 253], 236: [227, 236, 249], 238: [220, 229, 242], 240: [150, 170, 200], 243: [85, 105, 135], 245: [60, 80, 110], 253: [24, 35, 55]});
+  if (rendering.theme === 'contrast') Object.assign(rgb, {234: [0, 0, 0], 235: [8, 8, 12], 240: [150, 165, 195], 243: [150, 165, 195], 245: [210, 220, 240], 253: [255, 255, 255]});
+  canvas = colored ? `\x1b[0m${bg(234)}${fg(253)}` : '';
+}
+export function panelWidth(size: number, fraction: number, minimum: number, maximum = size - minimum - 1): number {
+  return Math.max(minimum, Math.min(rendering.sidePanelPercent ? size - minimum - 1 : maximum, Math.floor(size * (rendering.sidePanelPercent ? rendering.sidePanelPercent / 100 : fraction))));
+}
+export function wrapText(value: string, size: number, limit: number): string[] {
+  const rows: string[] = []; let row = '', used = 0;
+  for (const char of safe(value)) {
+    const cells = charWidth(char);
+    if (used + cells > size && row) { rows.push(row); row = ''; used = 0; if (rows.length >= limit) return rows; }
+    row += char; used += cells;
+  }
+  if (row || !rows.length) rows.push(row);
+  return rows.slice(0, limit);
+}
 const tint = (n: number, s: string) => `${fg(n)}${s}${fg(253)}`;
 export const color = {
   blue: (s: string) => tint(111, s),

@@ -95,9 +95,9 @@ test('footer shortcuts stay grouped with moderate gaps and matching click target
 });
 
 test('footer actions flow from the left and wrap with correct click targets after resize', async () => {
-  for (const size of [72, 88, 108, 158]) for (const inModal of [false, true]) {
+  for (const size of [72, 88, 108, 158]) for (const [inModal, graph] of [[false, false], [true, false], [true, true]]) {
     const calls: string[] = [], map = new MouseMap(async key => { calls.push(key); });
-    const items = footerActions(inModal), rows = flowButtons(items, size, map.at(0, 20)).map(plain);
+    const items = footerActions(inModal!, graph), rows = flowButtons(items, size, map.at(0, 20)).map(plain);
     assert(rows.every(row => width(row) <= size && row.startsWith(' ')));
     for (const item of items) {
       const marker = ` ${item.key}  ${item.label}`;
@@ -108,6 +108,7 @@ test('footer actions flow from the left and wrap with correct click targets afte
     }
     assert.deepEqual(calls, items.map(item => item.key));
     if (!inModal) assert(items.some(item => item.key === 'F' && item.label === 'Fetch all'));
+    if (graph) assert.deepEqual(items.slice(0, 6).map(item => item.key), ['b', 'x', 'c', 'd', 'p', 't']);
   }
   assert(flowButtons(footerActions(false), 72).length > flowButtons(footerActions(false), 158).length);
 });
@@ -135,8 +136,14 @@ test('tab hit areas match both compact and full headers after resize', async () 
     const x = plain(lines[1]!).indexOf('5 Settings');
     await map.dispatch({x, y: 1, scroll: 0});
     assert.deepEqual(calls, ['5']);
-    assert(plain(lines[1]!).includes('3 Graph'));
+    assert(plain(lines[1]!).includes('2 Graph'));
+    assert(plain(lines[1]!).includes('3 Logs'));
     assert(plain(lines[1]!).includes('4 Workers'));
+    for (const [label, key] of [['2 Graph', '2'], ['3 Logs', '3']]) {
+      const x = plain(lines[1]!).indexOf(label!);
+      await map.dispatch({x, y: 1, scroll: 0});
+      assert.equal(calls.at(-1), key);
+    }
   }
 });
 

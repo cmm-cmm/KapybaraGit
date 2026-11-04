@@ -6,7 +6,7 @@ import path from 'node:path';
 import {cachePath, loadStatusCache, saveStatusCache} from '../src/cache.ts';
 
 test('status cache restores only configured repositories and expires after a day', async t => {
-  const root = await mkdtemp(path.join(tmpdir(), 'kapybara-cache-')); t.after(() => rm(root, {recursive: true, force: true}));
+  const root = await mkdtemp(path.join(tmpdir(), 'kapybara-cache-')); t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
   const config = path.join(root, 'config.json');
   const snapshot = {path: '/api', branch: 'dev', dirty: 0, operation: '', branches: [{name: 'dev', sha: 'a'.repeat(40), upstream: '', current: true, ahead: 0, behind: 0}], remotes: []};
   await saveStatusCache(config, new Map([['/api', snapshot]]), ['/api']);
@@ -17,7 +17,7 @@ test('status cache restores only configured repositories and expires after a day
 });
 
 test('missing, corrupt, future and malformed caches never prevent startup', async t => {
-  const root = await mkdtemp(path.join(tmpdir(), 'kapybara-cache-invalid-')); t.after(() => rm(root, {recursive: true, force: true}));
+  const root = await mkdtemp(path.join(tmpdir(), 'kapybara-cache-invalid-')); t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
   const config = path.join(root, 'config.json');
   assert.equal((await loadStatusCache(config, ['/api'])).size, 0);
   for (const data of ['{invalid', JSON.stringify({version: 9}), JSON.stringify({version: 1, repos: {'/api': {savedAt: new Date().toISOString(), status: {path: '/api', branches: 'bad'}}}}),

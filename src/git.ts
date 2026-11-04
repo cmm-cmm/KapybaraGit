@@ -14,34 +14,42 @@ export class GitError extends Error {
   }
 }
 
-export async function git(cwd: string, args: string[], timeout = 120_000, maxOutput = 100_000, overflow: 'tail' | 'error' = 'tail'): Promise<string> {
+export interface GitOptions {input?: string; env?: Record<string, string>; raw?: boolean}
+const metrics = {count: 0, totalMs: 0, failed: 0};
+export function gitMetrics() { return {...metrics}; }
+export async function git(cwd: string, args: string[], timeout = 120_000, maxOutput = 100_000, overflow: 'tail' | 'error' = 'tail', options: GitOptions = {}): Promise<string> {
+  const started = performance.now(); metrics.count++;
   return new Promise((resolve, reject) => {
     const child = spawn('git', args, {
-      cwd, shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
-      env: {...process.env, GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true', GIT_MERGE_AUTOEDIT: 'no', LC_ALL: 'C'},
+      cwd, shell: false, windowsHide: true, stdio: [options.input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+      env: {...process.env, GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true', GIT_MERGE_AUTOEDIT: 'no', LC_ALL: 'C', ...options.env},
     });
     let out = '', err = '', timedOut = false, tooLarge = false;
+    child.stdout!.setEncoding('utf8'); child.stderr!.setEncoding('utf8');
+    if (options.input !== undefined) { child.stdin!.on('error', () => {}); child.stdin!.end(options.input); }
     const timer = setTimeout(() => { timedOut = true; child.kill('SIGTERM'); }, timeout);
     timer.unref();
-    child.stdout.on('data', data => {
+    child.stdout!.on('data', data => {
       if (tooLarge) return;
       const next = out + String(data);
       if (overflow === 'error' && next.length > maxOutput) { tooLarge = true; child.kill('SIGTERM'); return; }
       out = next.slice(-maxOutput);
     });
-    child.stderr.on('data', data => { err = (err + String(data)).slice(-maxOutput); });
+    child.stderr!.on('data', data => { err = (err + String(data)).slice(-maxOutput); });
     child.on('error', error => { clearTimeout(timer); reject(error); });
     child.on('close', code => {
       clearTimeout(timer);
+      metrics.totalMs += performance.now() - started;
+      if (code !== 0 || timedOut || tooLarge) metrics.failed++;
       if (tooLarge) { reject(new GitError(args, 'Nội dung vượt giới hạn hiển thị. Chọn phạm vi nhỏ hơn hoặc xem file bằng Git.')); return; }
-      if (code === 0 && !timedOut) resolve(out.trimEnd());
+      if (code === 0 && !timedOut) resolve(options.raw ? out : out.trimEnd());
       else reject(new GitError(args, timedOut ? `Git timeout; inspect repository before retrying.\n${err}` : `${err}\n${out}`, code));
     });
   });
 }
 
 export interface Branch {name: string; sha: string; upstream: string; ahead: number; behind: number; current: boolean}
-export interface RepoStatus {path: string; branch: string; dirty: number; operation: string; branches: Branch[]; remotes: string[]}
+export interface RepoStatus {path: string; branch: string; dirty: number; operation: string; branches: Branch[]; remotes: string[]; readAt?: string}
 export interface MergePlan {path: string; target: string; targetSha: string; sources: {name: string; sha: string; commits: number}[]; protectedBranches?: string[]}
 export type Log = (message: string, repo?: string) => void;
 export interface Connection {checkedAt: string; remotes: {name: string; online: boolean; latencyMs: number; error?: string}[]}
@@ -97,7 +105,7 @@ export async function status(cwd: string): Promise<RepoStatus> {
     git(cwd, ['for-each-ref', '--format=%(refname)%09%(objectname)%09%(upstream)%09%(upstream:track,nobracket)', 'refs/heads/']),
     git(cwd, ['remote']), operation(cwd),
   ]);
-  return {path: cwd, branch: branch || '(detached)', dirty: porcelain.split('\0').filter(Boolean).length,
+  return {path: cwd, branch: branch || '(detached)', dirty: porcelain.split('\0').filter(Boolean).length, readAt: new Date().toISOString(),
     operation: op, remotes: remotes.split('\n').filter(Boolean),
     branches: refs.split('\n').filter(Boolean).map(line => {
       const [ref, sha, upstreamRef, track = ''] = line.split('\t');

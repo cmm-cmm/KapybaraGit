@@ -8,7 +8,19 @@
 
 ## Chạy ứng dụng
 
-Yêu cầu **Node.js ≥ 22.18**, npm, Git và terminal hỗ trợ ANSI/UTF-8, tối thiểu 74 × 26 ký tự. Nên dùng cửa sổ 110 × 36 trở lên. Phiên bản ứng dụng hiển thị cạnh tên Kapybara Git và dùng chung giá trị với `--version`.
+Yêu cầu **Node.js ≥ 22.18**, **Git ≥ 2.38.2**, npm và terminal hỗ trợ ANSI/UTF-8, tối thiểu 74 × 26 ký tự. Nên dùng cửa sổ 110 × 36 trở lên. Phiên bản ứng dụng hiển thị cạnh tên Kapybara Git và dùng chung giá trị với `--version`.
+
+Tên ứng dụng là **Kapybara Git**, lệnh gọi là **`kapygit`**. Đăng ký lệnh từ thư mục dự án:
+
+```powershell
+npm link
+kapygit --color
+kapygit --help
+kapygit --version
+kapygit "D:\projects\my-repo"
+```
+
+`npm link` liên kết lệnh tới mã nguồn hiện tại; sau đó có thể gọi `kapygit` từ thư mục khác. Nếu terminal chưa nhận lệnh, mở lại terminal và kiểm tra thư mục `npm prefix -g` đã nằm trong PATH. Cũng có thể chạy trực tiếp từ mã nguồn:
 
 ```bash
 cd kapybara-git
@@ -17,7 +29,9 @@ npm start -- --color
 
 Trên Windows, nhấp đúp `run.bat` để mở chương trình với màu sắc. Script luôn chạy từ thư mục dự án; cũng có thể dùng `.\run.bat "D:\projects\my-repo"` trong terminal để mở kèm repo. Nhấn `q` để thoát.
 
-Ứng dụng không có dependency runtime, chạy trực tiếp TypeScript bằng Node. Dependencies phát triển đã được cài trong workspace này. Trên máy khác, dùng `npm ci` nếu muốn chạy typecheck và kiểm thử.
+Ứng dụng không có dependency runtime. Khi chạy mã nguồn, launcher dùng TypeScript trực tiếp bằng Node; gói cài đặt dùng JavaScript đã biên dịch để chạy được trong `node_modules`. Dùng `npm ci` để cài công cụ phát triển, typecheck và kiểm thử.
+
+Để tạo gói cài đặt: chạy `npm pack`, rồi `npm install -g ./kapybara-git-1.0.0.tgz`. Bước `prepack` tự kiểm tra kiểu, sinh tài liệu/schema và build. Gỡ lệnh bằng `npm uninstall -g kapybara-git`. `npm run package:smoke` tự tạo/cài gói vào thư mục tạm và chạy kiểm thử TUI, không thay đổi bản cài global đang dùng.
 
 Giao diện dùng nền navy, điểm nhấn cyan/tím, thẻ tổng quan, vùng đang chọn được tô nền và màu riêng cho trạng thái Git. Logo chữ **Kapybara Git** in đậm trên một dòng: “Kapybara” chuyển sắc cyan → xanh dương → tím → hồng, “Git” nổi bật bằng vàng ấm. Khung dùng viền nét liền, góc vuông; tiêu đề nằm bên trong để không ngắt đường viền. Phần thông tin repo và nhánh dùng chung đường phân cách. Cửa sổ nhỏ tự chuyển sang header gọn. `--color` bật màu ngay cả khi môi trường đặt `NO_COLOR`; `--no-color` chạy đơn sắc. Có thể mở log bằng `npm run logs -- --color`.
 
@@ -42,9 +56,9 @@ Danh sách repo, tên hiển thị, ghi chú, thời điểm thêm và lần syn
 
 | Phím | Chức năng |
 | --- | --- |
-| `1`, `2`, `3`, `4`, `5` | Chuyển nhanh Workspace / Logs / Graph / Workers / Settings |
+| `1`, `2`, `3`, `4`, `5` | Chuyển nhanh Workspace / Graph / Logs / Workers / Settings |
 | `,` | Mở Settings |
-| `Ctrl+P` | Mở menu lệnh chung; dùng ↑↓ và Enter để thực hiện |
+| `Ctrl+P` | Tìm lệnh theo ngữ cảnh; gõ tên, dùng ↑↓ và Enter; hiển thị lý do thao tác bị chặn |
 | `Enter` | Mở menu thao tác cho repo đang chọn |
 | `Tab`, `←`, `→` | Chuyển cột repo / nhánh |
 | `↑`, `↓`, `j`, `k` | Di chuyển |
@@ -119,6 +133,10 @@ Cấu hình ứng dụng và ngữ cảnh từng repo tự lưu vào tệp cấu
 
 Cache nằm cạnh cấu hình (`config.json.cache.json`), dùng dữ liệu tối đa 24 giờ để hiển thị nhanh lúc khởi động, sau đó đọc lại Git thực tế. Cache hỏng hoặc hết hạn được bỏ qua. Cache chỉ phục vụ hiển thị; fetch/preview/merge vẫn đọc và kiểm tra Git mới, gồm working tree và SHA của các nhánh trước khi merge.
 
+Trong Settings ứng dụng: **`x`** xuất workspace, **`I`** nhập sau khi kiểm tra và xác nhận, **`s`** lưu preset có tên, **`l`** tải preset, **`K`** đổi phím theo action ID và kiểm tra trùng. Tệp xuất giữ thiết lập ứng dụng/ngữ cảnh repo, không chứa Git identity, credential hay cache kết nối. Bảng [phím tắt](docs/keybindings.md) ghi phím mặc định; [JSON schema](schema/config.schema.json) hỗ trợ chỉnh cấu hình bằng editor.
+
+Nhấn **`v`** mở thiết lập nâng cao: tự refresh **15 giây** mặc định (`0` tắt, hoặc 5–300); auto-fetch mặc định **tắt** (`0`, hoặc 30–3600 giây); theme `dark`/`light`/`contrast`; chiều rộng panel 20–45%; wrap diff. Auto-fetch chỉ cập nhật remote refs. Dữ liệu có thời điểm đọc, refresh giữ mục đang chọn và giữ dữ liệu cũ khi lỗi. Worker gộp lượt đọc trùng, ưu tiên repo đang xem và tuần tự hóa thao tác cùng repo.
+
 ![Danh sách repo và cấu hình ứng dụng](docs/workspace-settings.png)
 
 ### Git user.name và user.email
@@ -160,13 +178,27 @@ Sau khi cài, kiểm tra bằng `git --version` rồi mở lại ứng dụng. �
 
 ## Git graph, branch và chi tiết commit
 
-Nhấn **`g` hoặc `3`** từ repo đang chọn. Bên trái là branch local (`L`), remote (`R`), nhánh hiện tại (`HEAD`) và tùy chọn tất cả branch. Bên phải là các lane có màu, node commit `●`, merge commit `◆`, SHA, nhãn branch/tag và message. Khi cửa sổ đủ cao, phần xem nhanh phía dưới hiển thị tác giả, ngày, parents và refs của commit đang chọn.
+Nhấn **`g` hoặc `2`** từ repo đang chọn. Bên trái là branch local (`L`, cyan), remote (`R`, tím), local/remote đồng nhất (`L/R`), nhánh hiện tại (`HEAD`) và tùy chọn tất cả branch. **Mỗi chữ luôn có màu riêng: L cyan, R tím, kể cả trong dòng gộp L/R**; tên nhánh đồng nhất có màu xanh lá. Màu được giữ cả trên dòng đang chọn. Bên phải là các lane có màu, node commit `●`, merge commit `◆`, SHA, nhãn branch/tag và message. Tag có nhãn **`tag:tên` màu vàng**, tách màu với nhánh. Một commit có nhiều tag sẽ hiển thị đầy đủ các tên trong dữ liệu; tên dài có thể rút gọn theo chiều rộng màn hình.
+
+**Quản lý branch local:** nhấn **`b`** hoặc click **Thêm branch**. Khi focus ở cột branch, branch mới bắt đầu từ tip của branch được chọn; khi focus ở lịch sử, dùng commit đang chọn. Nhập tên, xem SHA gốc rồi nhấn `y` để tạo. Ứng dụng không checkout, không ghi đè nhánh có sẵn và không tự push. Branch mới xuất hiện trong danh sách sau khi tải lại.
+
+Nhấn **`x`** hoặc click **Xóa branch local** để xóa nhánh local đang chọn; tại dòng “Tất cả branch”, một menu cho phép chọn nhánh. Dòng `L/R` chỉ xóa phần local, giữ nguyên nhánh remote; dòng chỉ có `R` không thể xóa bằng nút này. Cần `y` xác nhận. `main`, `master` và các tên bảo vệ trong Settings không thể tạo/xóa; Git cũng chặn xóa nhánh đang checkout, đang dùng ở worktree khác hoặc chưa được merge vào upstream/HEAD. Không có force-delete. Nếu xóa nhánh đang dùng làm bộ lọc Graph, ứng dụng trở về phạm vi tất cả để tiếp tục duyệt.
+
+Khung xem nhanh hiển thị các tag của commit đang chọn. Nhấn **`t`** để xem tên, ref, SHA commit, loại tag (lightweight/annotated), người tạo, thời gian và tóm tắt chú thích nếu có. Tìm commit bằng `/` cũng nhận tên tag. Thao tác này chỉ đọc Git.
+
+Các nút **Tạo tag**, **Xóa tag local**, **Push tag** nằm ở menu cuối Graph và dùng được bằng chuột. Chọn commit rồi nhấn **`c`**, nhập tên tag và chú thích: bỏ trống chú thích để tạo lightweight tag, nhập nội dung để tạo annotated tag không ký. Nhấn **`d`** để chọn tag của commit và xóa ở local; tag trên remote vẫn còn. Nhấn **`p`** để chọn tag rồi chọn remote; màn hình xác nhận hiển thị cả các địa chỉ push. Nếu commit có nhiều tag, danh sách cho phép chọn đúng tag cần thao tác.
+
+Tạo/xóa/push đều có preview và yêu cầu **`y` xác nhận**; `Esc` hoặc chuột phải để hủy. Sau thao tác, Graph tự tải lại và giữ commit đang chọn nếu còn trong phạm vi. Push chỉ gửi tag đã chọn, không force, không gửi branch hoặc tag khác; tag trùng tên ở remote với nội dung khác sẽ báo lỗi. Tag local đã thay đổi sau khi mở Graph cũng bị từ chối xóa/push cho đến khi tải lại. Repo có thay đổi chưa commit vẫn quản lý tag được vì thao tác không sửa HEAD, branch, index hoặc working tree.
 
 Ở bộ lọc **ALL**, local và upstream remote trỏ tới cùng SHA được gộp thành một dòng **`L/R`**. Remote cùng tên ở nơi khác cũng được gộp khi đã khớp; nếu upstream chưa khớp, các dòng vẫn giữ riêng. Khi local chưa đặt upstream, chỉ ghép remote có đúng tên nhánh và SHA. Vẫn tìm được dòng gộp bằng tên remote, ví dụ `origin/dev`. Bộ lọc Local/Remote giữ riêng từng loại; làm mới giữ đúng nhánh đang chọn khi các dòng gộp hoặc tách.
 
 [Xem trước danh sách Graph với nhánh local/remote đồng nhất](docs/graph-branches.png).
 
-Chọn branch rồi Enter để chỉ xem lịch sử nhánh đó. Dùng Tab chuyển sang graph, ↑↓ chọn commit và Enter mở **trình xem commit/file diff**. Các màn hình này chỉ đọc: chọn branch không checkout, không thay đổi HEAD hay working tree, kể cả repo đang có thay đổi chưa commit. Header được thu gọn khi đọc graph/diff để dành diện tích cho lịch sử và code.
+Trong Graph, **`R`** đổi tên branch local sau preview, **`i`** xem upstream/worktree, **`T`** mở danh sách tag có tìm kiếm. Branch đang checkout, đang dùng tại worktree khác, tên bảo vệ hoặc tên đích đã tồn tại sẽ bị chặn đổi tên.
+
+Để so sánh: chọn mốc A rồi **`u`**, chọn B rồi **`o`** để xem `A → B`, danh sách file và diff. Ref được chốt thành SHA trước khi đọc; hỗ trợ rename, binary và đường dẫn có khoảng trắng. **`F`** lọc lịch sử theo đường dẫn file; để trống để bỏ lọc. Trong trình xem diff, **`v`** bật word diff, **`E`** mở Git difftool đã cấu hình. Các thao tác duyệt không checkout.
+
+Chọn branch rồi Enter để chỉ xem lịch sử nhánh đó. Dùng Tab chuyển sang graph, ↑↓ chọn commit và Enter mở **trình xem commit/file diff**. Duyệt branch/commit/diff chỉ đọc dữ liệu: chọn branch không checkout, không thay đổi HEAD hay working tree, kể cả repo đang có thay đổi chưa commit. Thao tác ghi branch/tag chỉ chạy sau xác nhận riêng. Header được thu gọn khi đọc graph/diff để dành diện tích cho lịch sử và code.
 
 | Phím trong Git graph | Chức năng |
 | --- | --- |
@@ -181,6 +213,12 @@ Chọn branch rồi Enter để chỉ xem lịch sử nhánh đó. Dùng Tab chu
 | `PageUp`/`PageDown`, `Home`/`End` | Di chuyển nhanh |
 | `+` | Tải thêm lịch sử: ban đầu 200, tối đa 1.000 commit |
 | `r` | Tải lại, giữ commit đang chọn khi còn trong phạm vi |
+| `t` | Xem thông tin các tag gắn với commit đang chọn |
+| `c` | Tạo tag tại commit đang chọn; nhập tên và chú thích tùy chọn |
+| `d` | Chọn và xóa tag local của commit đang chọn |
+| `p` | Chọn tag và remote để push tag |
+| `b` | Tạo branch local từ branch hoặc commit đang chọn theo cột focus |
+| `x` | Xóa branch local đang chọn; ở dòng tất cả mở menu chọn nhánh |
 | `?` | Trợ giúp riêng cho graph |
 | `Esc` | Quay lại workspace |
 
@@ -231,7 +269,7 @@ Trong lúc tạm dừng hiển thị, ứng dụng vẫn tiếp tục ghi log xu
 
 ## Worker và kết nối Git
 
-Ứng dụng mặc định tạo **2 worker thread trong phiên TUI**, điều chỉnh được **1–4** trong Settings, nhận các job kiểm tra kết nối, fetch/sync, lập kế hoạch merge, merge, abort, graph, commit, file diff và cấu hình danh tính Git. Các job trên cùng một repo chạy tuần tự; các repo khác nhau có thể được kiểm tra đồng thời. `w` hiển thị thread ID, heartbeat, trạng thái `STARTING`/`IDLE`/`BUSY`/`FAILED`, thời gian chạy, bước hiện tại và trạng thái từng job `QUEUED`/`RUNNING`/`SUCCESS`/`FAILED`.
+Ứng dụng mặc định tạo **2 worker thread trong phiên TUI**, điều chỉnh được **1–4** trong Settings, nhận các job kiểm tra kết nối, fetch/sync, lập kế hoạch merge, merge, abort, graph, tạo/xóa/push tag, commit, file diff và cấu hình danh tính Git. Các job trên cùng một repo chạy tuần tự; các repo khác nhau có thể được kiểm tra đồng thời. `w` hiển thị thread ID, heartbeat, trạng thái `STARTING`/`IDLE`/`BUSY`/`FAILED`, thời gian chạy, bước hiện tại và trạng thái từng job `QUEUED`/`RUNNING`/`SUCCESS`/`FAILED`.
 
 Kết nối remote được kiểm tra bằng `git ls-remote`, timeout 15 giây cho mỗi remote. Danh sách hiển thị `online`, `offline`, `local`, `đang kiểm tra` hoặc `lỗi repo`; màn hình `i` cho biết thời điểm kiểm tra và lỗi chi tiết. Đây là kiểm tra quyền đọc remote, không xác nhận quyền push. Tác vụ không yêu cầu đăng nhập qua prompt; dùng credential helper/SSH agent đã cấu hình.
 
@@ -250,15 +288,44 @@ Fast-forward các nhánh không đang checkout dùng `git update-ref` kèm kiể
 
 **Sync thực sự cập nhật các nhánh local trước khi mở preview.** Đóng preview không hoàn tác bước sync. Batch chạy tuần tự; khi một repo lỗi, các repo đã đồng bộ/merge thành công trước đó được giữ nguyên.
 
-Sau khi merge, repo ở lại nhánh đích. Ứng dụng không tự push, không stash, không rebase và không force-reset. Không chạy thao tác Git ghi dữ liệu từ ứng dụng khác vào cùng repo khi tác vụ đang chạy. Git hooks của repo vẫn chạy bình thường. Git dùng credential helper/SSH agent hiện có; terminal prompt bị tắt để tránh treo TUI. Chỉ thêm repo mà bạn tin cậy.
+Sau khi merge, repo ở lại nhánh đích. Luồng sync/merge không tự push, stash, rebase hoặc force-reset. Không chạy thao tác Git ghi dữ liệu từ ứng dụng khác vào cùng repo khi tác vụ đang chạy. Git hooks của repo vẫn chạy bình thường. Git dùng credential helper/SSH agent hiện có; terminal prompt bị tắt để tránh treo TUI. Chỉ thêm repo mà bạn tin cậy.
 
 ## Xử lý xung đột
 
 Ứng dụng dừng ngay khi merge bị xung đột, giữ trạng thái Git và hiển thị các tệp cần xử lý. Toàn bộ batch còn lại sẽ dừng.
 
 - Chọn repo báo `MERGE_HEAD`, nhấn `A`, rồi `y` để hủy merge đang chờ. Các merge thành công trước đó vẫn được giữ.
-- Hoặc thoát ứng dụng, chỉnh sửa tệp xung đột, chạy `git add` và `git commit`, rồi mở lại ứng dụng.
+- Hoặc nhấn `z` mở working tree, `f` mở danh sách xung đột, `e` sửa file bằng editor, `s` stage file đã giải quyết, rồi `m` chọn tiếp tục workflow. Có thể xử lý bằng Git bên ngoài và tải lại bằng `r`.
 - Nếu local/remote phân kỳ, xử lý bằng Git theo quy trình của dự án trước khi đồng bộ lại.
+
+## Working tree và workflow nâng cao
+
+Từ Workspace hoặc Graph, dùng **`z`** mở working tree, **`S`** stash, **`G`** reflog, **`W`** worktrees, **`U`** submodules, **`T`** tags. Mỗi danh sách hỗ trợ `/` tìm kiếm, Enter xem chi tiết và Esc/chuột phải trở về đúng màn hình trước.
+
+![Working tree với danh sách file và diff](docs/working-tree.png)
+
+| Ngữ cảnh | Thao tác |
+| --- | --- |
+| Working tree | `Space` chọn nhiều file; `s` stage, `u` unstage file đã chọn hoặc file hiện tại; `v` đổi diff working tree/index |
+| Stage từng phần | `h` chọn hunk, xem số dòng rồi stage toàn hunk hoặc dải dòng thay đổi; binary/untracked dùng stage file |
+| Commit | `c` nhập message, xem preview rồi `y`; chỉ commit phần staged, giữ Git hooks |
+| Stash | Trong working tree dùng `S` lưu stash; trong danh sách: `n` lưu, `a` apply, `p` pop, `d` drop sau xác nhận |
+| Reflog | Enter xem commit; `b` tạo branch phục hồi từ SHA đã chọn, không reset working tree |
+| Worktrees | Enter mở repo tương ứng, `n` tạo, `d` xóa sau kiểm tra; chặn worktree chính/đang mở/khóa/protected hoặc có file thay đổi, kể cả file ignored |
+| Submodules | Enter mở như repo; `u` cập nhật submodule đã chọn, không cập nhật đệ quy hoặc ghi đè dữ liệu chưa lưu |
+
+Trong Graph, **`M`** mở cherry-pick, revert, rebase, squash/fixup hoặc bisect theo commit được chọn. Preview liệt kê commit/file bị ảnh hưởng, kiểm tra lại HEAD và dữ liệu trước khi thực hiện. Rebase/squash/fixup chỉ nhận lịch sử tuyến tính và từ chối đoạn có merge commit. Trong working tree/xung đột, **`m`** chọn continue/skip/abort hoặc đánh dấu good/bad/skip/reset bisect. Xung đột giữ trạng thái Git để xử lý; pop stash lỗi không tự xóa stash. Không có reset hard, force push hoặc tự retry thao tác ghi.
+
+Các thao tác ghi branch/index/working tree đều chặn `main`, `master` và danh sách bảo vệ bổ sung. Đọc diff hoặc chọn commit không stage/checkout/stash. Preview cũ bị từ chối khi trạng thái Git thay đổi. Reflog không bảo đảm khôi phục mọi nội dung chưa commit hoặc đảo ngược thao tác remote.
+
+## Công cụ tùy chọn và chẩn đoán
+
+- Trong working tree/xung đột, `e` dùng executable từ `KAPYGIT_EDITOR` (đường dẫn chương trình, không kèm đối số), mặc định Notepad trên Windows hoặc vi trên Unix. `E` trong diff dùng `git difftool`; cài/cấu hình công cụ trước khi dùng.
+- Trong Graph, `y` sao chép SHA bằng clipboard hệ điều hành; `P` mở trang tạo GitHub PR theo remote/branch, không tự tạo PR hoặc push.
+- `:` trong Workspace/Graph mở custom command. Cấu hình `customCommands` nhận `name`, `executable: "git"`, `args` và `contexts`; hỗ trợ `{sha}`, `{branch}`, `{path}`. Chỉ cho phép nhóm lệnh đọc đã kiểm tra như status/log/show/diff/branch listing; không chạy shell hoặc script tùy ý.
+- `D` xem chẩn đoán phiên: số lệnh Git, thời gian job/Git, bộ nhớ và trạng thái worker. `kapygit --diagnostics` xuất JSON môi trường không mở TUI. Log che credential trong URL, token và Authorization.
+
+Menu báo khi thiếu công cụ; clipboard/editor/trình duyệt không bắt buộc để dùng Git local. Theme, keybinding hoặc tích hợp không bỏ qua preview và chính sách bảo vệ.
 
 ## Cấu hình và kiểm thử
 
@@ -286,8 +353,15 @@ Log có cấu trúc **JSONL** nằm cạnh cấu hình: cấu hình `config.json
 ```bash
 npm ci
 npm run check
+npm run package:smoke
 ```
+
+`npm run generate` sinh lại schema và cheatsheet từ định nghĩa ứng dụng. `npm run build` tạo JavaScript phân phối; không cần build khi chạy mã nguồn. `npm run benchmark -- --out docs/benchmark.md` đo Graph/render/worker trên repo tổng hợp; xem [số đo và môi trường](docs/benchmark.md). Có thể dùng `node --cpu-prof src/cli.ts --color` để profile phiên riêng.
+
+CI cấu hình Windows/Linux với Node 22.18/24 và job Git 2.38.2; workflow đóng gói chỉ tạo artifact sau kiểm tra, không tự publish. E2E gửi phím/chuột vào tiến trình CLI, chờ busy/idle rồi kiểm tra cả màn hình và trạng thái Git, gồm hủy xác nhận và chuyển tab khi job đang chạy.
 
 Kiểm thử tích hợp tạo bare remote, clone, commit và worktree trong thư mục tạm. Bao gồm Git/merge, metadata/log, worker, graph, commit/diff, cấu hình danh tính Global/Local/include, tính kế thừa và trường hợp không có Git hoặc Git không chạy được. Các kiểm thử cấu hình global dùng `GIT_CONFIG_GLOBAL` trỏ tới tệp tạm trong tiến trình riêng, không sửa cấu hình global thật của người chạy. Không cần tài khoản GitHub hoặc kết nối mạng để chạy tests.
 
 Mã nguồn: `src/git.ts` xử lý Git, `src/git-graph.ts` đọc graph/commit/diff, `src/git-identity.ts` quản lý tên/email, `src/git-runtime.ts` kiểm tra Git; `src/store.ts` lưu thông tin repo; `src/journal.ts` lưu log; `src/pool.ts`, `src/worker.ts`, `src/work.ts` điều phối worker; `src/screen.ts`, `src/views.ts` và các tệp `*-view.ts` dựng giao diện; `src/cli.ts` điều khiển TUI.
+
+Xem [changelog](CHANGELOG.md), [phím tắt](docs/keybindings.md) và [đề xuất cải tiến tham khảo LazyGit](docs/de-xuat-cai-tien-lazygit.md), gồm checklist triển khai P0–P2, bằng chứng kiểm tra và các bước nghiệm thu còn mở.

@@ -1,9 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 import {GraphBrowser, renderGraph} from '../src/graph-view.ts';
 import type {GraphBranch, GraphData} from '../src/git-graph.ts';
 import {MouseMap} from '../src/mouse.ts';
-import {plain, width} from '../src/screen.ts';
+import {color, plain, width} from '../src/screen.ts';
 
 function branch(name: string, kind: 'local' | 'remote', sha: string, upstream = '', remote?: string): GraphBranch {
   return {ref: `refs/${kind === 'local' ? 'heads' : 'remotes'}/${name}`, name, kind, sha, upstream, remote, current: kind === 'local' && name === 'dev', ahead: 0, behind: 0};
@@ -73,4 +75,37 @@ test('untracked matching names and renamed upstreams group without confusing bra
   assert.equal(options.find(option => option.name === 'feature/auth')?.remotes?.length, 1);
   assert.equal(options.find(option => option.name === 'auth')?.remotes?.length, 0);
   assert.equal(options.find(option => option.name === 'deploy')?.remotes?.[0]?.name, 'origin/release');
+});
+
+test('L stays cyan and R stays violet even on selected synchronized rows and when NO_COLOR is set', async () => {
+  const branches = [branch('dev', 'local', 'a', 'origin/dev'), branch('origin/dev', 'remote', 'a', '', 'origin'),
+    branch('local-only', 'local', 'b'), branch('origin/remote-only', 'remote', 'c', '', 'origin'),
+    branch('main', 'local', 'a', 'origin/main'), branch('origin/main', 'remote', 'a', '', 'origin'), branch('release', 'local', 'a'), branch('origin/master', 'remote', 'a', '', 'origin')];
+  const script = `
+    import assert from 'node:assert/strict';
+    import {GraphBrowser, renderGraph} from ${JSON.stringify(new URL('../src/graph-view.ts', import.meta.url).href)};
+    import {color, plain, width} from ${JSON.stringify(new URL('../src/screen.ts', import.meta.url).href)};
+    assert.notEqual(color.cyan('L'), color.violet('L'));
+    const browser = new GraphBrowser(${JSON.stringify(data(branches))});
+    for (const [name, tint] of [['dev', color.green], ['local-only', color.cyan], ['origin/remote-only', color.violet], ['main', color.yellow], ['release', color.yellow], ['origin/master', color.yellow]]) {
+      browser.branchCursor = browser.options.findIndex(option => option.name === name);
+      const rows = renderGraph(browser, 158, 18, 'repo', undefined, ['release']);
+      const row = rows.find(row => plain(row).includes(name) && plain(row).includes('›'));
+      assert(row.includes(tint(name)));
+      assert(!plain(row).includes('PROTECTED'));
+      if (name === 'dev' || name === 'main') {
+        assert(row.includes(color.cyan('L') + color.dim('/') + color.violet('R')));
+        assert(!row.includes(color.green('L/R')));
+      } else assert(row.includes(name === 'origin/remote-only' || name === 'origin/master' ? color.violet('R') : color.cyan('L')));
+      assert(rows.every(row => width(row) === 158));
+    }
+    browser.branchCursor = 1;
+    for (const size of [72, 108]) for (const focus of [0, 1]) {
+      browser.focus = focus;
+      const rows = renderGraph(browser, size, 14, 'repo');
+      const row = rows.find(row => plain(row).includes('L/R dev'));
+      assert(row.includes(color.cyan('L')) && row.includes(color.violet('R')));
+    }
+  `;
+  await promisify(execFile)(process.execPath, ['--input-type=module', '-e', script, '--', '--color'], {env: {...process.env, NO_COLOR: '1'}});
 });

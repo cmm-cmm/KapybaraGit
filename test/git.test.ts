@@ -13,6 +13,7 @@ async function identity(dir: string) {
   await git(dir, ['config', 'user.email', 'fleet@example.test']);
   await git(dir, ['config', 'commit.gpgsign', 'false']);
   await git(dir, ['config', 'tag.gpgsign', 'false']);
+  await git(dir, ['config', 'core.autocrlf', 'false']);
 }
 async function commit(dir: string, file: string, contents: string) {
   await writeFile(path.join(dir, file), contents);
@@ -22,7 +23,7 @@ async function commit(dir: string, file: string, contents: string) {
 }
 async function fixture(t: TestContext) {
   const root = await mkdtemp(path.join(tmpdir(), 'repo-fleet-'));
-  t.after(() => rm(root, {recursive: true, force: true}));
+  t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
   const remote = path.join(root, 'remote.git'), seed = path.join(root, 'seed'), local = path.join(root, 'local');
   await git(root, ['init', '--bare', '--initial-branch=dev', remote]);
   await git(root, ['init', '--initial-branch=dev', seed]);
@@ -30,7 +31,7 @@ async function fixture(t: TestContext) {
   await commit(seed, 'base.txt', 'base\n');
   await git(seed, ['remote', 'add', 'origin', remote]);
   await git(seed, ['push', '-u', 'origin', 'dev']);
-  await git(root, ['clone', remote, local]);
+  await git(root, ['clone', '-c', 'core.autocrlf=false', remote, local]);
   await identity(local);
   return {root, remote, seed, local};
 }

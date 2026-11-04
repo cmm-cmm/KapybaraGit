@@ -10,9 +10,9 @@ import {CommitBrowser} from '../src/commit-view.ts';
 
 async function fixture(t: TestContext) {
   const root = await mkdtemp(path.join(tmpdir(), 'fleet-commit-'));
-  t.after(() => rm(root, {recursive: true, force: true}));
+  t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
   await git(root, ['init', '--initial-branch=dev']);
-  for (const [key, value] of [['user.name', 'Diff Test'], ['user.email', 'diff@example.test'], ['commit.gpgsign', 'false']]) await git(root, ['config', key!, value!]);
+  for (const [key, value] of [['user.name', 'Diff Test'], ['user.email', 'diff@example.test'], ['commit.gpgsign', 'false'], ['core.autocrlf', 'false']]) await git(root, ['config', key!, value!]);
   const commit = async (message: string) => { await git(root, ['add', '-A']); await git(root, ['commit', '-m', message]); return git(root, ['rev-parse', 'HEAD']); };
   return {root, commit};
 }
@@ -46,9 +46,9 @@ test('root, renamed and deleted files retain their real paths and status', async
   const removed = await readFileDiff(root, deleted, 0); assert.equal(removed.deletions, 3); assert.equal(removed.additions, 0);
 });
 
-test('literal pathspecs isolate a file with Git glob syntax and support tabs/newlines in names', async t => {
+test('literal pathspecs isolate Git glob syntax and platform-valid unusual filenames', async t => {
   const {root, commit} = await fixture(t);
-  const odd = 'odd\tfile\nname.ts';
+  const odd = process.platform === 'win32' ? 'odd file name.ts' : 'odd\tfile\nname.ts';
   await writeFile(path.join(root, '[a].ts'), 'brackets\n'); await writeFile(path.join(root, 'a.ts'), 'other\n');
   await writeFile(path.join(root, odd), 'odd original\n'); await commit('Base');
   await writeFile(path.join(root, '[a].ts'), 'brackets changed\n'); await writeFile(path.join(root, 'a.ts'), 'UNRELATED_CHANGE\n');

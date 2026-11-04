@@ -5,7 +5,7 @@ import type {Kind, Payloads, Request, Results, WorkerEvent} from './work.ts';
 import type {LogContext} from './journal.ts';
 import type {RepoInfo} from './store.ts';
 
-export interface Job {id: string; kind: Kind; roots: string[]; status: 'queued' | 'running' | 'success' | 'failed'; createdAt: number; startedAt?: number; endedAt?: number; worker?: number; message: string}
+export interface Job {id: string; kind: Kind; roots: string[]; status: 'queued' | 'running' | 'success' | 'failed'; createdAt: number; startedAt?: number; endedAt?: number; worker?: number; message: string; commands?: number; gitMs?: number; failedCommands?: number; priority?: number}
 export interface WorkerStatus {number: number; threadId: number; status: 'starting' | 'idle' | 'busy' | 'stopped' | 'failed'; heartbeat: number; job?: string; completed: number; retiring?: boolean}
 interface Pending {job: Job; request: Request; resolve: (result: unknown) => void; reject: (error: Error) => void}
 interface Slot {worker: Worker; state: WorkerStatus; pending?: Pending}
@@ -25,6 +25,9 @@ export class WorkerPool {
   private drain?: () => void;
   private count = 2;
   private stopping = new Set<Promise<number>>();
+  private reads = new Map<string, {id: string; promise: Promise<unknown>}>();
+  private epochs = new Map<string, number>();
+  private idleWaiters: (() => void)[] = [];
 
   constructor(options: PoolOptions = {}) {
     this.options = options;
@@ -35,6 +38,7 @@ export class WorkerPool {
   get size(): number { return this.count; }
   get workers(): WorkerStatus[] { return this.slots.map(s => ({...s.state})); }
   get hasWork(): boolean { return !!this.queue.length || this.slots.some(s => s.pending); }
+  whenIdle(): Promise<void> { return this.hasWork ? new Promise(resolve => this.idleWaiters.push(resolve)) : Promise.resolve(); }
 
   private validateSize(size: number) {
     if (!Number.isInteger(size) || size < 1 || size > 4) throw new Error('Số worker phải là số nguyên từ 1 đến 4.');
@@ -61,11 +65,17 @@ export class WorkerPool {
     });
   }
 
-  submit<K extends Kind>(kind: K, payload: Payloads[K]): {id: string; promise: Promise<Results[K]>} {
+  submit<K extends Kind>(kind: K, payload: Payloads[K], priority = 0): {id: string; promise: Promise<Results[K]>} {
     if (this.closing) throw new Error('Worker đang đóng, không nhận tác vụ mới.');
     if (this.slots.every(s => s.state.status === 'failed' || s.state.status === 'stopped')) throw new Error('Không còn worker hoạt động. Mở lại TUI để khởi động worker mới.');
     const request = {kind, payload} as Request;
-    const job: Job = {id: randomUUID(), kind, roots: affected(request), status: 'queued', createdAt: Date.now(), message: 'Đang chờ worker'};
+    const roots = affected(request);
+    const read = roots.length > 0 && ['customRead', 'status', 'graph', 'commit', 'diff', 'compare', 'compareDiff', 'inspect', 'inspectDiff', 'worktreeInfo', 'tagRemotes', 'identity', 'check', 'hunks', 'operationPlan'].includes(kind);
+    const readKey = read ? JSON.stringify([kind, payload, roots.map(root => this.epochs.get(root) || 0)]) : '';
+    const duplicate = this.reads.get(readKey);
+    if (read && duplicate) { const queued = this.queue.find(task => task.job.id === duplicate.id); if (queued) queued.job.priority = Math.max(queued.job.priority || 0, priority); return duplicate as {id: string; promise: Promise<Results[K]>}; }
+    if (!read) roots.forEach(root => this.epochs.set(root, (this.epochs.get(root) || 0) + 1));
+    const job: Job = {id: randomUUID(), kind, roots: affected(request), status: 'queued', createdAt: Date.now(), message: 'Đang chờ worker', priority};
     this.jobs.push(job);
     // Trim finished history while preserving all active jobs.
     while (this.jobs.length > 200) {
@@ -75,12 +85,13 @@ export class WorkerPool {
     const promise = new Promise<Results[K]>((resolve, reject) => {
       this.queue.push({job, request, resolve: result => resolve(result as Results[K]), reject});
     });
+    if (read) { this.reads.set(readKey, {id: job.id, promise}); void promise.then(() => this.reads.delete(readKey), () => this.reads.delete(readKey)); }
     this.schedule(); this.options.onChange?.();
     return {id: job.id, promise};
   }
 
   private start(number: number) {
-    const worker = new Worker(new URL('./worker.ts', import.meta.url));
+    const worker = new Worker(new URL(import.meta.url.endsWith('.ts') ? './worker.ts' : './worker.js', import.meta.url));
     const slot: Slot = {worker, state: {number, threadId: worker.threadId, status: 'starting', heartbeat: 0, completed: 0}};
     this.slots.push(slot);
     worker.on('message', (event: WorkerEvent) => {
@@ -93,6 +104,7 @@ export class WorkerPool {
       else if (event.type === 'result' && slot.pending?.job.id === event.id) {
         const task = slot.pending;
         task.job.endedAt = Date.now(); task.job.status = event.error ? 'failed' : 'success';
+        task.job.commands = event.metrics?.commands; task.job.gitMs = event.metrics?.gitMs; task.job.failedCommands = event.metrics?.failed;
         task.job.message = event.error || 'Hoàn tất';
         slot.pending = undefined; slot.state.job = undefined; slot.state.status = 'idle'; slot.state.completed++;
         if (event.error) {
@@ -132,7 +144,11 @@ export class WorkerPool {
     const occupied = new Set(this.slots.flatMap(s => s.pending?.job.roots || []));
     for (const slot of this.slots) {
       if (slot.state.status !== 'idle' || slot.state.retiring) continue;
-      const index = this.queue.findIndex(task => task.job.roots.every(root => !occupied.has(root)));
+      let index = -1;
+      for (let i = 0; i < this.queue.length; i++) {
+        const task = this.queue[i]!;
+        if (task.job.roots.every(root => !occupied.has(root) && !this.queue.slice(0, i).some(earlier => earlier.job.roots.includes(root))) && (index < 0 || (task.job.priority || 0) > (this.queue[index]!.job.priority || 0))) index = i;
+      }
       if (index < 0) continue;
       const task = this.queue.splice(index, 1)[0]!;
       slot.pending = task; slot.state.status = 'busy'; slot.state.job = task.job.id;
@@ -140,7 +156,7 @@ export class WorkerPool {
       task.job.roots.forEach(root => occupied.add(root));
       slot.worker.postMessage({id: task.job.id, request: task.request});
     }
-    if (!this.hasWork) this.drain?.();
+    if (!this.hasWork) { this.drain?.(); for (const resolve of this.idleWaiters.splice(0)) resolve(); }
   }
 
   async close(): Promise<void> {
