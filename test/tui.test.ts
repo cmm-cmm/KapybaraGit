@@ -90,6 +90,35 @@ test('switching to Logs while a Graph read is running drops stale navigation and
   app.quit(); assert.equal(await app.exit, 0);
 });
 
+test('Branch buttons stage and commit HEAD, cancel pull, push a branch and return to the graph with logs', async t => {
+  const app = await driver(t);
+  const remote = path.join(app.directory, 'remote.git');
+  await git(app.directory, ['init', '--bare', remote]);
+  await git(app.root, ['remote', 'add', 'origin', remote]); await git(app.root, ['push', '-u', 'origin', 'dev']);
+  const branch = await app.send('2', frame => frame.view === 'graph');
+  await app.send(click(branch, 'Commit / Stage HEAD'), frame => frame.view === 'inspect');
+  await app.send('s', frame => !!frame.confirm);
+  await app.send('y', frame => frame.view === 'inspect' && !frame.confirm);
+  await app.send('c', frame => frame.prompt === 'tool-value');
+  await app.send('Commit from Branch\r', frame => !!frame.confirm);
+  await app.send('y', frame => frame.view === 'inspect' && !frame.confirm);
+  await app.send('\x1b', frame => frame.view === 'graph');
+  const selected = await app.send('j', frame => frame.view === 'graph' && frame.lines.some(line => line.includes('↑1')));
+  await app.send(click(selected, 'Pull branch'), frame => !!frame.confirm && frame.lines.some(line => line.includes('PULL BRANCH')));
+  await app.send('\x1b', frame => frame.view === 'graph');
+  await app.send('I', frame => frame.view === 'menu' && frame.lines.some(line => line.includes('chọn remote')));
+  await app.send('\r', frame => !!frame.confirm && frame.lines.some(line => line.includes('PUSH BRANCH')));
+  await app.send('yy', frame => frame.view === 'graph' && !frame.confirm);
+  assert.equal(await git(remote, ['rev-parse', 'refs/heads/dev']), await git(app.root, ['rev-parse', 'HEAD']));
+  await app.send('f', frame => !!frame.confirm);
+  await app.send('y', frame => frame.view === 'graph' && !frame.confirm);
+  assert.equal(await git(app.root, ['log', '-1', '--format=%s']), 'Commit from Branch');
+  app.quit(); assert.equal(await app.exit, 0);
+  const log = await readFile(path.join(app.directory, 'config.logs', 'activity.jsonl'), 'utf8');
+  assert.equal(log.split('\n').filter(line => line.includes('"action":"branch.push"')).length, 1);
+  assert.equal(log.split('\n').filter(line => line.includes('"action":"branch.pull"')).length, 1);
+});
+
 test('working tree command palette explains protection using the current branch outside Graph', async t => {
   const app = await driver(t);
   await git(app.root, ['switch', 'main']);

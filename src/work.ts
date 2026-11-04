@@ -8,8 +8,13 @@ import type {TagRemote, TagSelection} from './git-tags.ts';
 import type {BranchSelection} from './git-branches.ts';
 import type {Comparison, InspectData, InspectKind, WorktreeInfo} from './git-inspect.ts';
 import type {GitOperation, OperationPlan} from './git-operations.ts';
+import type {BranchTransfer, BranchTransferPlan} from './git-branch-transfer.ts';
+
+export interface Results {branchTransferPlan: BranchTransferPlan; branchTransferApply: void}
 
 export interface Payloads {
+  branchTransferPlan: {root: string; request: BranchTransfer; protectedBranches?: string[]};
+  branchTransferApply: {root: string; plan: BranchTransferPlan; protectedBranches?: string[]};
   check: {roots: string[]};
   status: {root: string};
   customRead: {root: string; command: CustomCommand; values: CommandValues};
@@ -51,6 +56,7 @@ export type WorkerEvent =
 
 export function affected(request: Request): string[] {
   switch (request.kind) {
+    case 'branchTransferPlan': case 'branchTransferApply': return [request.payload.root];
     case 'merge': return request.payload.plans.map(p => p.path);
     case 'customRead': case 'status': case 'graph': case 'compare': case 'compareDiff': case 'inspect': case 'inspectDiff': case 'worktreeInfo': case 'operationPlan': case 'operationApply': case 'hunks': case 'branchRename': case 'branchCreate': case 'branchDelete': case 'tagRemotes': case 'tagCreate': case 'tagDelete': case 'tagPush': case 'commit': case 'diff': case 'abort': case 'configInherit': return [request.payload.root];
     case 'identity': return request.payload.root ? [request.payload.root] : [];

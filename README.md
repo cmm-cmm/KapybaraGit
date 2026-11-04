@@ -193,6 +193,14 @@ Sau khi cài, kiểm tra bằng `git --version` rồi mở lại ứng dụng. �
 
 ## Branch và chi tiết commit
 
+**Commit, pull và push ngay trong Branch:** ở cột branch, click **Commit / Stage HEAD** (`C`) để mở working tree của nhánh đang checkout. Xem diff bằng Enter, chọn file bằng Space, `s` stage, `u` unstage, rồi `c` nhập message và xác nhận commit nội dung staged. Esc trở lại Branch; chọn một branch trong danh sách chỉ lọc lịch sử, không đổi nhánh nhận commit.
+
+Chọn một dòng local `L` hoặc `L/R`, dùng **Pull branch** (`f`) để fetch upstream và xem preview trước khi fast-forward đúng branch đó. Local ahead được giữ nguyên; phân kỳ, working tree bẩn, workflow dang dở hoặc branch ở worktree khác sẽ bị chặn. Pull branch khác không checkout. Dùng **Push branch** (`I`, chữ i hoa), chọn remote, kiểm tra branch đích, URL và SHA rồi `y` xác nhận. Push chỉ gửi branch đã chọn, không force hoặc kèm tag; branch mới chưa có upstream được thiết lập sau push. Đích mặc định là upstream trên remote đã chọn, hoặc branch cùng tên. Remote có nhiều URL push cần tách thành các remote riêng để xác nhận từng đích.
+
+`main`, `master` và các branch được bảo vệ chỉ được pull; commit/push bị chặn. Git hoặc remote thay đổi sau preview sẽ yêu cầu xác nhận lại. Các tác vụ chạy trong worker của phiên TUI, ghi log tại màn hình Logs và tự cập nhật graph sau thành công.
+
+![Commit, pull và push tại Branch](docs/branch-transfer.png)
+
 Nhấn **`g` hoặc `2`** từ repo đang chọn. Bên trái là branch local (`L`, cyan), remote (`R`, tím), local/remote đồng nhất (`L/R`), nhánh hiện tại (`HEAD` in đậm màu hồng san hô) và tùy chọn tất cả branch. **Mỗi chữ luôn có màu riêng: L cyan, R tím, kể cả trong dòng gộp L/R**; tên nhánh đồng nhất có màu xanh lá. Màu được giữ cả trên dòng đang chọn. Bên phải là các lane có màu, node commit `●`, merge commit `◆`, SHA, nhãn branch/tag và message. Tag có nhãn **`tag:tên` màu vàng**, tách màu với nhánh. Một commit có nhiều tag sẽ hiển thị đầy đủ các tên trong dữ liệu; tên dài có thể rút gọn theo chiều rộng màn hình.
 
 **Quản lý branch local:** nhấn **`b`** hoặc click **Thêm branch**. Khi focus ở cột branch, branch mới bắt đầu từ tip của branch được chọn; khi focus ở lịch sử, dùng commit đang chọn. Nhập tên, xem SHA gốc rồi nhấn `y` để tạo. Ứng dụng không checkout, không ghi đè nhánh có sẵn và không tự push. Branch mới xuất hiện trong danh sách sau khi tải lại.
@@ -218,6 +226,9 @@ Chọn branch rồi Enter để chỉ xem lịch sử nhánh đó. Dùng Tab chu
 | Phím trong Branch | Chức năng |
 | --- | --- |
 | `Tab` | Chuyển cột branch / commit |
+| `C` | Working tree của HEAD: xem diff, stage/unstage và commit |
+| `f` | Preview và pull fast-forward branch local đang chọn theo upstream |
+| `I` | Chọn remote, preview và push branch local đang chọn |
 | `↑`/`↓`, `j`/`k` | Chọn branch hoặc commit; bỏ qua các dòng chỉ có đường nối |
 | `Enter` | Ở branch: lọc lịch sử; ở commit: mở thông tin và các file thay đổi |
 | `a` | Trở về tất cả branch |

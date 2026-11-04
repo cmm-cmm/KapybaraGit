@@ -119,6 +119,21 @@
           "minLength": 1,
           "maxLength": 1
         },
+        "branch.commit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "branch.pull": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "branch.push": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
         "tag.create": {
           "type": "string",
           "minLength": 1,

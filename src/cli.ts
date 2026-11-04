@@ -74,6 +74,7 @@ Sync: fetch --all --prune, import remote branches, fast-forward local upstreams.
 Merge requires preview + confirmation; never pushes or force-resets branches.
 Branch: c creates a tag, d deletes a local tag, p pushes a selected tag after confirmation.
 Branch: b creates a local branch, x safely deletes a local branch after confirmation.
+Branch: C opens stage/commit for HEAD, f pulls the selected local branch, I selects a remote to push it.
 main/master are protected: view/pull only, never merge sources or destinations.
 Repository metadata and rotating JSONL logs survive application restarts.`);
   process.exit(0);
@@ -281,6 +282,29 @@ function deleteGraphBranch() {
   if (!candidates.length) { browser.notice = 'Không có branch local phù hợp để xóa.'; return; }
   modal = {title: 'XÓA BRANCH LOCAL · chọn branch', lines: [], offset: 0, kind: 'menu', backToGraph: true,
     menu: candidates.map(branch => ({label: `${branch.name} · ${branch.sha.slice(0, 8)}`, action: () => select(branch)}))};
+}
+async function transferGraphBranch(kind: 'pull' | 'push') {
+  const browser = graphBrowser, parent = modal, revision = viewRevision;
+  if (!browser) return;
+  const reason = disabledReason(actions.find(action => action.id === `branch.${kind}`)!, actionState('graph'));
+  if (reason) { browser.notice = reason; return; }
+  const root = browser.data.root, branch = browser.selectedBranch.branch!;
+  const preview = async (remote?: string) => {
+    const plan = await work('branchTransferPlan', {root, request: {kind, branch, remote}, protectedBranches: config.protectedBranches});
+    if (revision !== viewRevision) return;
+    confirmAction(`${kind.toUpperCase()} BRANCH · xác nhận`, plan.lines, async () => {
+      await work('branchTransferApply', {root, plan, protectedBranches: config.protectedBranches});
+      browser.replace(await work('graph', {root, ref: browser.data.ref, limit: browser.data.limit, filePath: browser.data.filePath}), true);
+    }, parent);
+  };
+  await run(`Chuẩn bị ${kind} branch…`, async () => {
+    if (kind === 'pull') { await preview(); return; }
+    const remotes = await work('tagRemotes', {root});
+    if (!remotes.length) throw new Error('Repo chưa có remote. Cấu hình git remote add trước khi push.');
+    if (revision !== viewRevision) return;
+    modal = {title: `PUSH ${branch.name} · chọn remote`, kind: 'menu', lines: [], offset: 0, parent,
+      menu: remotes.map(remote => ({label: remote.name, action: () => run('Đọc đích push…', () => preview(remote.name), 'graph', false)}))};
+  }, 'graph', false);
 }
 function chooseGraphTag(action: 'delete' | 'push') {
   const browser = graphBrowser;
@@ -1250,6 +1274,9 @@ async function input(str: string | undefined, key: Key, canonical = false, fromD
       else if (str === 'N') { browser.focus = 1; browser.nextMatch(-1); }
       else if (str === '/') prompt = {kind: 'graph-search', label: browser.focus ? 'Tìm commit (SHA/message/tác giả):' : 'Tìm branch:', value: browser.focus ? browser.commitQuery : browser.branchQuery};
       else if (str === 'r') await loadGraph(data.root, data.ref, data.limit, true);
+      else if (str === 'C') await openInspect('working', data.root);
+      else if (str === 'f') await transferGraphBranch('pull');
+      else if (str === 'I') await transferGraphBranch('push');
       else if (str === 'a') { browser.branchQuery = ''; browser.branchCursor = 0; await loadGraph(data.root, undefined, data.limit); }
       else if (str === 't') {
         const commit = browser.selectedCommit;
@@ -1327,6 +1354,9 @@ async function input(str: string | undefined, key: Key, canonical = false, fromD
       } else if (str === '?') modal = {title: 'BRANCH · phím tắt', offset: 0, backToGraph: true, lines: [
         ...contextActions('graph').map(action => `${effectiveKey(action).padEnd(8)} ${action.label}`), '',
         'Tab: chuyển cột branch / lịch sử. ↑↓ hoặc j/k: chọn branch hoặc commit.',
+        'C: stage/unstage, xem diff và commit trên HEAD hiện tại; Esc quay lại Branch.',
+        'f: pull branch local đang chọn theo upstream, chỉ fast-forward. I: chọn remote và push branch.',
+        'Pull/push cần preview + xác nhận; main/master và nhánh bảo vệ chỉ được pull.',
         'Enter ở branch: lọc lịch sử theo nhánh. Enter ở commit: xem tác giả, message đầy đủ và file thay đổi.',
         'L luôn cyan, R luôn tím, kể cả dòng L/R đồng nhất. HEAD = hiện tại; ◆ = merge commit.',
         'Tag màu vàng trên commit. t: tên, loại, commit và chú thích tag; / cũng tìm được tên tag.',

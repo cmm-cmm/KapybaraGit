@@ -13,6 +13,9 @@ Sinh từ `src/actions.ts` bằng `npm run generate`. Phím trong từng cột c
 | `branch.delete` | `x` | Xóa branch local | graph |
 | `branch.rename` | `R` | Đổi tên branch local | graph |
 | `branch.info` | `i` | Upstream / worktree | graph |
+| `branch.commit` | `C` | Commit / Stage HEAD | graph |
+| `branch.pull` | `f` | Pull branch | graph |
+| `branch.push` | `I` | Push branch | graph |
 | `tag.create` | `c` | Tạo tag | graph |
 | `tag.delete` | `d` | Xóa tag local | graph |
 | `tag.push` | `p` | Push tag | graph |

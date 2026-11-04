@@ -3,6 +3,7 @@ import {abortMerge, assertClean, assertMergeTarget, checkConnection, executePlan
 import {readCommit, readFileDiff, readGraph} from './git-graph.ts';
 import {createTag, deleteTag, pushTag, readTagRemotes} from './git-tags.ts';
 import {createBranch, deleteBranch, renameBranch} from './git-branches.ts';
+import {executeBranchTransfer, prepareBranchTransfer} from './git-branch-transfer.ts';
 import {compareRefs, comparisonDiff, inspect, inspectDiff, worktreeInfo} from './git-inspect.ts';
 import {diffHunks, executeOperation, prepareOperation} from './git-operations.ts';
 import {customRead} from './custom-commands.ts';
@@ -24,6 +25,14 @@ async function sync(root: string) {
 }
 async function execute(request: Request): Promise<unknown> {
   switch (request.kind) {
+    case 'branchTransferPlan': return prepareBranchTransfer(request.payload.root, request.payload.request, request.payload.protectedBranches);
+    case 'branchTransferApply': {
+      const {root, plan, protectedBranches} = request.payload;
+      if (root !== plan.root) throw new Error('Preview không thuộc repo đang khóa.');
+      await executeBranchTransfer(plan, protectedBranches);
+      log(`Hoàn tất ${plan.request.kind} · ${plan.request.branch.name} ↔ ${plan.remote}`, {repo: root, action: `branch.${plan.request.kind}`, level: 'success'});
+      return;
+    }
     case 'status': return status(request.payload.root);
     case 'customRead': return customRead(request.payload.root, request.payload.command, request.payload.values);
     case 'check': {

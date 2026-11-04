@@ -11,6 +11,9 @@ export const actions: readonly Action[] = [
   {id: 'branch.delete', key: 'x', label: text('branch.delete'), contexts: graph, group: 'write'},
   {id: 'branch.rename', key: 'R', label: text('branch.rename'), contexts: graph, group: 'write'},
   {id: 'branch.info', key: 'i', label: text('branch.info'), contexts: graph, group: 'inspect'},
+  {id: 'branch.commit', key: 'C', label: text('branch.commit'), contexts: graph, group: 'write'},
+  {id: 'branch.pull', key: 'f', label: text('branch.pull'), contexts: graph, group: 'write'},
+  {id: 'branch.push', key: 'I', label: text('branch.push'), contexts: graph, group: 'write'},
   {id: 'tag.create', key: 'c', label: text('tag.create'), contexts: graph, group: 'write'},
   {id: 'tag.delete', key: 'd', label: text('tag.delete'), contexts: graph, group: 'write'},
   {id: 'tag.push', key: 'p', label: text('tag.push'), contexts: graph, group: 'write'},
@@ -118,6 +121,10 @@ export function disabledReason(action: Action, state: ActionState): string {
     if (state.worktree) return `Branch đang dùng ở worktree: ${state.worktree}`;
     if (action.id === 'branch.delete' && state.merged === false) return 'Branch chưa merge đầy đủ; không xóa cưỡng bức.';
   }
+  if (['branch.pull', 'branch.push'].includes(action.id)) {
+    if (!state.localBranch) return 'Chọn branch local (L hoặc L/R).';
+    if (action.id === 'branch.push' && state.protected) return 'Branch được bảo vệ: chỉ xem hoặc pull.';
+  }
   if (['tag.create', 'compare.mark', 'compare.open'].includes(action.id) && !state.hasCommit) return 'Chưa có commit được chọn.';
   if (['tag.delete', 'tag.push'].includes(action.id) && !state.hasTags) return 'Commit đang chọn chưa có tag.';
   return '';
@@ -127,7 +134,7 @@ export function contextActions(context: ActionContext, query = ''): readonly Act
 }
 export function actionButtons(context: ActionContext, focus = 0): {key: string; label: string}[] {
   const ids = context === 'workspace' ? ['repo.menu', 'repo.merge', 'repo.mergeAll', 'repo.fetchAll', 'repo.sync', 'repo.add']
-    : context === 'graph' ? focus === 0 ? ['branch.create', 'branch.delete', 'branch.rename', 'branch.info', 'tags.list', 'compare.mark', 'compare.open']
+    : context === 'graph' ? focus === 0 ? ['branch.commit', 'branch.pull', 'branch.push', 'branch.create', 'branch.delete', 'branch.info']
       : ['tag.create', 'tag.delete', 'tag.push', 'tag.info', 'compare.mark', 'compare.open', 'history.workflow']
     : context === 'settings' ? ['settings.export', 'settings.import', 'settings.savePreset', 'settings.loadPreset', 'settings.keys', 'settings.refresh'] : [];
   return ids.map(id => { const action = actions.find(action => action.id === id)!; return {key: action.key, label: action.label}; });
