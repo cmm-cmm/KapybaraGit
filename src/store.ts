@@ -2,12 +2,12 @@ import {mkdir, readFile, readdir, rename, writeFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {homedir} from 'node:os';
 import path from 'node:path';
-import {repository} from './git.ts';
+import {protectedBranchNames, repository} from './git.ts';
 import type {Connection} from './git.ts';
 
 export interface RepoContext {checked: boolean; selected: string[]; known: string[]}
 export interface RepoInfo {name: string; notes: string; addedAt: string; lastSyncAt?: string; lastMergeAt?: string; connection?: Connection; target?: string; context?: RepoContext}
-export interface Config {version: 1; repos: string[]; target: string; workerCount?: number; cacheEnabled?: boolean; mouseEnabled?: boolean; activeRepo?: string; metadata?: Record<string, RepoInfo>}
+export interface Config {version: 1; repos: string[]; target: string; workerCount?: number; cacheEnabled?: boolean; mouseEnabled?: boolean; protectedBranches?: string[]; activeRepo?: string; metadata?: Record<string, RepoInfo>}
 const configHome = process.env.XDG_CONFIG_HOME || path.join(homedir(), '.config');
 const preferredConfig = path.join(configHome, 'kapybara-git', 'config.json');
 const legacyConfig = path.join(configHome, 'repo-fleet', 'config.json');
@@ -22,6 +22,10 @@ export async function loadConfig(file = configFile): Promise<Config> {
         !('repos' in data) || !Array.isArray(data.repos) || !data.repos.every(p => typeof p === 'string') ||
         !('target' in data) || typeof data.target !== 'string' || !data.target) throw new Error('Cấu hình không hợp lệ.');
     const result: Config = {version: 1, repos: [...new Set(data.repos)], target: data.target};
+    if ('protectedBranches' in data) {
+      if (!Array.isArray(data.protectedBranches) || !data.protectedBranches.every(name => typeof name === 'string' && name.trim())) throw new Error('Danh sách nhánh bảo vệ không hợp lệ.');
+      result.protectedBranches = protectedBranchNames(data.protectedBranches);
+    }
     if ('workerCount' in data) {
       if (typeof data.workerCount !== 'number' || !Number.isInteger(data.workerCount) || data.workerCount < 1 || data.workerCount > 4) throw new Error('Số worker phải là số nguyên từ 1 đến 4.');
       result.workerCount = data.workerCount;

@@ -22,6 +22,8 @@ test('application settings and every repository context survive reload independe
   assert.equal(mergeTarget({...restored, target: 'integration'}, '/api'), 'release/api');
   assert.equal(mergeTarget({...restored, target: 'integration'}, '/web'), 'integration');
   assert.equal(mergeTarget(updateRepoInfo(restored, '/api', {target: undefined}), '/api'), 'dev');
+  await saveConfig({...restored, protectedBranches: ['release', 'MAIN']}, file);
+  assert.deepEqual((await loadConfig(file)).protectedBranches, ['main', 'master', 'release']);
 });
 
 test('configuration rejects invalid worker limits and malformed repository contexts', async t => {
@@ -36,6 +38,12 @@ test('configuration rejects invalid worker limits and malformed repository conte
     await writeFile(file, JSON.stringify({...base, mouseEnabled}));
     await assert.rejects(loadConfig(file), /chuột/);
   }
+  for (const protectedBranches of [null, 'main,master', [1], ['']]) {
+    await writeFile(file, JSON.stringify({...base, protectedBranches}));
+    await assert.rejects(loadConfig(file), /nhánh bảo vệ/);
+  }
+  await saveConfig({...base, protectedBranches: []}, file);
+  assert.deepEqual((await loadConfig(file)).protectedBranches, ['main', 'master']);
   const config = updateRepoInfo(base, '/api', {context: {checked: true, selected: [], known: []}});
   await writeFile(file, JSON.stringify({...config, metadata: {'/api': {...config.metadata!['/api'], context: {checked: true, selected: null, known: []}}}}));
   await assert.rejects(loadConfig(file), /Ngữ cảnh/);

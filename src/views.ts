@@ -4,6 +4,7 @@ import type {LogEntry} from './journal.ts';
 import type {Branch, RepoStatus} from './git.ts';
 import {isProtectedBranch} from './git.ts';
 import type {MouseMap} from './mouse.ts';
+import {appVersion} from './version.ts';
 
 export type Page = 'workspace' | 'logs' | 'workers' | 'graph' | 'settings';
 export function ago(value?: string): string {
@@ -27,6 +28,28 @@ export function buttons(items: {key: string; label: string}[], mouse?: MouseMap,
   }).join('') + ' '.repeat(spare - padding);
 }
 
+export function flowButtons(items: {key: string; label: string}[], size: number, mouse?: MouseMap): string[] {
+  if (size <= 0 || !items.length) return [];
+  const rows = [''];
+  let x = 0, y = 0;
+  for (const {key, label} of items) {
+    const raw = keycap(key, label), text = fit(raw, Math.min(size, width(raw)));
+    if (x && x + 2 + width(text) > size) { rows.push(''); y++; x = 0; }
+    if (x) { rows[y] += '  '; x += 2; }
+    mouse?.add(x, y, width(text), 1, () => mouse.key(key));
+    rows[y] += text; x += width(text);
+  }
+  return rows;
+}
+
+export function footerActions(inModal: boolean): {key: string; label: string}[] {
+  return [
+    ...(inModal ? [{key: '1', label: 'workspace'}, {key: '2', label: 'Graph'}, {key: '3', label: 'Logs'}, {key: '4', label: 'Workers'}, {key: 'Esc', label: 'quay lại'}]
+      : [{key: 'Enter', label: 'menu'}, {key: 'm', label: 'merge repo'}, {key: 'B', label: 'merge tất cả'}, {key: 'F', label: 'Fetch all'}, {key: 'f', label: 'fetch repo'}, {key: 'a', label: 'thêm'}]),
+    {key: 'Ctrl+P', label: 'lệnh'}, {key: 'Tab', label: 'cột'}, {key: 'Space', label: 'chọn'}, {key: '?', label: 'help'}, {key: 'q', label: 'thoát'},
+  ];
+}
+
 export function selectionIndicator(checked: boolean): string {
   return surface(checked ? c.bold(c.green(' ● ')) : c.muted(' ○ '), checked ? 22 : 238);
 }
@@ -43,20 +66,20 @@ export function repositoryRows(name: string, checked: boolean, cursor: boolean, 
   return result;
 }
 
-export function branchRow(branch: Branch, checked: boolean, cursor: boolean, active: boolean, size: number): string {
-  const protectedBranch = isProtectedBranch(branch.name);
-  const indicator = protectedBranch ? surface(c.yellow(' P '), 238) : selectionIndicator(checked);
+export function branchRow(branch: Branch, checked: boolean, cursor: boolean, active: boolean, size: number, protectedBranches: readonly string[] = []): string {
+  const protectedBranch = isProtectedBranch(branch.name, protectedBranches);
+  const indicator = protectedBranch ? surface(c.yellow(' ○ '), 238) : selectionIndicator(checked);
   const prefix = `${cursor ? '>' : ' '} ${indicator} ${branch.current ? c.cyan('*') : ' '} `;
-  const status = protectedBranch ? c.yellow('PROTECTED') : branch.upstream ? `${c.green('↑' + branch.ahead)} ${c.yellow('↓' + branch.behind)}` : c.dim('local');
-  const row = prefix + align(safe(branch.name), status, size - width(prefix));
+  const status = branch.upstream ? `${c.green('↑' + branch.ahead)} ${c.yellow('↓' + branch.behind)}` : c.dim('local');
+  const row = prefix + align(protectedBranch ? c.yellow(safe(branch.name)) : safe(branch.name), status, size - width(prefix));
   return active ? surface(row, 24) : row;
 }
 
 export function header(size: number, compact: boolean, state: {page: Page; repos: number; clean: number; online: number; checked: number; target: string; workers: number; active: number; queued: number}, mouse?: MouseMap): string[] {
   const name = c.bold(`${c.cyan('Ka')}${c.blue('py')}${c.violet('ba')}${c.red('ra')} ${c.yellow('Git')}`);
-  const brand = ` ${name}  ${c.dim('/')}  ${c.muted('GIT WORKSPACE')}`;
+  const brand = ` ${name} ${c.dim('v' + appVersion)}  ${c.dim('/')}  ${c.muted('GIT WORKSPACE')}`;
   const line = align(brand, `${c.violet('↳ ' + safe(state.target))}  ${c.green('●')} ${c.muted('LOCAL')}`, size);
-  const tabs: [Page, string, string][] = [['workspace', '1', 'Workspace'], ['logs', '2', 'Logs'], ['workers', '3', 'Workers'], ['graph', '4', 'Graph'], ['settings', '5', 'Settings']];
+  const tabs: [Page, string, string][] = [['workspace', '1', 'Workspace'], ['graph', '2', 'Graph'], ['logs', '3', 'Logs'], ['workers', '4', 'Workers'], ['settings', '5', 'Settings']];
   let tabX = 0;
   const nav = tabs.map(([page, key, text]) => {
     const label = ` ${key} ${text} `;

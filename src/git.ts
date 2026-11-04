@@ -42,18 +42,21 @@ export async function git(cwd: string, args: string[], timeout = 120_000, maxOut
 
 export interface Branch {name: string; sha: string; upstream: string; ahead: number; behind: number; current: boolean}
 export interface RepoStatus {path: string; branch: string; dirty: number; operation: string; branches: Branch[]; remotes: string[]}
-export interface MergePlan {path: string; target: string; targetSha: string; sources: {name: string; sha: string; commits: number}[]}
+export interface MergePlan {path: string; target: string; targetSha: string; sources: {name: string; sha: string; commits: number}[]; protectedBranches?: string[]}
 export type Log = (message: string, repo?: string) => void;
 export interface Connection {checkedAt: string; remotes: {name: string; online: boolean; latencyMs: number; error?: string}[]}
 
-export function isProtectedBranch(name: string): boolean {
-  return ['main', 'master'].includes(name.replace(/^refs\/heads\//, '').toLowerCase());
+export function protectedBranchNames(additional: readonly string[] = []): string[] {
+  return [...new Set(['main', 'master', ...additional].map(name => name.trim().replace(/^refs\/heads\//, '').toLowerCase()).filter(Boolean))];
 }
-export function assertMergeTarget(target: string): void {
-  if (isProtectedBranch(target)) throw new Error(`${target} là nhánh PROTECTED (read only), chỉ được xem hoặc pull; không được làm đích merge.`);
+export function isProtectedBranch(name: string, additional: readonly string[] = []): boolean {
+  return protectedBranchNames(additional).includes(name.replace(/^refs\/heads\//, '').toLowerCase());
 }
-function assertMergeSource(source: string): void {
-  if (isProtectedBranch(source)) throw new Error(`${source} là nhánh PROTECTED (read only); không được merge vào bất kỳ nhánh nào.`);
+export function assertMergeTarget(target: string, protectedBranches: readonly string[] = []): void {
+  if (isProtectedBranch(target, protectedBranches)) throw new Error(`${target} là nhánh PROTECTED (read only), chỉ được xem hoặc pull; không được làm đích merge.`);
+}
+function assertMergeSource(source: string, protectedBranches: readonly string[] = []): void {
+  if (isProtectedBranch(source, protectedBranches)) throw new Error(`${source} là nhánh PROTECTED (read only); không được merge vào bất kỳ nhánh nào.`);
 }
 
 export async function checkConnection(cwd: string): Promise<Connection> {
@@ -132,9 +135,8 @@ async function occupiedBranches(cwd: string): Promise<Map<string, string>> {
   return occupied;
 }
 
-/** Fetch every configured remote, then fast-forward all upstreams and import remote-only branches. */
-export async function synchronize(cwd: string, log: Log = () => {}): Promise<void> {
-  await assertClean(cwd);
+/** Fetch remote refs without changing local branches, HEAD or the working tree. */
+export async function fetchRemotes(cwd: string, log: Log = () => {}): Promise<void> {
   log(`${path.basename(cwd)} · fetch --all --prune`);
   await git(cwd, ['fetch', '--all', '--prune'], 300_000);
   // Single-branch clones and skipFetchAll remotes still need every remote head.
@@ -155,6 +157,12 @@ export async function synchronize(cwd: string, log: Log = () => {}): Promise<voi
       }
     }
   }
+}
+
+/** Fetch every configured remote, then fast-forward all upstreams and import remote-only branches. */
+export async function synchronize(cwd: string, log: Log = () => {}): Promise<void> {
+  await assertClean(cwd);
+  await fetchRemotes(cwd, log);
   await assertClean(cwd);
   const s = await status(cwd);
   const occupied = await occupiedBranches(cwd);
@@ -216,8 +224,8 @@ export async function synchronize(cwd: string, log: Log = () => {}): Promise<voi
   log(`${path.basename(cwd)} · đồng bộ xong (${updates.length} nhánh cập nhật)`);
 }
 
-export async function planMerge(cwd: string, target: string, selected?: Set<string>): Promise<MergePlan> {
-  assertMergeTarget(target);
+export async function planMerge(cwd: string, target: string, selected?: Set<string>, protectedBranches: readonly string[] = []): Promise<MergePlan> {
+  assertMergeTarget(target, protectedBranches);
   await assertClean(cwd);
   const s = await status(cwd);
   const targetBranch = s.branches.find(b => b.name === target);
@@ -227,16 +235,17 @@ export async function planMerge(cwd: string, target: string, selected?: Set<stri
   if (location && path.resolve(location) !== path.resolve(cwd)) throw new Error(`${target} đang mở tại worktree ${location}`);
   const sources: MergePlan['sources'] = [];
   for (const b of s.branches) {
-    if (isProtectedBranch(b.name) || b.name === target || (selected && !selected.has(b.name))) continue;
+    if (isProtectedBranch(b.name, protectedBranches) || b.name === target || (selected && !selected.has(b.name))) continue;
     const commits = Number(await git(cwd, ['rev-list', '--count', `${targetBranch.sha}..${b.sha}`]));
     sources.push({name: b.name, sha: b.sha, commits});
   }
-  return {path: cwd, target, targetSha: targetBranch.sha, sources};
+  return {path: cwd, target, targetSha: targetBranch.sha, sources, ...(protectedBranches.length ? {protectedBranches: protectedBranchNames(protectedBranches)} : {})};
 }
 
-export async function validatePlan(plan: MergePlan): Promise<void> {
-  assertMergeTarget(plan.target);
-  for (const source of plan.sources) assertMergeSource(source.name);
+export async function validatePlan(plan: MergePlan, protectedBranches: readonly string[] = []): Promise<void> {
+  const protectedNames = [...protectedBranches, ...(plan.protectedBranches || [])];
+  assertMergeTarget(plan.target, protectedNames);
+  for (const source of plan.sources) assertMergeSource(source.name, protectedNames);
   await assertClean(plan.path);
   const s = await status(plan.path);
   if (s.branches.find(b => b.name === plan.target)?.sha !== plan.targetSha) throw new Error(`${plan.target} đã thay đổi. Hãy tạo preview mới.`);
@@ -248,11 +257,11 @@ export async function validatePlan(plan: MergePlan): Promise<void> {
   if (location && path.resolve(location) !== path.resolve(plan.path)) throw new Error(`${plan.target} đang mở tại worktree ${location}`);
 }
 
-export async function executePlans(plans: MergePlan[], log: Log = () => {}, onComplete?: (plan: MergePlan) => Promise<void>): Promise<void> {
+export async function executePlans(plans: MergePlan[], log: Log = () => {}, onComplete?: (plan: MergePlan) => Promise<void>, protectedBranches: readonly string[] = []): Promise<void> {
   // Revalidate the whole batch before the first checkout/merge.
-  for (const plan of plans) await validatePlan(plan);
+  for (const plan of plans) await validatePlan(plan, protectedBranches);
   for (const plan of plans) {
-    await validatePlan(plan);
+    await validatePlan(plan, protectedBranches);
     const {path: cwd, target} = plan;
     await git(cwd, ['switch', target]);
     let expectedTarget = plan.targetSha;

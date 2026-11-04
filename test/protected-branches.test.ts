@@ -1,10 +1,10 @@
 import {test} from 'node:test';
 import type {TestContext} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, rm, writeFile, access} from 'node:fs/promises';
+import {mkdtemp, rm, writeFile, readFile, access} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {executePlans, git, isProtectedBranch, planMerge, status, synchronize} from '../src/git.ts';
+import {executePlans, git, isProtectedBranch, planMerge, protectedBranchNames, status, synchronize} from '../src/git.ts';
 import {readGraph} from '../src/git-graph.ts';
 import {WorkerPool} from '../src/pool.ts';
 import {branchRow} from '../src/views.ts';
@@ -40,6 +40,8 @@ test('main/master stay visible but never become merge sources, including persist
   const plan = await planMerge(local, 'dev');
   assert.deepEqual(plan.sources.map(source => source.name), ['feature']);
   assert.deepEqual((await planMerge(local, 'dev', new Set(['main', 'master']))).sources, []);
+  assert.deepEqual((await planMerge(local, 'dev', undefined, ['feature'])).sources, []);
+  await assert.rejects(planMerge(local, 'dev', undefined, ['dev']), /PROTECTED/);
   const graph = await readGraph(local);
   assert(graph.branches.some(branch => branch.name === 'main'));
   assert(graph.branches.some(branch => branch.name === 'master'));
@@ -56,6 +58,11 @@ test('main/master stay visible but never become merge sources, including persist
 test('protected destinations and old/forged previews stop the whole batch before any merge', async t => {
   const {root, remote, seed, local, pool} = await fixture(t);
   const plan = await planMerge(local, 'dev'), before = await git(local, ['show-ref', '--heads']);
+  await assert.rejects(executePlans([plan], undefined, undefined, ['feature']), /PROTECTED/);
+  const policyPlan = {...plan, protectedBranches: ['main', 'master', 'feature']};
+  await assert.rejects(executePlans([policyPlan]), /PROTECTED/);
+  await assert.rejects(pool.submit('merge', {plans: [plan], protectedBranches: ['feature']}).promise, /PROTECTED/);
+  assert.deepEqual(await pool.submit('prepare', {roots: [local], target: 'dev', protectedBranches: ['feature'], selected: {}, known: {}}).promise, []);
   for (const target of ['main', 'master', 'MAIN', 'refs/heads/main']) {
     await assert.rejects(planMerge(local, target), /PROTECTED/);
     await assert.rejects(executePlans([{...plan, target}]), /PROTECTED/);
@@ -92,12 +99,34 @@ test('protected branches permit fast-forward pulls while divergent protected his
 });
 
 test('protected rows remain read only even if a cached selection says checked', () => {
+  assert.deepEqual(protectedBranchNames(['release', 'MAIN']), ['main', 'master', 'release']);
   for (const name of ['main', 'master', 'MAIN', 'refs/heads/master']) assert(isProtectedBranch(name));
   for (const name of ['dev', 'feature/main', 'master-backup']) assert(!isProtectedBranch(name));
   for (const name of ['main', 'master']) for (const active of [false, true]) {
     const row = branchRow({name, sha: 'a'.repeat(40), current: true, upstream: 'origin/' + name, ahead: 0, behind: 0}, true, true, active, 39);
     assert.equal(width(row), 39);
-    assert(plain(row).includes(name)); assert(plain(row).includes('PROTECTED'));
+    assert(plain(row).includes(name)); assert(!plain(row).includes('PROTECTED'));
     assert(!plain(row).includes('●'));
+    assert(plain(row).includes('↑0 ↓0'));
   }
+});
+
+test('fetch all updates remote refs across repositories without touching dirty files or local branches', async t => {
+  const {root, remote, seed, local, pool} = await fixture(t);
+  const other = path.join(root, 'other'); await git(root, ['clone', remote, other]);
+  const before = await Promise.all([local, other].map(repo => git(repo, ['show-ref', '--heads'])));
+  await writeFile(path.join(local, 'unsaved.txt'), 'keep local changes');
+  await git(seed, ['switch', 'main']); const main = await commit(seed, 'main-fetched.txt'); await git(seed, ['push']);
+  await git(seed, ['switch', '-c', 'new-remote-branch']); await commit(seed, 'new-branch.txt'); await git(seed, ['push', '-u', 'origin', 'new-remote-branch']);
+  const remoteBefore = await git(remote, ['show-ref', '--heads']);
+  await Promise.all([local, other].map(repo => pool.submit('fetch', {roots: [repo]}).promise));
+  for (const [index, repo] of [local, other].entries()) {
+    assert.equal(await git(repo, ['show-ref', '--heads']), before[index]);
+    assert.equal(await git(repo, ['branch', '--show-current']), 'dev');
+    assert.equal(await git(repo, ['rev-parse', 'origin/main']), main);
+    await git(repo, ['show-ref', '--verify', 'refs/remotes/origin/new-remote-branch']);
+    await assert.rejects(git(repo, ['show-ref', '--verify', 'refs/heads/new-remote-branch']));
+  }
+  assert.equal(await readFile(path.join(local, 'unsaved.txt'), 'utf8'), 'keep local changes');
+  assert.equal(await git(remote, ['show-ref', '--heads']), remoteBefore);
 });

@@ -1,5 +1,5 @@
 import {parentPort} from 'node:worker_threads';
-import {abortMerge, assertClean, assertMergeTarget, checkConnection, executePlans, planMerge, synchronize} from './git.ts';
+import {abortMerge, assertClean, assertMergeTarget, checkConnection, executePlans, fetchRemotes, planMerge, synchronize} from './git.ts';
 import {readCommit, readFileDiff, readGraph} from './git-graph.ts';
 import {inheritGlobalIdentity, readIdentity, writeIdentity} from './git-identity.ts';
 import type {Request, WorkerEvent} from './work.ts';
@@ -29,20 +29,26 @@ async function execute(request: Request): Promise<unknown> {
       }
       return results;
     }
+    case 'fetch':
+      for (const root of request.payload.roots) {
+        await fetchRemotes(root, message => log(message, {repo: root, action: 'fetch'}));
+        log('Fetch hoàn tất', {repo: root, action: 'fetch.complete', level: 'success'});
+      }
+      return;
     case 'sync':
       for (const root of request.payload.roots) await assertClean(root);
       for (const root of request.payload.roots) await sync(root);
       return;
     case 'prepare': {
-      const {roots, target, targets, selected, known} = request.payload;
-      for (const root of roots) assertMergeTarget(targets?.[root] || target);
+      const {roots, target, targets, protectedBranches, selected, known} = request.payload;
+      for (const root of roots) assertMergeTarget(targets?.[root] || target, protectedBranches);
       for (const root of roots) await assertClean(root);
       for (const root of roots) await sync(root);
       const plans = [];
       for (const root of roots) {
         // Remote-only branches imported during sync are automatically selected.
         const chosen = selected[root] ? new Set(selected[root]) : undefined;
-        const all = await planMerge(root, targets?.[root] || target);
+        const all = await planMerge(root, targets?.[root] || target, undefined, protectedBranches);
         if (chosen && known[root]) for (const source of all.sources) if (!known[root]!.includes(source.name)) chosen.add(source.name);
         const plan = chosen ? {...all, sources: all.sources.filter(s => chosen.has(s.name))} : all;
         if (plan.sources.length) plans.push(plan);
@@ -53,7 +59,7 @@ async function execute(request: Request): Promise<unknown> {
       await executePlans(request.payload.plans, (message, repo) => log(message, {repo, action: 'merge'}), async plan => {
         metadata(plan.path, {lastMergeAt: new Date().toISOString()});
         log(`Merge hoàn tất → ${plan.target}`, {repo: plan.path, action: 'merge.complete', level: 'success'});
-      });
+      }, request.payload.protectedBranches);
       return;
     case 'graph': return readGraph(request.payload.root, request.payload.ref, request.payload.limit);
     case 'commit': return readCommit(request.payload.root, request.payload.sha);

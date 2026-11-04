@@ -7,8 +7,9 @@ import type {GitIdentity, IdentityKey, IdentityScope} from './git-identity.ts';
 export interface Payloads {
   check: {roots: string[]};
   sync: {roots: string[]};
-  prepare: {roots: string[]; target: string; targets?: Record<string, string>; selected: Record<string, string[]>; known: Record<string, string[]>};
-  merge: {plans: MergePlan[]};
+  fetch: {roots: string[]};
+  prepare: {roots: string[]; target: string; targets?: Record<string, string>; protectedBranches?: string[]; selected: Record<string, string[]>; known: Record<string, string[]>};
+  merge: {plans: MergePlan[]; protectedBranches?: string[]};
   graph: {root: string; ref?: string; limit?: number};
   commit: {root: string; sha: string};
   diff: {root: string; sha: string; file: number};
@@ -17,7 +18,7 @@ export interface Payloads {
   configSet: {root?: string; scope: IdentityScope; key: IdentityKey; value: string; roots: string[]};
   configInherit: {root: string};
 }
-export interface Results {check: Record<string, Connection>; sync: void; prepare: MergePlan[]; merge: void; graph: GraphData; commit: CommitData; diff: FileDiff; abort: void; identity: GitIdentity; configSet: GitIdentity; configInherit: GitIdentity}
+export interface Results {check: Record<string, Connection>; sync: void; fetch: void; prepare: MergePlan[]; merge: void; graph: GraphData; commit: CommitData; diff: FileDiff; abort: void; identity: GitIdentity; configSet: GitIdentity; configInherit: GitIdentity}
 export type Kind = keyof Payloads;
 export type Request = {[K in Kind]: {kind: K; payload: Payloads[K]}}[Kind];
 export type WorkerEvent =

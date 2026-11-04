@@ -1,35 +1,58 @@
-import {git} from './git.ts';
+import {git, GitError} from './git.ts';
 
 export interface GraphBranch {
   ref: string; name: string; kind: 'local' | 'remote'; sha: string; current: boolean; upstream: string; ahead: number; behind: number;
+  remote?: string;
 }
 export interface GraphCommit {sha: string; shortSha: string; parents: string[]; author: string; date: string; decorations: string; subject: string}
 export interface GraphRow {graph: string; sha?: string}
+export interface GraphTag {ref: string; name: string; sha: string; kind: 'annotated' | 'lightweight'; tagger: string; date: string; subject: string}
 export interface GraphData {
   root: string; ref?: string; limit: number; limited: boolean; currentBranch: string; headSha: string;
-  branches: GraphBranch[]; rows: GraphRow[]; commits: GraphCommit[];
+  branches: GraphBranch[]; rows: GraphRow[]; commits: GraphCommit[]; tags?: GraphTag[];
+}
+
+async function readTags(root: string): Promise<GraphTag[]> {
+  const output = await git(root, ['for-each-ref', '--sort=refname', '--format=%(refname)%00%(objectname)%00%(*objectname)%00%(objecttype)%00%(*objecttype)%00%(taggername)%00%(taggerdate:iso-strict)%00%(subject)%00', 'refs/tags/'], 30_000, 8_000_000, 'error');
+  const fields = output.split('\0'), tags: GraphTag[] = [];
+  for (let i = 0; i + 7 < fields.length; i += 8) {
+    const ref = fields[i]!.replace(/^\r?\n/, '');
+    const [objectSha, peeledSha, type, peeledType, tagger, date, subject] = fields.slice(i + 1, i + 8);
+    let sha = type === 'commit' ? objectSha : peeledType === 'commit' ? peeledSha : undefined;
+    if (type === 'tag' && peeledType === 'tag') {
+      try { sha = await git(root, ['rev-parse', '--verify', `${ref}^{commit}`]); }
+      catch (error) { if (!(error instanceof GitError)) throw error; }
+    }
+    if (!sha || !/^[a-f0-9]{40,64}$/.test(sha) || !ref.startsWith('refs/tags/')) continue;
+    tags.push({ref, name: ref.slice('refs/tags/'.length), sha, kind: type === 'tag' ? 'annotated' : 'lightweight', tagger: tagger || '', date: date || '', subject: type === 'tag' ? subject || '' : ''});
+  }
+  return tags;
 }
 
 export async function readGraph(root: string, ref?: string, requestedLimit = 200): Promise<GraphData> {
   const limit = Math.max(20, Math.min(1000, Math.floor(requestedLimit) || 200));
-  const [rawRefs, currentBranch] = await Promise.all([
+  const [rawRefs, currentBranch, rawRemotes, tags] = await Promise.all([
     git(root, ['for-each-ref', '--sort=refname', '--format=%(refname)%09%(objectname)%09%(upstream)%09%(upstream:track,nobracket)%09%(symref)', 'refs/heads/', 'refs/remotes/'], 30_000, 8_000_000),
     git(root, ['branch', '--show-current']),
+    git(root, ['remote']),
+    readTags(root),
   ]);
+  const remoteNames = rawRemotes.split('\n').filter(Boolean).sort((a, b) => b.length - a.length);
   const branches: GraphBranch[] = rawRefs.split('\n').filter(Boolean).flatMap(line => {
     const [ref, sha, upstream = '', track = '', symbolic] = line.split('\t');
     if (symbolic) return [];
     const kind = ref!.startsWith('refs/heads/') ? 'local' : 'remote';
     const name = ref!.slice(kind === 'local' ? 'refs/heads/'.length : 'refs/remotes/'.length);
+    const remote = kind === 'remote' ? remoteNames.find(remote => name.startsWith(remote + '/')) : undefined;
     return [{ref: ref!, name, kind, sha: sha!, current: kind === 'local' && name === currentBranch,
-      upstream: upstream.replace(/^refs\/(remotes|heads)\//, ''), ahead: Number(track.match(/ahead (\d+)/)?.[1] || 0), behind: Number(track.match(/behind (\d+)/)?.[1] || 0)}];
+      upstream: upstream.replace(/^refs\/(remotes|heads)\//, ''), ahead: Number(track.match(/ahead (\d+)/)?.[1] || 0), behind: Number(track.match(/behind (\d+)/)?.[1] || 0), ...(remote ? {remote} : {})}];
   });
   if (ref && !branches.some(b => b.ref === ref)) throw new Error('Nhánh đã bị xóa hoặc ref không hợp lệ. Nhấn r để tải lại.');
   let headSha = '';
   try { headSha = await git(root, ['rev-parse', '--verify', '--quiet', 'HEAD']); }
   catch (error) { if (branches.length) throw error; }
-  const result: GraphData = {root, ref, limit, limited: false, currentBranch: currentBranch || '(detached)', headSha, branches, rows: [], commits: []};
-  if (!headSha && !branches.length) return result;
+  const result: GraphData = {root, ref, limit, limited: false, currentBranch: currentBranch || '(detached)', headSha, branches, rows: [], commits: [], tags};
+  if (!headSha && !branches.length && !tags.length) return result;
   // Record/field delimiters separate topology from metadata without parsing a
   // branch name, subject or abbreviated SHA out of a decorated log line.
   const args = ['log', '--graph', '--topo-order', '--decorate=short', '--no-color', '--no-show-signature', `--max-count=${limit + 1}`,

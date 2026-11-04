@@ -8,7 +8,7 @@
 
 ## Chạy ứng dụng
 
-Yêu cầu **Node.js ≥ 22.18**, npm, Git và terminal hỗ trợ ANSI/UTF-8, tối thiểu 74 × 22 ký tự. Nên dùng cửa sổ 110 × 36 trở lên.
+Yêu cầu **Node.js ≥ 22.18**, npm, Git và terminal hỗ trợ ANSI/UTF-8, tối thiểu 74 × 26 ký tự. Nên dùng cửa sổ 110 × 36 trở lên. Phiên bản ứng dụng hiển thị cạnh tên Kapybara Git và dùng chung giá trị với `--version`.
 
 ```bash
 cd kapybara-git
@@ -42,7 +42,7 @@ Danh sách repo, tên hiển thị, ghi chú, thời điểm thêm và lần syn
 
 | Phím | Chức năng |
 | --- | --- |
-| `1`, `2`, `3`, `4`, `5` | Chuyển nhanh Workspace / Logs / Workers / Graph / Settings |
+| `1`, `2`, `3`, `4`, `5` | Chuyển nhanh Workspace / Logs / Graph / Workers / Settings |
 | `,` | Mở Settings |
 | `Ctrl+P` | Mở menu lệnh chung; dùng ↑↓ và Enter để thực hiện |
 | `Enter` | Mở menu thao tác cho repo đang chọn |
@@ -53,6 +53,7 @@ Danh sách repo, tên hiển thị, ghi chú, thời điểm thêm và lần syn
 | `a` | Thêm đường dẫn repo; hỗ trợ `~/...` |
 | `s` | Quét thư mục, tối đa 2 cấp, không đi theo symlink |
 | `f` | Fetch và đồng bộ tất cả nhánh của repo đang chọn |
+| `F` | Fetch tất cả remote của mọi repo, giữ nguyên nhánh local và working tree |
 | `m` | Tự sync repo hiện tại, sau đó mở preview merge |
 | `b` | Tự sync các repo đã tích, sau đó mở preview merge hàng loạt |
 | `B` | Tự sync và preview merge **toàn bộ danh sách**, bao gồm repo không được tích |
@@ -79,7 +80,9 @@ Trong terminal hỗ trợ chuột SGR, **chuột trái chọn/thực hiện**, *
 
 Danh sách repo dành cột riêng cho tên và trạng thái: `[OK]` sạch, `[MOD]` có thay đổi, `[ERR]` lỗi hoặc đang có thao tác Git, `[...]` chưa đọc trạng thái, `[CACHE]` dữ liệu lưu từ lần trước đang được kiểm tra lại. Tên dài được rút gọn để không lấn trạng thái hay đường viền.
 
-**`main` và `master` luôn là nhánh PROTECTED (read only)**: chỉ xem và pull fast-forward; không được chọn làm nguồn hoặc đích merge. Vì vậy không có thao tác `main → dev` hay `master → dev`. Các dòng này hiển thị `P` / `PROTECTED`, không có nút chọn nguồn; Space, click và chọn tất cả đều bỏ qua. Graph/commit/diff vẫn xem bình thường. Chương trình không push bất kỳ nhánh nào. Cấu hình cũ và preview cũ cũng được kiểm tra lại trước khi merge.
+**`main` và `master` luôn là nhánh được bảo vệ (read only)**: chỉ xem và pull fast-forward; không được chọn làm nguồn hoặc đích merge. Vì vậy không có thao tác `main → dev` hay `master → dev`. Hai nhánh vẫn hiển thị bình thường với tên và nút chọn màu vàng, không thêm nhãn `PROTECTED`. Space, click và chọn tất cả đều bỏ qua chúng. Graph/commit/diff vẫn xem bình thường. Chương trình không push bất kỳ nhánh nào. Cấu hình cũ và preview cũ cũng được kiểm tra lại trước khi merge.
+
+Menu phím tắt chạy từ trái sang phải với khoảng cách gọn, tự xuống dòng khi hết chiều rộng và tự bố trí lại khi đổi kích thước cửa sổ. Nút **Fetch all** (`F`) nằm ngay trong menu. Khung **ACTIVITY** phía trên menu luôn có ít nhất **5 dòng nội dung**.
 
 [Xem trước danh sách repo/branch và các nhóm phím tắt gọn ở cuối màn hình](docs/workspace-branches.png).
 
@@ -102,10 +105,13 @@ Settings mặc định mở mục **Ứng dụng** (`o`). Dùng ↑↓ để ch�
 | `repo target` | `b` đổi nhánh đích riêng của repo hiện tại; để trống hoặc `u` để kế thừa mặc định |
 | `Git cache` | ← tắt, → bật; Enter hoặc `c` đổi trạng thái; mặc định bật |
 | `TUI mouse` | ← tắt, → bật; Enter hoặc `m` đổi trạng thái chuột; mặc định bật và áp dụng ngay |
+| `protected branches` | `p` hoặc Enter sửa danh sách nhánh bảo vệ, phân cách bằng dấu phẩy; mặc định `main, master` |
 
 Khi chuột đã tắt, dùng bàn phím ↑↓ chọn `TUI mouse` rồi → để bật lại, hoặc nhấn `m` trong mục Ứng dụng. Thiết lập chuột được lưu cho lần mở sau.
 
 Nhánh merge đích mặc định và riêng từng repo đều không được là `main` hoặc `master`.
+
+Thiết lập nhánh bảo vệ áp dụng cho tất cả repo và tự lưu cùng cấu hình ứng dụng. Có thể thêm tên khác, ví dụ `release/production`; `main` và `master` luôn được giữ. Nhánh được thêm cũng bị chặn cả nguồn lẫn đích merge. `dev` hoặc `develop` có thể dùng làm nhánh đích nếu không nằm trong danh sách bảo vệ. Khi cửa sổ thấp, dùng ↑↓ hoặc cuộn để tới các mục Settings chưa hiển thị.
 
 Số worker áp dụng ngay. Khi giảm, worker dư hoàn tất job đang chạy rồi dừng; các tác vụ đang chờ vẫn được giữ. Preview merge hàng loạt hiển thị nhánh đích của từng repo.
 
@@ -154,7 +160,11 @@ Sau khi cài, kiểm tra bằng `git --version` rồi mở lại ứng dụng. �
 
 ## Git graph, branch và chi tiết commit
 
-Nhấn **`g` hoặc `4`** từ repo đang chọn. Bên trái là branch local (`L`), remote (`R`), nhánh hiện tại (`HEAD`) và tùy chọn tất cả branch. Bên phải là các lane có màu, node commit `●`, merge commit `◆`, SHA, nhãn branch/tag và message. Khi cửa sổ đủ cao, phần xem nhanh phía dưới hiển thị tác giả, ngày, parents và refs của commit đang chọn.
+Nhấn **`g` hoặc `3`** từ repo đang chọn. Bên trái là branch local (`L`), remote (`R`), nhánh hiện tại (`HEAD`) và tùy chọn tất cả branch. Bên phải là các lane có màu, node commit `●`, merge commit `◆`, SHA, nhãn branch/tag và message. Khi cửa sổ đủ cao, phần xem nhanh phía dưới hiển thị tác giả, ngày, parents và refs của commit đang chọn.
+
+Ở bộ lọc **ALL**, local và upstream remote trỏ tới cùng SHA được gộp thành một dòng **`L/R`**. Remote cùng tên ở nơi khác cũng được gộp khi đã khớp; nếu upstream chưa khớp, các dòng vẫn giữ riêng. Khi local chưa đặt upstream, chỉ ghép remote có đúng tên nhánh và SHA. Vẫn tìm được dòng gộp bằng tên remote, ví dụ `origin/dev`. Bộ lọc Local/Remote giữ riêng từng loại; làm mới giữ đúng nhánh đang chọn khi các dòng gộp hoặc tách.
+
+[Xem trước danh sách Graph với nhánh local/remote đồng nhất](docs/graph-branches.png).
 
 Chọn branch rồi Enter để chỉ xem lịch sử nhánh đó. Dùng Tab chuyển sang graph, ↑↓ chọn commit và Enter mở **trình xem commit/file diff**. Các màn hình này chỉ đọc: chọn branch không checkout, không thay đổi HEAD hay working tree, kể cả repo đang có thay đổi chưa commit. Header được thu gọn khi đọc graph/diff để dành diện tích cho lịch sử và code.
 

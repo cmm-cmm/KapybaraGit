@@ -39,6 +39,10 @@ test('graph exposes local/remote branches, topology, HEAD, merge parents and exa
   assert.equal(graph.branches.find(b => b.current)?.ref, 'refs/heads/dev');
   assert(graph.branches.some(b => b.ref === 'refs/remotes/origin/dev' && b.kind === 'remote'));
   assert(!graph.branches.some(b => b.ref === 'refs/remotes/origin/HEAD'));
+  const browser = new GraphBrowser(graph);
+  assert.equal(browser.options.length, graph.branches.filter(branch => branch.kind === 'local').length + 1);
+  assert(browser.options.slice(1).every(option => option.remotes?.length === 1));
+  assert(graph.branches.filter(branch => branch.kind === 'remote').every(branch => branch.remote === 'origin'));
   assert.equal(graph.commits.find(c => c.sha === head)?.parents.length, 2);
   assert(graph.rows.some(row => !row.sha && /[|/\\]/.test(row.graph)));
   assert(graph.commits.find(c => c.sha === checkout)?.subject.includes('tiếng Việt'));

@@ -4,7 +4,8 @@ import {PassThrough} from 'node:stream';
 import {emitKeypressEvents} from 'node:readline';
 import {MouseMap, TerminalInput} from '../src/mouse.ts';
 import type {MouseEvent} from '../src/mouse.ts';
-import {buttons, header, repositoryRows, workerView} from '../src/views.ts';
+import {activity, buttons, flowButtons, footerActions, header, repositoryRows, workerView} from '../src/views.ts';
+import {appVersion} from '../src/version.ts';
 import {align, color, panel, plain, width} from '../src/screen.ts';
 import {GraphBrowser, renderGraph} from '../src/graph-view.ts';
 import {CommitBrowser, renderCommit} from '../src/commit-view.ts';
@@ -93,6 +94,40 @@ test('footer shortcuts stay grouped with moderate gaps and matching click target
   }
 });
 
+test('footer actions flow from the left and wrap with correct click targets after resize', async () => {
+  for (const size of [72, 88, 108, 158]) for (const inModal of [false, true]) {
+    const calls: string[] = [], map = new MouseMap(async key => { calls.push(key); });
+    const items = footerActions(inModal), rows = flowButtons(items, size, map.at(0, 20)).map(plain);
+    assert(rows.every(row => width(row) <= size && row.startsWith(' ')));
+    for (const item of items) {
+      const marker = ` ${item.key}  ${item.label}`;
+      const y = rows.findIndex(row => row.includes(marker));
+      assert(y >= 0, `${item.key} is visible at ${size} columns`);
+      const x = width(rows[y]!.slice(0, rows[y]!.indexOf(marker)));
+      await map.dispatch({x, y: y + 20, scroll: 0});
+    }
+    assert.deepEqual(calls, items.map(item => item.key));
+    if (!inModal) assert(items.some(item => item.key === 'F' && item.label === 'Fetch all'));
+  }
+  assert(flowButtons(footerActions(false), 72).length > flowButtons(footerActions(false), 158).length);
+});
+
+test('version and five activity messages remain visible in the supported layouts', () => {
+  const state = {page: 'workspace' as const, repos: 0, clean: 0, online: 0, checked: 0, target: 'dev', workers: 2, active: 0, queued: 0};
+  const entries = Array.from({length: 7}, (_, i) => ({id: String(i), session: 'test', timestamp: '2026-11-04T00:00:00Z', level: 'info' as const, action: 'test', message: `activity-${i}`}));
+  for (const [cols, rows] of [[74, 26], [90, 28], [110, 36], [160, 40]]) {
+    const size = cols! - 2, compact = rows! < 28 || cols! < 90;
+    const head = header(size, compact, state), menu = flowButtons(footerActions(false), size);
+    assert(plain(head[0]!).includes('v' + appVersion));
+    const bodyHeight = rows! - head.length - 8 - menu.length - 2;
+    assert(bodyHeight >= 8);
+    const logs = activity(entries, size, 8, root => root, '').map(plain);
+    assert.equal(logs.length, 8);
+    assert.equal(logs.filter(row => /activity-\d/.test(row)).length, 5);
+    assert(head.length + bodyHeight + logs.length + 1 + menu.length <= rows! - 1);
+  }
+});
+
 test('tab hit areas match both compact and full headers after resize', async () => {
   for (const [size, compact] of [[72, true], [108, false]] as const) {
     const calls: string[] = [], map = new MouseMap(async key => { calls.push(key); });
@@ -100,6 +135,8 @@ test('tab hit areas match both compact and full headers after resize', async () 
     const x = plain(lines[1]!).indexOf('5 Settings');
     await map.dispatch({x, y: 1, scroll: 0});
     assert.deepEqual(calls, ['5']);
+    assert(plain(lines[1]!).includes('3 Graph'));
+    assert(plain(lines[1]!).includes('4 Workers'));
   }
 });
 
@@ -157,6 +194,7 @@ test('application settings expose worker buttons, merge targets and cache in sma
   const values = {name: {value: '', origin: ''}, email: {value: '', origin: ''}};
   const defaults = new SettingsBrowser({global: values});
   assert.equal(defaults.workerCount, 2); assert.equal(defaults.target, 'dev'); assert.equal(defaults.cacheEnabled, true); assert.equal(defaults.mouseEnabled, true);
+  assert.deepEqual(defaults.protectedBranches, ['main', 'master']);
   for (const size of [72, 108]) for (const height of [10, 22]) {
     const browser = new SettingsBrowser({root: '/api', global: values}, {workerCount: 4, target: 'dev', repoTarget: 'release/api', cacheEnabled: false});
     const keys: string[] = [], map = new MouseMap(async key => { keys.push(key); });
@@ -172,6 +210,9 @@ test('application settings expose worker buttons, merge targets and cache in sma
     const targetRow = rows.findIndex(row => plain(row).includes('repo target'));
     await map.dispatch({x: 10, y: targetRow, scroll: 0, double: true});
     assert.equal(browser.appCursor, 2); assert.deepEqual(keys, ['+', 'Enter']);
+    browser.appCursor = 5;
+    const scrolled = renderSettings(browser, size, height, 'git').map(plain);
+    assert(scrolled.some(row => row.includes('protected branches') && row.includes('main, master')));
   }
   for (const count of [1, 2, 3, 4]) for (const size of [72, 108]) {
     const workers = Array.from({length: count}, (_, i) => ({number: i + 1, threadId: i + 10, status: 'idle' as const, heartbeat: 0, completed: 0}));
