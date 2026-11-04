@@ -9,7 +9,8 @@ export function ago(value?: string): string {
   return seconds < 60 ? 'vừa xong' : seconds < 3600 ? `${Math.floor(seconds / 60)}p trước` : seconds < 86400 ? `${Math.floor(seconds / 3600)}g trước` : `${Math.floor(seconds / 86400)} ngày trước`;
 }
 export function header(size: number, compact: boolean, state: {page: Page; repos: number; clean: number; online: number; checked: number; target: string; workers: number; active: number; queued: number}): string[] {
-  const brand = `${c.cyan(c.bold(' ◈ Kapybara Git'))}  ${c.dim('/')}  ${c.muted('GIT WORKSPACE')}`;
+  const name = c.bold(`${c.cyan('Ka')}${c.blue('py')}${c.violet('ba')}${c.red('ra')} ${c.yellow('Git')}`);
+  const brand = ` ${name}  ${c.dim('/')}  ${c.muted('GIT WORKSPACE')}`;
   const line = align(brand, `${c.violet('↳ ' + safe(state.target))}  ${c.green('●')} ${c.muted('LOCAL')}`, size);
   const tabs: [Page, string, string][] = [['workspace', '1', 'Workspace'], ['logs', '2', 'Logs'], ['workers', '3', 'Workers'], ['graph', '4', 'Graph'], ['settings', '5', 'Settings']];
   const nav = tabs.map(([page, key, text]) => state.page === page ? surface(` ${key} ${text} `, 24) : ` ${c.dim(key)} ${c.muted(text)} `).join('  ');
