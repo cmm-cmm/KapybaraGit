@@ -1,5 +1,5 @@
 import {parentPort} from 'node:worker_threads';
-import {abortMerge, assertClean, checkConnection, executePlans, planMerge, synchronize} from './git.ts';
+import {abortMerge, assertClean, assertMergeTarget, checkConnection, executePlans, planMerge, synchronize} from './git.ts';
 import {readCommit, readFileDiff, readGraph} from './git-graph.ts';
 import {inheritGlobalIdentity, readIdentity, writeIdentity} from './git-identity.ts';
 import type {Request, WorkerEvent} from './work.ts';
@@ -34,14 +34,15 @@ async function execute(request: Request): Promise<unknown> {
       for (const root of request.payload.roots) await sync(root);
       return;
     case 'prepare': {
-      const {roots, target, selected, known} = request.payload;
+      const {roots, target, targets, selected, known} = request.payload;
+      for (const root of roots) assertMergeTarget(targets?.[root] || target);
       for (const root of roots) await assertClean(root);
       for (const root of roots) await sync(root);
       const plans = [];
       for (const root of roots) {
         // Remote-only branches imported during sync are automatically selected.
         const chosen = selected[root] ? new Set(selected[root]) : undefined;
-        const all = await planMerge(root, target);
+        const all = await planMerge(root, targets?.[root] || target);
         if (chosen && known[root]) for (const source of all.sources) if (!known[root]!.includes(source.name)) chosen.add(source.name);
         const plan = chosen ? {...all, sources: all.sources.filter(s => chosen.has(s.name))} : all;
         if (plan.sources.length) plans.push(plan);

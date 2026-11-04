@@ -6,6 +6,64 @@ import {tmpdir} from 'node:os';
 import {git} from '../src/git.ts';
 import {WorkerPool} from '../src/pool.ts';
 import type {RepoInfo} from '../src/store.ts';
+import {setTimeout as delay} from 'node:timers/promises';
+
+async function waitFor(check: () => boolean) {
+  const deadline = Date.now() + 5000;
+  while (!check()) { if (Date.now() > deadline) throw new Error('Worker state timeout'); await delay(10); }
+}
+
+test('worker limits resize live without interrupting running jobs or dropping queued jobs', async t => {
+  const pool = new WorkerPool({size: 4}); t.after(() => pool.close());
+  await waitFor(() => pool.workers.every(worker => worker.status === 'idle'));
+  const tasks = Array.from({length: 8}, () => pool.submit('check', {roots: []}));
+  assert.equal(pool.workers.filter(worker => worker.status === 'busy').length, 4);
+  pool.resize(1);
+  assert.equal(pool.size, 1);
+  assert.equal(pool.workers.filter(worker => worker.retiring).length, 3);
+  await Promise.all(tasks.map(task => task.promise));
+  await waitFor(() => pool.workers.length === 1);
+  assert(pool.jobs.every(job => job.status === 'success'));
+  assert(pool.jobs.slice(4).every(job => job.worker === 1));
+  pool.resize(4); await waitFor(() => pool.workers.length === 4 && pool.workers.every(worker => worker.status === 'idle'));
+  pool.resize(2); assert.equal(pool.workers.length, 2);
+  for (const size of [0, 5, 1.5, NaN]) assert.throws(() => pool.resize(size), /1 đến 4/);
+  assert.equal(pool.size, 2);
+  await pool.close(); assert.throws(() => pool.resize(1), /đang đóng/);
+});
+
+test('default worker count is two and invalid initial sizes are rejected', async () => {
+  const pool = new WorkerPool();
+  assert.equal(pool.size, 2); assert.equal(pool.workers.length, 2); await pool.close();
+  for (const size of [0, 5, 1.5]) assert.throws(() => new WorkerPool({size}), /1 đến 4/);
+});
+
+test('batch preparation uses each repository target and revalidates fresh Git before merging', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'kapybara-targets-'));
+  const pool = new WorkerPool({size: 2});
+  t.after(async () => { await pool.close(); await rm(root, {recursive: true, force: true}); });
+  const repos = [path.join(root, 'api'), path.join(root, 'web')];
+  for (const [index, repo] of repos.entries()) {
+    await git(root, ['init', '--initial-branch=dev', repo]);
+    for (const [key, value] of [['user.name', 'Test'], ['user.email', 'test@example.test'], ['commit.gpgsign', 'false']]) await git(repo, ['config', key!, value!]);
+    await git(repo, ['commit', '--allow-empty', '-m', 'base']);
+    if (index === 0) await git(repo, ['branch', 'release/api']);
+    await git(repo, ['switch', '-c', 'feature/test']);
+    await writeFile(path.join(repo, 'feature.txt'), 'feature');
+    await git(repo, ['add', '.']); await git(repo, ['commit', '-m', 'feature']);
+  }
+  const plans = await pool.submit('prepare', {roots: repos, target: 'dev', targets: {[repos[0]!]: 'release/api'},
+    selected: Object.fromEntries(repos.map(repo => [repo, ['feature/test']])), known: Object.fromEntries(repos.map(repo => [repo, ['dev', 'release/api', 'feature/test']]))}).promise;
+  assert.deepEqual(plans.map(plan => plan.target), ['release/api', 'dev']);
+  assert(plans.every(plan => plan.sources.length === 1 && plan.sources[0]!.name === 'feature/test'));
+  await writeFile(path.join(repos[1]!, 'untracked.txt'), 'changed after preview');
+  await assert.rejects(pool.submit('merge', {plans}).promise, /working tree/);
+  assert.equal(await git(repos[0]!, ['branch', '--show-current']), 'feature/test');
+  await rm(path.join(repos[1]!, 'untracked.txt'));
+  await pool.submit('merge', {plans}).promise;
+  assert.equal(await git(repos[0]!, ['branch', '--show-current']), 'release/api');
+  assert.equal(await git(repos[1]!, ['branch', '--show-current']), 'dev');
+});
 
 test('session workers check connections, queue same-repo jobs, prepare/merge and graph without blocking the UI thread', async t => {
   const root = await mkdtemp(path.join(tmpdir(), 'fleet-workers-'));

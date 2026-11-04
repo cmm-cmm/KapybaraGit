@@ -1,6 +1,7 @@
 import {filterEntries} from './journal.ts';
 import type {Journal, Level, LogEntry, LogFilter} from './journal.ts';
 import {color as c, fit, panel, safe, viewport} from './screen.ts';
+import type {MouseMap} from './mouse.ts';
 
 export class LogBrowser {
   filter: LogFilter = {};
@@ -36,14 +37,20 @@ export class LogBrowser {
   resetFilters() { this.filter = {}; this.cursor = 0; }
 }
 
-export function renderLogs(browser: LogBrowser, size: number, height: number, repoLabel: (root: string) => string): string[] {
+export function renderLogs(browser: LogBrowser, size: number, height: number, repoLabel: (root: string) => string, mouse?: MouseMap): string[] {
   const entries = browser.entries;
   browser.cursor = Math.max(0, Math.min(browser.cursor, entries.length - 1));
   const filter = browser.filter;
   const count = Math.max(1, height - 8);
   const timeWidth = 14, levelWidth = 7, repoWidth = size >= 95 ? 17 : 11, actionWidth = size >= 95 ? 16 : 11;
   const tableHead = `${fit('THỜI GIAN', timeWidth)} ${fit('MỨC', levelWidth)} ${fit('REPO', repoWidth)} ${fit('TÁC VỤ', actionWidth)} NỘI DUNG`;
-  const rows = viewport(entries, browser.cursor, count).map(({item: entry, index}) => {
+  mouse?.add(0, 0, size, height, undefined, delta => { browser.move(delta * 3); });
+  const rows = viewport(entries, browser.cursor, count).map(({item: entry, index}, rowIndex) => {
+    mouse?.add(2, rowIndex + 5, size - 4, 1, async event => {
+      const focused = browser.cursor === index;
+      browser.move(index - browser.cursor);
+      if (event.double && focused) await mouse.key('Enter');
+    });
     const time = new Date(entry.timestamp);
     const stamp = `${time.toLocaleTimeString('vi-VN', {hour12: false})} ${String(time.getDate()).padStart(2, '0')}/${String(time.getMonth() + 1).padStart(2, '0')}`;
     const level = fit(entry.level.toUpperCase(), levelWidth);

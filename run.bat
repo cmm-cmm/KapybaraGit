@@ -1,0 +1,29 @@
+@echo off
+setlocal
+pushd "%~dp0"
+if errorlevel 1 exit /b 1
+
+for %%T in (node npm git) do (
+  where %%T >nul 2>&1
+  if errorlevel 1 (
+    echo ERROR: %%T is missing from PATH. Install Node.js 22.18+ and Git.
+    goto failed
+  )
+)
+
+echo Starting Kapybara Git...
+call npm start -- --color %*
+set "runExit=%errorlevel%"
+goto finish
+
+:failed
+set "runExit=1"
+
+:finish
+if not "%runExit%"=="0" (
+  echo.
+  echo Kapybara Git could not finish normally. Review the errors above.
+  pause
+)
+popd
+exit /b %runExit%

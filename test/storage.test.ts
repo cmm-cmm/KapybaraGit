@@ -4,8 +4,42 @@ import {mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {tmpdir} from 'node:os';
 import {Journal, journalPath} from '../src/journal.ts';
-import {loadConfig, saveConfig, updateRepoInfo} from '../src/store.ts';
+import {loadConfig, mergeTarget, saveConfig, updateRepoInfo} from '../src/store.ts';
 import type {Config} from '../src/store.ts';
+
+test('application settings and every repository context survive reload independently', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'kapybara-context-')); t.after(() => rm(root, {recursive: true, force: true}));
+  const file = path.join(root, 'config.json');
+  let config: Config = {version: 1, repos: ['/api', '/web'], target: 'dev', workerCount: 4, cacheEnabled: false, mouseEnabled: false, activeRepo: '/web'};
+  config = updateRepoInfo(config, '/api', {target: 'release/api', context: {checked: false, selected: [], known: ['dev', 'feature/a']}});
+  config = updateRepoInfo(config, '/web', {context: {checked: true, selected: ['feature/b'], known: ['dev', 'feature/b']}});
+  await saveConfig(config, file);
+  const restored = await loadConfig(file);
+  assert.deepEqual(restored, config);
+  assert.equal(restored.mouseEnabled, false);
+  assert.equal(mergeTarget(restored, '/api'), 'release/api');
+  assert.equal(mergeTarget(restored, '/web'), 'dev');
+  assert.equal(mergeTarget({...restored, target: 'integration'}, '/api'), 'release/api');
+  assert.equal(mergeTarget({...restored, target: 'integration'}, '/web'), 'integration');
+  assert.equal(mergeTarget(updateRepoInfo(restored, '/api', {target: undefined}), '/api'), 'dev');
+});
+
+test('configuration rejects invalid worker limits and malformed repository contexts', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'kapybara-invalid-config-')); t.after(() => rm(root, {recursive: true, force: true}));
+  const file = path.join(root, 'config.json'), base: Config = {version: 1, repos: ['/api'], target: 'dev'};
+  for (const workerCount of [0, 5, 1.5, '2', null]) {
+    await writeFile(file, JSON.stringify({...base, workerCount}));
+    await assert.rejects(loadConfig(file), /worker/);
+  }
+  for (const workerCount of [1, 2, 3, 4]) { await saveConfig({...base, workerCount}, file); assert.equal((await loadConfig(file)).workerCount, workerCount); }
+  for (const mouseEnabled of [null, 'true', 0]) {
+    await writeFile(file, JSON.stringify({...base, mouseEnabled}));
+    await assert.rejects(loadConfig(file), /chuột/);
+  }
+  const config = updateRepoInfo(base, '/api', {context: {checked: true, selected: [], known: []}});
+  await writeFile(file, JSON.stringify({...config, metadata: {'/api': {...config.metadata!['/api'], context: {checked: true, selected: null, known: []}}}}));
+  await assert.rejects(loadConfig(file), /Ngữ cảnh/);
+});
 
 test('repo metadata survives reload and old path-only configurations remain supported', async t => {
   const root = await mkdtemp(path.join(tmpdir(), 'fleet-storage-'));

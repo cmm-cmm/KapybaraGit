@@ -46,6 +46,16 @@ export interface MergePlan {path: string; target: string; targetSha: string; sou
 export type Log = (message: string, repo?: string) => void;
 export interface Connection {checkedAt: string; remotes: {name: string; online: boolean; latencyMs: number; error?: string}[]}
 
+export function isProtectedBranch(name: string): boolean {
+  return ['main', 'master'].includes(name.replace(/^refs\/heads\//, '').toLowerCase());
+}
+export function assertMergeTarget(target: string): void {
+  if (isProtectedBranch(target)) throw new Error(`${target} là nhánh PROTECTED (read only), chỉ được xem hoặc pull; không được làm đích merge.`);
+}
+function assertMergeSource(source: string): void {
+  if (isProtectedBranch(source)) throw new Error(`${source} là nhánh PROTECTED (read only); không được merge vào bất kỳ nhánh nào.`);
+}
+
 export async function checkConnection(cwd: string): Promise<Connection> {
   const names = (await git(cwd, ['remote'])).split('\n').filter(Boolean);
   const remotes: Connection['remotes'] = [];
@@ -207,6 +217,7 @@ export async function synchronize(cwd: string, log: Log = () => {}): Promise<voi
 }
 
 export async function planMerge(cwd: string, target: string, selected?: Set<string>): Promise<MergePlan> {
+  assertMergeTarget(target);
   await assertClean(cwd);
   const s = await status(cwd);
   const targetBranch = s.branches.find(b => b.name === target);
@@ -216,7 +227,7 @@ export async function planMerge(cwd: string, target: string, selected?: Set<stri
   if (location && path.resolve(location) !== path.resolve(cwd)) throw new Error(`${target} đang mở tại worktree ${location}`);
   const sources: MergePlan['sources'] = [];
   for (const b of s.branches) {
-    if (b.name === target || (selected && !selected.has(b.name))) continue;
+    if (isProtectedBranch(b.name) || b.name === target || (selected && !selected.has(b.name))) continue;
     const commits = Number(await git(cwd, ['rev-list', '--count', `${targetBranch.sha}..${b.sha}`]));
     sources.push({name: b.name, sha: b.sha, commits});
   }
@@ -224,6 +235,8 @@ export async function planMerge(cwd: string, target: string, selected?: Set<stri
 }
 
 export async function validatePlan(plan: MergePlan): Promise<void> {
+  assertMergeTarget(plan.target);
+  for (const source of plan.sources) assertMergeSource(source.name);
   await assertClean(plan.path);
   const s = await status(plan.path);
   if (s.branches.find(b => b.name === plan.target)?.sha !== plan.targetSha) throw new Error(`${plan.target} đã thay đổi. Hãy tạo preview mới.`);

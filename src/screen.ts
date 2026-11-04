@@ -33,7 +33,9 @@ export function keycap(key: string, text = ''): string {
   return `${surface(` ${key} `, 238)}${text ? ` ${color.muted(text)}` : ''}`;
 }
 export function align(left: string, right: string, size: number): string {
-  return fit(left, Math.max(0, size - width(right) - 1)) + ' ' + fit(right, Math.min(size, width(right)));
+  if (size <= 0) return '';
+  const rightSize = Math.min(size - 1, width(right));
+  return fit(left, size - rightSize - 1) + ' ' + fit(right, rightSize);
 }
 export function joinColumns(columns: string[][], gap = ' '): string[] {
   return Array.from({length: Math.max(0, ...columns.map(c => c.length))}, (_, i) => columns.map(c => c[i] || ' '.repeat(width(c[0] || ''))).join(gap));
@@ -59,7 +61,7 @@ export function fit(text: string, size: number): string {
     if (used + w > Math.max(0, size - 1)) break;
     result += token; used += w;
   }
-  return result + (size ? '…' : '') + '\x1b[0m' + ' '.repeat(Math.max(0, size - used - 1));
+  return result + (size ? '…' : '') + (colored ? '\x1b[0m' : '') + ' '.repeat(Math.max(0, size - used - 1));
 }
 
 export function panel(title: string, lines: string[], size: number, height: number, active = false): string[] {

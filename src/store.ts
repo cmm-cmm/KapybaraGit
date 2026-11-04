@@ -5,8 +5,9 @@ import path from 'node:path';
 import {repository} from './git.ts';
 import type {Connection} from './git.ts';
 
-export interface RepoInfo {name: string; notes: string; addedAt: string; lastSyncAt?: string; lastMergeAt?: string; connection?: Connection}
-export interface Config {version: 1; repos: string[]; target: string; metadata?: Record<string, RepoInfo>}
+export interface RepoContext {checked: boolean; selected: string[]; known: string[]}
+export interface RepoInfo {name: string; notes: string; addedAt: string; lastSyncAt?: string; lastMergeAt?: string; connection?: Connection; target?: string; context?: RepoContext}
+export interface Config {version: 1; repos: string[]; target: string; workerCount?: number; cacheEnabled?: boolean; mouseEnabled?: boolean; activeRepo?: string; metadata?: Record<string, RepoInfo>}
 const configHome = process.env.XDG_CONFIG_HOME || path.join(homedir(), '.config');
 const preferredConfig = path.join(configHome, 'kapybara-git', 'config.json');
 const legacyConfig = path.join(configHome, 'repo-fleet', 'config.json');
@@ -21,6 +22,19 @@ export async function loadConfig(file = configFile): Promise<Config> {
         !('repos' in data) || !Array.isArray(data.repos) || !data.repos.every(p => typeof p === 'string') ||
         !('target' in data) || typeof data.target !== 'string' || !data.target) throw new Error('Cấu hình không hợp lệ.');
     const result: Config = {version: 1, repos: [...new Set(data.repos)], target: data.target};
+    if ('workerCount' in data) {
+      if (typeof data.workerCount !== 'number' || !Number.isInteger(data.workerCount) || data.workerCount < 1 || data.workerCount > 4) throw new Error('Số worker phải là số nguyên từ 1 đến 4.');
+      result.workerCount = data.workerCount;
+    }
+    if ('cacheEnabled' in data) {
+      if (typeof data.cacheEnabled !== 'boolean') throw new Error('Thiết lập cache không hợp lệ.');
+      result.cacheEnabled = data.cacheEnabled;
+    }
+    if ('mouseEnabled' in data) {
+      if (typeof data.mouseEnabled !== 'boolean') throw new Error('Thiết lập chuột không hợp lệ.');
+      result.mouseEnabled = data.mouseEnabled;
+    }
+    if ('activeRepo' in data && typeof data.activeRepo === 'string' && result.repos.includes(data.activeRepo)) result.activeRepo = data.activeRepo;
     if ('metadata' in data) {
       if (!data.metadata || typeof data.metadata !== 'object' || Array.isArray(data.metadata)) throw new Error('Metadata không hợp lệ.');
       result.metadata = {};
@@ -31,6 +45,15 @@ export async function loadConfig(file = configFile): Promise<Config> {
             !('notes' in info) || typeof info.notes !== 'string' || !('addedAt' in info) || typeof info.addedAt !== 'string' ||
             !Number.isFinite(Date.parse(info.addedAt))) throw new Error(`Thông tin repo không hợp lệ: ${root}`);
         const saved: RepoInfo = {name: info.name.slice(0, 120), notes: info.notes.slice(0, 1000), addedAt: info.addedAt};
+        if ('target' in info) {
+          if (typeof info.target !== 'string' || !info.target.trim()) throw new Error('Nhánh đích của repo không hợp lệ.');
+          saved.target = info.target;
+        }
+        if ('context' in info) {
+          const context = info.context as RepoContext;
+          if (!context || typeof context.checked !== 'boolean' || !Array.isArray(context.selected) || !context.selected.every(b => typeof b === 'string') || !Array.isArray(context.known) || !context.known.every(b => typeof b === 'string')) throw new Error('Ngữ cảnh repo không hợp lệ.');
+          saved.context = {checked: context.checked, selected: [...new Set(context.selected)], known: [...new Set(context.known)]};
+        }
         for (const key of ['lastSyncAt', 'lastMergeAt'] as const) {
           if (key in info) {
             const value = (info as unknown as Record<string, unknown>)[key];
@@ -58,6 +81,8 @@ export async function loadConfig(file = configFile): Promise<Config> {
 export function repoInfo(config: Config, root: string): RepoInfo {
   return config.metadata?.[root] || {name: path.basename(root), notes: '', addedAt: new Date().toISOString()};
 }
+
+export function mergeTarget(config: Config, root?: string): string { return root ? config.metadata?.[root]?.target || config.target : config.target; }
 
 export function updateRepoInfo(config: Config, root: string, changes: Partial<RepoInfo>): Config {
   if (!config.repos.includes(root)) throw new Error('Repo chưa được thêm vào quản lý.');

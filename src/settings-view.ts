@@ -1,12 +1,32 @@
 import type {ConfigValue, GitIdentity, IdentityKey, IdentityScope} from './git-identity.ts';
-import {color as c, fit, keycap, panel, safe, stackPanels, surface} from './screen.ts';
+import {color as c, fit, panel, safe, stackPanels, surface, width} from './screen.ts';
+import {buttons} from './views.ts';
+import type {MouseMap} from './mouse.ts';
+
+export interface AppSettings {workerCount?: number; target?: string; repoTarget?: string; cacheEnabled?: boolean; mouseEnabled?: boolean}
+export type SettingsChange = {key: 'workerCount'; value: number} | {key: 'cacheEnabled' | 'mouseEnabled'; value: boolean};
 
 export class SettingsBrowser {
   data: GitIdentity;
   scope: IdentityScope = 'global';
   cursor = 0;
+  section: 'app' | 'git' = 'app';
+  appCursor = 0;
+  workerCount = 2;
+  target = 'dev';
+  repoTarget?: string;
+  cacheEnabled = true;
+  mouseEnabled = true;
   notice = '';
-  constructor(data: GitIdentity) { this.data = data; }
+  constructor(data: GitIdentity, settings: AppSettings = {}) { this.data = data; this.configure(settings); }
+  configure(settings: AppSettings) {
+    this.workerCount = settings.workerCount ?? 2; this.target = settings.target || 'dev';
+    this.repoTarget = settings.repoTarget; this.cacheEnabled = settings.cacheEnabled !== false; this.mouseEnabled = settings.mouseEnabled !== false;
+  }
+  adjustApp(direction: -1 | 1): SettingsChange | undefined {
+    if (this.appCursor === 0) return {key: 'workerCount', value: Math.max(1, Math.min(4, this.workerCount + direction))};
+    if (this.appCursor === 3 || this.appCursor === 4) return {key: this.appCursor === 3 ? 'cacheEnabled' : 'mouseEnabled', value: direction > 0};
+  }
   get key(): IdentityKey { return this.cursor === 0 ? 'user.name' : 'user.email'; }
   value(key = this.key): ConfigValue {
     const values = this.scope === 'global' ? this.data.global : this.data.local;
@@ -18,16 +38,49 @@ export class SettingsBrowser {
   }
 }
 
-export function renderSettings(browser: SettingsBrowser, size: number, height: number, gitVersion: string): string[] {
+export function renderSettings(browser: SettingsBrowser, size: number, height: number, gitVersion: string, mouse?: MouseMap): string[] {
+  const tabs = buttons([{key: 'o', label: 'Ứng dụng'}, {key: 'd', label: 'Git identity'}], mouse?.at(2, 2));
+  if (browser.section === 'app') {
+    mouse?.add(0, 3, size, 5, undefined, delta => { browser.appCursor = Math.max(0, Math.min(4, browser.appCursor + delta)); });
+    const rows = [tabs];
+    const labels = ['workers', 'default target', 'repo target', 'Git cache', 'TUI mouse'];
+    const values = [c.bold(c.cyan(String(browser.workerCount))), c.violet(safe(browser.target)),
+      browser.data.root ? c.violet(safe(browser.repoTarget || `${browser.target} (kế thừa)`)) : c.muted('(chưa chọn repo)'),
+      browser.cacheEnabled ? c.green('BẬT') : c.muted('TẮT'), browser.mouseEnabled ? c.green('BẬT') : c.muted('TẮT')];
+    for (let index = 0; index < labels.length; index++) {
+      const y = rows.length + 2;
+      mouse?.add(2, y, size - 4, 1, async event => {
+        browser.appCursor = index;
+        if (event.double) await mouse.key('Enter');
+      });
+      const prefix = ` ${browser.appCursor === index ? '>' : ' '} ${fit(labels[index]!, 18)} ${values[index]}`;
+      const extra = index === 0 ? `  ${buttons([{key: '-', label: ''}, {key: '+', label: ''}], mouse?.at(2 + width(prefix) + 2, y))} ${c.dim('←→ · 1–4 · mặc định 2')}`
+        : index === 2 ? c.dim(' · u kế thừa') : index >= 3 ? c.dim(' · ← tắt · → bật · Enter đổi') : '';
+      const row = fit(prefix + extra, size - 4);
+      rows.push(browser.appCursor === index ? surface(row, 24) : row);
+    }
+    if (height >= 12) rows.push(c.dim(`Repo: ${safe(browser.data.root || '(chưa chọn)')}`));
+    while (rows.length < height - 5) rows.push('');
+    if (height >= 11) rows.push(browser.notice ? c.yellow(safe(browser.notice)) : c.muted('Tự lưu cấu hình ứng dụng và ngữ cảnh từng repo.'));
+    rows.push(c.cyan('↑↓ chọn · ←→ đổi · Enter sửa · d Git · Esc về'));
+    return panel('SETTINGS · ỨNG DỤNG', rows, size, height, true);
+  }
   const effectiveHeight = height >= 17 ? 7 : 0;
   const editHeight = height - (effectiveHeight ? effectiveHeight - 1 : 0);
-  const expanded = editHeight >= 12;
-  const rows: string[] = [];
+  const expanded = editHeight >= 13;
+  mouse?.add(2, 3, 10, 1, () => { browser.choose('global'); });
+  mouse?.add(14, 3, 14, 1, () => { browser.choose('local'); });
+  mouse?.add(0, 4, size, editHeight - 4, undefined, delta => { browser.cursor = Math.max(0, Math.min(1, browser.cursor + delta)); });
+  const rows: string[] = [tabs];
   const scope = (name: string, active: boolean) => active ? surface(` ${name} `, 24) : c.muted(` ${name} `);
   rows.push(`${scope('g GLOBAL', browser.scope === 'global')}  ${scope('l REPO LOCAL', browser.scope === 'local')}  ${c.green('● ' + safe(gitVersion))}`);
   rows.push(c.muted(browser.scope === 'global' ? 'Global: danh tính commit mặc định của người dùng hiện tại.' : `Local: ${safe(browser.data.root || '')}`));
   if (expanded) rows.push('');
   for (const [index, key] of (['user.name', 'user.email'] as const).entries()) {
+    mouse?.add(2, (expanded ? 6 : 5) + index * (expanded ? 2 : 1), size - 4, expanded ? 2 : 1, async event => {
+      browser.cursor = index;
+      if (event.double) await mouse.key('Enter');
+    });
     const entry = browser.value(key);
     const value = entry.value ? c.bold(safe(entry.value)) : c.yellow('(chưa thiết lập)');
     const row = ` ${browser.cursor === index ? '›' : ' '} ${fit(key, 14)} ${value}`;

@@ -1,6 +1,9 @@
-import {align, color as c, fit, joinColumns, keycap, panel, safe, surface, viewport} from './screen.ts';
+import {align, color as c, fit, joinColumns, keycap, panel, safe, surface, viewport, width} from './screen.ts';
 import type {WorkerStatus, Job} from './pool.ts';
 import type {LogEntry} from './journal.ts';
+import type {Branch, RepoStatus} from './git.ts';
+import {isProtectedBranch} from './git.ts';
+import type {MouseMap} from './mouse.ts';
 
 export type Page = 'workspace' | 'logs' | 'workers' | 'graph' | 'settings';
 export function ago(value?: string): string {
@@ -8,12 +11,59 @@ export function ago(value?: string): string {
   const seconds = Math.max(0, Math.floor((Date.now() - Date.parse(value)) / 1000));
   return seconds < 60 ? 'vừa xong' : seconds < 3600 ? `${Math.floor(seconds / 60)}p trước` : seconds < 86400 ? `${Math.floor(seconds / 3600)}g trước` : `${Math.floor(seconds / 86400)} ngày trước`;
 }
-export function header(size: number, compact: boolean, state: {page: Page; repos: number; clean: number; online: number; checked: number; target: string; workers: number; active: number; queued: number}): string[] {
+export function buttons(items: {key: string; label: string}[], mouse?: MouseMap, size?: number): string {
+  const parts = items.map(({key, label}) => keycap(key, label));
+  const gaps = Math.max(0, parts.length - 1);
+  const contentWidth = parts.reduce((sum, text) => sum + width(text), 0);
+  const gap = size === undefined || !gaps ? 2 : Math.max(2, Math.min(4, Math.floor((size - contentWidth) / gaps)));
+  const spare = Math.max(0, (size ?? 0) - contentWidth - gap * gaps);
+  const padding = Math.floor(spare / 2);
+  let x = padding;
+  return ' '.repeat(padding) + parts.map((text, index) => {
+    mouse?.add(x, 0, width(text), 1, () => mouse.key(items[index]!.key));
+    if (index === parts.length - 1) return text;
+    x += width(text) + gap;
+    return text + ' '.repeat(gap);
+  }).join('') + ' '.repeat(spare - padding);
+}
+
+export function selectionIndicator(checked: boolean): string {
+  return surface(checked ? c.bold(c.green(' ● ')) : c.muted(' ○ '), checked ? 22 : 238);
+}
+
+export function repositoryRows(name: string, checked: boolean, cursor: boolean, active: boolean, snapshot: RepoStatus | undefined, error: boolean, connection: {text: string; color: (s: string) => string}, size: number, expanded: boolean, cached = false): string[] {
+  const status = error ? c.red('[ERR]') : cached ? c.muted('[CACHE]') : snapshot?.operation ? c.red('[ERR]') : !snapshot ? c.muted('[...]') : snapshot.dirty ? c.yellow('[MOD]') : c.green('[OK]');
+  const prefix = `${cursor ? '>' : ' '} ${selectionIndicator(checked)} `;
+  const line = prefix + align(safe(name), status, size - width(prefix));
+  const result = [active ? surface(line, 24) : line];
+  if (expanded) {
+    const detail = error ? 'không đọc được repo' : snapshot?.operation || (!snapshot ? 'đang đọc trạng thái' : snapshot.dirty ? `${snapshot.dirty} thay đổi` : snapshot.branch);
+    result.push(fit(`      ${connection.color(connection.text)} ${c.dim('·')} ${c.muted(safe(detail))}`, size));
+  }
+  return result;
+}
+
+export function branchRow(branch: Branch, checked: boolean, cursor: boolean, active: boolean, size: number): string {
+  const protectedBranch = isProtectedBranch(branch.name);
+  const indicator = protectedBranch ? surface(c.yellow(' P '), 238) : selectionIndicator(checked);
+  const prefix = `${cursor ? '>' : ' '} ${indicator} ${branch.current ? c.cyan('*') : ' '} `;
+  const status = protectedBranch ? c.yellow('PROTECTED') : branch.upstream ? `${c.green('↑' + branch.ahead)} ${c.yellow('↓' + branch.behind)}` : c.dim('local');
+  const row = prefix + align(safe(branch.name), status, size - width(prefix));
+  return active ? surface(row, 24) : row;
+}
+
+export function header(size: number, compact: boolean, state: {page: Page; repos: number; clean: number; online: number; checked: number; target: string; workers: number; active: number; queued: number}, mouse?: MouseMap): string[] {
   const name = c.bold(`${c.cyan('Ka')}${c.blue('py')}${c.violet('ba')}${c.red('ra')} ${c.yellow('Git')}`);
   const brand = ` ${name}  ${c.dim('/')}  ${c.muted('GIT WORKSPACE')}`;
   const line = align(brand, `${c.violet('↳ ' + safe(state.target))}  ${c.green('●')} ${c.muted('LOCAL')}`, size);
   const tabs: [Page, string, string][] = [['workspace', '1', 'Workspace'], ['logs', '2', 'Logs'], ['workers', '3', 'Workers'], ['graph', '4', 'Graph'], ['settings', '5', 'Settings']];
-  const nav = tabs.map(([page, key, text]) => state.page === page ? surface(` ${key} ${text} `, 24) : ` ${c.dim(key)} ${c.muted(text)} `).join('  ');
+  let tabX = 0;
+  const nav = tabs.map(([page, key, text]) => {
+    const label = ` ${key} ${text} `;
+    mouse?.add(tabX, 1, width(label), 1, () => mouse.key(key));
+    tabX += width(label) + 2;
+    return state.page === page ? surface(label, 24) : ` ${c.dim(key)} ${c.muted(text)} `;
+  }).join('  ');
   if (compact) return [line, nav,
     `${c.cyan(`${state.repos} repos`)}  ${c.green(`${state.online} online`)}  ${c.muted(`${state.checked} chọn`)}  ${c.violet(`${state.workers} workers`)}  ${c.yellow(`${state.active} chạy / ${state.queued} chờ`)}`, ''];
   const widths = Array.from({length: 4}, (_, i) => Math.floor((size - 3) / 4) + (i < (size - 3) % 4 ? 1 : 0));
@@ -39,12 +89,13 @@ export function activity(entries: LogEntry[], size: number, height: number, labe
 }
 
 export function workerView(workers: WorkerStatus[], jobs: Job[], size: number, height: number, offset: number, label: (root: string) => string): string[] {
-  const summaryHeight = height >= 15 ? 6 : 0;
+  const summaryHeight = height >= 15 && workers.length ? 6 : 0;
   const cards = summaryHeight ? joinColumns(workers.map((w, i) => {
-    const length = Math.floor((size - 1) / 2) + (i === 0 ? (size - 1) % 2 : 0);
+    const available = size - workers.length + 1;
+    const length = Math.floor(available / workers.length) + (i < available % workers.length ? 1 : 0);
     const tint = w.status === 'failed' ? c.red : w.status === 'busy' ? c.yellow : c.green;
     const age = w.heartbeat ? `${Math.floor((Date.now() - w.heartbeat) / 1000)}s` : '—';
-    return panel(`WORKER ${w.number} · THREAD ${w.threadId}`, [tint(c.bold(`● ${w.status.toUpperCase()}`)), c.muted(`heartbeat ${age} · ${w.completed} hoàn tất`),
+    return panel(`WORKER ${w.number} · T${w.threadId}`, [tint(c.bold(`● ${w.status.toUpperCase()}`)), c.muted(w.retiring ? 'Đang dừng sau job' : `heartbeat ${age} · ${w.completed} hoàn tất`),
       c.muted(w.job ? `Job ${w.job.slice(0, 8)}` : 'Sẵn sàng nhận tác vụ')], length, summaryHeight, w.status === 'busy');
   })) : [];
   const list = jobs.slice().reverse();
@@ -61,8 +112,10 @@ export function workerView(workers: WorkerStatus[], jobs: Job[], size: number, h
     ...rows, c.dim('↑↓ / PgUp PgDn cuộn · Esc quay lại workspace')], size, tableHeight, true)];
 }
 
-export function actionMenu(title: string, items: {label: string; key: string}[], cursor: number, size: number, height: number): string[] {
-  const content = viewport(items, cursor, Math.max(1, height - 6)).map(({item, index}) => {
+export function actionMenu(title: string, items: {label: string; key: string}[], cursor: number, size: number, height: number, mouse?: MouseMap, activate?: (index: number) => Promise<void>): string[] {
+  mouse?.add(0, 0, size, height, undefined, delta => mouse.key(delta < 0 ? 'up' : 'down'));
+  const content = viewport(items, cursor, Math.max(1, height - 6)).map(({item, index}, rowIndex) => {
+    mouse?.add(2, rowIndex + 4, size - 4, 1, () => activate?.(index));
     const row = ` ${index === cursor ? '›' : ' '} ${item.label}`;
     return index === cursor ? c.selected(fit(row, size - 4)) : c.muted(row);
   });

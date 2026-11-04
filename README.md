@@ -15,6 +15,8 @@ cd kapybara-git
 npm start -- --color
 ```
 
+Trên Windows, nhấp đúp `run.bat` để mở chương trình với màu sắc. Script luôn chạy từ thư mục dự án; cũng có thể dùng `.\run.bat "D:\projects\my-repo"` trong terminal để mở kèm repo. Nhấn `q` để thoát.
+
 Ứng dụng không có dependency runtime, chạy trực tiếp TypeScript bằng Node. Dependencies phát triển đã được cài trong workspace này. Trên máy khác, dùng `npm ci` nếu muốn chạy typecheck và kiểm thử.
 
 Giao diện dùng nền navy, điểm nhấn cyan/tím, thẻ tổng quan, vùng đang chọn được tô nền và màu riêng cho trạng thái Git. Logo chữ **Kapybara Git** in đậm trên một dòng: “Kapybara” chuyển sắc cyan → xanh dương → tím → hồng, “Git” nổi bật bằng vàng ấm. Khung dùng viền nét liền, góc vuông; tiêu đề nằm bên trong để không ngắt đường viền. Phần thông tin repo và nhánh dùng chung đường phân cách. Cửa sổ nhỏ tự chuyển sang header gọn. `--color` bật màu ngay cả khi môi trường đặt `NO_COLOR`; `--no-color` chạy đơn sắc. Có thể mở log bằng `npm run logs -- --color`.
@@ -61,7 +63,7 @@ Danh sách repo, tên hiển thị, ghi chú, thời điểm thêm và lần syn
 | `w` | Trạng thái worker, heartbeat, hàng đợi, tiến trình và kết quả từng job |
 | `y` | Xác nhận thao tác trong hộp thoại |
 | `Esc` | Đóng preview/hộp thoại hoặc hủy nhập |
-| `t` | Đổi nhánh đích; mặc định `dev` |
+| `t` | Đổi nhánh đích riêng của repo hiện tại; để trống để kế thừa mặc định `dev` |
 | `r` | Đọc lại trạng thái Git |
 | `x` | Bỏ repo khỏi cấu hình, giữ nguyên thư mục |
 | `A` | Xác nhận chạy `git merge --abort` cho repo đang chọn |
@@ -71,13 +73,51 @@ Danh sách repo, tên hiển thị, ghi chú, thời điểm thêm và lần syn
 
 Trong preview/log/graph/worker, dùng `↑`/`↓` hoặc `PageUp`/`PageDown` để cuộn. Git graph hỗ trợ `←`/`→` để cuộn ngang; giữ nguyên hình nhánh và hiển thị SHA, refs, tác giả và ngày commit. Trong màn hình log: `r` đổi phạm vi repo, `e` lọc lỗi, `/` tìm theo nội dung.
 
-## Settings: Git user.name và user.email
+## Thao tác bằng chuột
+
+Trong terminal hỗ trợ chuột SGR, **chuột trái chọn/thực hiện**, **chuột phải quay lại như Esc**: đóng menu, hủy ô nhập hoặc về màn hình trước. Click tab để chuyển màn hình, click dòng để chọn repo/nhánh. Cả hai danh sách dùng nút **`●` nền xanh** khi đã chọn và **`○` nền xám** khi bỏ qua; click nút hoặc nhấn Space để đổi. Tổng số repo đã chọn nằm cuối danh sách, ví dụ `2/4 repo đã chọn`. Các nhánh vẫn hiển thị dấu `*` cho nhánh hiện tại và số commit ahead/behind hoặc `local`. Nhấp đúp repo đang chọn để mở menu thao tác; nhấp đúp branch/commit trong Graph để mở. Click file trong màn hình commit để xem diff. Cuộn chuột trên từng cột để di chuyển danh sách hoặc cuộn nội dung; các nút ở cuối màn hình cũng click được. Chuột không ghi vào ô nhập liệu. Merge vẫn cần preview và click nút `y xác nhận` hoặc nhấn `y`.
+
+Danh sách repo dành cột riêng cho tên và trạng thái: `[OK]` sạch, `[MOD]` có thay đổi, `[ERR]` lỗi hoặc đang có thao tác Git, `[...]` chưa đọc trạng thái, `[CACHE]` dữ liệu lưu từ lần trước đang được kiểm tra lại. Tên dài được rút gọn để không lấn trạng thái hay đường viền.
+
+**`main` và `master` luôn là nhánh PROTECTED (read only)**: chỉ xem và pull fast-forward; không được chọn làm nguồn hoặc đích merge. Vì vậy không có thao tác `main → dev` hay `master → dev`. Các dòng này hiển thị `P` / `PROTECTED`, không có nút chọn nguồn; Space, click và chọn tất cả đều bỏ qua. Graph/commit/diff vẫn xem bình thường. Chương trình không push bất kỳ nhánh nào. Cấu hình cũ và preview cũ cũng được kiểm tra lại trước khi merge.
+
+[Xem trước danh sách repo/branch và các nhóm phím tắt gọn ở cuối màn hình](docs/workspace-branches.png).
+
+## Settings: ứng dụng và danh tính Git
 
 Nhấn **`5`**, **`,`**, chọn Settings trong `Ctrl+P`, hoặc chạy thẳng:
 
 ```bash
 npm run settings -- --color
 ```
+
+### Cấu hình ứng dụng
+
+Settings mặc định mở mục **Ứng dụng** (`o`). Dùng ↑↓ để chọn dòng; ←/→ chỉnh số worker hoặc tắt/bật trạng thái. Enter hoặc nhấp đúp để chỉnh các giá trị khác:
+
+| Thiết lập | Thao tác |
+| --- | --- |
+| `workers` | ←/→ giảm/tăng từ **1–4**, mặc định **2**; `w` nhập số, `+` / `-` hoặc click các nút |
+| `default target` | `t` đổi nhánh merge mặc định, ban đầu là **dev** |
+| `repo target` | `b` đổi nhánh đích riêng của repo hiện tại; để trống hoặc `u` để kế thừa mặc định |
+| `Git cache` | ← tắt, → bật; Enter hoặc `c` đổi trạng thái; mặc định bật |
+| `TUI mouse` | ← tắt, → bật; Enter hoặc `m` đổi trạng thái chuột; mặc định bật và áp dụng ngay |
+
+Khi chuột đã tắt, dùng bàn phím ↑↓ chọn `TUI mouse` rồi → để bật lại, hoặc nhấn `m` trong mục Ứng dụng. Thiết lập chuột được lưu cho lần mở sau.
+
+Nhánh merge đích mặc định và riêng từng repo đều không được là `main` hoặc `master`.
+
+Số worker áp dụng ngay. Khi giảm, worker dư hoàn tất job đang chạy rồi dừng; các tác vụ đang chờ vẫn được giữ. Preview merge hàng loạt hiển thị nhánh đích của từng repo.
+
+Cấu hình ứng dụng và ngữ cảnh từng repo tự lưu vào tệp cấu hình: số worker, nhánh đích mặc định/riêng, bật tắt cache và chuột, tên/ghi chú, repo đã tích, các nhánh nguồn đã chọn và repo đang xem. Mở lại chương trình khôi phục những thiết lập này; cấu hình cũ vẫn đọc được.
+
+Cache nằm cạnh cấu hình (`config.json.cache.json`), dùng dữ liệu tối đa 24 giờ để hiển thị nhanh lúc khởi động, sau đó đọc lại Git thực tế. Cache hỏng hoặc hết hạn được bỏ qua. Cache chỉ phục vụ hiển thị; fetch/preview/merge vẫn đọc và kiểm tra Git mới, gồm working tree và SHA của các nhánh trước khi merge.
+
+![Danh sách repo và cấu hình ứng dụng](docs/workspace-settings.png)
+
+### Git user.name và user.email
+
+Trong Settings, nhấn **`d`** hoặc click **Git identity** để mở cấu hình danh tính; nhấn `o` để quay lại thiết lập ứng dụng.
 
 ![Git identity settings](docs/settings.png)
 
@@ -181,7 +221,7 @@ Trong lúc tạm dừng hiển thị, ứng dụng vẫn tiếp tục ghi log xu
 
 ## Worker và kết nối Git
 
-Ứng dụng tạo **2 worker thread trong phiên TUI**, nhận các job kiểm tra kết nối, fetch/sync, lập kế hoạch merge, merge, abort, graph, commit, file diff và cấu hình danh tính Git. Các job trên cùng một repo chạy tuần tự; các repo khác nhau có thể được kiểm tra đồng thời. `w` hiển thị thread ID, heartbeat, trạng thái `STARTING`/`IDLE`/`BUSY`/`FAILED`, thời gian chạy, bước hiện tại và trạng thái từng job `QUEUED`/`RUNNING`/`SUCCESS`/`FAILED`.
+Ứng dụng mặc định tạo **2 worker thread trong phiên TUI**, điều chỉnh được **1–4** trong Settings, nhận các job kiểm tra kết nối, fetch/sync, lập kế hoạch merge, merge, abort, graph, commit, file diff và cấu hình danh tính Git. Các job trên cùng một repo chạy tuần tự; các repo khác nhau có thể được kiểm tra đồng thời. `w` hiển thị thread ID, heartbeat, trạng thái `STARTING`/`IDLE`/`BUSY`/`FAILED`, thời gian chạy, bước hiện tại và trạng thái từng job `QUEUED`/`RUNNING`/`SUCCESS`/`FAILED`.
 
 Kết nối remote được kiểm tra bằng `git ls-remote`, timeout 15 giây cho mỗi remote. Danh sách hiển thị `online`, `offline`, `local`, `đang kiểm tra` hoặc `lỗi repo`; màn hình `i` cho biết thời điểm kiểm tra và lỗi chi tiết. Đây là kiểm tra quyền đọc remote, không xác nhận quyền push. Tác vụ không yêu cầu đăng nhập qua prompt; dùng credential helper/SSH agent đã cấu hình.
 
@@ -193,8 +233,8 @@ Theo chế độ đã chọn, worker **chỉ chạy trong phiên TUI**. Khi nh�
 2. Chạy **`git fetch --all --prune`**. Remote được cấu hình `skipFetchAll` hoặc clone chỉ fetch một nhánh cũng được fetch bổ sung toàn bộ `refs/heads/*`. Với clone có refspec hẹp, ứng dụng thêm wildcard fetch refspec vào `.git/config` để các nhánh mới có upstream hợp lệ.
 3. Đồng bộ mọi nhánh local có upstream remote. Nhánh chưa có upstream được ghép với nhánh remote cùng tên. Chỉ fast-forward; giữ nguyên các commit local đang ahead. Nếu phân kỳ hoặc upstream đã bị xóa, dừng và báo lỗi trước khi cập nhật các local ref của repo đó.
 4. Tạo local branch cho nhánh remote còn thiếu và đặt upstream. Nếu nhiều remote có cùng tên nhánh, ưu tiên `origin`; nếu không có `origin`, yêu cầu bạn chọn upstream thủ công. Mỗi local branch chỉ theo dõi một upstream.
-5. Mở preview các nhánh nguồn và số commit chưa có trong nhánh đích. Mặc định chọn tất cả local branch trừ nhánh đích; nhánh mới vừa lấy từ remote cũng được tự chọn. Có thể bỏ chọn cả `main`/`master` nếu không muốn merge chúng.
-6. Sau khi nhấn `y`, kiểm tra lại các commit trong preview, chuyển sang `dev` và merge lần lượt theo tên nhánh. Bỏ qua nhánh đã nằm trong lịch sử nhánh đích. Nhánh đích phải tồn tại local hoặc được tạo từ remote trong bước sync.
+5. Mở preview các nhánh nguồn và số commit chưa có trong nhánh đích. Mặc định chọn các local branch trừ nhánh đích và hai nhánh protected `main`/`master`. Nhánh mới vừa lấy từ remote chỉ tự chọn nếu không thuộc nhóm protected.
+6. Sau khi nhấn `y`, kiểm tra lại các commit trong preview, chặn cả nguồn/đích protected, chuyển sang nhánh đích của từng repo và merge lần lượt theo tên nhánh. Bỏ qua nhánh đã nằm trong lịch sử nhánh đích. Nhánh đích phải tồn tại local hoặc được tạo từ remote trong bước sync.
 
 Fast-forward các nhánh không đang checkout dùng `git update-ref` kèm kiểm tra SHA cũ; nhánh đang checkout dùng `git merge --ff-only`. Đây là cách cập nhật tương đương phần fast-forward của `git pull --ff-only`, đồng thời không cần lần lượt checkout mọi nhánh. Nhánh cần cập nhật hoặc nhánh đích đang mở ở worktree khác sẽ bị chặn.
 

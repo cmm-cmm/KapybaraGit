@@ -7,7 +7,7 @@ import type {GitIdentity, IdentityKey, IdentityScope} from './git-identity.ts';
 export interface Payloads {
   check: {roots: string[]};
   sync: {roots: string[]};
-  prepare: {roots: string[]; target: string; selected: Record<string, string[]>; known: Record<string, string[]>};
+  prepare: {roots: string[]; target: string; targets?: Record<string, string>; selected: Record<string, string[]>; known: Record<string, string[]>};
   merge: {plans: MergePlan[]};
   graph: {root: string; ref?: string; limit?: number};
   commit: {root: string; sha: string};

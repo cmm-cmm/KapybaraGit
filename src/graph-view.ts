@@ -1,5 +1,6 @@
 import type {GraphBranch, GraphCommit, GraphData, GraphRow} from './git-graph.ts';
 import {color as c, fit, joinColumns, panel, safe, stackPanels, viewport} from './screen.ts';
+import type {MouseMap} from './mouse.ts';
 
 interface BranchOption {ref?: string; name: string; branch?: GraphBranch}
 export class GraphBrowser {
@@ -96,14 +97,21 @@ function graphLine(row: GraphRow, data: GraphData, commits: Map<string, GraphCom
   return safe(unstyled).slice(skip);
 }
 
-export function renderGraph(browser: GraphBrowser, size: number, height: number, repoLabel: string): string[] {
+export function renderGraph(browser: GraphBrowser, size: number, height: number, repoLabel: string, mouse?: MouseMap): string[] {
   const {data} = browser;
   const leftSize = Math.max(23, Math.min(36, Math.floor(size * .29))), rightSize = size - leftSize - 1;
   const infoHeight = height >= 15 ? 6 : 0;
   const timelineHeight = height - (infoHeight ? infoHeight - 1 : 0);
   browser.branchCursor = Math.max(0, Math.min(browser.branchCursor, browser.options.length - 1));
   const options = viewport(browser.options, browser.branchCursor, Math.max(1, height - 6));
-  const branchRows = options.map(({item, index}) => {
+  mouse?.add(0, 0, leftSize, height, () => { browser.focus = 0; }, delta => { browser.focus = 0; browser.move(delta * 3); });
+  mouse?.add(leftSize + 1, 0, rightSize, height, () => { browser.focus = 1; }, delta => { browser.focus = 1; browser.move(delta * 3); });
+  const branchRows = options.map(({item, index}, row) => {
+    mouse?.add(2, row + 3, leftSize - 4, 1, async event => {
+      const focused = browser.focus === 0 && browser.branchCursor === index;
+      browser.focus = 0; browser.branchCursor = index;
+      if (event.double && focused) await mouse.key('Enter');
+    });
     const selected = item.ref === data.ref;
     const type = !item.branch ? c.dim('◎') : item.branch.kind === 'local' ? c.cyan('L') : c.violet('R');
     const head = item.branch?.current ? c.green(' HEAD') : '';
@@ -118,7 +126,12 @@ export function renderGraph(browser: GraphBrowser, size: number, height: number,
 
   const count = Math.max(1, timelineHeight - 5);
   const commits = new Map(data.commits.map(commit => [commit.sha, commit]));
-  const rows = viewport(data.rows, browser.rowCursor, count).map(({item}) => {
+  const rows = viewport(data.rows, browser.rowCursor, count).map(({item}, row) => {
+    if (item.sha) mouse?.add(leftSize + 3, row + 3, rightSize - 4, 1, async event => {
+      const focused = browser.focus === 1 && browser.selectedCommit?.sha === item.sha;
+      browser.focus = 1; browser.commitCursor = data.commits.findIndex(commit => commit.sha === item.sha);
+      if (event.double && focused) await mouse.key('Enter');
+    });
     const text = graphLine(item, data, commits, browser.horizontal);
     return item.sha && item.sha === browser.selectedCommit?.sha && browser.focus === 1 ? c.selected(fit(text, rightSize - 4)) : text;
   });

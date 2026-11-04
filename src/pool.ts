@@ -6,7 +6,7 @@ import type {LogContext} from './journal.ts';
 import type {RepoInfo} from './store.ts';
 
 export interface Job {id: string; kind: Kind; roots: string[]; status: 'queued' | 'running' | 'success' | 'failed'; createdAt: number; startedAt?: number; endedAt?: number; worker?: number; message: string}
-export interface WorkerStatus {number: number; threadId: number; status: 'starting' | 'idle' | 'busy' | 'stopped' | 'failed'; heartbeat: number; job?: string; completed: number}
+export interface WorkerStatus {number: number; threadId: number; status: 'starting' | 'idle' | 'busy' | 'stopped' | 'failed'; heartbeat: number; job?: string; completed: number; retiring?: boolean}
 interface Pending {job: Job; request: Request; resolve: (result: unknown) => void; reject: (error: Error) => void}
 interface Slot {worker: Worker; state: WorkerStatus; pending?: Pending}
 export interface PoolOptions {
@@ -23,14 +23,43 @@ export class WorkerPool {
   private options: PoolOptions;
   private closing = false;
   private drain?: () => void;
+  private count = 2;
+  private stopping = new Set<Promise<number>>();
 
   constructor(options: PoolOptions = {}) {
     this.options = options;
-    if (!Number.isInteger(options.size ?? 2) || (options.size ?? 2) < 1) throw new Error('Cần ít nhất một worker.');
-    for (let i = 0; i < (options.size ?? 2); i++) this.start(i + 1);
+    this.count = options.size ?? 2;
+    this.validateSize(this.count);
+    for (let i = 0; i < this.count; i++) this.start(i + 1);
   }
+  get size(): number { return this.count; }
   get workers(): WorkerStatus[] { return this.slots.map(s => ({...s.state})); }
   get hasWork(): boolean { return !!this.queue.length || this.slots.some(s => s.pending); }
+
+  private validateSize(size: number) {
+    if (!Number.isInteger(size) || size < 1 || size > 4) throw new Error('Số worker phải là số nguyên từ 1 đến 4.');
+  }
+  resize(size: number) {
+    this.validateSize(size);
+    if (this.closing) throw new Error('Worker đang đóng, không thể thay đổi số lượng.');
+    this.count = size;
+    // Busy workers finish their current job before retirement; queued work is kept.
+    for (const slot of this.slots) slot.state.retiring = slot.state.number > size;
+    for (let number = 1; number <= size; number++) {
+      if (!this.slots.some(slot => slot.state.number === number)) this.start(number);
+    }
+    this.schedule(); this.options.onChange?.();
+  }
+  private retire(slot: Slot) {
+    slot.state.status = 'stopped';
+    this.slots = this.slots.filter(current => current !== slot);
+    const stopped = slot.worker.terminate();
+    this.stopping.add(stopped);
+    void stopped.then(() => { this.stopping.delete(stopped); }, error => {
+      this.stopping.delete(stopped);
+      this.options.onLog?.(String(error), {action: 'worker.stop', level: 'error'});
+    });
+  }
 
   submit<K extends Kind>(kind: K, payload: Payloads[K]): {id: string; promise: Promise<Results[K]>} {
     if (this.closing) throw new Error('Worker đang đóng, không nhận tác vụ mới.');
@@ -99,9 +128,10 @@ export class WorkerPool {
   }
 
   private schedule() {
+    for (const slot of this.slots) if (slot.state.retiring && !slot.pending) this.retire(slot);
     const occupied = new Set(this.slots.flatMap(s => s.pending?.job.roots || []));
     for (const slot of this.slots) {
-      if (slot.state.status !== 'idle') continue;
+      if (slot.state.status !== 'idle' || slot.state.retiring) continue;
       const index = this.queue.findIndex(task => task.job.roots.every(root => !occupied.has(root)));
       if (index < 0) continue;
       const task = this.queue.splice(index, 1)[0]!;
@@ -116,6 +146,6 @@ export class WorkerPool {
   async close(): Promise<void> {
     this.closing = true;
     if (this.hasWork) await new Promise<void>(resolve => { this.drain = resolve; });
-    await Promise.all(this.slots.map(async slot => { slot.state.status = 'stopped'; await slot.worker.terminate(); }));
+    await Promise.all([...this.stopping, ...this.slots.map(async slot => { slot.state.status = 'stopped'; await slot.worker.terminate(); })]);
   }
 }
