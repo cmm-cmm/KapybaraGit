@@ -46,7 +46,7 @@ export function flowButtons(items: {key: string; label: string}[], size: number,
 export function footerActions(inModal: boolean, graph = false, focus?: number): {key: string; label: string}[] {
   return [
     ...(graph ? focus === undefined ? contextActions('graph').filter(action => ['branch.create', 'branch.delete', 'tag.create', 'tag.delete', 'tag.push', 'tag.info'].includes(action.id)).map(action => ({key: action.key, label: action.label})) : actionButtons('graph', focus) : []),
-    ...(inModal ? [{key: '1', label: 'workspace'}, {key: '2', label: 'Graph'}, {key: '3', label: 'Logs'}, {key: '4', label: 'Workers'}, {key: 'Esc', label: 'quay lại'}]
+    ...(inModal ? [{key: '1', label: 'workspace'}, {key: '2', label: 'Branch'}, {key: '3', label: 'Logs'}, {key: '4', label: 'Workers'}, {key: 'Esc', label: 'quay lại'}]
       : actionButtons('workspace')),
     {key: 'Ctrl+P', label: 'lệnh'}, {key: 'Tab', label: 'cột'}, {key: 'Space', label: 'chọn'}, {key: '?', label: 'help'}, {key: 'q', label: 'thoát'},
   ];
@@ -81,7 +81,7 @@ export function header(size: number, compact: boolean, state: {page: Page; repos
   const name = c.bold(`${c.cyan('Ka')}${c.blue('py')}${c.violet('ba')}${c.red('ra')} ${c.yellow('Git')}`);
   const brand = ` ${name} ${c.dim('v' + appVersion)}  ${c.dim('/')}  ${c.muted('GIT WORKSPACE')}`;
   const line = align(brand, `${c.violet('↳ ' + safe(state.target))}  ${c.green('●')} ${c.muted('LOCAL')}`, size);
-  const tabs: [Page, string, string][] = [['workspace', '1', 'Workspace'], ['graph', '2', 'Graph'], ['logs', '3', 'Logs'], ['workers', '4', 'Workers'], ['settings', '5', 'Settings']];
+  const tabs: [Page, string, string][] = [['workspace', '1', 'Workspace'], ['graph', '2', 'Branch'], ['logs', '3', 'Logs'], ['workers', '4', 'Workers'], ['settings', '5', 'Settings']];
   let tabX = 0;
   const nav = tabs.map(([page, key, text]) => {
     const label = ` ${key} ${text} `;

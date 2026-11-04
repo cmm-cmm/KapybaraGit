@@ -79,7 +79,7 @@ const vi = {
   'repo.abort': 'Hủy merge đang chờ',
   'repo.connection': 'Kiểm tra kết nối repo',
   'repo.connections': 'Kiểm tra mọi repo',
-  'repo.graph': 'Mở Graph',
+  'repo.graph': 'Mở Branch',
   'repo.logs': 'Log repo hiện tại',
   'repo.allLogs': 'Tất cả log',
   'repo.workers': 'Worker và hàng đợi',

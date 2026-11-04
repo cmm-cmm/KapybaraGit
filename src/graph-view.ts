@@ -151,7 +151,7 @@ export function renderGraph(browser: GraphBrowser, size: number, height: number,
     });
     const selected = item.ref === data.ref || !!(data.ref && item.refs?.includes(data.ref));
     const type = !item.branch ? c.dim('◎') : item.remotes?.length ? synchronizedMarker() : item.branch.kind === 'local' ? c.cyan('L') : c.violet('R');
-    const head = item.branch?.current ? c.green(' HEAD') : '';
+    const head = item.branch?.current ? c.bold(c.red(' HEAD')) : '';
     const name = item.branch?.kind === 'remote' && item.branch.remote ? item.name.slice(item.branch.remote.length + 1) : item.name;
     const tint = item.branch && isProtectedBranch(name, protectedBranches) ? c.yellow : item.remotes?.length ? c.green : item.branch?.kind === 'local' ? c.cyan : item.branch?.kind === 'remote' ? c.violet : c.muted;
     const line = `${index === browser.branchCursor ? '›' : ' '} ${selected ? '●' : '○'} ${type} ${tint(safe(item.name))}${head}`;

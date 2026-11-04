@@ -5,6 +5,8 @@
 `[x]` = đã triển khai và có kiểm tra; `[ ]` = chưa hoàn tất. Không đánh dấu hoàn thành cả nhóm khi mới xong một phần.
 
 - [x] L cyan/R tím kể cả L/R, chọn dòng và đơn sắc; branch/tag local có xác nhận; lệnh `kapygit`.
+- [x] Đổi tên màn hình Graph thành **Branch** (tab 2, menu, trợ giúp); nhãn **HEAD** trong danh sách branch in đậm màu hồng san hô.
+- [x] Dialog nhập liệu/menu/xác nhận ở giữa màn hình, có nền mờ và nút chọn/Hủy; thêm branch và merge có kiểm thử bàn phím/chuột, chặn click xuống nền và giữ dữ liệu khi nhập lỗi.
 - [x] P0: action registry dùng chung phím/menu/chuột/help, tìm lệnh và lý do bị chặn.
 - [x] P0: context/điều hướng và vòng đời busy/idle; chống double-submit và kết quả cũ.
 - [x] P0: sửa fixture Windows/Linux, cấu hình CI đa nền tảng và E2E điều khiển input, chờ idle thật.
@@ -23,11 +25,11 @@
 
 | Nhóm | Mã nguồn và kiểm tra |
 | --- | --- |
-| P0 | [Action registry](../src/actions.ts), [điều hướng/tác vụ](../src/navigation.ts), [controller](../src/inspect-controller.ts), [unit](../test/p0-p1.test.ts), [render/chuột](../test/rendering.test.ts), [E2E TUI](../test/tui.test.ts), [CI](../.github/workflows/ci.yml). |
+| P0 | [Action registry](../src/actions.ts), [điều hướng/tác vụ](../src/navigation.ts), [controller](../src/inspect-controller.ts), [dialog](../src/dialog-view.ts), [kiểm thử dialog](../test/dialog.test.ts), [unit](../test/p0-p1.test.ts), [render/chuột](../test/rendering.test.ts), [E2E TUI](../test/tui.test.ts), [CI](../.github/workflows/ci.yml). |
 | P1 | [Đọc/so sánh Git](../src/git-inspect.ts), [preset](../src/profiles.ts), [schema](../schema/config.schema.json), [cheatsheet sinh tự động](keybindings.md), [benchmark](benchmark.md), [kiểm tra gói cài](../scripts/package-smoke.ts). |
 | P2 | [Workflow Git và preview](../src/git-operations.ts), [working tree/danh sách](../src/inspect-view.ts), [công cụ ngoài](../src/external-tools.ts), [custom command](../src/custom-commands.ts), [kiểm thử workflow](../test/workflow.test.ts). |
 
-Đã kiểm tra tại Windows với Node 26.8.1/Git 2.56.0. `npm run check` đạt: **112 bài, 110 qua, 0 lỗi, 2 bỏ qua do chỉ áp dụng Unix**; typecheck đạt. Gói `.tgz` được cài vào thư mục riêng có khoảng trắng và chạy E2E qua JavaScript đã biên dịch, gồm worker. Bộ E2E của gói cài đạt **4/4**, gồm khôi phục input sau lỗi editor bằng executable giả lập. Đã thử điều hướng Graph/Tags/Working tree/Settings trong terminal thật và chạy `run.bat --version`. Xem [changelog](../CHANGELOG.md), [ảnh Graph](graph-branches.png) và [ảnh working tree](working-tree.png). Không phát hành package hoặc push thay đổi lên remote trong đợt này.
+Đã kiểm tra tại Windows với Node 26.8.1/Git 2.56.0. `npm run check` đạt: **117 bài, 115 qua, 0 lỗi, 2 bỏ qua do chỉ áp dụng Unix**; typecheck đạt. Gói `.tgz` được cài vào thư mục riêng có khoảng trắng và chạy E2E qua JavaScript đã biên dịch, gồm worker. Bộ E2E của gói cài đạt **7/7**, gồm dialog thêm branch, xác nhận merge, giữ giá trị nhập lỗi và khôi phục input sau lỗi editor bằng executable giả lập. Đã thử điều hướng Branch/Tags/Working tree/Settings trong terminal thật và chạy `run.bat --version`. Xem [changelog](../CHANGELOG.md), [ảnh Branch](graph-branches.png), [ảnh working tree](working-tree.png), [dialog thêm branch](dialog-branch.png) và [dialog merge](dialog-merge.png). Không phát hành package hoặc push thay đổi lên remote trong đợt này.
 
 - [ ] Chạy matrix GitHub Actions thực tế trên Windows/Linux, Node 22.18/24 và Git tối thiểu 2.38.2. Workflow đã cấu hình; kết quả local không thay thế kết quả CI.
 - [ ] Kiểm tra thủ công editor/difftool/clipboard/trình duyệt trên từng hệ điều hành. Đã kiểm tra phát hiện công cụ, đối số và URL; chưa mở các ứng dụng ngoài trong kiểm thử tự động.

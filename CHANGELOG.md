@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Thêm dialog giữa màn hình cho nhập liệu, menu, thông báo và xác nhận; nền mờ, chặn click/phím xuống nền, hỗ trợ Tab/chuột, chỉnh con trỏ và giữ dữ liệu khi nhập lỗi. Dialog merge hiển thị repo/đích và chỉ thực hiện sau xác nhận.
+
+- Đổi tên màn hình Graph thành Branch trên tab 2, menu và trợ giúp; nhãn HEAD trong danh sách branch in đậm màu hồng san hô.
+
 - Thống nhất action theo ngữ cảnh, tìm lệnh Ctrl+P, phím tùy chỉnh và thao tác chuột; bổ sung điều hướng giữ trạng thái, busy/idle và chống kết quả đọc cũ.
 - Thêm so sánh ref, lịch sử theo file, đổi tên branch local, upstream/worktree và danh sách tag. Giữ L cyan/R tím, tên branch bảo vệ màu vàng.
 - Thêm preset workspace, xuất/nhập cấu hình, schema, theme, chiều rộng panel, wrap diff và refresh có kiểm soát; giữ tương thích cấu hình phiên bản 1.

@@ -92,6 +92,7 @@ test('L stays cyan and R stays violet even on selected synchronized rows and whe
       const rows = renderGraph(browser, 158, 18, 'repo', undefined, ['release']);
       const row = rows.find(row => plain(row).includes(name) && plain(row).includes('›'));
       assert(row.includes(tint(name)));
+      if (name === 'dev') assert(row.includes(color.bold(color.red(' HEAD'))));
       assert(!plain(row).includes('PROTECTED'));
       if (name === 'dev' || name === 'main') {
         assert(row.includes(color.cyan('L') + color.dim('/') + color.violet('R')));
@@ -105,6 +106,7 @@ test('L stays cyan and R stays violet even on selected synchronized rows and whe
       const rows = renderGraph(browser, size, 14, 'repo');
       const row = rows.find(row => plain(row).includes('L/R dev'));
       assert(row.includes(color.cyan('L')) && row.includes(color.violet('R')));
+      assert(row.includes(color.bold(color.red(' HEAD'))));
     }
   `;
   await promisify(execFile)(process.execPath, ['--input-type=module', '-e', script, '--', '--color'], {env: {...process.env, NO_COLOR: '1'}});

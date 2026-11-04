@@ -5,7 +5,7 @@ Sinh từ `src/actions.ts` bằng `npm run generate`. Phím trong từng cột c
 | Action ID | Phím mặc định | Thao tác | Ngữ cảnh |
 | --- | --- | --- | --- |
 | `page.workspace` | `1` | Workspace | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
-| `page.graph` | `2` | Graph | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
+| `page.graph` | `2` | Branch | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
 | `page.logs` | `3` | Logs | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
 | `page.workers` | `4` | Workers | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
 | `page.settings` | `5` | Settings | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
@@ -89,7 +89,7 @@ Sinh từ `src/actions.ts` bằng `npm run generate`. Phím trong từng cột c
 | `repo.abort` | `A` | Hủy merge đang chờ | workspace |
 | `repo.connection` | `c` | Kiểm tra kết nối repo | workspace |
 | `repo.connections` | `C` | Kiểm tra mọi repo | workspace |
-| `repo.graph` | `g` | Mở Graph | workspace |
+| `repo.graph` | `g` | Mở Branch | workspace |
 | `repo.logs` | `L` | Log repo hiện tại | workspace |
 | `repo.allLogs` | `l` | Tất cả log | workspace |
 | `repo.workers` | `w` | Worker và hàng đợi | workspace |

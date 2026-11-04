@@ -136,10 +136,10 @@ test('tab hit areas match both compact and full headers after resize', async () 
     const x = plain(lines[1]!).indexOf('5 Settings');
     await map.dispatch({x, y: 1, scroll: 0});
     assert.deepEqual(calls, ['5']);
-    assert(plain(lines[1]!).includes('2 Graph'));
+    assert(plain(lines[1]!).includes('2 Branch'));
     assert(plain(lines[1]!).includes('3 Logs'));
     assert(plain(lines[1]!).includes('4 Workers'));
-    for (const [label, key] of [['2 Graph', '2'], ['3 Logs', '3']]) {
+    for (const [label, key] of [['2 Branch', '2'], ['3 Logs', '3']]) {
       const x = plain(lines[1]!).indexOf(label!);
       await map.dispatch({x, y: 1, scroll: 0});
       assert.equal(calls.at(-1), key);

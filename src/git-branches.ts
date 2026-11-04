@@ -4,7 +4,7 @@ export interface BranchSelection {name: string; sha: string}
 
 async function validateBranchName(root: string, name: string, protectedBranches: readonly string[]): Promise<string> {
   if (!name || name !== name.trim() || name.startsWith('-') || name.startsWith('refs/')) throw new Error('Tên branch không hợp lệ. Ví dụ: feature/login.');
-  if (isProtectedBranch(name, protectedBranches)) throw new Error(`${name} là nhánh được bảo vệ (read only); không được tạo hoặc xóa trong Graph.`);
+  if (isProtectedBranch(name, protectedBranches)) throw new Error(`${name} là nhánh được bảo vệ (read only); không được tạo hoặc xóa trong Branch.`);
   // --branch also rejects HEAD; reject @{-n} expansion so the preview stays exact.
   if (await git(root, ['check-ref-format', '--branch', name]) !== name) throw new Error('Nhập tên branch cụ thể, không dùng cú pháp chuyển nhánh trước đó.');
   return `refs/heads/${name}`;
@@ -19,10 +19,10 @@ export async function createBranch(root: string, name: string, sha: string, prot
 
 export async function deleteBranch(root: string, branch: BranchSelection, protectedBranches: readonly string[] = []): Promise<void> {
   const ref = await validateBranchName(root, branch.name, protectedBranches);
-  if (!/^[a-f0-9]{40,64}$/.test(branch.sha)) throw new Error('SHA branch không hợp lệ. Tải lại Graph.');
+  if (!/^[a-f0-9]{40,64}$/.test(branch.sha)) throw new Error('SHA branch không hợp lệ. Tải lại Branch.');
   const refs = await git(root, ['for-each-ref', '--format=%(refname)%09%(objectname)%09%(symref)', ref]);
   const entry = refs.split('\n').map(line => line.split('\t')).find(fields => fields[0] === ref);
-  if (!entry || entry[1] !== branch.sha || entry[2]) throw new Error('Branch đã thay đổi hoặc bị xóa. Nhấn r để tải lại Graph trước khi thử lại.');
+  if (!entry || entry[1] !== branch.sha || entry[2]) throw new Error('Branch đã thay đổi hoặc bị xóa. Nhấn r để tải lại Branch trước khi thử lại.');
   try {
     // Native deletion preserves Git's merged-history and all worktree checks,
     // and removes the branch reflog/config. Never use -D or --force.

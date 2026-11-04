@@ -6,7 +6,7 @@ const tools: ActionContext[] = ['working', 'conflicts', 'stash', 'reflog', 'work
 const all: ActionContext[] = ['workspace', 'graph', 'commit', 'settings', 'logs', 'workers', 'tools', ...tools];
 const graph: ActionContext[] = ['graph'];
 export const actions: readonly Action[] = [
-  ...(['Workspace', 'Graph', 'Logs', 'Workers', 'Settings'] as const).map((label, i): Action => ({id: `page.${label.toLowerCase()}`, key: String(i + 1), label, contexts: all, group: 'navigate'})),
+  ...([['workspace', 'Workspace'], ['graph', 'Branch'], ['logs', 'Logs'], ['workers', 'Workers'], ['settings', 'Settings']] as const).map(([page, label], i): Action => ({id: `page.${page}`, key: String(i + 1), label, contexts: all, group: 'navigate'})),
   {id: 'branch.create', key: 'b', label: text('branch.create'), contexts: graph, group: 'write'},
   {id: 'branch.delete', key: 'x', label: text('branch.delete'), contexts: graph, group: 'write'},
   {id: 'branch.rename', key: 'R', label: text('branch.rename'), contexts: graph, group: 'write'},

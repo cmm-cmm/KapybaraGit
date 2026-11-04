@@ -8,7 +8,12 @@ import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {git} from '../src/git.ts';
 
-interface Frame {type: string; busy: boolean; view: string; prompt?: string; confirm?: boolean; lines: string[]}
+interface Frame {type: string; busy: boolean; view: string; prompt?: string; confirm?: boolean; lines: string[]; dialog?: {kind: string; x: number; y: number; width: number; height: number; focus: number}}
+function click(frame: Frame, text: string): string {
+  const row = frame.lines.findIndex(line => line.includes(text));
+  assert(row >= 0, `Missing button ${text}`);
+  return `\x1b[<0;${frame.lines[row]!.indexOf(text) + 2};${row + 1}M`;
+}
 async function driver(t: TestContext, cols = 110, rows = 36, env: NodeJS.ProcessEnv = {}) {
   const directory = await mkdtemp(path.join(tmpdir(), 'kapygit tui-'));
   const root = path.join(directory, 'repo with spaces'), config = path.join(directory, 'config.json');
@@ -31,7 +36,7 @@ async function driver(t: TestContext, cols = 110, rows = 36, env: NodeJS.Process
     listeners.forEach(listener => listener());
   });
   const exit = new Promise<number | null>(resolve => child.on('exit', code => { exited = true; resolve(code); listeners.forEach(listener => listener()); }));
-  t.after(async () => { if (!exited) child.stdin.write('q'); await Promise.race([exit, new Promise(resolve => setTimeout(resolve, 3000))]); if (!exited) child.kill(); await exit; await rm(directory, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); });
+  t.after(async () => { if (!exited) child.stdin.write('\x03'); await Promise.race([exit, new Promise(resolve => setTimeout(resolve, 3000))]); if (!exited) child.kill(); await exit; await rm(directory, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); });
   async function wait(predicate: (frame: Frame) => boolean, start = 0): Promise<Frame> {
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => { listeners.delete(check); reject(new Error(`TUI timeout: ${stderr}\n${JSON.stringify(frames.at(-1))}`)); }, 12_000);
@@ -44,12 +49,14 @@ async function driver(t: TestContext, cols = 110, rows = 36, env: NodeJS.Process
     });
   }
   await wait(frame => frame.view === 'workspace');
-  return {root, directory, config, frames, exit, send: async (keys: string, predicate: (frame: Frame) => boolean) => { const start = frames.length; child.stdin.write(keys); return wait(predicate, start); }, quit: () => child.stdin.write('q')};
+  return {root, directory, config, frames, exit, send: async (keys: string, predicate: (frame: Frame) => boolean) => { const start = frames.length; child.stdin.write(keys); return wait(predicate, start); }, quit: () => child.stdin.write('\x03')};
 }
 
 test('headless real TUI shares mouse/keyboard actions, cancels previews and stages/commits exactly once', async t => {
   const app = await driver(t);
-  await app.send('2', frame => frame.view === 'graph');
+  const branch = await app.send('2', frame => frame.view === 'graph');
+  assert(branch.lines.some(line => line.includes('2 Branch')));
+  assert(!branch.lines.some(line => line.includes('2 Graph')));
   await app.send('z', frame => frame.view === 'inspect' && frame.lines.some(line => line.includes('WORKING TREE')));
   await app.send('s', frame => !!frame.confirm);
   await app.send('\x1b[<2;6;6M', frame => frame.view === 'inspect');
@@ -106,5 +113,63 @@ test('external editor failure restores terminal input and the working tree conte
   const selected = await app.send(' ', frame => frame.lines.some(line => line.includes('1 chọn')));
   assert(selected.lines.some(line => line.includes('WORKING TREE')));
   assert.equal(await git(app.root, ['diff', '--cached', '--name-only']), '');
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
+test('new branch dialogs validate inline, edit the field and isolate background clicks before confirmation', async t => {
+  const app = await driver(t, 74, 26);
+  await app.send('2', frame => frame.view === 'graph');
+  const form = await app.send('b', frame => frame.prompt === 'branch-name');
+  assert.equal(form.dialog?.kind, 'input');
+  assert(form.lines.some(line => line.includes('Thêm branch mới')));
+  assert(form.dialog && form.dialog.x > 0 && form.dialog.y + form.dialog.height <= 25);
+  await app.send('\x1b[<0;3;2M\t', frame => frame.prompt === 'branch-name' && frame.dialog?.focus === 1);
+  await app.send('\r', frame => frame.prompt === 'branch-name' && frame.lines.some(line => line.includes('Vui lòng nhập tên branch')));
+  const confirmation = await app.send('feature/dialoX\x1b[D\x1b[3~g\r', frame => !!frame.confirm);
+  assert(confirmation.lines.some(line => line.includes('feature/dialog')));
+  assert.equal(confirmation.dialog?.focus, 2);
+  await app.send('\r', frame => frame.view === 'graph' && !frame.confirm);
+  assert.equal(await git(app.root, ['branch', '--list', 'feature/dialog']), '');
+  const again = await app.send('b', frame => frame.prompt === 'branch-name');
+  await app.send(click(again, 'Esc · Hủy'), frame => frame.view === 'graph' && !frame.prompt);
+  await app.send('b', frame => frame.prompt === 'branch-name');
+  const ready = await app.send('feature/dialog\r', frame => !!frame.confirm);
+  await app.send(click(ready, 'y · Xác nhận'), frame => frame.view === 'graph' && !frame.confirm);
+  assert.equal(await git(app.root, ['rev-parse', 'refs/heads/feature/dialog']), await git(app.root, ['rev-parse', 'HEAD']));
+  assert.equal(await git(app.root, ['branch', '--show-current']), 'dev');
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
+test('merge-all shows a scrollable confirmation dialog and does not merge until explicitly accepted', async t => {
+  const app = await driver(t);
+  await git(app.root, ['restore', 'a.txt']);
+  await git(app.root, ['switch', '-c', 'feature/dialog-merge']);
+  await writeFile(path.join(app.root, 'feature.txt'), 'Merge dialog fixture\n');
+  await git(app.root, ['add', 'feature.txt']); await git(app.root, ['commit', '-m', 'Feature dialog']);
+  const feature = await git(app.root, ['rev-parse', 'HEAD']);
+  await git(app.root, ['switch', 'dev']); const before = await git(app.root, ['rev-parse', 'HEAD']);
+  await app.send('r', frame => frame.view === 'workspace');
+  const preview = await app.send('B', frame => !!frame.confirm);
+  assert.equal(preview.dialog?.kind, 'confirm');
+  assert(preview.lines.some(line => line.includes('feature/dialog-merge')));
+  assert(preview.lines.some(line => line.includes('→ dev')));
+  assert.equal(await git(app.root, ['rev-parse', 'HEAD']), before);
+  await app.send(click(preview, 'Esc · Hủy'), frame => frame.view === 'workspace' && !frame.confirm);
+  assert.equal(await git(app.root, ['rev-parse', 'HEAD']), before);
+  const ready = await app.send('B', frame => !!frame.confirm);
+  await app.send(click(ready, 'y · Merge'), frame => !frame.confirm && frame.lines.some(line => line.includes('Merge hoàn tất')));
+  assert.equal(await git(app.root, ['rev-parse', 'HEAD']), feature);
+  assert.equal(await git(app.root, ['rev-parse', 'refs/heads/main']), before);
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
+test('invalid repository input retains its value in the dialog and right-click cancels it', async t => {
+  const app = await driver(t);
+  await app.send('a', frame => frame.prompt === 'add');
+  const invalid = path.join(app.directory, 'missing repo');
+  const error = await app.send(invalid + '\r', frame => frame.prompt === 'add' && frame.lines.some(line => line.includes('! ')));
+  assert.equal(error.dialog?.kind, 'input');
+  assert(error.lines.some(line => line.includes('missing repo')));
+  await app.send('\x1b[<2;1;1M', frame => frame.view === 'workspace' && !frame.prompt);
   app.quit(); assert.equal(await app.exit, 0);
 });

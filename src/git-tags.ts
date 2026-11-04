@@ -12,10 +12,10 @@ export async function validateTagName(root: string, name: string): Promise<strin
 
 async function verifyTag(root: string, tag: TagSelection): Promise<string> {
   const ref = await validateTagName(root, tag.name);
-  if (!/^[a-f0-9]{40,64}$/.test(tag.objectSha)) throw new Error('Đối tượng tag không hợp lệ. Tải lại Graph.');
+  if (!/^[a-f0-9]{40,64}$/.test(tag.objectSha)) throw new Error('Đối tượng tag không hợp lệ. Tải lại Branch.');
   const value = await git(root, ['for-each-ref', '--format=%(refname)%09%(objectname)%09%(symref)', ref]);
   const entry = value.split('\n').map(line => line.split('\t')).find(fields => fields[0] === ref);
-  if (!entry || entry[1] !== tag.objectSha || entry[2]) throw new Error('Tag đã thay đổi hoặc bị xóa. Nhấn r để tải lại Graph trước khi thử lại.');
+  if (!entry || entry[1] !== tag.objectSha || entry[2]) throw new Error('Tag đã thay đổi hoặc bị xóa. Nhấn r để tải lại Branch trước khi thử lại.');
   return ref;
 }
 
