@@ -1,0 +1,104 @@
+import {git} from './git.ts';
+
+export interface GraphBranch {
+  ref: string; name: string; kind: 'local' | 'remote'; sha: string; current: boolean; upstream: string; ahead: number; behind: number;
+}
+export interface GraphCommit {sha: string; shortSha: string; parents: string[]; author: string; date: string; decorations: string; subject: string}
+export interface GraphRow {graph: string; sha?: string}
+export interface GraphData {
+  root: string; ref?: string; limit: number; limited: boolean; currentBranch: string; headSha: string;
+  branches: GraphBranch[]; rows: GraphRow[]; commits: GraphCommit[];
+}
+
+export async function readGraph(root: string, ref?: string, requestedLimit = 200): Promise<GraphData> {
+  const limit = Math.max(20, Math.min(1000, Math.floor(requestedLimit) || 200));
+  const [rawRefs, currentBranch] = await Promise.all([
+    git(root, ['for-each-ref', '--sort=refname', '--format=%(refname)%09%(objectname)%09%(upstream)%09%(upstream:track,nobracket)%09%(symref)', 'refs/heads/', 'refs/remotes/'], 30_000, 8_000_000),
+    git(root, ['branch', '--show-current']),
+  ]);
+  const branches: GraphBranch[] = rawRefs.split('\n').filter(Boolean).flatMap(line => {
+    const [ref, sha, upstream = '', track = '', symbolic] = line.split('\t');
+    if (symbolic) return [];
+    const kind = ref!.startsWith('refs/heads/') ? 'local' : 'remote';
+    const name = ref!.slice(kind === 'local' ? 'refs/heads/'.length : 'refs/remotes/'.length);
+    return [{ref: ref!, name, kind, sha: sha!, current: kind === 'local' && name === currentBranch,
+      upstream: upstream.replace(/^refs\/(remotes|heads)\//, ''), ahead: Number(track.match(/ahead (\d+)/)?.[1] || 0), behind: Number(track.match(/behind (\d+)/)?.[1] || 0)}];
+  });
+  if (ref && !branches.some(b => b.ref === ref)) throw new Error('Nhánh đã bị xóa hoặc ref không hợp lệ. Nhấn r để tải lại.');
+  let headSha = '';
+  try { headSha = await git(root, ['rev-parse', '--verify', '--quiet', 'HEAD']); }
+  catch (error) { if (branches.length) throw error; }
+  const result: GraphData = {root, ref, limit, limited: false, currentBranch: currentBranch || '(detached)', headSha, branches, rows: [], commits: []};
+  if (!headSha && !branches.length) return result;
+  // Record/field delimiters separate topology from metadata without parsing a
+  // branch name, subject or abbreviated SHA out of a decorated log line.
+  const args = ['log', '--graph', '--topo-order', '--decorate=short', '--no-color', '--no-show-signature', `--max-count=${limit + 1}`,
+    '--pretty=format:%x1e%H%x00%h%x00%P%x00%an%x00%aI%x00%D%x00%s%x1f',
+    ...(ref ? [ref] : ['--all', ...(headSha ? ['HEAD'] : [])]), '--'];
+  const output = await git(root, args, 30_000, 8_000_000, 'error');
+  for (const line of output.split('\n')) {
+    const marker = line.indexOf('\x1e');
+    if (marker < 0) { if (line) result.rows.push({graph: line}); continue; }
+    if (result.commits.length === limit) { result.limited = true; break; }
+    const fields = line.slice(marker + 1).replace(/\x1f$/, '').split('\0');
+    const [sha, shortSha, parents, author, date, decorations, ...subject] = fields;
+    if (!sha || !/^[a-f0-9]{40,64}$/.test(sha) || fields.length < 7) throw new Error('Không đọc được dữ liệu Git graph. Thử tải lại với ít commit hơn.');
+    result.commits.push({sha, shortSha: shortSha!, parents: parents ? parents.split(' ') : [], author: author!, date: date!, decorations: decorations!, subject: subject.join('\0')});
+    result.rows.push({graph: line.slice(0, marker), sha});
+  }
+  return result;
+}
+
+export interface ChangedFile {path: string; oldPath?: string; status: string}
+export interface CommitData {root: string; sha: string; shortSha: string; subject: string; author: string; email: string; date: string; parents: string[]; body: string; files: ChangedFile[]}
+export interface DiffLine {kind: 'meta' | 'hunk' | 'context' | 'add' | 'delete'; text: string; oldLine?: number; newLine?: number}
+export interface FileDiff {file: ChangedFile; lines: DiffLine[]; binary: boolean; additions: number; deletions: number}
+
+export async function readCommit(root: string, sha: string): Promise<CommitData> {
+  if (!/^[a-f0-9]{40,64}$/.test(sha)) throw new Error('SHA commit không hợp lệ.');
+  const raw = await git(root, ['show', '--no-patch', '--no-show-signature', '--format=%H%x00%s%x00%an%x00%ae%x00%aI%x00%P%x00%B', sha, '--'], 30_000, 2_000_000, 'error');
+  const [fullSha, subject, author, email, date, parents, ...body] = raw.split('\0');
+  if (!fullSha || !/^[a-f0-9]{40,64}$/.test(fullSha) || body.length === 0) throw new Error('Đối tượng được chọn không phải commit hợp lệ.');
+  const result: CommitData = {root, sha: fullSha!, shortSha: fullSha!.slice(0, 8), subject: subject!, author: author!, email: email!, date: date!,
+    parents: parents ? parents.split(' ') : [], body: body.join('\0'), files: []};
+  const names = (await git(root, ['diff-tree', '--root', '--no-commit-id', '--name-status', '-r', '-z', '--find-renames',
+    ...(result.parents[0] ? [result.parents[0], sha] : [sha]), '--'], 30_000, 4_000_000, 'error')).split('\0');
+  for (let i = 0; i < names.length && names[i];) {
+    const status = names[i++]!;
+    if (/^[RC]/.test(status)) {
+      const oldPath = names[i++], newPath = names[i++];
+      if (oldPath === undefined || newPath === undefined) throw new Error('Không đọc được danh sách file.');
+      result.files.push({path: newPath, oldPath, status});
+    } else {
+      const file = names[i++];
+      if (file === undefined) throw new Error('Không đọc được danh sách file.');
+      result.files.push({path: file, status});
+    }
+  }
+  return result;
+}
+
+export async function readFileDiff(root: string, sha: string, fileIndex: number): Promise<FileDiff> {
+  const commit = await readCommit(root, sha);
+  if (!Number.isInteger(fileIndex) || fileIndex < 0 || !commit.files[fileIndex]) throw new Error('File không nằm trong commit đã chọn.');
+  const file = commit.files[fileIndex]!;
+  const paths = [...new Set([...(file.oldPath ? [file.oldPath] : []), file.path])];
+  const shared = ['--no-color', '--no-ext-diff', '--no-textconv', '--find-renames', '--unified=3'];
+  const args = commit.parents[0] ? ['--literal-pathspecs', 'diff', ...shared, commit.parents[0], commit.sha, '--', ...paths]
+    : ['--literal-pathspecs', 'show', '--format=', '--root', ...shared, '--no-show-signature', commit.sha, '--', ...paths];
+  const output = await git(root, args, 30_000, 4_000_000, 'error');
+  const result: FileDiff = {file, lines: [], binary: false, additions: 0, deletions: 0};
+  let oldLine = 0, newLine = 0, inHunk = false;
+  for (const text of output.split('\n')) {
+    const hunk = text.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+    if (hunk) { oldLine = Number(hunk[1]); newLine = Number(hunk[2]); inHunk = true; result.lines.push({kind: 'hunk', text}); }
+    else if (inHunk && text.startsWith('+')) { result.lines.push({kind: 'add', text: text.slice(1), newLine: newLine++}); result.additions++; }
+    else if (inHunk && text.startsWith('-')) { result.lines.push({kind: 'delete', text: text.slice(1), oldLine: oldLine++}); result.deletions++; }
+    else if (inHunk && text.startsWith(' ')) result.lines.push({kind: 'context', text: text.slice(1), oldLine: oldLine++, newLine: newLine++});
+    else {
+      if (/^(Binary files |GIT binary patch)/.test(text)) result.binary = true;
+      if (text) result.lines.push({kind: 'meta', text});
+    }
+  }
+  return result;
+}

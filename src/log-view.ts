@@ -1,0 +1,64 @@
+import {filterEntries} from './journal.ts';
+import type {Journal, Level, LogEntry, LogFilter} from './journal.ts';
+import {color as c, fit, panel, safe, viewport} from './screen.ts';
+
+export class LogBrowser {
+  filter: LogFilter = {};
+  cursor = 0;
+  live = true;
+  private frozen?: LogEntry[];
+  readonly journal: Journal;
+
+  constructor(journal: Journal) { this.journal = journal; }
+  get entries(): LogEntry[] { return filterEntries(this.frozen || this.journal.entries, this.filter).slice().reverse(); }
+  get selected(): LogEntry | undefined { return this.entries[this.cursor]; }
+  open(repo?: string) { this.filter = repo ? {repo} : {}; this.cursor = 0; this.live = true; this.frozen = undefined; }
+  private pause() { if (this.live) { this.frozen = this.journal.entries.slice(); this.live = false; } }
+  move(delta: number) { this.pause(); this.cursor = Math.max(0, Math.min(this.entries.length - 1, this.cursor + delta)); }
+  jump(last: boolean) { this.pause(); this.cursor = last ? Math.max(0, this.entries.length - 1) : 0; }
+  toggleLive() {
+    if (this.live) this.pause();
+    else { this.frozen = undefined; this.live = true; this.cursor = 0; }
+  }
+  cycleRepo(roots: string[]) {
+    const repos = [...new Set([...roots, ...this.journal.entries.flatMap(e => e.repo ? [e.repo] : [])])];
+    const options: (string | undefined)[] = [undefined, ...repos];
+    this.filter.repo = options[(options.indexOf(this.filter.repo) + 1) % options.length]; this.cursor = 0;
+  }
+  cycleLevel() {
+    const levels: (Level | undefined)[] = [undefined, 'error', 'success', 'info'];
+    this.filter.level = levels[(levels.indexOf(this.filter.level) + 1) % levels.length];
+    this.filter.errorsOnly = false; this.cursor = 0;
+  }
+  toggleErrors() { this.filter.level = this.filter.level === 'error' ? undefined : 'error'; this.filter.errorsOnly = false; this.cursor = 0; }
+  toggleSession() { this.filter.session = this.filter.session ? undefined : this.journal.session; this.cursor = 0; }
+  search(query: string) { this.filter.query = query; this.cursor = 0; }
+  resetFilters() { this.filter = {}; this.cursor = 0; }
+}
+
+export function renderLogs(browser: LogBrowser, size: number, height: number, repoLabel: (root: string) => string): string[] {
+  const entries = browser.entries;
+  browser.cursor = Math.max(0, Math.min(browser.cursor, entries.length - 1));
+  const filter = browser.filter;
+  const count = Math.max(1, height - 8);
+  const timeWidth = 14, levelWidth = 7, repoWidth = size >= 95 ? 17 : 11, actionWidth = size >= 95 ? 16 : 11;
+  const tableHead = `${fit('THỜI GIAN', timeWidth)} ${fit('MỨC', levelWidth)} ${fit('REPO', repoWidth)} ${fit('TÁC VỤ', actionWidth)} NỘI DUNG`;
+  const rows = viewport(entries, browser.cursor, count).map(({item: entry, index}) => {
+    const time = new Date(entry.timestamp);
+    const stamp = `${time.toLocaleTimeString('vi-VN', {hour12: false})} ${String(time.getDate()).padStart(2, '0')}/${String(time.getMonth() + 1).padStart(2, '0')}`;
+    const level = fit(entry.level.toUpperCase(), levelWidth);
+    const severity = entry.level === 'error' ? c.red : entry.level === 'success' ? c.green : c.blue;
+    const row = `${fit(stamp, timeWidth)} ${severity(level)} ${fit(entry.repo ? repoLabel(entry.repo) : 'Ứng dụng', repoWidth)} ${fit(safe(entry.action), actionWidth)} ${safe(entry.message)}`;
+    return index === browser.cursor ? c.selected(fit(row, size - 4)) : row;
+  });
+  if (!entries.length) rows.push(c.muted('Không có log phù hợp. Nhấn 0 để bỏ bộ lọc.'));
+  while (rows.length < count) rows.push('');
+  const title = `LOGS · ${entries.length} bản ghi · ${browser.live ? 'LIVE' : 'TẠM DỪNG'} · ${entries.length ? browser.cursor + 1 : 0}/${entries.length}`;
+  return panel(title, [
+    browser.journal.error ? c.red(browser.journal.error) : `Repo: ${filter.repo ? repoLabel(filter.repo) : 'TẤT CẢ'} · Mức: ${filter.level?.toUpperCase() || 'TẤT CẢ'} · Phiên: ${filter.session ? 'HIỆN TẠI' : 'TẤT CẢ'}`,
+    c.muted(`Tìm: ${filter.query || '(không lọc)'} · ${browser.live ? 'Tự cập nhật log mới' : 'Đã giữ cố định danh sách để đọc'}`),
+    c.bold(tableHead), ...rows,
+    c.cyan('↑↓ chọn · Enter chi tiết · / tìm · r repo · v mức · e lỗi'),
+    c.cyan('s phiên · f live · 0 bỏ lọc · p tệp log · Esc dashboard'),
+  ], size, height, true);
+}

@@ -1,0 +1,62 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import path from 'node:path';
+import {tmpdir} from 'node:os';
+import {git} from '../src/git.ts';
+import {WorkerPool} from '../src/pool.ts';
+import type {RepoInfo} from '../src/store.ts';
+
+test('session workers check connections, queue same-repo jobs, prepare/merge and graph without blocking the UI thread', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'fleet-workers-'));
+  const metadata: {root: string; patch: Partial<RepoInfo>}[] = [];
+  const messages: string[] = [];
+  const pool = new WorkerPool({size: 2, onLog: text => messages.push(text), onMetadata: (root, patch) => metadata.push({root, patch})});
+  t.after(async () => { await pool.close(); await rm(root, {recursive: true, force: true}); });
+  const remote = path.join(root, 'remote.git'), seed = path.join(root, 'seed'), local = path.join(root, 'local');
+  await git(root, ['init', '--bare', '--initial-branch=dev', remote]);
+  await git(root, ['init', '--initial-branch=dev', seed]);
+  for (const [name, value] of [['user.name', 'Worker Test'], ['user.email', 'worker@example.test'], ['commit.gpgsign', 'false']]) await git(seed, ['config', name!, value!]);
+  await writeFile(path.join(seed, 'base.txt'), 'base\n');
+  await git(seed, ['add', '.']); await git(seed, ['commit', '-m', 'base']);
+  await git(seed, ['remote', 'add', 'origin', remote]); await git(seed, ['push', '-u', 'origin', 'dev']);
+  await git(root, ['clone', remote, local]);
+  for (const [name, value] of [['user.name', 'Worker Test'], ['user.email', 'worker@example.test'], ['commit.gpgsign', 'false']]) await git(local, ['config', name!, value!]);
+  await git(seed, ['switch', '-c', 'feature/worker']);
+  await writeFile(path.join(seed, 'feature.txt'), 'worker\n');
+  await git(seed, ['add', '.']); await git(seed, ['commit', '-m', 'worker feature']); await git(seed, ['push', '-u', 'origin', 'feature/worker']);
+
+  const check = pool.submit('check', {roots: [local]});
+  const prepare = pool.submit('prepare', {roots: [local], target: 'dev', selected: {[local]: []}, known: {[local]: ['dev']}});
+  const connection = await check.promise;
+  assert.equal(connection[local]?.remotes[0]?.online, true);
+  const plans = await prepare.promise;
+  assert.deepEqual(plans[0]?.sources.map(s => s.name), ['feature/worker']);
+  assert(pool.jobs.find(j => j.id === prepare.id)!.startedAt! >= pool.jobs.find(j => j.id === check.id)!.endedAt!);
+  await pool.submit('merge', {plans}).promise;
+  assert.equal(await readFile(path.join(local, 'feature.txt'), 'utf8'), 'worker\n');
+  const graph = await pool.submit('graph', {root: local}).promise;
+  assert(graph.branches.some(branch => branch.name === 'feature/worker'));
+  assert(graph.rows.some(row => row.graph.includes('*')));
+  const details = await pool.submit('commit', {root: local, sha: graph.headSha}).promise;
+  assert.equal(details.subject, 'worker feature');
+  assert((await pool.submit('diff', {root: local, sha: graph.headSha, file: 0}).promise).lines.some(line => line.kind === 'add' && line.text.includes('worker')));
+  assert(metadata.some(e => e.root === local && e.patch.lastSyncAt));
+  assert(metadata.some(e => e.root === local && e.patch.lastMergeAt));
+  assert(pool.workers.every(w => w.heartbeat > 0 && w.status === 'idle'));
+  assert(messages.length > 0);
+  await assert.rejects(pool.submit('graph', {root: path.join(root, 'missing')}).promise);
+  assert.equal(pool.jobs.at(-1)?.status, 'failed');
+  assert((await pool.submit('graph', {root: local}).promise).commits.length > 0);
+});
+
+test('worker shutdown drains queued jobs and rejects subsequent submissions', async () => {
+  const pool = new WorkerPool({size: 1});
+  const one = pool.submit('check', {roots: []});
+  const two = pool.submit('check', {roots: []});
+  const closing = pool.close();
+  assert.throws(() => pool.submit('check', {roots: []}), /đang đóng/);
+  await Promise.all([one.promise, two.promise, closing]);
+  assert(pool.jobs.every(j => j.status === 'success'));
+  assert(pool.workers.every(w => w.status === 'stopped'));
+});

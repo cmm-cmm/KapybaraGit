@@ -1,0 +1,75 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
+import path from 'node:path';
+import {tmpdir} from 'node:os';
+import {Journal, journalPath} from '../src/journal.ts';
+import {loadConfig, saveConfig, updateRepoInfo} from '../src/store.ts';
+import type {Config} from '../src/store.ts';
+
+test('repo metadata survives reload and old path-only configurations remain supported', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'fleet-storage-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const file = path.join(root, 'workspace.json');
+  const old: Config = {version: 1, repos: ['/repos/api'], target: 'dev'};
+  await saveConfig(old, file);
+  assert.deepEqual(await loadConfig(file), old);
+  const addedAt = '2026-11-03T10:00:00.000Z';
+  let current = updateRepoInfo(old, '/repos/api', {name: 'API chính', notes: 'Backend thanh toán', addedAt});
+  current = updateRepoInfo(current, '/repos/api', {lastSyncAt: addedAt, connection: {checkedAt: addedAt, remotes: [{name: 'origin', online: true, latencyMs: 12}]}});
+  await saveConfig(current, file);
+  assert.deepEqual(await loadConfig(file), current);
+  assert.equal(current.metadata?.['/repos/api']?.notes, 'Backend thanh toán');
+  assert.throws(() => updateRepoInfo(current, '/not-managed', {}), /chưa được thêm/);
+  await writeFile(file, JSON.stringify({...current, metadata: {'/repos/api': {name: 4}}}));
+  await assert.rejects(loadConfig(file), /không hợp lệ/);
+});
+
+test('persistent logs retain ordering, repo/level/search filters and session identity', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'fleet-journal-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const file = journalPath(path.join(root, 'workspace.json'));
+  const journal = new Journal(file);
+  await journal.load();
+  journal.append('Đã thêm API', {repo: '/api', action: 'repo.add', level: 'success'});
+  journal.append('fetch thành công', {repo: '/web', action: 'sync'});
+  journal.append('Lỗi origin', {repo: '/api', action: 'connection', level: 'error'});
+  journal.append('\x1b[31mhttps://user:secret@example.test/repo\x1b[0m', {repo: '/api'});
+  await journal.flush(); assert.equal(journal.error, '');
+  const next = new Journal(file); await next.load();
+  assert.deepEqual(next.entries, journal.entries);
+  assert.notEqual(next.session, journal.session);
+  assert.equal(next.filter({repo: '/api', errorsOnly: true}).length, 1);
+  assert.equal(next.filter({query: 'FETCH'}).length, 1);
+  assert(!JSON.stringify(next.entries).includes('secret'));
+  assert(!JSON.stringify(next.entries).includes('\x1b'));
+  assert.deepEqual(next.entries.map(e => e.action), ['repo.add', 'sync', 'connection', 'app']);
+});
+
+test('log rotation bounds disk files and memory and recovers a partially written tail', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'fleet-rotation-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const file = path.join(root, 'activity.jsonl');
+  const journal = new Journal(file, {maxBytes: 1000, maxEntries: 4});
+  for (let i = 0; i < 20; i++) journal.append(`record ${i} ${'x'.repeat(40)}`);
+  await journal.flush();
+  assert.equal(journal.entries.length, 4);
+  assert.equal((await readdir(root)).length, 3);
+  const saved = await readFile(file, 'utf8');
+  await writeFile(file, saved + '{"partial":');
+  const reload = new Journal(file, {maxBytes: 1000, maxEntries: 10}); await reload.load();
+  reload.append('after restart'); await reload.flush();
+  const final = new Journal(file, {maxBytes: 1000, maxEntries: 20}); await final.load();
+  assert.equal(final.entries.at(-1)?.message, 'after restart');
+  assert.equal(final.error, '');
+});
+
+test('log write failures are visible and do not reject unobserved promises', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'fleet-log-error-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const blocker = path.join(root, 'file'); await writeFile(blocker, 'not a directory');
+  const journal = new Journal(path.join(blocker, 'activity.jsonl'));
+  journal.append('visible in memory'); await journal.flush();
+  assert.match(journal.error, /Không lưu được log/);
+  assert.equal(journal.entries.length, 1);
+});

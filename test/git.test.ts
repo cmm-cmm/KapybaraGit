@@ -1,0 +1,212 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp, mkdir, writeFile, rm, readFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {abortMerge, checkConnection, executePlans, git, planMerge, repository, status, synchronize} from '../src/git.ts';
+import {loadConfig, saveConfig, scanRepos} from '../src/store.ts';
+import {fit, plain, width} from '../src/screen.ts';
+import type {TestContext} from 'node:test';
+
+async function identity(dir: string) {
+  await git(dir, ['config', 'user.name', 'Fleet Test']);
+  await git(dir, ['config', 'user.email', 'fleet@example.test']);
+  await git(dir, ['config', 'commit.gpgsign', 'false']);
+  await git(dir, ['config', 'tag.gpgsign', 'false']);
+}
+async function commit(dir: string, file: string, contents: string) {
+  await writeFile(path.join(dir, file), contents);
+  await git(dir, ['add', '--', file]);
+  await git(dir, ['commit', '-m', `update ${file}`]);
+  return git(dir, ['rev-parse', 'HEAD']);
+}
+async function fixture(t: TestContext) {
+  const root = await mkdtemp(path.join(tmpdir(), 'repo-fleet-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const remote = path.join(root, 'remote.git'), seed = path.join(root, 'seed'), local = path.join(root, 'local');
+  await git(root, ['init', '--bare', '--initial-branch=dev', remote]);
+  await git(root, ['init', '--initial-branch=dev', seed]);
+  await identity(seed);
+  await commit(seed, 'base.txt', 'base\n');
+  await git(seed, ['remote', 'add', 'origin', remote]);
+  await git(seed, ['push', '-u', 'origin', 'dev']);
+  await git(root, ['clone', remote, local]);
+  await identity(local);
+  return {root, remote, seed, local};
+}
+
+test('fetches all remotes, imports branches, fast-forwards current and other branches, then merges into dev', async t => {
+  const {seed, local} = await fixture(t);
+  await git(seed, ['switch', '-c', 'feature/one']);
+  await commit(seed, 'one.txt', 'one\n');
+  await git(seed, ['push', '-u', 'origin', 'feature/one']);
+  await synchronize(local);
+  assert.equal((await status(local)).branches.find(b => b.name === 'feature/one')?.upstream, 'origin/feature/one');
+  const nextFeature = await commit(seed, 'one.txt', 'one advanced\n');
+  await git(seed, ['push']);
+  await git(seed, ['switch', 'dev']);
+  const nextDev = await commit(seed, 'dev.txt', 'new dev\n');
+  await git(seed, ['push']);
+  await git(seed, ['switch', '-c', 'feature/two']);
+  await commit(seed, 'two.txt', 'two\n');
+  await git(seed, ['push', '-u', 'origin', 'feature/two']);
+  await synchronize(local);
+  assert.equal(await git(local, ['rev-parse', 'feature/one']), nextFeature);
+  assert.equal(await git(local, ['rev-parse', 'dev']), nextDev);
+  await executePlans([await planMerge(local, 'dev')]);
+  assert.equal(await readFile(path.join(local, 'one.txt'), 'utf8'), 'one advanced\n');
+  assert.equal(await readFile(path.join(local, 'two.txt'), 'utf8'), 'two\n');
+  assert.equal((await status(local)).branch, 'dev');
+  assert.equal((await status(local)).dirty, 0);
+  assert((await planMerge(local, 'dev')).sources.every(b => b.commits === 0));
+  // Local-only changes are never pushed by sync/merge.
+  assert.equal(await git(seed, ['rev-parse', 'origin/dev']), nextDev);
+});
+
+test('synchronizes a second remote and tracks an existing local branch with no upstream', async t => {
+  const {root, seed, local} = await fixture(t);
+  await git(local, ['branch', '--unset-upstream', 'dev']);
+  const next = await commit(seed, 'new.txt', 'remote\n');
+  await git(seed, ['push']);
+  const extra = path.join(root, 'extra.git');
+  await git(root, ['clone', '--bare', seed, extra]);
+  await git(local, ['remote', 'add', 'backup', extra]);
+  await git(extra, ['branch', 'extra', 'dev']);
+  await synchronize(local);
+  const s = await status(local);
+  assert.equal(s.branches.find(b => b.name === 'dev')?.sha, next);
+  assert.equal(s.branches.find(b => b.name === 'dev')?.upstream, 'origin/dev');
+  assert.equal(s.branches.find(b => b.name === 'extra')?.upstream, 'backup/extra');
+});
+
+test('dirty working tree blocks sync before fetch and blocks merge', async t => {
+  const {seed, local} = await fixture(t);
+  const old = await git(local, ['rev-parse', 'origin/dev']);
+  await commit(seed, 'remote.txt', 'new\n'); await git(seed, ['push']);
+  await writeFile(path.join(local, 'untracked.txt'), 'keep me');
+  await assert.rejects(synchronize(local), /working tree/);
+  await assert.rejects(planMerge(local, 'dev'), /working tree/);
+  assert.equal(await git(local, ['rev-parse', 'origin/dev']), old);
+});
+
+test('fetches remote-only branches even with a single-branch fetch refspec', async t => {
+  const {seed, local} = await fixture(t);
+  await git(local, ['config', 'remote.origin.fetch', '+refs/heads/dev:refs/remotes/origin/dev']);
+  await git(seed, ['switch', '-c', 'hidden-by-refspec']);
+  const head = await commit(seed, 'hidden.txt', 'hidden\n');
+  await git(seed, ['push', '-u', 'origin', 'hidden-by-refspec']);
+  await synchronize(local);
+  assert.equal(await git(local, ['rev-parse', 'hidden-by-refspec']), head);
+});
+
+test('preflights all upstreams before applying fast-forwards; divergent branch never reset', async t => {
+  const {seed, local} = await fixture(t);
+  await git(seed, ['switch', '-c', 'aaa']);
+  await commit(seed, 'aaa.txt', 'a\n'); await git(seed, ['push', '-u', 'origin', 'aaa']);
+  await git(seed, ['switch', '-c', 'zzz', 'dev']);
+  await commit(seed, 'zzz.txt', 'z\n'); await git(seed, ['push', '-u', 'origin', 'zzz']);
+  await synchronize(local);
+  const oldA = await git(local, ['rev-parse', 'aaa']);
+  await git(local, ['switch', 'zzz']); const localSha = await commit(local, 'local.txt', 'local\n');
+  await commit(seed, 'remote.txt', 'remote\n'); await git(seed, ['push']);
+  await git(seed, ['switch', 'aaa']); await commit(seed, 'aaa.txt', 'advance\n'); await git(seed, ['push']);
+  await assert.rejects(synchronize(local), /phân kỳ/);
+  assert.equal(await git(local, ['rev-parse', 'zzz']), localSha);
+  assert.equal(await git(local, ['rev-parse', 'aaa']), oldA);
+});
+
+test('local ahead commits survive synchronization', async t => {
+  const {local} = await fixture(t);
+  const localSha = await commit(local, 'local.txt', 'local\n');
+  await synchronize(local);
+  assert.equal(await git(local, ['rev-parse', 'dev']), localSha);
+});
+
+test('connection checks distinguish reachable, unreachable and local-only repos', async t => {
+  const {root, local} = await fixture(t);
+  assert.equal((await checkConnection(local)).remotes[0]?.online, true);
+  await git(local, ['remote', 'set-url', 'origin', path.join(root, 'missing.git')]);
+  const failed = await checkConnection(local);
+  assert.equal(failed.remotes[0]?.online, false);
+  assert(failed.remotes[0]?.error);
+  assert(failed.remotes[0]!.latencyMs >= 0);
+  await git(local, ['remote', 'remove', 'origin']);
+  assert.deepEqual((await checkConnection(local)).remotes, []);
+});
+
+test('preview honors selected branches and refuses stale source/target commits', async t => {
+  const {local} = await fixture(t);
+  await git(local, ['switch', '-c', 'feature']); await commit(local, 'feature.txt', 'v1\n');
+  await git(local, ['branch', 'excluded', 'dev']);
+  const plan = await planMerge(local, 'dev', new Set(['feature']));
+  assert.deepEqual(plan.sources.map(b => b.name), ['feature']);
+  const oldDev = await git(local, ['rev-parse', 'dev']);
+  await commit(local, 'feature.txt', 'v2\n');
+  await assert.rejects(executePlans([plan]), /đã thay đổi/);
+  assert.equal(await git(local, ['rev-parse', 'dev']), oldDev);
+  const nextPlan = await planMerge(local, 'dev');
+  await git(local, ['switch', 'dev']); await commit(local, 'dev.txt', 'changed\n');
+  await assert.rejects(executePlans([nextPlan]), /đã thay đổi/);
+});
+
+test('merge conflict stops entire batch, preserves state, and supports abort', async t => {
+  const first = await fixture(t), second = await fixture(t);
+  await git(first.local, ['switch', '-c', 'feature']);
+  await commit(first.local, 'base.txt', 'feature conflict\n');
+  await git(first.local, ['switch', 'dev']);
+  const before = await commit(first.local, 'base.txt', 'dev conflict\n');
+  await git(second.local, ['switch', '-c', 'feature']); await commit(second.local, 'feature.txt', 'second\n');
+  const secondBefore = await git(second.local, ['rev-parse', 'dev']);
+  await assert.rejects(executePlans([await planMerge(first.local, 'dev'), await planMerge(second.local, 'dev')]), /Xung đột/);
+  assert.equal((await status(first.local)).operation, 'MERGE_HEAD');
+  assert.equal(await git(second.local, ['rev-parse', 'dev']), secondBefore);
+  await abortMerge(first.local);
+  assert.equal((await status(first.local)).operation, '');
+  assert.equal((await status(first.local)).dirty, 0);
+  assert.equal(await git(first.local, ['rev-parse', 'dev']), before);
+});
+
+test('whole batch is revalidated before the first merge', async t => {
+  const first = await fixture(t), second = await fixture(t);
+  await git(first.local, ['switch', '-c', 'feature']); await commit(first.local, 'feature.txt', 'first\n');
+  const before = await git(first.local, ['rev-parse', 'dev']);
+  const plans = [await planMerge(first.local, 'dev'), await planMerge(second.local, 'dev')];
+  await writeFile(path.join(second.local, 'dirty.txt'), 'dirty');
+  await assert.rejects(executePlans(plans), /working tree/);
+  assert.equal(await git(first.local, ['rev-parse', 'dev']), before);
+});
+
+test('protects branches checked out in another worktree for sync and merge', async t => {
+  const {root, seed, local} = await fixture(t);
+  await git(local, ['switch', '-c', 'feature']);
+  const other = path.join(root, 'other worktree');
+  await git(local, ['worktree', 'add', other, 'dev']);
+  await assert.rejects(planMerge(local, 'dev'), /worktree/);
+  await commit(seed, 'dev.txt', 'advance\n'); await git(seed, ['push']);
+  await assert.rejects(synchronize(local), /worktree/);
+});
+
+test('deleted upstream and missing target produce actionable failures', async t => {
+  const {seed, local} = await fixture(t);
+  await git(seed, ['switch', '-c', 'temporary']); await commit(seed, 'temp.txt', 'temp\n');
+  await git(seed, ['push', '-u', 'origin', 'temporary']); await synchronize(local);
+  await git(seed, ['push', 'origin', '--delete', 'temporary']);
+  await assert.rejects(synchronize(local), /đã bị xóa/);
+  await assert.rejects(planMerge(local, 'missing'), /Không có nhánh/);
+});
+
+test('paths with spaces, config persistence, bounded directory scan and terminal sanitization', async t => {
+  const {root, local} = await fixture(t);
+  const group = path.join(root, 'group with spaces'); await mkdir(group);
+  const clone = path.join(group, 'repo with spaces'); await git(root, ['clone', local, clone]);
+  assert.equal(await repository(clone), clone);
+  const file = path.join(root, 'config', 'config.json');
+  assert.deepEqual(await loadConfig(file), {version: 1, repos: [], target: 'dev'});
+  await saveConfig({version: 1, repos: [clone], target: 'develop'}, file);
+  assert.equal((await loadConfig(file)).target, 'develop');
+  assert.deepEqual(await scanRepos(group), [clone]);
+  await writeFile(file, 'broken'); await assert.rejects(loadConfig(file), /Không đọc được/);
+  assert.equal(width('tiếng Việt'), 10);
+  assert.equal(width(fit('\x1b[96mabcdef\x1b[0m', 4)), 4);
+  assert.equal(plain('\x1b[31mred\x1b[0m\x07'), 'red');
+});
