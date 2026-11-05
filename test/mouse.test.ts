@@ -117,7 +117,7 @@ test('version and five activity messages remain visible in the supported layouts
   const state = {page: 'workspace' as const, repos: 0, clean: 0, online: 0, checked: 0, target: 'dev', workers: 2, active: 0, queued: 0};
   const entries = Array.from({length: 7}, (_, i) => ({id: String(i), session: 'test', timestamp: '2026-11-04T00:00:00Z', level: 'info' as const, action: 'test', message: `activity-${i}`}));
   for (const [cols, rows] of [[74, 26], [90, 28], [110, 36], [160, 40]]) {
-    const size = cols! - 2, compact = rows! < 28 || cols! < 90;
+    const size = cols! - 2, compact = rows! < 32 || cols! < 90;
     const head = header(size, compact, state), menu = flowButtons(footerActions(false), size);
     assert(plain(head[0]!).includes('v' + appVersion));
     const bodyHeight = rows! - head.length - 8 - menu.length - 2;
@@ -201,6 +201,7 @@ test('application settings expose worker buttons, merge targets and cache in sma
   const values = {name: {value: '', origin: ''}, email: {value: '', origin: ''}};
   const defaults = new SettingsBrowser({global: values});
   assert.equal(defaults.workerCount, 2); assert.equal(defaults.target, 'dev'); assert.equal(defaults.cacheEnabled, true); assert.equal(defaults.mouseEnabled, true);
+  assert.equal(defaults.askPushAfterMergeAll, false);
   assert.deepEqual(defaults.protectedBranches, ['main', 'master']);
   for (const size of [72, 108]) for (const height of [10, 22]) {
     const browser = new SettingsBrowser({root: '/api', global: values}, {workerCount: 4, target: 'dev', repoTarget: 'release/api', cacheEnabled: false});
@@ -235,7 +236,7 @@ test('left/right adjust workers within bounds and explicitly disable/enable bool
   assert.deepEqual(browser.adjustApp(1), {key: 'workerCount', value: 3});
   browser.workerCount = 1; assert.deepEqual(browser.adjustApp(-1), {key: 'workerCount', value: 1});
   browser.workerCount = 4; assert.deepEqual(browser.adjustApp(1), {key: 'workerCount', value: 4});
-  for (const [cursor, key] of [[3, 'cacheEnabled'], [4, 'mouseEnabled']] as const) {
+  for (const [cursor, key] of [[3, 'cacheEnabled'], [4, 'mouseEnabled'], [6, 'askPushAfterMergeAll']] as const) {
     browser.appCursor = cursor;
     assert.deepEqual(browser.adjustApp(-1), {key, value: false});
     assert.deepEqual(browser.adjustApp(1), {key, value: true});
@@ -245,4 +246,18 @@ test('left/right adjust workers within bounds and explicitly disable/enable bool
   }
   browser.appCursor = 1; assert.equal(browser.adjustApp(1), undefined);
   browser.appCursor = 2; assert.equal(browser.adjustApp(-1), undefined);
+});
+
+test('Worker row clicks use viewport indices and double click only opens the selected job', async () => {
+  const jobs = Array.from({length: 10}, (_, index) => ({id: String(index), kind: 'status' as const, roots: ['/test'], status: 'success' as const, createdAt: 1, message: `job-${index}`}));
+  const calls: string[] = [], selected: number[] = [];
+  for (const cursor of [5, 6]) {
+    const map = new MouseMap(async key => { calls.push(key); });
+    const rows = workerView([], jobs, 108, 9, 4, value => value, map, cursor, index => { selected.push(index); }).map(plain);
+    const row = rows.findIndex(line => line.includes('job-3'));
+    assert(row >= 0);
+    await map.dispatch({x: 8, y: row, scroll: 0, double: true});
+  }
+  assert.deepEqual(selected, [6, 6]);
+  assert.deepEqual(calls, ['Enter']);
 });

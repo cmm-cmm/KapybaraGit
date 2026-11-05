@@ -48,6 +48,6 @@ export function renderInspect(browser: InspectBrowser, size: number, height: num
   while (preview.length < height - 5) preview.push('');
   return joinColumns([
     panel(inspectTitles[browser.data.kind], [c.muted(browser.query ? `Tìm: ${browser.query}` : `${browser.data.branch} · / tìm`), ...rows, c.dim(`${browser.items.length}/${browser.data.items.length} mục${browser.checked.size ? ` · ${browser.checked.size} chọn` : ''}`), c.cyan('Enter chi tiết · r tải lại')], left, height, browser.focus === 0),
-    panel('CHI TIẾT', [c.muted(`Đọc lúc ${new Date(browser.data.readAt).toLocaleTimeString('vi-VN', {hour12: false})} · Tab đổi cột`), ...preview, c.yellow(safe(browser.notice || 'Esc/chuột phải quay lại'))], right, height, browser.focus === 1),
+    panel('CHI TIẾT', [c.muted(`Đọc lúc ${new Date(browser.data.readAt).toLocaleTimeString('vi-VN', {hour12: false})} · Tab đổi cột`), ...preview, c.yellow(safe(browser.notice || (browser.focus ? 'Esc/chuột phải về danh sách' : 'Esc/chuột phải quay lại')))], right, height, browser.focus === 1),
   ]);
 }

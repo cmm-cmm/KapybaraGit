@@ -6,6 +6,7 @@ const schema = {
   properties: {
     $schema: {type: 'string'}, version: {const: 1}, repos: {type: 'array', items: {type: 'string'}, uniqueItems: true}, target: {type: 'string', minLength: 1},
     workerCount: {type: 'integer', minimum: 1, maximum: 4, default: 2}, cacheEnabled: {type: 'boolean', default: true}, mouseEnabled: {type: 'boolean', default: true},
+    askPushAfterMergeAll: {type: 'boolean', default: false},
     protectedBranches: {type: 'array', items: {type: 'string', minLength: 1}, default: ['main', 'master']}, activeRepo: {type: 'string'},
     refreshSeconds: {type: 'integer', anyOf: [{const: 0}, {minimum: 5, maximum: 300}], default: 15},
     autoFetchSeconds: {type: 'integer', anyOf: [{const: 0}, {minimum: 30, maximum: 3600}], default: 0},

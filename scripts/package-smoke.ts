@@ -19,7 +19,7 @@ try {
   const entry = path.join(packageRoot, 'bin', 'kapygit.js');
   const {stdout: help} = await exec(process.execPath, [entry, '--help'], {cwd: root}); assert(help.includes('Usage: kapygit'));
   const {stdout: diagnostics} = await exec(process.execPath, [entry, '--diagnostics'], {cwd: root}); assert.equal(JSON.parse(diagnostics).command, 'kapygit');
-  const {stdout} = await exec(process.execPath, ['--test', '--test-isolation=none', fileURLToPath(new URL('../test/tui.test.ts', import.meta.url))], {cwd: workspace, env: {...process.env, KAPYGIT_TEST_ENTRY: entry}, timeout: 60_000, maxBuffer: 10_000_000});
+  const {stdout} = await exec(process.execPath, ['--test', '--test-isolation=none', fileURLToPath(new URL('../test/tui.test.ts', import.meta.url))], {cwd: workspace, env: {...process.env, KAPYGIT_TEST_ENTRY: entry}, timeout: 120_000, maxBuffer: 10_000_000});
   process.stdout.write(stdout);
   console.log('Installed package CLI, compiled workers, confirmations and TUI navigation passed from an external directory.');
 } finally { assert.equal(path.dirname(path.resolve(root)), path.resolve(tmpdir())); await rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); }

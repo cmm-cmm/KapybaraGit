@@ -1,9 +1,22 @@
 import type {GraphBranch, GraphCommit, GraphData, GraphRow} from './git-graph.ts';
 import {isProtectedBranch} from './git.ts';
-import {color as c, fit, joinColumns, panel, panelWidth, plain, safe, stackPanels, surface, viewport} from './screen.ts';
+import {color as c, fit, joinColumns, keycap, panel, panelWidth, plain, safe, stackPanels, surface, viewport, width} from './screen.ts';
 import type {MouseMap} from './mouse.ts';
 
 interface BranchOption {ref?: string; name: string; branch?: GraphBranch; refs?: string[]; remotes?: GraphBranch[]}
+export function renderRepoSwitcher(name: string, index: number, total: number, size: number, mouse?: MouseMap): string {
+  const previous = index > 0 ? keycap('[', 'trước') : c.dim(' [ trước ');
+  const next = index >= 0 && index < total - 1 ? keycap(']', 'sau') : c.dim(' ] sau ');
+  const picker = keycap('e', 'chọn repo');
+  const middleSize = Math.max(1, size - width(previous) - width(picker) - width(next) - 6);
+  const middle = fit(c.bold(c.cyan(`REPO ${Math.max(0, index + 1)}/${total}`)) + ' · ' + safe(name), middleSize);
+  mouse?.add(0, 0, width(previous), 1, () => index > 0 ? mouse.key('[') : undefined);
+  mouse?.add(width(previous) + 2, 0, middleSize, 1, () => mouse.key('e'));
+  const pickerX = width(previous) + middleSize + 4;
+  mouse?.add(pickerX, 0, width(picker), 1, () => mouse.key('e'));
+  mouse?.add(pickerX + width(picker) + 2, 0, width(next), 1, () => index >= 0 && index < total - 1 ? mouse.key(']') : undefined);
+  return surface(fit(`${previous}  ${middle}  ${picker}  ${next}`, size), 236);
+}
 export class GraphBrowser {
   data: GraphData;
   focus: 0 | 1 = 0;

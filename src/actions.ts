@@ -46,6 +46,7 @@ export const actions: readonly Action[] = [
   {id: 'settings.protected', key: 'p', label: text('settings.protected'), contexts: ['settings'], group: 'app'},
   {id: 'settings.cache', key: 'c', label: text('settings.cache'), contexts: ['settings'], group: 'app'},
   {id: 'settings.mouse', key: 'm', label: text('settings.mouse'), contexts: ['settings'], group: 'app'},
+  {id: 'settings.askPush', key: 'a', label: text('settings.askPush'), contexts: ['settings'], group: 'app'},
   {id: 'settings.identity', key: 'd', label: text('settings.identity'), contexts: ['settings'], group: 'app'},
   {id: 'tools.diff', key: 'Enter', label: text('tools.diff'), contexts: tools, group: 'inspect'},
   {id: 'tools.stage', key: 's', label: text('tools.stage'), contexts: ['working', 'conflicts'], group: 'write'},
@@ -74,12 +75,15 @@ export const actions: readonly Action[] = [
   {id: 'reflog.open', key: 'G', label: text('reflog.open'), contexts: ['workspace', 'graph'], group: 'inspect'},
   {id: 'worktrees.open', key: 'W', label: text('worktrees.open'), contexts: ['workspace', 'graph'], group: 'inspect'},
   {id: 'submodules.open', key: 'U', label: text('submodules.open'), contexts: ['workspace', 'graph'], group: 'inspect'},
-  {id: 'repo.menu', key: 'Enter', label: text('repo.menu'), contexts: ['workspace'], group: 'inspect'},
+  {id: 'repo.overview', key: 'Enter', label: text('repo.overview'), contexts: ['workspace'], group: 'navigate'},
+  {id: 'repo.menu', key: 'o', label: text('repo.menu'), contexts: ['workspace'], group: 'inspect'},
   {id: 'repo.merge', key: 'm', label: text('repo.merge'), contexts: ['workspace'], group: 'write'},
   {id: 'repo.mergeChecked', key: 'b', label: text('repo.mergeChecked'), contexts: ['workspace'], group: 'write'},
   {id: 'repo.mergeAll', key: 'B', label: text('repo.mergeAll'), contexts: ['workspace'], group: 'write'},
   {id: 'repo.fetchAll', key: 'F', label: text('repo.fetchAll'), contexts: ['workspace'], group: 'write'},
   {id: 'repo.sync', key: 'f', label: text('repo.sync'), contexts: ['workspace'], group: 'write'},
+  {id: 'repo.pull', key: 'p', label: text('repo.pull'), contexts: ['workspace'], group: 'write'},
+  {id: 'repo.push', key: 'P', label: text('repo.push'), contexts: ['workspace'], group: 'write'},
   {id: 'repo.add', key: 'a', label: text('repo.add'), contexts: ['workspace'], group: 'app'},
   {id: 'repo.search', key: '/', label: text('repo.search'), contexts: ['workspace'], group: 'inspect'},
   {id: 'repo.scan', key: 's', label: text('repo.scan'), contexts: ['workspace'], group: 'app'},
@@ -91,9 +95,14 @@ export const actions: readonly Action[] = [
   {id: 'repo.connection', key: 'c', label: text('repo.connection'), contexts: ['workspace'], group: 'inspect'},
   {id: 'repo.connections', key: 'C', label: text('repo.connections'), contexts: ['workspace'], group: 'inspect'},
   {id: 'repo.graph', key: 'g', label: text('repo.graph'), contexts: ['workspace'], group: 'inspect'},
+  {id: 'repo.openFolder', key: 'O', label: text('repo.openFolder'), contexts: ['workspace', 'graph'], group: 'inspect'},
+  {id: 'repo.choose', key: 'e', label: text('repo.choose'), contexts: graph, group: 'navigate'},
+  {id: 'repo.previous', key: '[', label: text('repo.previous'), contexts: graph, group: 'navigate'},
+  {id: 'repo.next', key: ']', label: text('repo.next'), contexts: graph, group: 'navigate'},
   {id: 'repo.logs', key: 'L', label: text('repo.logs'), contexts: ['workspace'], group: 'inspect'},
   {id: 'repo.allLogs', key: 'l', label: text('repo.allLogs'), contexts: ['workspace'], group: 'inspect'},
   {id: 'repo.workers', key: 'w', label: text('repo.workers'), contexts: ['workspace'], group: 'inspect'},
+  {id: 'worker.details', key: 'Enter', label: text('worker.details'), contexts: ['workers'], group: 'inspect'},
   {id: 'logs.repo', key: 'r', label: text('logs.repo'), contexts: ['logs'], group: 'inspect'},
   {id: 'logs.level', key: 'v', label: text('logs.level'), contexts: ['logs'], group: 'inspect'},
   {id: 'logs.errors', key: 'e', label: text('logs.errors'), contexts: ['logs'], group: 'inspect'},
@@ -111,6 +120,8 @@ export const actions: readonly Action[] = [
 ];
 export interface ActionState {context: ActionContext; hasRepo: boolean; hasCommit?: boolean; localBranch?: boolean; protected?: boolean; currentBranch?: boolean; hasTags?: boolean; busy?: boolean; worktree?: string; merged?: boolean}
 export function disabledReason(action: Action, state: ActionState): string {
+  if (['repo.openFolder', 'repo.pull', 'repo.push'].includes(action.id) && !state.hasRepo) return 'Chưa chọn repository.';
+  if (action.id === 'repo.push' && state.protected) return 'Branch được bảo vệ: chỉ xem hoặc pull.';
   if (state.busy && action.group === 'write') return 'Đang có tác vụ Git; chờ hoàn tất.';
   if (action.id.startsWith('tools.') && action.group === 'write' && state.context !== 'tags' && state.protected) return 'Branch hiện tại được bảo vệ, chỉ xem hoặc pull.';
   if (['branch.', 'tag.', 'tags.', 'compare.', 'history.', 'worktree.', 'stash.', 'reflog.', 'worktrees.', 'submodules.'].some(prefix => action.id.startsWith(prefix)) && !state.hasRepo) return 'Chưa chọn repository.';
@@ -133,11 +144,12 @@ export function contextActions(context: ActionContext, query = ''): readonly Act
   return actions.filter(action => action.contexts.includes(context) && matchesQuery(`${action.id} ${action.label} ${action.key}`, query));
 }
 export function actionButtons(context: ActionContext, focus = 0): {key: string; label: string}[] {
-  const ids = context === 'workspace' ? ['repo.menu', 'repo.merge', 'repo.mergeAll', 'repo.fetchAll', 'repo.sync', 'repo.add']
-    : context === 'graph' ? focus === 0 ? ['branch.commit', 'branch.pull', 'branch.push', 'branch.create', 'branch.delete', 'branch.info']
-      : ['tag.create', 'tag.delete', 'tag.push', 'tag.info', 'compare.mark', 'compare.open', 'history.workflow']
-    : context === 'settings' ? ['settings.export', 'settings.import', 'settings.savePreset', 'settings.loadPreset', 'settings.keys', 'settings.refresh'] : [];
-  return ids.map(id => { const action = actions.find(action => action.id === id)!; return {key: action.key, label: action.label}; });
+  const ids = context === 'workspace' ? ['repo.overview', 'repo.menu', 'repo.pull', 'repo.push', 'repo.merge', 'repo.mergeAll', 'repo.fetchAll', 'repo.sync', 'repo.openFolder', 'repo.add']
+    : context === 'graph' ? focus === 0 ? ['branch.commit', 'branch.pull', 'branch.push', 'branch.create', 'branch.delete', 'branch.info', 'repo.openFolder']
+      : ['branch.commit', 'tag.create', 'tag.delete', 'tag.push', 'tag.info', 'compare.mark', 'compare.open', 'history.workflow']
+    : context === 'settings' ? ['settings.export', 'settings.import', 'settings.savePreset', 'settings.loadPreset', 'settings.keys', 'settings.refresh'] : context === 'workers' ? ['worker.details'] : [];
+  const shortLabels: Record<string, string> = {'repo.openFolder': text('repo.openFolder.short'), 'repo.overview': text('repo.overview.short'), 'repo.menu': text('repo.menu.short'), 'repo.merge': text('repo.merge.short'), 'repo.pull': 'Pull', 'repo.push': 'Push'};
+  return ids.map(id => { const action = actions.find(action => action.id === id)!; return {key: action.key, label: shortLabels[id] || action.label}; });
 }
 
 export function validateBindings(value: unknown): Record<string, string> {

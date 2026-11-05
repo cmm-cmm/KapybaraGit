@@ -39,6 +39,10 @@
       "type": "boolean",
       "default": true
     },
+    "askPushAfterMergeAll": {
+      "type": "boolean",
+      "default": false
+    },
     "protectedBranches": {
       "type": "array",
       "items": {
@@ -294,6 +298,11 @@
           "minLength": 1,
           "maxLength": 1
         },
+        "settings.askPush": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
         "settings.identity": {
           "type": "string",
           "minLength": 1,
@@ -464,6 +473,16 @@
           "minLength": 1,
           "maxLength": 1
         },
+        "repo.pull": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "repo.push": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
         "repo.add": {
           "type": "string",
           "minLength": 1,
@@ -519,6 +538,11 @@
           "minLength": 1,
           "maxLength": 1
         },
+        "repo.openFolder": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
         "repo.logs": {
           "type": "string",
           "minLength": 1,
@@ -530,6 +554,11 @@
           "maxLength": 1
         },
         "repo.workers": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "worker.details": {
           "type": "string",
           "minLength": 1,
           "maxLength": 1

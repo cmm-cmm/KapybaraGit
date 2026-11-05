@@ -1,7 +1,7 @@
 import {spawn} from 'node:child_process';
 import {access, realpath} from 'node:fs/promises';
 import path from 'node:path';
-import {git} from './git.ts';
+import {git, repository} from './git.ts';
 import {writableBranch} from './git-operations.ts';
 
 export async function executable(name: string): Promise<string | undefined> {
@@ -13,6 +13,45 @@ async function launch(command: string, args: string[], inherit = false, env: Rec
     const child = spawn(command, args, {shell: false, windowsHide: !inherit, stdio: inherit ? 'inherit' : 'ignore', env: {...process.env, ...env}});
     child.on('error', reject); child.on('exit', code => code === 0 ? resolve() : reject(new Error(`${path.basename(command)} thoát với mã ${code}.`)));
   });
+}
+export interface FolderRequest {command: string; args: string[]; env: Record<string, string>; cwd: string; interactive: boolean}
+export function folderOpener(root: string, platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): FolderRequest {
+  const windowsShell = env.SHELL && /^(?:[a-z]:[\\/]|\\\\)/i.test(env.SHELL) ? env.SHELL : undefined;
+  if (platform === 'win32' && env.KAPYGIT_FOLDER_MODE === 'shell') return {
+    command: windowsShell || path.win32.join(env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+    args: windowsShell ? ['-i'] : ['-NoLogo', '-NoProfile'], env: {}, cwd: root, interactive: true,
+  };
+  if (platform === 'win32') return {
+    command: path.win32.join(env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+    args: ['-NoProfile', '-NonInteractive', '-Command', 'Invoke-Item -LiteralPath $env:KAPYGIT_OPEN_FOLDER -ErrorAction Stop'],
+    env: {KAPYGIT_OPEN_FOLDER: root}, cwd: root, interactive: false,
+  };
+  if (platform === 'linux' && (env.KAPYGIT_FOLDER_MODE === 'shell' || env.KAPYGIT_FOLDER_MODE !== 'desktop' && (env.SSH_CONNECTION || env.SSH_TTY || !env.DISPLAY && !env.WAYLAND_DISPLAY))) {
+    return {command: env.SHELL && path.posix.isAbsolute(env.SHELL) ? env.SHELL : '/bin/sh', args: ['-i'], env: {}, cwd: root, interactive: true};
+  }
+  return {command: platform === 'darwin' ? 'open' : 'xdg-open', args: [root], env: {}, cwd: root, interactive: false};
+}
+export async function launchFolder(request: FolderRequest): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(request.command, request.args, {shell: false, windowsHide: true, cwd: request.cwd, stdio: request.interactive ? 'inherit' : ['ignore', 'ignore', 'pipe'], env: {...process.env, ...request.env}});
+    let stderr = '';
+    child.stderr?.setEncoding('utf8');
+    child.stderr?.on('data', chunk => { stderr = (stderr + chunk).slice(-4000); });
+    child.once('error', error => { child.stderr?.destroy(); reject(error); });
+    child.once('exit', code => {
+      child.stderr?.destroy();
+      if (code === 0 || request.interactive && code !== null) resolve();
+      else reject(new Error(`${path.basename(request.command)} không mở được thư mục: ${stderr.trim() || `mã ${code}`}`));
+    });
+  });
+}
+export async function openFolder(root: string, open: (request: FolderRequest) => Promise<void> = launchFolder): Promise<void> {
+  const request = folderOpener(await repository(root));
+  try { await open(request); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Error(`Không tìm thấy ${request.interactive ? 'shell' : 'trình mở thư mục'}: ${path.basename(request.command)}.${request.interactive ? process.platform === 'win32' ? ' Kiểm tra biến SHELL hoặc bỏ biến này để dùng PowerShell.' : ' Kiểm tra biến SHELL hoặc đặt SHELL=/bin/sh.' : process.platform === 'linux' ? ' Dùng KAPYGIT_FOLDER_MODE=shell để mở shell tại repo.' : ' Kiểm tra trình quản lý tệp của hệ điều hành.'}`);
+    throw error;
+  }
 }
 export async function openEditor(root: string, file: string, protectedBranches: readonly string[]): Promise<void> {
   await writableBranch(root, protectedBranches);

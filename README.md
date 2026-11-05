@@ -31,7 +31,7 @@ Trên Windows, nhấp đúp `run.bat` để mở chương trình với màu sắ
 
 Ứng dụng không có dependency runtime. Khi chạy mã nguồn, launcher dùng TypeScript trực tiếp bằng Node; gói cài đặt dùng JavaScript đã biên dịch để chạy được trong `node_modules`. Dùng `npm ci` để cài công cụ phát triển, typecheck và kiểm thử.
 
-Để tạo gói cài đặt: chạy `npm pack`, rồi `npm install -g ./kapybara-git-1.0.0.tgz`. Bước `prepack` tự kiểm tra kiểu, sinh tài liệu/schema và build. Gỡ lệnh bằng `npm uninstall -g kapybara-git`. `npm run package:smoke` tự tạo/cài gói vào thư mục tạm và chạy kiểm thử TUI, không thay đổi bản cài global đang dùng.
+Để tạo gói cài đặt: chạy `npm pack`, rồi `npm install -g ./kapybara-git-1.0.4.tgz`. Bước `prepack` tự kiểm tra kiểu, sinh tài liệu/schema và build. Bản cài thử có sẵn tại `release/kapybara-git-1.0.4.tgz`; cài bằng `npm install -g ./release/kapybara-git-1.0.4.tgz` rồi chạy `kapygit --color`. Gỡ lệnh bằng `npm uninstall -g kapybara-git`. `npm run package:smoke` tự tạo/cài gói vào thư mục tạm và chạy kiểm thử TUI, không thay đổi bản cài global đang dùng.
 
 Giao diện dùng nền navy, điểm nhấn cyan/tím, thẻ tổng quan, vùng đang chọn được tô nền và màu riêng cho trạng thái Git. Logo chữ **Kapybara Git** in đậm trên một dòng: “Kapybara” chuyển sắc cyan → xanh dương → tím → hồng, “Git” nổi bật bằng vàng ấm. Khung dùng viền nét liền, góc vuông; tiêu đề nằm bên trong để không ngắt đường viền. Phần thông tin repo và nhánh dùng chung đường phân cách. Cửa sổ nhỏ tự chuyển sang header gọn. `--color` bật màu ngay cả khi môi trường đặt `NO_COLOR`; `--no-color` chạy đơn sắc. Có thể mở log bằng `npm run logs -- --color`.
 
@@ -59,14 +59,16 @@ Danh sách repo, tên hiển thị, ghi chú, thời điểm thêm và lần syn
 | `1`, `2`, `3`, `4`, `5` | Chuyển nhanh Workspace / Branch / Logs / Workers / Settings |
 | `,` | Mở Settings |
 | `Ctrl+P` | Tìm lệnh theo ngữ cảnh; gõ tên, dùng ↑↓ và Enter; hiển thị lý do thao tác bị chặn |
-| `Enter` | Mở menu thao tác cho repo đang chọn |
-| `Tab`, `←`, `→` | Chuyển cột repo / nhánh |
+| `Enter` | Từ danh sách repo sang Repo overview; Enter tiếp xem chi tiết repo. Ở danh sách branch nguồn, mở thông tin branch |
+| `o` | Mở menu thao tác cho repo đang chọn |
+| `Tab`, `Shift+Tab`, `←`, `→` | Tab lần lượt Repo → Overview → Branch; Shift+Tab ngược lại. ← chọn repo, → chọn branch |
 | `↑`, `↓`, `j`, `k` | Di chuyển |
 | `Space` | Chọn/bỏ repo cho batch hoặc nhánh nguồn |
 | `v` | Chọn/bỏ tất cả trong cột đang mở |
 | `a` | Thêm đường dẫn repo; hỗ trợ `~/...` |
 | `s` | Quét thư mục, tối đa 2 cấp, không đi theo symlink |
 | `f` | Fetch và đồng bộ tất cả nhánh của repo đang chọn |
+| `p`, `P` | Pull fast-forward / Push một branch: danh sách branch dùng dòng đang chọn; danh sách repo/overview dùng HEAD. Có preview và xác nhận; Push chọn remote trước |
 | `F` | Fetch tất cả remote của mọi repo, giữ nguyên nhánh local và working tree |
 | `m` | Tự sync repo hiện tại, sau đó mở preview merge |
 | `b` | Tự sync các repo đã tích, sau đó mở preview merge hàng loạt |
@@ -75,6 +77,7 @@ Danh sách repo, tên hiển thị, ghi chú, thời điểm thêm và lần syn
 | `i` | Chi tiết repo, trạng thái Git, upstream, kết nối và mốc thời gian |
 | `e` | Sửa tên hiển thị và ghi chú; `Ctrl+U` xóa ô nhập |
 | `g` | Git graph với danh sách branch local/remote; chọn commit để xem file và diff |
+| `O` (Shift+O) | Mở thư mục repo đang chọn bằng trình quản lý tệp của hệ điều hành; dùng được trong Workspace và Branch |
 | `w` | Trạng thái worker, heartbeat, hàng đợi, tiến trình và kết quả từng job |
 | `y` | Xác nhận thao tác trong hộp thoại |
 | `Esc` | Đóng preview/hộp thoại hoặc hủy nhập |
@@ -88,13 +91,25 @@ Danh sách repo, tên hiển thị, ghi chú, thời điểm thêm và lần syn
 
 Trong preview/log/graph/worker, dùng `↑`/`↓` hoặc `PageUp`/`PageDown` để cuộn. Git graph hỗ trợ `←`/`→` để cuộn ngang; giữ nguyên hình nhánh và hiển thị SHA, refs, tác giả và ngày commit. Trong màn hình log: `r` đổi phạm vi repo, `e` lọc lỗi, `/` tìm theo nội dung.
 
+Workspace hỗ trợ `Home`/`End` và `PageUp`/`PageDown` trong danh sách đang chọn. Nhấn lặp ←/→ giữ đúng cột; trong Git identity, ← chọn global, → chọn local và ↑/↓ chọn tên/email. Trong Branch và diff, `Tab` đổi cột, ←/→ cuộn ngang.
+
+**Chọn màn hình chính bằng `1`–`5` hoặc click tab.** `Esc` và chuột phải không chuyển giữa Workspace, Branch, Logs, Workers và Settings. Trong Branch, quay lại từ Git Graph sẽ đưa con trỏ về danh sách branch; trong commit và working tree, quay lại từ nội dung chi tiết sẽ về danh sách trước. Nhấn lại ở danh sách màn hình con để về màn hình đã mở nó. Dialog, menu và thông báo lỗi đóng về đúng ngữ cảnh trước đó; tab được tô sáng vẫn là màn hình chính đã chọn.
+
+Trong Workspace, **Enter/nhấp đúp repo → Repo overview → Esc/chuột phải về danh sách repo**, giữ repo đang chọn. Click trực tiếp khung overview để đọc; Enter hoặc `i` xem thông tin đầy đủ, Esc đóng dialog về đúng overview. Khi cửa sổ nhỏ, overview dùng toàn bộ cột phải lúc được chọn. Khung có focus được tô viền cyan; ↑↓, Space và `v` ở overview không thay đổi lựa chọn trong danh sách phía sau. Dùng `o` hoặc nút Menu để mở thao tác repo.
+
+[Xem Repo overview đang có focus và nút quay lại danh sách repo](docs/workspace-focus.png).
+
+[Xem trước Branch khi con trỏ ở Git Graph và nút Esc về danh sách branch](docs/branch-back.png).
+
+Ứng dụng xử lý trọn mã phím ANSI/SS3, CSI-u và Win32/ConPTY, kể cả khi chia nhỏ qua SSH; mã điều khiển không hỗ trợ không được hiểu thành phím chuyển tab. Khi dán từ terminal hỗ trợ bracketed paste, nội dung chỉ đi vào ô nhập/tìm kiếm đang mở; xuống dòng trong nội dung dán không tự xác nhận thao tác.
+
 ## Thao tác bằng chuột
 
-Trong terminal hỗ trợ chuột SGR, **chuột trái chọn/thực hiện**, **chuột phải quay lại như Esc**: đóng menu, hủy ô nhập hoặc về màn hình trước. Click tab để chuyển màn hình, click dòng để chọn repo/nhánh. Cả hai danh sách dùng nút **`●` nền xanh** khi đã chọn và **`○` nền xám** khi bỏ qua; click nút hoặc nhấn Space để đổi. Tổng số repo đã chọn nằm cuối danh sách, ví dụ `2/4 repo đã chọn`. Các nhánh vẫn hiển thị dấu `*` cho nhánh hiện tại và số commit ahead/behind hoặc `local`. Nhấp đúp repo đang chọn để mở menu thao tác; nhấp đúp branch/commit trong Branch để mở. Click file trong màn hình commit để xem diff. Cuộn chuột trên từng cột để di chuyển danh sách hoặc cuộn nội dung; các nút ở cuối màn hình cũng click được. Chuột không ghi vào ô nhập liệu. Merge vẫn cần preview và click nút `y xác nhận` hoặc nhấn `y`.
+Trong terminal hỗ trợ chuột SGR, **chuột trái chọn/thực hiện**, **chuột phải quay lại như Esc**: đóng menu, hủy ô nhập hoặc về danh sách/màn hình con trước. Click tab để chuyển màn hình, click dòng để chọn repo/nhánh. Cả hai danh sách dùng nút **`●` nền xanh** khi đã chọn và **`○` nền xám** khi bỏ qua; click nút hoặc nhấn Space để đổi. Tổng số repo đã chọn nằm cuối danh sách, ví dụ `2/4 repo đã chọn`. Các nhánh vẫn hiển thị dấu `*` cho nhánh hiện tại và số commit ahead/behind hoặc `local`. Nhấp đúp tên repo để chuyển sang overview; dùng `o` mở menu. Nhấp đúp branch/commit trong Branch để mở. Click file trong màn hình commit để xem diff. Cuộn chuột trên từng cột để di chuyển danh sách hoặc cuộn nội dung; các nút ở cuối màn hình cũng click được. Chuột không ghi vào ô nhập liệu. Merge vẫn cần preview và click nút `y xác nhận` hoặc nhấn `y`.
 
 Danh sách repo dành cột riêng cho tên và trạng thái: `[OK]` sạch, `[MOD]` có thay đổi, `[ERR]` lỗi hoặc đang có thao tác Git, `[...]` chưa đọc trạng thái, `[CACHE]` dữ liệu lưu từ lần trước đang được kiểm tra lại. Tên dài được rút gọn để không lấn trạng thái hay đường viền.
 
-**`main` và `master` luôn là nhánh được bảo vệ (read only)**: chỉ xem và pull fast-forward; không được chọn làm nguồn hoặc đích merge. Vì vậy không có thao tác `main → dev` hay `master → dev`. Hai nhánh vẫn hiển thị bình thường với tên và nút chọn màu vàng, không thêm nhãn `PROTECTED`. Space, click và chọn tất cả đều bỏ qua chúng. Branch/commit/diff vẫn xem bình thường. Chương trình không push bất kỳ nhánh nào. Cấu hình cũ và preview cũ cũng được kiểm tra lại trước khi merge.
+**`main` và `master` luôn là nhánh được bảo vệ (read only)**: chỉ xem và pull fast-forward; không được chọn làm nguồn hoặc đích merge. Vì vậy không có thao tác `main → dev` hay `master → dev`. Hai nhánh vẫn hiển thị bình thường với tên và nút chọn màu vàng, không thêm nhãn `PROTECTED`. Space, click và chọn tất cả đều bỏ qua chúng. Branch/commit/diff vẫn xem bình thường. Push chỉ gửi nhánh không được bảo vệ sau preview và xác nhận; cả nhánh local lẫn đích remote đều được kiểm tra. Cấu hình cũ và preview cũ cũng được kiểm tra lại trước khi merge.
 
 Menu phím tắt chạy từ trái sang phải với khoảng cách gọn, tự xuống dòng khi hết chiều rộng và tự bố trí lại khi đổi kích thước cửa sổ. Nút **Fetch all** (`F`) nằm ngay trong menu. Khung **ACTIVITY** phía trên menu luôn có ít nhất **5 dòng nội dung**.
 
@@ -135,6 +150,9 @@ Settings mặc định mở mục **Ứng dụng** (`o`). Dùng ↑↓ để ch�
 | `Git cache` | ← tắt, → bật; Enter hoặc `c` đổi trạng thái; mặc định bật |
 | `TUI mouse` | ← tắt, → bật; Enter hoặc `m` đổi trạng thái chuột; mặc định bật và áp dụng ngay |
 | `protected branches` | `p` hoặc Enter sửa danh sách nhánh bảo vệ, phân cách bằng dấu phẩy; mặc định `main, master` |
+| `ask push merge all` | **Mặc định TẮT**. ← tắt, → bật; Enter hoặc `a` đổi trạng thái. Chỉ hỏi push sau Merge all (`B`) thành công |
+
+[Xem tùy chọn hỏi push trong Settings](docs/merge-push-setting.png).
 
 Khi chuột đã tắt, dùng bàn phím ↑↓ chọn `TUI mouse` rồi → để bật lại, hoặc nhấn `m` trong mục Ứng dụng. Thiết lập chuột được lưu cho lần mở sau.
 
@@ -175,7 +193,7 @@ Settings đọc cấu hình Git thực tế và hiển thị phiên bản Git, t
 | `u` ở local | Xác nhận bỏ các khóa tên/email local để dùng cấu hình kế thừa |
 | `r` | Đọc lại cấu hình từ Git |
 | `i`, `?` | Xem đầy đủ nguồn Global/Local/Effective và hướng dẫn |
-| `Esc` | Hủy nhập hoặc quay lại workspace |
+| `Esc` | Hủy nhập/đóng dialog; giữ nguyên màn hình Settings |
 
 Tên và email không được rỗng; email được kiểm tra định dạng và tên hỗ trợ Unicode. Git tự ghi các khóa vào đúng phạm vi qua cơ chế khóa config của Git. Ứng dụng không ghi danh tính Git vào JSON quản lý repo. Những cấu hình Git khác được giữ nguyên. Nếu có `include`/`includeIf` hoặc cấu hình riêng ghi đè, xem mục **Nguồn** và **Effective identity**. Thay đổi cấu hình được ghi log theo tên khóa và phạm vi, không chép giá trị tên/email vào log.
 
@@ -193,7 +211,11 @@ Sau khi cài, kiểm tra bằng `git --version` rồi mở lại ứng dụng. �
 
 ## Branch và chi tiết commit
 
-**Commit, pull và push ngay trong Branch:** ở cột branch, click **Commit / Stage HEAD** (`C`) để mở working tree của nhánh đang checkout. Xem diff bằng Enter, chọn file bằng Space, `s` stage, `u` unstage, rồi `c` nhập message và xác nhận commit nội dung staged. Esc trở lại Branch; chọn một branch trong danh sách chỉ lọc lịch sử, không đổi nhánh nhận commit.
+Thanh **REPO** trên đầu màn hình dùng chung toàn bộ danh sách Workspace, kể cả repo không tích để merge. Click tên repo hoặc **`e chọn repo`** để mở danh sách, gõ tên/đường dẫn để tìm rồi Enter/nút Chọn. Dùng **`[`** / **`]`** hoặc hai nút trước/sau để chuyển nhanh. Chọn repo trong Branch cũng cập nhật repo đang chọn ở Workspace; bộ lọc branch, commit và vị trí của từng repo được giữ khi quay lại. Chuyển repo chỉ đọc Git, không checkout; nếu tải repo mới lỗi, repo hiện tại vẫn được giữ.
+
+![Chuyển repo trong màn hình Branch](docs/branch-repos.png)
+
+**Commit, pull và push ngay trong Branch:** ở cả cột branch lẫn Git Graph, click **Commit / Stage HEAD** (`C`) để mở working tree của nhánh đang checkout. Xem diff bằng Enter, chọn file bằng Space, `s` stage, `u` unstage, rồi `c` nhập message và xác nhận commit nội dung staged. Esc quay lại từng cấp về Branch; chọn một branch trong danh sách chỉ lọc lịch sử, không đổi nhánh nhận commit.
 
 Chọn một dòng local `L` hoặc `L/R`, dùng **Pull branch** (`f`) để fetch upstream và xem preview trước khi fast-forward đúng branch đó. Local ahead được giữ nguyên; phân kỳ, working tree bẩn, workflow dang dở hoặc branch ở worktree khác sẽ bị chặn. Pull branch khác không checkout. Dùng **Push branch** (`I`, chữ i hoa), chọn remote, kiểm tra branch đích, URL và SHA rồi `y` xác nhận. Push chỉ gửi branch đã chọn, không force hoặc kèm tag; branch mới chưa có upstream được thiết lập sau push. Đích mặc định là upstream trên remote đã chọn, hoặc branch cùng tên. Remote có nhiều URL push cần tách thành các remote riêng để xác nhận từng đích.
 
@@ -246,7 +268,7 @@ Chọn branch rồi Enter để chỉ xem lịch sử nhánh đó. Dùng Tab chu
 | `b` | Tạo branch local từ branch hoặc commit đang chọn theo cột focus |
 | `x` | Xóa branch local đang chọn; ở dòng tất cả mở menu chọn nhánh |
 | `?` | Trợ giúp riêng cho graph |
-| `Esc` | Quay lại workspace |
+| `Esc` | Từ Git Graph về danh sách branch; ở danh sách giữ nguyên màn hình Branch |
 
 ### Xem nội dung thay đổi theo file
 
@@ -266,7 +288,7 @@ Màn hình commit có danh sách file bên trái và unified diff bên phải. F
 | `0` | Bỏ tìm kiếm |
 | `r` | Đọc lại diff đang mở |
 | `?` | Trợ giúp riêng cho commit/diff |
-| `Esc`, `Backspace` | Quay lại graph, giữ commit và phạm vi branch đang xem |
+| `Esc`, `Backspace` | Từ diff về danh sách file; nhấn lại để về màn hình đã mở commit |
 
 Merge commit được so sánh với **parent đầu tiên**; root commit hiển thị các file mới. Diff đọc từ commit, không từ nội dung working tree hiện tại. Git external diff và textconv bị tắt cho các lệnh đọc. Với nội dung quá lớn, TUI báo lỗi và vẫn cho chọn file khác; không hiển thị diff bị cắt mất một phần mà không báo.
 
@@ -289,13 +311,15 @@ Bảng log hiển thị **thời gian, mức, repo, tác vụ, nội dung** và 
 | `f` | Bật/tắt LIVE; bật lại sẽ trở về log mới nhất |
 | `0` | Bỏ toàn bộ bộ lọc |
 | `p` | Xem đường dẫn tệp log, dung lượng xoay vòng và trạng thái ghi |
-| `Esc` | Quay lại dashboard |
+| `Esc` | Đóng chi tiết; ở danh sách giữ nguyên màn hình Logs |
 
 Trong lúc tạm dừng hiển thị, ứng dụng vẫn tiếp tục ghi log xuống đĩa. Khi thoát TUI, ứng dụng chờ ghi log hoàn tất. Lỗi ghi log xuất hiện trong TUI và được báo khi thoát.
 
 ## Worker và kết nối Git
 
 Ứng dụng mặc định tạo **2 worker thread trong phiên TUI**, điều chỉnh được **1–4** trong Settings, nhận các job kiểm tra kết nối, fetch/sync, lập kế hoạch merge, merge, abort, graph, tạo/xóa/push tag, commit, file diff và cấu hình danh tính Git. Các job trên cùng một repo chạy tuần tự; các repo khác nhau có thể được kiểm tra đồng thời. `w` hiển thị thread ID, heartbeat, trạng thái `STARTING`/`IDLE`/`BUSY`/`FAILED`, thời gian chạy, bước hiện tại và trạng thái từng job `QUEUED`/`RUNNING`/`SUCCESS`/`FAILED`.
+
+Trong Workers, ↑↓/j/k hoặc click chọn job; Enter/nhấp đúp mở dialog chi tiết. Esc/chuột phải đóng dialog về đúng dòng đã chọn, không chuyển sang Workspace. Home/End và PageUp/PageDown di chuyển trong danh sách; lựa chọn gắn với job đang đọc khi danh sách có thêm tác vụ.
 
 Kết nối remote được kiểm tra bằng `git ls-remote`, timeout 15 giây cho mỗi remote. Danh sách hiển thị `online`, `offline`, `local`, `đang kiểm tra` hoặc `lỗi repo`; màn hình `i` cho biết thời điểm kiểm tra và lỗi chi tiết. Đây là kiểm tra quyền đọc remote, không xác nhận quyền push. Tác vụ không yêu cầu đăng nhập qua prompt; dùng credential helper/SSH agent đã cấu hình.
 
@@ -315,6 +339,12 @@ Fast-forward các nhánh không đang checkout dùng `git update-ref` kèm kiể
 **Sync thực sự cập nhật các nhánh local trước khi mở preview.** Đóng preview không hoàn tác bước sync. Batch chạy tuần tự; khi một repo lỗi, các repo đã đồng bộ/merge thành công trước đó được giữ nguyên.
 
 Sau khi merge, repo ở lại nhánh đích. Luồng sync/merge không tự push, stash, rebase hoặc force-reset. Không chạy thao tác Git ghi dữ liệu từ ứng dụng khác vào cùng repo khi tác vụ đang chạy. Git hooks của repo vẫn chạy bình thường. Git dùng credential helper/SSH agent hiện có; terminal prompt bị tắt để tránh treo TUI. Chỉ thêm repo mà bạn tin cậy.
+
+Nếu bật **ask push merge all** (`askPushAfterMergeAll: true`), sau khi toàn bộ Merge all (`B`) thành công, chương trình mở dialog hỏi push **nhánh đích riêng của từng repo vừa merge**, kể cả repo không được tích. Preview ghi rõ repo, branch, SHA, remote, đích và URL push; mặc định chọn Hủy, nhấn `y` hoặc chọn nút Push để chấp nhận. Esc/chuột phải bỏ qua push và giữ merge ở local. Merge đơn (`m`), batch được tích (`b`) hoặc merge lỗi không mở dialog này.
+
+[Xem dialog xác nhận Push nhánh đích sau Merge all](docs/merge-push.png).
+
+Ưu tiên remote upstream của nhánh đích; nếu chưa có upstream, dùng remote duy nhất hoặc `origin`. Thiếu remote/phạm vi không rõ thì báo merge đã thành công nhưng chưa push. Trước push, kiểm tra lại tất cả preview; thay đổi phát hiện ở bước kiểm tra chung sẽ dừng trước repo đầu tiên. Từng repo được kiểm tra lại khi gửi. Push tuần tự, không force, không gửi kèm tag và luôn chặn main/master; lỗi ở giữa giữ các repo đã push thành công và báo số repo đã gửi. Có thể dùng `P` trong Workspace để tạo preview mới cho repo còn lại.
 
 ## Xử lý xung đột
 
@@ -346,6 +376,11 @@ Các thao tác ghi branch/index/working tree đều chặn `main`, `master` và 
 
 ## Công cụ tùy chọn và chẩn đoán
 
+- **Mở thư mục repo:** nhấn `O`, click **O Thư mục** ở footer, chọn **Mở thư mục repo** trong menu Enter hoặc tìm trong Ctrl+P. Windows mở File Explorer bằng thao tác mở thư mục mặc định của hệ điều hành và nhận kết quả trước khi báo thành công; macOS dùng Finder qua `open`. Hỗ trợ đường dẫn có khoảng trắng/ký tự đặc biệt; repo đã di chuyển/xóa hoặc lệnh mở thất bại được báo trong dialog.
+
+  **Linux CLI/SSH:** tự mở shell tương tác tại repo bằng `$SHELL` (hoặc `/bin/sh`), không cần desktop hay `xdg-open`. Gõ `exit` hoặc Ctrl+D để về TUI; ứng dụng khôi phục bàn phím/chuột và đọc lại trạng thái Git. Không tự chạy lệnh Git trong shell. Linux có `DISPLAY`/`WAYLAND_DISPLAY` và không qua SSH dùng `xdg-open`. Đặt `KAPYGIT_FOLDER_MODE=shell` để luôn mở shell, hoặc `KAPYGIT_FOLDER_MODE=desktop` để luôn dùng trình quản lý tệp. Ví dụ: `KAPYGIT_FOLDER_MODE=shell kapygit`. Trên Windows, chế độ `shell` dùng PowerShell hoặc executable tuyệt đối trong `SHELL`.
+
+  [Xem menu mở thư mục repo](docs/open-folder.png).
 - Trong working tree/xung đột, `e` dùng executable từ `KAPYGIT_EDITOR` (đường dẫn chương trình, không kèm đối số), mặc định Notepad trên Windows hoặc vi trên Unix. `E` trong diff dùng `git difftool`; cài/cấu hình công cụ trước khi dùng.
 - Trong Branch, `y` sao chép SHA bằng clipboard hệ điều hành; `P` mở trang tạo GitHub PR theo remote/branch, không tự tạo PR hoặc push.
 - `:` trong Workspace/Branch mở custom command. Cấu hình `customCommands` nhận `name`, `executable: "git"`, `args` và `contexts`; hỗ trợ `{sha}`, `{branch}`, `{path}`. Chỉ cho phép nhóm lệnh đọc đã kiểm tra như status/log/show/diff/branch listing; không chạy shell hoặc script tùy ý.

@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {GraphBrowser, renderGraph} from '../src/graph-view.ts';
+import {GraphBrowser, renderGraph, renderRepoSwitcher} from '../src/graph-view.ts';
 import type {GraphBranch, GraphData} from '../src/git-graph.ts';
 import {MouseMap} from '../src/mouse.ts';
 import {color, plain, width} from '../src/screen.ts';
@@ -13,6 +13,18 @@ function branch(name: string, kind: 'local' | 'remote', sha: string, upstream = 
 function data(branches: GraphBranch[], ref?: string): GraphData {
   return {root: '/test', ref, branches, headSha: 'a', currentBranch: 'dev', rows: [], commits: [], limit: 200, limited: false};
 }
+
+test('Branch repo selector fits long names and mouse controls respect repo-list boundaries', async () => {
+  for (const size of [72, 108, 158]) for (const index of [0, 1, 2]) {
+    const keys: string[] = [], mouse = new MouseMap(async key => { keys.push(key); });
+    const row = renderRepoSwitcher('Dự án 界 ' + 'very-long-name'.repeat(15), index, 3, size, mouse);
+    assert.equal(width(row), size); assert(plain(row).includes(`REPO ${index + 1}/3`));
+    await mouse.dispatch({x: 2, y: 0, scroll: 0});
+    await mouse.dispatch({x: plain(row).indexOf('chọn repo'), y: 0, scroll: 0});
+    await mouse.dispatch({x: size - 3, y: 0, scroll: 0});
+    assert.deepEqual(keys, [...(index > 0 ? ['['] : []), 'e', ...(index < 2 ? [']'] : [])]);
+  }
+});
 
 test('matching local/upstream refs collapse once without hiding divergent or unrelated branches', () => {
   const branches = [branch('dev', 'local', 'a', 'origin/dev'), branch('origin/dev', 'remote', 'a', '', 'origin'),

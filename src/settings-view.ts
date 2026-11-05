@@ -4,8 +4,8 @@ import {protectedBranchNames} from './git.ts';
 import {buttons} from './views.ts';
 import type {MouseMap} from './mouse.ts';
 
-export interface AppSettings {workerCount?: number; target?: string; repoTarget?: string; cacheEnabled?: boolean; mouseEnabled?: boolean; protectedBranches?: string[]}
-export type SettingsChange = {key: 'workerCount'; value: number} | {key: 'cacheEnabled' | 'mouseEnabled'; value: boolean};
+export interface AppSettings {workerCount?: number; target?: string; repoTarget?: string; cacheEnabled?: boolean; mouseEnabled?: boolean; askPushAfterMergeAll?: boolean; protectedBranches?: string[]}
+export type SettingsChange = {key: 'workerCount'; value: number} | {key: 'cacheEnabled' | 'mouseEnabled' | 'askPushAfterMergeAll'; value: boolean};
 
 export class SettingsBrowser {
   data: GitIdentity;
@@ -18,17 +18,20 @@ export class SettingsBrowser {
   repoTarget?: string;
   cacheEnabled = true;
   mouseEnabled = true;
+  askPushAfterMergeAll = false;
   protectedBranches = protectedBranchNames();
   notice = '';
   constructor(data: GitIdentity, settings: AppSettings = {}) { this.data = data; this.configure(settings); }
   configure(settings: AppSettings) {
     this.workerCount = settings.workerCount ?? 2; this.target = settings.target || 'dev';
     this.repoTarget = settings.repoTarget; this.cacheEnabled = settings.cacheEnabled !== false; this.mouseEnabled = settings.mouseEnabled !== false;
+    this.askPushAfterMergeAll = settings.askPushAfterMergeAll === true;
     this.protectedBranches = protectedBranchNames(settings.protectedBranches);
   }
   adjustApp(direction: -1 | 1): SettingsChange | undefined {
     if (this.appCursor === 0) return {key: 'workerCount', value: Math.max(1, Math.min(4, this.workerCount + direction))};
     if (this.appCursor === 3 || this.appCursor === 4) return {key: this.appCursor === 3 ? 'cacheEnabled' : 'mouseEnabled', value: direction > 0};
+    if (this.appCursor === 6) return {key: 'askPushAfterMergeAll', value: direction > 0};
   }
   get key(): IdentityKey { return this.cursor === 0 ? 'user.name' : 'user.email'; }
   value(key = this.key): ConfigValue {
@@ -45,12 +48,12 @@ export function renderSettings(browser: SettingsBrowser, size: number, height: n
   const tabs = buttons([{key: 'o', label: 'Ứng dụng'}, {key: 'd', label: 'Git identity'}], mouse?.at(2, 2));
   if (browser.section === 'app') {
     const count = Math.max(1, height - (height >= 11 ? 6 : 5));
-    mouse?.add(0, 3, size, count, undefined, delta => { browser.appCursor = Math.max(0, Math.min(5, browser.appCursor + delta)); });
+    mouse?.add(0, 3, size, count, undefined, delta => { browser.appCursor = Math.max(0, Math.min(6, browser.appCursor + delta)); });
     const rows = [tabs];
-    const labels = ['workers', 'default target', 'repo target', 'Git cache', 'TUI mouse', 'protected branches'];
+    const labels = ['workers', 'default target', 'repo target', 'Git cache', 'TUI mouse', 'protected branches', 'ask push merge all'];
     const values = [c.bold(c.cyan(String(browser.workerCount))), c.violet(safe(browser.target)),
       browser.data.root ? c.violet(safe(browser.repoTarget || `${browser.target} (kế thừa)`)) : c.muted('(chưa chọn repo)'),
-      browser.cacheEnabled ? c.green('BẬT') : c.muted('TẮT'), browser.mouseEnabled ? c.green('BẬT') : c.muted('TẮT'), c.yellow(safe(browser.protectedBranches.join(', ')))];
+      browser.cacheEnabled ? c.green('BẬT') : c.muted('TẮT'), browser.mouseEnabled ? c.green('BẬT') : c.muted('TẮT'), c.yellow(safe(browser.protectedBranches.join(', '))), browser.askPushAfterMergeAll ? c.green('BẬT') : c.muted('TẮT')];
     for (const {index} of viewport(labels, browser.appCursor, count)) {
       const y = rows.length + 2;
       mouse?.add(2, y, size - 4, 1, async event => {
@@ -59,14 +62,14 @@ export function renderSettings(browser: SettingsBrowser, size: number, height: n
       });
       const prefix = ` ${browser.appCursor === index ? '>' : ' '} ${fit(labels[index]!, 18)} ${values[index]}`;
       const extra = index === 0 ? `  ${buttons([{key: '-', label: ''}, {key: '+', label: ''}], mouse?.at(2 + width(prefix) + 2, y))} ${c.dim('←→ · 1–4 · mặc định 2')}`
-        : index === 2 ? c.dim(' · u kế thừa') : index === 3 || index === 4 ? c.dim(' · ← tắt · → bật · Enter đổi') : '';
+        : index === 2 ? c.dim(' · u kế thừa') : index === 3 || index === 4 || index === 6 ? c.dim(' · ← tắt · → bật · Enter đổi') : '';
       const row = fit(prefix + extra, size - 4);
       rows.push(browser.appCursor === index ? surface(row, 24) : row);
     }
     if (height >= 13) rows.push(c.dim(`Repo: ${safe(browser.data.root || '(chưa chọn)')}`));
     while (rows.length < height - 5) rows.push('');
     if (height >= 11) rows.push(browser.notice ? c.yellow(safe(browser.notice)) : c.muted('Tự lưu cấu hình ứng dụng và ngữ cảnh từng repo.'));
-    rows.push(c.cyan('↑↓ chọn · ←→ đổi · Enter sửa · d Git · Esc về'));
+    rows.push(c.cyan('↑↓ chọn · ←→ đổi · Enter sửa · d Git · 1–5 màn hình'));
     return panel('SETTINGS · ỨNG DỤNG', rows, size, height, true);
   }
   const effectiveHeight = height >= 17 ? 7 : 0;
@@ -93,7 +96,7 @@ export function renderSettings(browser: SettingsBrowser, size: number, height: n
   }
   while (rows.length < editHeight - 5) rows.push('');
   rows.push(browser.notice ? c.yellow(safe(browser.notice)) : c.muted(`Enter sửa và lưu từng trường · n tên · e email${browser.scope === 'local' ? ' · u dùng global' : ''}`));
-  rows.push(c.cyan('↑↓ chọn · Tab phạm vi · r tải lại · i chi tiết · Esc quay lại'));
+  rows.push(c.cyan('↑↓ chọn · Tab phạm vi · r tải lại · i chi tiết · 1–5 màn hình'));
   const editor = panel('SETTINGS · GIT IDENTITY', rows, size, editHeight, true);
   if (!effectiveHeight) return editor;
   const effective = browser.data.effective;

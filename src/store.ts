@@ -10,7 +10,7 @@ import type {CustomCommand} from './custom-commands.ts';
 
 export interface RepoContext {checked: boolean; selected: string[]; known: string[]}
 export interface RepoInfo {name: string; notes: string; addedAt: string; lastSyncAt?: string; lastMergeAt?: string; connection?: Connection; target?: string; context?: RepoContext}
-export interface Config {version: 1; repos: string[]; target: string; workerCount?: number; cacheEnabled?: boolean; mouseEnabled?: boolean; protectedBranches?: string[]; activeRepo?: string; metadata?: Record<string, RepoInfo>; refreshSeconds?: number; autoFetchSeconds?: number; keybindings?: Record<string, string>; customCommands?: CustomCommand[]; theme?: 'dark' | 'light' | 'contrast'; sidePanelPercent?: number; wrapDiff?: boolean}
+export interface Config {version: 1; repos: string[]; target: string; workerCount?: number; cacheEnabled?: boolean; mouseEnabled?: boolean; askPushAfterMergeAll?: boolean; protectedBranches?: string[]; activeRepo?: string; metadata?: Record<string, RepoInfo>; refreshSeconds?: number; autoFetchSeconds?: number; keybindings?: Record<string, string>; customCommands?: CustomCommand[]; theme?: 'dark' | 'light' | 'contrast'; sidePanelPercent?: number; wrapDiff?: boolean}
 const configHome = process.env.XDG_CONFIG_HOME || path.join(homedir(), '.config');
 const preferredConfig = path.join(configHome, 'kapybara-git', 'config.json');
 const legacyConfig = path.join(configHome, 'repo-fleet', 'config.json');
@@ -38,6 +38,10 @@ export function parseConfig(data: unknown): Config {
   if ('mouseEnabled' in data) {
     if (typeof data.mouseEnabled !== 'boolean') throw new Error('Thiết lập chuột không hợp lệ.');
     result.mouseEnabled = data.mouseEnabled;
+  }
+  if ('askPushAfterMergeAll' in data) {
+    if (typeof data.askPushAfterMergeAll !== 'boolean') throw new Error('Thiết lập hỏi push sau Merge all không hợp lệ.');
+    result.askPushAfterMergeAll = data.askPushAfterMergeAll;
   }
   if ('activeRepo' in data && typeof data.activeRepo === 'string' && result.repos.includes(data.activeRepo)) result.activeRepo = data.activeRepo;
   if ('metadata' in data) {

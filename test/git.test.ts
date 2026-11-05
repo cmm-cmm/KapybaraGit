@@ -59,6 +59,9 @@ test('fetches all remotes, imports branches, fast-forwards current and other bra
   assert.equal(await readFile(path.join(local, 'two.txt'), 'utf8'), 'two\n');
   assert.equal((await status(local)).branch, 'dev');
   assert.equal((await status(local)).dirty, 0);
+  // Merge commits name the source branch, not "Merge commit '<sha>'".
+  assert.deepEqual((await git(local, ['log', '--merges', '--format=%s', 'dev'])).split('\n'),
+    ["Merge branch 'feature/two' into dev", "Merge branch 'feature/one' into dev"]);
   assert((await planMerge(local, 'dev')).sources.every(b => b.commits === 0));
   // Local-only changes are never pushed by sync/merge.
   assert.equal(await git(seed, ['rev-parse', 'origin/dev']), nextDev);
@@ -150,6 +153,20 @@ test('preview honors selected branches and refuses stale source/target commits',
   await assert.rejects(executePlans([nextPlan]), /đã thay đổi/);
 });
 
+test('preview counts commits each branch would bring into the target', async t => {
+  const {local} = await fixture(t);
+  await git(local, ['switch', '-c', 'ahead']);
+  await commit(local, 'a.txt', '1\n'); await commit(local, 'a.txt', '2\n');
+  await git(local, ['switch', 'dev']);
+  await git(local, ['branch', 'merged', 'dev']);
+  await commit(local, 'dev.txt', 'dev\n');
+  // `merged` now sits behind dev; `diverged` shares only the base with dev.
+  await git(local, ['switch', '-c', 'diverged', 'HEAD~1']); await commit(local, 'd.txt', 'd\n');
+  await git(local, ['switch', 'dev']);
+  const counts = Object.fromEntries((await planMerge(local, 'dev')).sources.map(b => [b.name, b.commits]));
+  assert.deepEqual(counts, {ahead: 2, diverged: 1, merged: 0});
+});
+
 test('merge conflict stops entire batch, preserves state, and supports abort', async t => {
   const first = await fixture(t), second = await fixture(t);
   await git(first.local, ['switch', '-c', 'feature']);
@@ -160,6 +177,9 @@ test('merge conflict stops entire batch, preserves state, and supports abort', a
   const secondBefore = await git(second.local, ['rev-parse', 'dev']);
   await assert.rejects(executePlans([await planMerge(first.local, 'dev'), await planMerge(second.local, 'dev')]), /Xung đột/);
   assert.equal((await status(first.local)).operation, 'MERGE_HEAD');
+  // A manual conflict resolution commits with the branch-named message prepared here.
+  const mergeMessage = await readFile(path.resolve(first.local, await git(first.local, ['rev-parse', '--git-path', 'MERGE_MSG'])), 'utf8');
+  assert.equal(mergeMessage.split('\n')[0], "Merge branch 'feature' into dev");
   assert.equal(await git(second.local, ['rev-parse', 'dev']), secondBefore);
   await abortMerge(first.local);
   assert.equal((await status(first.local)).operation, '');

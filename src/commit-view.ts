@@ -118,7 +118,7 @@ export function renderCommit(browser: CommitBrowser, size: number, height: numbe
   if (!files.length) files.push(c.muted(data.files.length ? 'Không có file phù hợp.' : 'Commit không thay đổi file.'));
   while (files.length < count) files.push('');
   const left = panel(`FILES · ${data.files.length} thay đổi`, [c.muted(browser.fileQuery ? `Tìm: ${browser.fileQuery}` : 'A thêm · M sửa · D xóa · R đổi tên'),
-    ...files, c.cyan('Enter mở diff · / tìm file'), c.dim('Tab cột · i commit · Esc graph')], leftSize, contentHeight, browser.focus === 0);
+    ...files, c.cyan('Enter mở diff · / tìm file'), c.dim('Tab cột · i commit · Esc quay lại')], leftSize, contentHeight, browser.focus === 0);
 
   const visibleCount = Math.max(1, contentHeight - 5);
   const wrapped = rendering.wrapDiff ? browser.wrapped(rightSize - 4, visibleCount) : [];

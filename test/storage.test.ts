@@ -10,13 +10,16 @@ import type {Config} from '../src/store.ts';
 test('application settings and every repository context survive reload independently', async t => {
   const root = await mkdtemp(path.join(tmpdir(), 'kapybara-context-')); t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
   const file = path.join(root, 'config.json');
-  let config: Config = {version: 1, repos: ['/api', '/web'], target: 'dev', workerCount: 4, cacheEnabled: false, mouseEnabled: false, activeRepo: '/web'};
+  let config: Config = {version: 1, repos: ['/api', '/web'], target: 'dev', workerCount: 4, cacheEnabled: false, mouseEnabled: false, askPushAfterMergeAll: true, activeRepo: '/web'};
   config = updateRepoInfo(config, '/api', {target: 'release/api', context: {checked: false, selected: [], known: ['dev', 'feature/a']}});
   config = updateRepoInfo(config, '/web', {context: {checked: true, selected: ['feature/b'], known: ['dev', 'feature/b']}});
   await saveConfig(config, file);
   const restored = await loadConfig(file);
   assert.deepEqual(restored, config);
   assert.equal(restored.mouseEnabled, false);
+  assert.equal(restored.askPushAfterMergeAll, true);
+  await saveConfig({...restored, askPushAfterMergeAll: false}, file);
+  assert.equal((await loadConfig(file)).askPushAfterMergeAll, false);
   assert.equal(mergeTarget(restored, '/api'), 'release/api');
   assert.equal(mergeTarget(restored, '/web'), 'dev');
   assert.equal(mergeTarget({...restored, target: 'integration'}, '/api'), 'release/api');
@@ -37,6 +40,10 @@ test('configuration rejects invalid worker limits and malformed repository conte
   for (const mouseEnabled of [null, 'true', 0]) {
     await writeFile(file, JSON.stringify({...base, mouseEnabled}));
     await assert.rejects(loadConfig(file), /chuột/);
+  }
+  for (const askPushAfterMergeAll of [null, 'true', 0]) {
+    await writeFile(file, JSON.stringify({...base, askPushAfterMergeAll}));
+    await assert.rejects(loadConfig(file), /hỏi push/);
   }
   for (const protectedBranches of [null, 'main,master', [1], ['']]) {
     await writeFile(file, JSON.stringify({...base, protectedBranches}));

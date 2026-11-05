@@ -48,6 +48,7 @@ Sinh từ `src/actions.ts` bằng `npm run generate`. Phím trong từng cột c
 | `settings.protected` | `p` | Nhánh được bảo vệ | settings |
 | `settings.cache` | `c` | Bật/tắt cache | settings |
 | `settings.mouse` | `m` | Bật/tắt chuột TUI | settings |
+| `settings.askPush` | `a` | Hỏi push sau Merge all | settings |
 | `settings.identity` | `d` | Danh tính Git | settings |
 | `tools.diff` | `Enter` | Xem chi tiết / mở repo | working, conflicts, stash, reflog, worktrees, submodules, tags |
 | `tools.stage` | `s` | Stage file | working, conflicts |
@@ -76,12 +77,15 @@ Sinh từ `src/actions.ts` bằng `npm run generate`. Phím trong từng cột c
 | `reflog.open` | `G` | Reflog / phục hồi | workspace, graph |
 | `worktrees.open` | `W` | Worktrees | workspace, graph |
 | `submodules.open` | `U` | Submodules | workspace, graph |
-| `repo.menu` | `Enter` | Menu repo | workspace |
+| `repo.overview` | `Enter` | Repo overview | workspace |
+| `repo.menu` | `o` | Menu repo | workspace |
 | `repo.merge` | `m` | Merge repo | workspace |
 | `repo.mergeChecked` | `b` | Merge các repo đã chọn | workspace |
 | `repo.mergeAll` | `B` | Merge tất cả | workspace |
 | `repo.fetchAll` | `F` | Fetch all | workspace |
 | `repo.sync` | `f` | Fetch repo | workspace |
+| `repo.pull` | `p` | Pull branch | workspace |
+| `repo.push` | `P` | Push branch | workspace |
 | `repo.add` | `a` | Thêm repo | workspace |
 | `repo.search` | `/` | Tìm repo | workspace |
 | `repo.scan` | `s` | Quét thư mục repo | workspace |
@@ -93,9 +97,14 @@ Sinh từ `src/actions.ts` bằng `npm run generate`. Phím trong từng cột c
 | `repo.connection` | `c` | Kiểm tra kết nối repo | workspace |
 | `repo.connections` | `C` | Kiểm tra mọi repo | workspace |
 | `repo.graph` | `g` | Mở Branch | workspace |
+| `repo.openFolder` | `O` | Mở thư mục repo | workspace, graph |
+| `repo.choose` | `e` | Chọn repo từ Workspace | graph |
+| `repo.previous` | `[` | Repo trước | graph |
+| `repo.next` | `]` | Repo sau | graph |
 | `repo.logs` | `L` | Log repo hiện tại | workspace |
 | `repo.allLogs` | `l` | Tất cả log | workspace |
 | `repo.workers` | `w` | Worker và hàng đợi | workspace |
+| `worker.details` | `Enter` | Chi tiết tác vụ | workers |
 | `logs.repo` | `r` | Đổi phạm vi repo | logs |
 | `logs.level` | `v` | Đổi mức log | logs |
 | `logs.errors` | `e` | Chỉ lỗi / mọi mức | logs |
@@ -108,5 +117,5 @@ Sinh từ `src/actions.ts` bằng `npm run generate`. Phím trong từng cột c
 | `view.refresh` | `r` | Tải lại | workspace, graph, commit, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
 | `app.commands` | `Ctrl+P` | Tìm lệnh | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
 | `app.help` | `?` | Trợ giúp | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
-| `app.back` | `Esc` | Quay lại | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
+| `app.back` | `Esc` | Quay lại trong màn hình | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
 | `app.quit` | `q` | Thoát | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |

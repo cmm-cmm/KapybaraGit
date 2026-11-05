@@ -188,11 +188,15 @@ export async function synchronize(cwd: string, log: Log = () => {}): Promise<voi
   const occupied = await occupiedBranches(cwd);
   const remoteRefs = await gitRead(cwd, ['for-each-ref', '--format=%(refname)%09%(objectname)%09%(symref)', 'refs/remotes/']);
   const candidates = new Map<string, {ref: string; sha: string}[]>();
+  // Every remote-tracking SHA from one listing: no per-branch rev-parse.
+  const remoteShas = new Map<string, string>();
+  const remotesByLength = s.remotes.slice().sort((a, b) => b.length - a.length);
   for (const line of remoteRefs.split('\n').filter(Boolean)) {
     const [fullRef, sha, symref] = line.split('\t');
     const ref = fullRef!.slice('refs/remotes/'.length);
+    remoteShas.set(ref, sha!);
     if (symref) continue;
-    const remote = s.remotes.slice().sort((a, b) => b.length - a.length).find(r => ref!.startsWith(`${r}/`));
+    const remote = remotesByLength.find(r => ref!.startsWith(`${r}/`));
     if (!remote) continue;
     const name = ref!.slice(remote.length + 1);
     const values = candidates.get(name) || [];
@@ -209,9 +213,8 @@ export async function synchronize(cwd: string, log: Log = () => {}): Promise<voi
   for (const branch of s.branches) {
     const upstream = branch.upstream || choose(branch.name)?.ref;
     if (!upstream || !s.remotes.some(r => upstream.startsWith(`${r}/`))) continue;
-    let remoteSha: string;
-    try { remoteSha = await git(cwd, ['rev-parse', '--verify', `refs/remotes/${upstream}`]); }
-    catch { throw new Error(`${branch.name}: upstream ${upstream} đã bị xóa hoặc không fetch được.`); }
+    const remoteSha = remoteShas.get(upstream);
+    if (!remoteSha) throw new Error(`${branch.name}: upstream ${upstream} đã bị xóa hoặc không fetch được.`);
     if (!branch.upstream) tracking.push({name: branch.name, upstream});
     if (remoteSha === branch.sha) continue;
     if (await ancestor(cwd, remoteSha, branch.sha)) { log(`${branch.name}: local ahead, giữ commit local`); continue; }
@@ -220,28 +223,70 @@ export async function synchronize(cwd: string, log: Log = () => {}): Promise<voi
     if (location && path.resolve(location) !== path.resolve(cwd)) throw new Error(`${branch.name} đang được dùng tại worktree ${location}`);
     updates.push({name: branch.name, sha: remoteSha, old: branch.sha, upstream});
   }
+  const localNames = new Set(s.branches.map(b => b.name));
   for (const name of candidates.keys()) {
-    if (s.branches.some(b => b.name === name)) continue;
+    if (localNames.has(name)) continue;
     const preferred = choose(name)!;
-    await git(cwd, ['check-ref-format', '--branch', name]);
+    // A remote-tracking ref name is already a valid refname; these are the extra
+    // rules `check-ref-format --branch` applies to branch names. update-ref below
+    // still rejects any invalid refs/heads/<name> before creating anything.
+    if (name === 'HEAD' || name.startsWith('-')) throw new Error(`${preferred.ref}: tên nhánh không hợp lệ cho branch local.`);
     updates.push({name, sha: preferred.sha, old: '', upstream: preferred.ref});
   }
   for (const branch of tracking) await git(cwd, ['branch', `--set-upstream-to=${branch.upstream}`, branch.name]);
-  // Validate every ref before changing any local branch; never reset or force-pull.
-  for (const update of updates) {
+  // Every ref was validated above before changing any local branch; never reset or force-pull.
+  const current = updates.find(update => update.old && update.name === s.branch);
+  if (current) {
+    // Only the checked-out branch touches the working tree, so only it needs a clean tree.
     await assertClean(cwd);
-    if (!update.old) {
-      await git(cwd, ['branch', '--track', update.name, update.upstream]);
-      log(`+ ${update.name} ← ${update.upstream}`);
-    } else if (update.name === s.branch) {
-      await git(cwd, ['merge', '--ff-only', update.sha]);
-      log(`↓ ${update.name} · fast-forward`);
-    } else {
-      await git(cwd, ['update-ref', '-m', `kapybara-git: fast-forward from ${update.upstream}`, `refs/heads/${update.name}`, update.sha, update.old]);
-      log(`↓ ${update.name} · fast-forward`);
+    await git(cwd, ['merge', '--ff-only', current.sha]);
+    log(`↓ ${current.name} · fast-forward`);
+  }
+  const refUpdates = updates.filter(update => update !== current);
+  if (refUpdates.length) {
+    // Moving another branch's ref is only safe while it is not checked out here.
+    const head = await git(cwd, ['branch', '--show-current']) || '(detached)';
+    if (head !== s.branch) throw new Error('HEAD đã thay đổi bên ngoài ứng dụng trong lúc đồng bộ; dừng trước khi cập nhật nhánh.');
+    // One atomic transaction: `update` checks each old SHA (compare-and-swap), `create`
+    // fails if the branch appeared meanwhile, and nothing is applied unless all succeed.
+    await git(cwd, ['update-ref', '-m', 'kapybara-git: synchronize', '--stdin'], 120_000, 100_000, 'tail', {
+      input: refUpdates.map(update => update.old ? `update refs/heads/${update.name} ${update.sha} ${update.old}\n` : `create refs/heads/${update.name} ${update.sha}\n`).join(''),
+    });
+    // Tracking config has no batch form in Git: one `--set-upstream-to` per new branch.
+    for (const update of refUpdates) {
+      if (update.old) log(`↓ ${update.name} · fast-forward`);
+      else {
+        await git(cwd, ['branch', `--set-upstream-to=${update.upstream}`, update.name]);
+        log(`+ ${update.name} ← ${update.upstream}`);
+      }
     }
   }
   log(`${path.basename(cwd)} · đồng bộ xong (${updates.length} nhánh cập nhật)`);
+}
+
+/** Commits on each local branch that `base` lacks, keyed by branch name, for branches whose SHA still matches. */
+async function commitsAhead(cwd: string, base: string, branches: readonly Branch[]): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  const expected = new Map(branches.map(b => [b.name, b.sha]));
+  try {
+    // Git >= 2.41 counts every branch in one walk.
+    const output = await gitRead(cwd, ['for-each-ref', `--format=%(refname)%09%(objectname)%09%(ahead-behind:${base})`, 'refs/heads/']);
+    for (const line of output.split('\n').filter(Boolean)) {
+      const [ref, sha, aheadBehind] = line.split('\t');
+      const name = ref!.slice('refs/heads/'.length), ahead = Number(aheadBehind?.split(' ')[0]);
+      if (expected.get(name) === sha && Number.isInteger(ahead)) counts.set(name, ahead);
+    }
+  } catch (error) {
+    if (!(error instanceof GitError)) throw error;
+    // Older Git: branches already merged into base need no individual count.
+    const merged = await gitRead(cwd, ['for-each-ref', `--merged=${base}`, '--format=%(refname)%09%(objectname)', 'refs/heads/']);
+    for (const line of merged.split('\n').filter(Boolean)) {
+      const [ref, sha] = line.split('\t');
+      const name = ref!.slice('refs/heads/'.length);
+      if (expected.get(name) === sha) counts.set(name, 0);
+    }
+  }
+  return counts;
 }
 
 export async function planMerge(cwd: string, target: string, selected?: Set<string>, protectedBranches: readonly string[] = []): Promise<MergePlan> {
@@ -254,9 +299,11 @@ export async function planMerge(cwd: string, target: string, selected?: Set<stri
   const location = occupied.get(target);
   if (location && path.resolve(location) !== path.resolve(cwd)) throw new Error(`${target} đang mở tại worktree ${location}`);
   const sources: MergePlan['sources'] = [];
-  for (const b of s.branches) {
-    if (isProtectedBranch(b.name, protectedBranches) || b.name === target || (selected && !selected.has(b.name))) continue;
-    const commits = Number(await git(cwd, ['rev-list', '--count', `${targetBranch.sha}..${b.sha}`]));
+  const chosen = s.branches.filter(b => !(isProtectedBranch(b.name, protectedBranches) || b.name === target || (selected && !selected.has(b.name))));
+  const counts = chosen.length ? await commitsAhead(cwd, targetBranch.sha, chosen) : new Map<string, number>();
+  for (const b of chosen) {
+    // Fall back to an exact per-branch count when the batch could not answer (old Git or a ref that moved).
+    const commits = counts.get(b.name) ?? Number(await git(cwd, ['rev-list', '--count', `${targetBranch.sha}..${b.sha}`]));
     sources.push({name: b.name, sha: b.sha, commits});
   }
   return {path: cwd, target, targetSha: targetBranch.sha, sources, ...(protectedBranches.length ? {protectedBranches: protectedBranchNames(protectedBranches)} : {})};
@@ -293,7 +340,8 @@ export async function executePlans(plans: MergePlan[], log: Log = () => {}, onCo
       if (await git(cwd, ['rev-parse', '--verify', `refs/heads/${source.name}`]) !== source.sha) throw new Error(`${source.name} đã thay đổi; tạo preview mới.`);
       if (await ancestor(cwd, source.sha, expectedTarget)) { log(`✓ ${source.name} · đã có trong ${target}`, cwd); continue; }
       log(`${path.basename(cwd)} · merge ${source.name} → ${target}`, cwd);
-      try { await git(cwd, ['merge', '--no-edit', source.sha]); }
+      // Merge the verified SHA (not the moving ref) but keep Git's branch-named message for history.
+      try { await git(cwd, ['merge', '--no-edit', '-m', `Merge branch '${source.name}' into ${target}`, source.sha]); }
       catch (error) {
         const files = await git(cwd, ['diff', '--name-only', '--diff-filter=U']);
         throw new Error(`${path.basename(cwd)}: merge ${source.name} dừng. ${files ? `Xung đột: ${files.split('\n').join(', ')}. Nhấn A để abort hoặc xử lý bằng Git.` : error instanceof Error ? error.message : String(error)}\nCác merge thành công trước đó vẫn được giữ.`);

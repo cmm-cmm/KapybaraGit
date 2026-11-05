@@ -66,6 +66,6 @@ export function renderLogs(browser: LogBrowser, size: number, height: number, re
     c.muted(`Tìm: ${filter.query || '(không lọc)'} · ${browser.live ? 'Tự cập nhật log mới' : 'Đã giữ cố định danh sách để đọc'}`),
     c.bold(tableHead), ...rows,
     c.cyan('↑↓ chọn · Enter chi tiết · / tìm · r repo · v mức · e lỗi'),
-    c.cyan('s phiên · f live · 0 bỏ lọc · p tệp log · Esc dashboard'),
+    c.cyan('s phiên · f live · 0 bỏ lọc · p tệp log · 1–5 màn hình'),
   ], size, height, true);
 }

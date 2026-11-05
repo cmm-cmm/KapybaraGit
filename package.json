@@ -1,12 +1,23 @@
 {
   "name": "kapybara-git",
-  "version": "1.0.0",
+  "version": "1.0.4",
   "private": true,
   "description": "Terminal dashboard to synchronize Git repositories and merge branches into dev",
   "type": "module",
-  "bin": { "kapygit": "bin/kapygit.js" },
-  "files": ["bin", "dist", "schema", "docs/keybindings.md", "README.md", "run.bat"],
-  "engines": { "node": ">=22.18.0" },
+  "bin": {
+    "kapygit": "bin/kapygit.js"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "schema",
+    "docs/keybindings.md",
+    "README.md",
+    "run.bat"
+  ],
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "scripts": {
     "start": "node bin/kapygit.js",
     "logs": "node bin/kapygit.js --logs",

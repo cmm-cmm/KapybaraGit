@@ -8,25 +8,35 @@ import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {git} from '../src/git.ts';
 
-interface Frame {type: string; busy: boolean; view: string; prompt?: string; confirm?: boolean; lines: string[]; dialog?: {kind: string; x: number; y: number; width: number; height: number; focus: number}}
+interface Frame {type: string; busy: boolean; view: string; page: string; prompt?: string; confirm?: boolean; lines: string[]; dialog?: {kind: string; x: number; y: number; width: number; height: number; focus: number}; selection: {repo: number; branch: number; pane: number; worker?: number; workerJob?: string; graphBranch?: number; graphFocus?: number; horizontal?: number; commitFocus?: number; commitFile?: number; log: number; settings?: number; identity?: number; scope?: string; inspectFocus?: number; inspectOffset?: number; menu?: number}}
 function click(frame: Frame, text: string): string {
   const row = frame.lines.findIndex(line => line.includes(text));
   assert(row >= 0, `Missing button ${text}`);
   return `\x1b[<0;${frame.lines[row]!.indexOf(text) + 2};${row + 1}M`;
 }
-async function driver(t: TestContext, cols = 110, rows = 36, env: NodeJS.ProcessEnv = {}) {
+async function driver(t: TestContext, cols = 110, rows = 36, env: NodeJS.ProcessEnv = {}, keybindings?: Record<string, string>, repoCount = 1, options: {askPushAfterMergeAll?: boolean} = {}) {
   const directory = await mkdtemp(path.join(tmpdir(), 'kapygit tui-'));
   const root = path.join(directory, 'repo with spaces'), config = path.join(directory, 'config.json');
   await git(directory, ['init', '--initial-branch=dev', root]);
   for (const [key, value] of [['user.name', 'TUI Test'], ['user.email', 'tui@example.test'], ['core.autocrlf', 'false'], ['commit.gpgsign', 'false']]) await git(root, ['config', key!, value!]);
   await writeFile(path.join(root, 'a.txt'), 'base\n'); await git(root, ['add', '.']); await git(root, ['commit', '-m', 'Base']); await git(root, ['branch', 'main']);
   await writeFile(path.join(root, 'a.txt'), 'changed\n');
+  const roots = [root];
+  if (repoCount > 1) {
+    const second = path.join(directory, 'second repo'); roots.push(second);
+    await git(directory, ['clone', '-c', 'core.autocrlf=false', root, second]);
+    await writeFile(path.join(second, 'second.txt'), 'Second repo\n'); await git(second, ['add', 'second.txt']);
+    await git(second, ['-c', 'user.name=TUI Test', '-c', 'user.email=tui@example.test', '-c', 'commit.gpgsign=false', 'commit', '-m', 'Second repository history']);
+    await git(second, ['branch', 'topic/second']);
+  }
+  if (keybindings || repoCount > 1 || Object.keys(options).length) await writeFile(config, JSON.stringify({version: 1, repos: roots, activeRepo: root, target: 'dev', keybindings, metadata: repoCount > 1 ? {[roots[1]!]: {name: 'Second App', notes: 'Second repo', addedAt: new Date().toISOString(), context: {checked: false, selected: [], known: []}}} : undefined, ...options}));
   const entry = process.env.KAPYGIT_TEST_ENTRY || fileURLToPath(new URL('../src/cli.ts', import.meta.url));
-  const child = spawn(process.execPath, [entry, '--no-color', '--config', config, root], {cwd: directory, env: {...process.env, ...env, KAPYGIT_TEST_DRIVER: '1', KAPYGIT_TEST_COLS: String(cols), KAPYGIT_TEST_ROWS: String(rows)}, stdio: ['pipe', 'pipe', 'pipe']});
-  let pending = '', stderr = '', exited = false;
+  const child = spawn(process.execPath, [entry, '--no-color', '--config', config, ...(repoCount > 1 ? [] : roots)], {cwd: directory, env: {...process.env, ...env, KAPYGIT_TEST_DRIVER: '1', KAPYGIT_TEST_COLS: String(cols), KAPYGIT_TEST_ROWS: String(rows)}, stdio: ['pipe', 'pipe', 'pipe']});
+  let pending = '', transcript = '', stderr = '', exited = false;
   const frames: Frame[] = [], listeners = new Set<() => void>();
   child.stderr.on('data', chunk => { stderr += String(chunk); });
   child.stdout.on('data', chunk => {
+    transcript = (transcript + String(chunk)).slice(-2_000_000);
     pending += String(chunk);
     for (;;) {
       const index = pending.indexOf('\n'); if (index < 0) break;
@@ -49,7 +59,12 @@ async function driver(t: TestContext, cols = 110, rows = 36, env: NodeJS.Process
     });
   }
   await wait(frame => frame.view === 'workspace');
-  return {root, directory, config, frames, exit, send: async (keys: string, predicate: (frame: Frame) => boolean) => { const start = frames.length; child.stdin.write(keys); return wait(predicate, start); }, quit: () => child.stdin.write('\x03')};
+  const waitText = (text: string): Promise<void> => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { listeners.delete(check); reject(new Error('Missing terminal text: ' + text)); }, 12_000);
+    const check = () => { if (transcript.includes(text)) { clearTimeout(timer); listeners.delete(check); resolve(); } };
+    listeners.add(check); check();
+  });
+  return {root, roots, directory, config, frames, exit, waitText, raw: (keys: string) => child.stdin.write(keys), send: async (keys: string, predicate: (frame: Frame) => boolean) => { const start = frames.length; child.stdin.write(keys); return wait(predicate, start); }, quit: () => child.stdin.write('\x03')};
 }
 
 test('headless real TUI shares mouse/keyboard actions, cancels previews and stages/commits exactly once', async t => {
@@ -107,6 +122,8 @@ test('Branch buttons stage and commit HEAD, cancel pull, push a branch and retur
   await app.send(click(selected, 'Pull branch'), frame => !!frame.confirm && frame.lines.some(line => line.includes('PULL BRANCH')));
   await app.send('\x1b', frame => frame.view === 'graph');
   await app.send('I', frame => frame.view === 'menu' && frame.lines.some(line => line.includes('chọn remote')));
+  await app.send('\r', frame => !!frame.confirm && frame.lines.some(line => line.includes('PUSH BRANCH')));
+  await app.send('\x1b[27u', frame => frame.view === 'menu');
   await app.send('\r', frame => !!frame.confirm && frame.lines.some(line => line.includes('PUSH BRANCH')));
   await app.send('yy', frame => frame.view === 'graph' && !frame.confirm);
   assert.equal(await git(remote, ['rev-parse', 'refs/heads/dev']), await git(app.root, ['rev-parse', 'HEAD']));
@@ -200,5 +217,482 @@ test('invalid repository input retains its value in the dialog and right-click c
   assert.equal(error.dialog?.kind, 'input');
   assert(error.lines.some(line => line.includes('missing repo')));
   await app.send('\x1b[<2;1;1M', frame => frame.view === 'workspace' && !frame.prompt);
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
+test('open-folder is available in menus and Branch, and reports a removed repository without launching a desktop app', async t => {
+  const app = await driver(t, 110, 36, {}, {'repo.openFolder': '!'});
+  const menu = await app.send('o', frame => frame.view === 'menu');
+  assert(menu.lines.some(line => line.includes('Mở thư mục repo') && line.includes('!')));
+  await app.send('\x1b', frame => frame.view === 'workspace');
+  await app.send('2', frame => frame.view === 'graph');
+  await app.send('\x10', frame => frame.view === 'menu');
+  const command = await app.send('repo.openFolder', frame => frame.view === 'menu' && frame.lines.some(line => line.includes('Mở thư mục repo')));
+  assert(command.lines.some(line => line.includes('Mở thư mục repo')));
+  await app.send('\x1b', frame => frame.view === 'graph');
+  assert.equal(path.dirname(app.root), app.directory);
+  await rm(app.root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});
+  const error = await app.send('!', frame => frame.view === 'dialog');
+  assert(error.lines.some(line => line.includes('Đã dừng')));
+  await app.send('\x1b', frame => frame.view === 'graph');
+  await app.send('1', frame => frame.view === 'workspace');
+  await app.send('o', frame => frame.view === 'menu');
+  await app.send('\x1b[B'.repeat(5) + '\r', frame => frame.view === 'dialog');
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
+test('Branch switches through the Workspace repo list, preserves per-repo state and retains the old repo on failure', async t => {
+  const app = await driver(t, 110, 36, {}, undefined, 2), second = app.roots[1]!;
+  const head = await git(second, ['rev-parse', 'HEAD']);
+  const first = await app.send('2', frame => frame.view === 'graph');
+  assert(first.lines.some(line => line.includes('REPO 1/2')));
+  const local = await app.send('v', frame => frame.lines.some(line => line.includes('loại: LOCAL')));
+  const picker = await app.send(click(local, 'chọn repo'), frame => frame.view === 'menu');
+  assert(picker.lines.some(line => line.includes('Second App')));
+  const filtered = await app.send('second', frame => frame.view === 'menu' && frame.lines.some(line => line.includes('1/1 mục')));
+  await app.send(click(filtered, 'Enter · Chọn'), frame => frame.view === 'graph' && frame.lines.some(line => line.includes('REPO 2/2')));
+  const previous = await app.send('[', frame => frame.view === 'graph' && frame.lines.some(line => line.includes('REPO 1/2')));
+  assert(previous.lines.some(line => line.includes('loại: LOCAL')));
+  const again = await app.send(']', frame => frame.view === 'graph' && frame.lines.some(line => line.includes('REPO 2/2')));
+  assert(again.lines.some(line => line.includes('Second repository')));
+  assert(again.lines.some(line => line.includes('topic/second')));
+  assert.equal(path.dirname(app.root), app.directory);
+  await rm(app.root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});
+  await app.send('e', frame => frame.view === 'menu');
+  await app.send('repo with spaces', frame => frame.view === 'menu' && frame.lines.some(line => line.includes('1/1 mục')));
+  await app.send('\r', frame => frame.view === 'dialog');
+  const retained = await app.send('\x1b', frame => frame.view === 'graph');
+  assert(retained.lines.some(line => line.includes('REPO 2/2')));
+  assert.equal(await git(second, ['rev-parse', 'HEAD']), head);
+  assert.equal(await git(second, ['branch', '--show-current']), 'dev');
+  app.quit(); assert.equal(await app.exit, 0);
+  const saved = JSON.parse(await readFile(app.config, 'utf8'));
+  assert.equal(saved.activeRepo, second); assert.equal(saved.metadata[second].context.checked, false);
+});
+
+test('Linux CLI opens a shell in the repo and restores the TUI after exit', async t => {
+  if (process.platform !== 'linux') { t.skip('Linux terminal integration'); return; }
+  const app = await driver(t, 110, 36, {KAPYGIT_FOLDER_MODE: 'shell', SHELL: '/bin/sh'});
+  app.raw('O'); await app.waitText('Gõ exit hoặc Ctrl+D');
+  await app.send("printf 'shell-pwd:'; pwd\nexit\n", frame => frame.view === 'workspace' && frame.lines.some(line => line.includes('Đã quay lại TUI từ shell')));
+  await app.waitText('shell-pwd:' + app.root);
+  await app.send('2', frame => frame.view === 'graph');
+  assert.equal(await readFile(path.join(app.root, 'a.txt'), 'utf8'), 'changed\n');
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
+test('terminal folder mode returns to the selected repo and restores keyboard input after the child exits', async t => {
+  const app = await driver(t, 110, 36, {KAPYGIT_FOLDER_MODE: 'shell', SHELL: process.execPath});
+  app.raw('O'); await app.waitText('Gõ exit hoặc Ctrl+D');
+  const returned = await app.send('require("node:fs").writeFileSync("shell-created.txt","created");console.log("shell-folder:"+process.cwd());process.exit(0)\n', frame => frame.view === 'workspace' && frame.lines.some(line => line.includes('Đã quay lại TUI từ shell')));
+  await app.waitText('shell-folder:' + app.root);
+  assert(returned.lines.some(line => line.includes('2 thay đổi')));
+  await app.send('2', frame => frame.view === 'graph');
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
+test('Workspace arrow protocols select repositories and branches with stable focus and list boundaries', async t => {
+  const app = await driver(t, 110, 36, {}, undefined, 2);
+  await git(app.roots[1]!, ['branch', 'feature/arrows']);
+  await app.send('r', frame => frame.view === 'workspace');
+  await app.send('\x1b[B', frame => frame.selection.repo === 1);
+  await app.send('\x1bOB\x1bOB', frame => frame.selection.repo === 1);
+  await app.send('\x1b[57352u', frame => frame.selection.repo === 0);
+  await app.send('\x1b[40;80;0;1;0;1_', frame => frame.selection.repo === 1);
+  await app.send('\x1b[C\x1b[C', frame => frame.selection.pane === 1);
+  await app.send('\x1b[B', frame => frame.selection.branch === 1 && frame.selection.repo === 1);
+  await app.send('\x1b[1;1:2A', frame => frame.selection.branch === 0);
+  await app.send('\x1b[D\x1b[D', frame => frame.selection.pane === 0);
+  await app.send('\x1b[H', frame => frame.selection.repo === 0);
+  await app.send('\x1b[6~', frame => frame.selection.repo === 1);
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
+test('extended arrows never activate numbered tabs across Branch, Logs, Workers, Settings and dialogs', async t => {
+  const app = await driver(t);
+  await app.send('2', frame => frame.view === 'graph');
+  await app.send('\x1b[57353u', frame => frame.view === 'graph' && frame.selection.graphBranch === 1);
+  await app.send('\x1b[57351u', frame => frame.view === 'graph' && frame.selection.horizontal === 6);
+  await app.send('\x1b[57350u', frame => frame.view === 'graph' && frame.selection.horizontal === 0);
+  await app.send('\t', frame => frame.view === 'graph' && frame.selection.graphFocus === 1);
+  await app.send('\t', frame => frame.view === 'graph' && frame.selection.graphFocus === 0);
+  await app.send('b', frame => frame.prompt === 'branch-name');
+  await app.send('feature/arow\x1b[57350u\x1b[57350u\x1b[114u\r', frame => !!frame.confirm && frame.lines.some(line => line.includes('feature/arrow')));
+  await app.send('\x1b[57351u\x1b[57351u\r', frame => frame.view === 'graph' && !frame.confirm);
+  assert.equal(await git(app.root, ['branch', '--list', 'feature/arrow']), '');
+  await app.send('3', frame => frame.view === 'logs');
+  await app.send('\x1b[40;80;0;1;0;1_', frame => frame.view === 'logs' && frame.selection.log === 1);
+  await app.send('4', frame => frame.view === 'workers');
+  await app.send('\x1b[57351u', frame => frame.view === 'workers');
+  await app.send('5', frame => frame.view === 'settings');
+  await app.send('\x1b[57353u', frame => frame.view === 'settings' && frame.selection.settings === 1);
+  await app.send('\x1b[57352u', frame => frame.selection.settings === 0);
+  await app.send('\x1b[C\x1b[C\x1b[C', frame => frame.lines.some(line => /workers.*4/.test(line)));
+  await app.send('\x1b[D\x1b[D\x1b[D\x1b[D', frame => frame.lines.some(line => /workers.*1/.test(line)));
+  await app.send('d\x1b[C\x1b[C\x1b[B\x1b[B', frame => frame.selection.scope === 'local' && frame.selection.identity === 1);
+  await app.send('\x1b[D\x1b[D\x1b[A\x1b[A', frame => frame.selection.scope === 'global' && frame.selection.identity === 0);
+  await app.send('2', frame => frame.view === 'graph');
+  await app.send('\t\r', frame => frame.view === 'commit');
+  await app.send('\x1b[57351u\x1b[B\t\x1b[F\x1b[H', frame => frame.view === 'commit');
+  await app.send('\x7f', frame => frame.view === 'commit' && frame.selection.commitFocus === 0);
+  await app.send('\x7f', frame => frame.view === 'graph');
+  app.quit(); assert.equal(await app.exit, 0);
+  const saved = JSON.parse(await readFile(app.config, 'utf8'));
+  assert.equal(saved.workerCount, 1);
+});
+
+test('slow terminal input, paste and unsupported reports stay in their current screen and prompt', async t => {
+  const app = await driver(t);
+  await app.send('2', frame => frame.view === 'graph');
+  app.raw('\x1b[1;'); await new Promise(resolve => setTimeout(resolve, 100));
+  await app.send('1B', frame => frame.view === 'graph' && frame.selection.graphBranch === 1);
+  await app.send('\x1b[57351;1:3u\x1b[27;5;65x\x1b[12;31R\x1b[200~1q5\x1b[201~\x1b[A', frame => frame.view === 'graph' && frame.selection.graphBranch === 0);
+  await app.send('b', frame => frame.prompt === 'branch-name');
+  const pasted = await app.send('\x1b[200~feature/paste\n123\r\x1b[201~', frame => frame.prompt === 'branch-name' && frame.lines.some(line => line.includes('feature/paste123')));
+  assert.equal(pasted.confirm, false);
+  await app.send('\x1b', frame => frame.view === 'graph' && !frame.prompt);
+  await app.send('z', frame => frame.view === 'inspect');
+  await app.send('\r', frame => frame.selection.inspectFocus === 1);
+  await app.send('\x1b[57351u\x1b[57351u', frame => frame.view === 'inspect' && frame.selection.inspectFocus === 1);
+  await app.send('\x1b[F', frame => (frame.selection.inspectOffset || 0) > 0);
+  await app.send('\x1b[H', frame => frame.selection.inspectOffset === 0);
+  await app.send('\x1b[57350u\x1b[57350u', frame => frame.view === 'inspect' && frame.selection.inspectFocus === 0);
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
+test('menu navigation honors boundaries and custom bindings work from keyboard, footer and palette', async t => {
+  const app = await driver(t, 110, 36, {}, {'repo.add': ';', 'repo.info': '@'});
+  const workspace = app.frames.at(-1)!;
+  await app.send(click(workspace, ';  Thêm repo'), frame => frame.prompt === 'add');
+  await app.send('\x1b', frame => !frame.prompt && frame.view === 'workspace');
+  await app.send(';', frame => frame.prompt === 'add');
+  await app.send('\x1b', frame => !frame.prompt && frame.view === 'workspace');
+  await app.send('o', frame => frame.view === 'menu');
+  await app.send('\t\t\x1b[F', frame => frame.selection.menu === 10 && frame.dialog?.focus === 0);
+  await app.send('\x1b[5~', frame => frame.selection.menu === 2);
+  await app.send('\x1b[H', frame => frame.selection.menu === 0);
+  await app.send('\x1b[B\x1b[B\x1b[B\r', frame => frame.view === 'dialog' && frame.lines.some(line => line.includes('REPO ·')));
+  await app.send('\x1b', frame => frame.view === 'workspace');
+  await app.send('\x10', frame => frame.view === 'menu');
+  await app.send('repo.info\r', frame => frame.view === 'dialog' && frame.lines.some(line => line.includes('REPO ·')));
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
+test('finishing merge previews and settings writes cannot pull navigation back from Logs', async t => {
+  const app = await driver(t);
+  await git(app.root, ['restore', 'a.txt']);
+  await git(app.root, ['branch', 'feature/preview']);
+  const head = await git(app.root, ['rev-parse', 'HEAD']);
+  await app.send('r', frame => frame.view === 'workspace');
+  const start = app.frames.length;
+  await app.send('m3', frame => frame.view === 'logs');
+  assert(app.frames.slice(start).filter(frame => !frame.busy).every(frame => frame.view === 'logs'));
+  await app.send('5', frame => frame.view === 'settings');
+  await app.send('w', frame => frame.prompt === 'worker-count');
+  await app.send('\x154\r3', frame => frame.view === 'logs' && !frame.prompt);
+  assert.equal(await git(app.root, ['rev-parse', 'HEAD']), head);
+  app.quit(); assert.equal(await app.exit, 0);
+  assert.equal(JSON.parse(await readFile(app.config, 'utf8')).workerCount, 4);
+});
+
+test('Branch Escape returns Graph focus to the branch list and never leaves the main page', async t => {
+  const app = await driver(t);
+  const head = await git(app.root, ['rev-parse', 'HEAD']);
+  await app.send('2', frame => frame.view === 'graph');
+  await app.send('j\r', frame => frame.view === 'graph' && frame.selection.graphFocus === 1 && frame.selection.graphBranch === 1);
+  const branches = await app.send('\x1b', frame => frame.view === 'graph' && frame.selection.graphFocus === 0);
+  assert.equal(branches.selection.graphBranch, 1);
+  await app.send('\x1b[27u\x1b[27u', frame => frame.view === 'graph' && frame.selection.graphFocus === 0);
+  await app.send('\t', frame => frame.selection.graphFocus === 1);
+  const mouseBack = await app.send('\x1b[<2;6;6M', frame => frame.view === 'graph' && frame.selection.graphFocus === 0);
+  assert.equal(mouseBack.selection.graphBranch, 1);
+  await app.send('\t\r', frame => frame.view === 'commit');
+  await app.send('\x1b[27u', frame => frame.view === 'graph');
+  await app.send('\x1b[27u\x1b[27u', frame => frame.view === 'graph' && frame.selection.graphFocus === 0);
+  await app.send('\r\x1b[27u', frame => frame.view === 'graph' && frame.selection.graphFocus === 0);
+  await app.send('b', frame => frame.prompt === 'branch-name');
+  await app.send('feature/cancel\r', frame => !!frame.confirm);
+  await app.send('\x1b[27u', frame => frame.view === 'graph' && !frame.confirm);
+  assert.equal(await git(app.root, ['branch', '--list', 'feature/cancel']), '');
+  assert.equal(await git(app.root, ['rev-parse', 'HEAD']), head);
+  await app.send('1', frame => frame.view === 'workspace');
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
+test('all five main pages stay selected on Escape and right click while child dialogs still close', async t => {
+  const app = await driver(t, 74, 26);
+  for (const [tab, view] of [['1', 'workspace'], ['2', 'graph'], ['3', 'logs'], ['4', 'workers'], ['5', 'settings']]) {
+    const page = await app.send(tab!, frame => frame.view === view);
+    assert.equal(page.page, view);
+    assert(!page.lines.some(line => /Esc.*(?:workspace|dashboard|quay lại)/.test(line)));
+    await app.send('\x1b[27u\x1b[27u', frame => frame.view === view && !frame.dialog);
+    await app.send('\x1b[<2;6;6M', frame => frame.view === view && !frame.dialog);
+    await app.send('\x10', frame => frame.view === 'menu');
+    await app.send('\x1b[27u', frame => frame.view === view && !frame.dialog);
+    await app.send('\x1b[27u', frame => frame.view === view && !frame.dialog);
+  }
+  await app.send('d\x1b[B\x1b[C', frame => frame.selection.scope === 'local' && frame.selection.identity === 1);
+  await app.send('\x1b[27u', frame => frame.view === 'settings' && frame.selection.scope === 'local' && frame.selection.identity === 1);
+  await app.send('i', frame => frame.view === 'dialog');
+  await app.send('\x1b[27u\x1b[27u', frame => frame.view === 'settings');
+  await app.send('3', frame => frame.view === 'logs');
+  await app.send('j', frame => frame.selection.log === 1);
+  await app.send('\r', frame => frame.view === 'dialog');
+  await app.send('\x1b[27u\x1b[27u', frame => frame.view === 'logs' && frame.selection.log === 1);
+  await app.send('4', frame => frame.view === 'workers');
+  await app.send('\r', frame => frame.view === 'dialog' && frame.page === 'workers');
+  await app.send('\x1b[27u', frame => frame.view === 'workers');
+  const workers = app.frames.at(-1)!;
+  await app.send(click(workers, '1 Workspace'), frame => frame.view === 'workspace');
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
+test('detail panels and nested commit dialogs return one level and keep their original main tab', async t => {
+  const app = await driver(t);
+  await app.send('z', frame => frame.view === 'inspect' && frame.page === 'workspace');
+  await app.send('\r', frame => frame.selection.inspectFocus === 1);
+  await app.send('\x1b[27u', frame => frame.view === 'inspect' && frame.page === 'workspace' && frame.selection.inspectFocus === 0);
+  await app.send('\x1b[27u', frame => frame.view === 'workspace');
+  await app.send('G', frame => frame.view === 'inspect' && frame.page === 'workspace');
+  await app.send('\r', frame => frame.view === 'commit' && frame.page === 'workspace');
+  await app.send('i', frame => frame.view === 'dialog' && frame.page === 'workspace');
+  await app.send('\x1b[27u', frame => frame.view === 'commit' && frame.page === 'workspace');
+  await app.send('\t', frame => frame.selection.commitFocus === 1);
+  await app.send('\x1b[<2;6;6M', frame => frame.view === 'commit' && frame.selection.commitFocus === 0);
+  await app.send('\x1b[27u', frame => frame.view === 'inspect' && frame.page === 'workspace');
+  await app.send('\x1b[27u', frame => frame.view === 'workspace');
+  await app.send('2', frame => frame.view === 'graph');
+  await app.send('z', frame => frame.view === 'inspect' && frame.page === 'graph');
+  await app.send('\r', frame => frame.selection.inspectFocus === 1);
+  await app.send('\x1b[<2;6;6M', frame => frame.view === 'inspect' && frame.page === 'graph' && frame.selection.inspectFocus === 0);
+  await app.send('\x1b[<2;6;6M', frame => frame.view === 'graph');
+  await app.send('\x1b[27u', frame => frame.view === 'graph');
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
+test('unexpected errors close back to the main page that opened them', async t => {
+  const app = await driver(t);
+  await writeFile(app.config + '.presets.json', '{invalid JSON');
+  await app.send('5', frame => frame.view === 'settings');
+  await app.send('l', frame => frame.view === 'dialog' && frame.page === 'settings');
+  await app.send('\x1b[27u', frame => frame.view === 'settings');
+  await app.send('\x1b[27u', frame => frame.view === 'settings');
+  await app.send('\x10', frame => frame.view === 'menu' && frame.page === 'settings');
+  await app.send('\x1b[27u', frame => frame.view === 'settings');
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
+test('Workspace activates Repo overview and returns to the selected repo at compact and full sizes', async t => {
+  for (const [cols, rows] of [[74, 26], [90, 28], [110, 36]]) await t.test(`${cols}x${rows}`, async t => {
+    const app = await driver(t, cols, rows, {}, undefined, 2);
+    const status = await git(app.roots[1]!, ['status', '--porcelain']);
+    await app.send('j', frame => frame.selection.repo === 1);
+    const overview = await app.send('\r', frame => frame.view === 'workspace' && frame.selection.pane === 2);
+    assert.equal(overview.page, 'workspace');
+    assert(overview.lines.some(line => line.includes('REPO OVERVIEW')));
+    assert(overview.lines.length <= rows! - 1);
+    await app.send(' v\x1b[B\x1b[F', frame => frame.selection.pane === 2 && frame.selection.repo === 1 && frame.selection.branch === 0);
+    await app.send('\r', frame => frame.view === 'dialog' && frame.lines.some(line => line.includes('REPO · Second App')));
+    await app.send('\x1b[27u', frame => frame.view === 'workspace' && frame.selection.pane === 2);
+    const repoList = await app.send('\x1b[27u', frame => frame.selection.pane === 0 && frame.selection.repo === 1);
+    const repoRow = repoList.lines.findIndex(line => line.includes('○  Second App'));
+    assert(repoRow >= 0);
+    const repoClick = `\x1b[<0;${repoList.lines[repoRow]!.indexOf('Second App') + 2};${repoRow + 1}M`;
+    await app.send(repoClick, frame => frame.selection.pane === 0);
+    await app.send(repoClick, frame => frame.selection.pane === 2);
+    await app.send('\x1b[<2;6;6M', frame => frame.selection.pane === 0 && frame.selection.repo === 1);
+    await app.send('\t', frame => frame.selection.pane === 2);
+    await app.send('\t', frame => frame.selection.pane === 1);
+    await app.send('\x1b[Z', frame => frame.selection.pane === 2);
+    await app.send('\x1b[27u\x1b[C', frame => frame.selection.pane === 1);
+    await app.send('\r', frame => frame.view === 'dialog' && frame.lines.some(line => line.includes('BRANCH ·')));
+    await app.send('\x1b[27u', frame => frame.view === 'workspace' && frame.selection.pane === 1);
+    const repos = await app.send('\x1b[27u', frame => frame.selection.pane === 0 && frame.selection.repo === 1);
+    if (cols === 110) {
+      await app.send(click(repos, 'REPO OVERVIEW'), frame => frame.selection.pane === 2);
+      await app.send('\x1b[27u', frame => frame.selection.pane === 0);
+    }
+    assert.equal(await git(app.roots[1]!, ['status', '--porcelain']), status);
+    app.quit(); assert.equal(await app.exit, 0);
+    const saved = JSON.parse(await readFile(app.config, 'utf8'));
+    assert.equal(saved.activeRepo, app.roots[1]);
+    assert.equal(saved.metadata[app.roots[1]!].context.checked, false);
+  });
+});
+
+test('Workers selects a job and closes its details back to the same row and main tab', async t => {
+  const app = await driver(t);
+  await app.send('4', frame => frame.view === 'workers');
+  const selected = await app.send('j', frame => frame.selection.worker === 1);
+  const job = selected.selection.workerJob;
+  assert(job);
+  await app.send('\r', frame => frame.view === 'dialog' && frame.page === 'workers' && frame.lines.some(line => line.includes('JOB DETAIL')));
+  const returned = await app.send('\x1b[27u', frame => frame.view === 'workers' && frame.selection.workerJob === job);
+  assert.equal(returned.selection.worker, 1);
+  await app.send('\x1b[27u', frame => frame.view === 'workers' && frame.selection.workerJob === job);
+  const row = returned.lines.findIndex(line => line.includes('› '));
+  assert(row >= 0);
+  const report = `\x1b[<0;8;${row + 1}M`;
+  await app.send(report, frame => frame.view === 'workers' && frame.selection.workerJob === job);
+  await app.send(report, frame => frame.view === 'dialog' && frame.page === 'workers');
+  await app.send('\x1b[<2;6;6M', frame => frame.view === 'workers' && frame.selection.workerJob === job);
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
+async function mergePushRemotes(app: Awaited<ReturnType<typeof driver>>) {
+  const fixtures: {root: string; remote: string; before: string; feature: string; main: string}[] = [];
+  for (const [index, root] of app.roots.entries()) {
+    const remote = path.join(app.directory, `push-${index}.git`);
+    await git(root, ['restore', 'a.txt']);
+    if (!await git(root, ['branch', '--list', 'main'])) await git(root, ['branch', 'main']);
+    await git(app.directory, ['init', '--bare', remote]);
+    if (await git(root, ['remote'])) await git(root, ['remote', 'set-url', 'origin', remote]);
+    else await git(root, ['remote', 'add', 'origin', remote]);
+    await git(root, ['push', '-u', 'origin', 'dev', 'main']);
+    const before = await git(root, ['rev-parse', 'dev']), main = await git(root, ['rev-parse', 'main']);
+    await git(root, ['switch', '-c', 'feature/merge-push']);
+    await writeFile(path.join(root, 'feature.txt'), `feature ${index}\n`);
+    await git(root, ['add', 'feature.txt']);
+    await git(root, ['-c', 'user.name=TUI Test', '-c', 'user.email=tui@example.test', '-c', 'commit.gpgsign=false', 'commit', '-m', 'Feature for merge push']);
+    const feature = await git(root, ['rev-parse', 'HEAD']);
+    await git(root, ['switch', 'dev']);
+    fixtures.push({root, remote, before, feature, main});
+  }
+  await app.send('r', frame => frame.view === 'workspace');
+  return fixtures;
+}
+
+test('Merge all asks to push only when enabled and explicit push cancellation keeps merged branches local', async t => {
+  const app = await driver(t, 74, 26);
+  const [fixture] = await mergePushRemotes(app);
+  assert(fixture);
+  await app.send('5', frame => frame.view === 'settings');
+  const off = await app.send('j'.repeat(6), frame => frame.selection.settings === 6);
+  assert(off.lines.some(line => line.includes('ask push merge all') && line.includes('TẮT')));
+  await app.send('\x1b[C', frame => frame.lines.some(line => line.includes('ask push merge all') && line.includes('BẬT')));
+  await app.send('\r', frame => frame.lines.some(line => line.includes('ask push merge all') && line.includes('TẮT')));
+  await app.send('\x1b[C', frame => frame.lines.some(line => line.includes('ask push merge all') && line.includes('BẬT')));
+  await app.send('1', frame => frame.view === 'workspace');
+  await app.send('B', frame => !!frame.confirm);
+  const push = await app.send('y', frame => !!frame.confirm && frame.lines.some(line => line.includes('PUSH NHÁNH ĐÍCH')));
+  assert(push.lines.some(line => line.includes('y · Push')));
+  assert.equal(await git(fixture.root, ['rev-parse', 'dev']), fixture.feature);
+  assert.equal(await git(fixture.remote, ['rev-parse', 'dev']), fixture.before);
+  await app.send('\x1b[27u', frame => frame.view === 'workspace' && !frame.confirm);
+  assert.equal(await git(fixture.remote, ['rev-parse', 'dev']), fixture.before);
+  app.quit(); assert.equal(await app.exit, 0);
+  assert.equal(JSON.parse(await readFile(app.config, 'utf8')).askPushAfterMergeAll, true);
+});
+
+test('default-off Merge all and ordinary merge with the option on never offer or perform a push', async t => {
+  for (const [setting, key] of [[undefined, 'B'], [true, 'm']] as const) await t.test(`${key}:${String(setting)}`, async t => {
+    const app = await driver(t, 110, 36, {}, undefined, 1, setting === undefined ? {} : {askPushAfterMergeAll: setting});
+    const [fixture] = await mergePushRemotes(app); assert(fixture);
+    await app.send(key, frame => !!frame.confirm);
+    await app.send('y', frame => frame.view === 'dialog' && !frame.confirm && frame.lines.some(line => line.includes('Merge hoàn tất')));
+    assert.equal(await git(fixture.remote, ['rev-parse', 'dev']), fixture.before);
+    assert.equal(await git(fixture.root, ['rev-parse', 'dev']), fixture.feature);
+    app.quit(); assert.equal(await app.exit, 0);
+  });
+});
+
+test('accepted post-merge push sends exactly the approved targets for all repos including unchecked ones', async t => {
+  const app = await driver(t, 110, 36, {}, undefined, 2, {askPushAfterMergeAll: true});
+  const fixtures = await mergePushRemotes(app);
+  await git(fixtures[1]!.root, ['branch', 'release/api', 'dev']);
+  await git(fixtures[1]!.root, ['push', '-u', 'origin', 'release/api']);
+  await app.send('j', frame => frame.selection.repo === 1);
+  await app.send('t', frame => frame.prompt === 'repo-target');
+  await app.send('\x15release/api\r', frame => frame.view === 'workspace' && !frame.prompt);
+  await app.send('B', frame => !!frame.confirm);
+  await app.send('y', frame => !!frame.confirm && frame.lines.some(line => line.includes('PUSH NHÁNH ĐÍCH')));
+  for (const fixture of fixtures) assert.equal(await git(fixture.remote, ['rev-parse', 'dev']), fixture.before);
+  await app.send('y', frame => !frame.confirm && frame.lines.some(line => line.includes('PUSH HOÀN TẤT')));
+  for (const [index, fixture] of fixtures.entries()) {
+    assert.equal(await git(fixture.remote, ['rev-parse', index === 1 ? 'release/api' : 'dev']), fixture.feature);
+    assert.equal(await git(fixture.remote, ['rev-parse', 'main']), fixture.main);
+    assert.equal(await git(fixture.remote, ['tag', '--list']), '');
+  }
+  assert.equal(await git(fixtures[1]!.remote, ['rev-parse', 'dev']), fixtures[1]!.before);
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
+test('post-merge push revalidates every repo before sending any approved target', async t => {
+  const app = await driver(t, 110, 36, {}, undefined, 2, {askPushAfterMergeAll: true});
+  const fixtures = await mergePushRemotes(app);
+  await app.send('B', frame => !!frame.confirm);
+  await app.send('y', frame => !!frame.confirm && frame.lines.some(line => line.includes('PUSH NHÁNH ĐÍCH')));
+  await git(fixtures[1]!.root, ['push', 'origin', 'dev']);
+  const stopped = await app.send('y', frame => !frame.confirm && frame.lines.some(line => line.includes('PUSH ĐÃ DỪNG')));
+  assert(stopped.lines.some(line => line.includes('0/2 repo')));
+  assert.equal(await git(fixtures[0]!.remote, ['rev-parse', 'dev']), fixtures[0]!.before);
+  for (const fixture of fixtures) assert.equal(await git(fixture.root, ['rev-parse', 'dev']), fixture.feature);
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
+test('a failed merge never offers post-merge push even when the setting is enabled', async t => {
+  const app = await driver(t, 110, 36, {}, undefined, 1, {askPushAfterMergeAll: true});
+  const [fixture] = await mergePushRemotes(app); assert(fixture);
+  for (const branch of ['feature/merge-push', 'dev']) {
+    await git(app.root, ['switch', branch]); await writeFile(path.join(app.root, 'a.txt'), branch + '\n');
+    await git(app.root, ['add', 'a.txt']); await git(app.root, ['commit', '-m', branch]);
+  }
+  await app.send('r', frame => frame.view === 'workspace');
+  await app.send('B', frame => !!frame.confirm);
+  const start = app.frames.length;
+  await app.send('y', frame => frame.view === 'dialog' && !frame.confirm && frame.lines.some(line => line.includes('Đã dừng')));
+  assert(!app.frames.slice(start).some(frame => frame.confirm && frame.lines.some(line => line.includes('PUSH NHÁNH ĐÍCH'))));
+  assert.equal(await git(fixture.remote, ['rev-parse', 'dev']), fixture.before);
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
+test('Workspace pull and push preview one selected branch, respect cancellation and protected main', async t => {
+  const app = await driver(t), remote = path.join(app.directory, 'workspace-remote.git');
+  await git(app.root, ['restore', 'a.txt']);
+  await git(app.directory, ['init', '--bare', remote]); await git(app.root, ['remote', 'add', 'origin', remote]);
+  await git(app.root, ['push', '-u', 'origin', 'dev', 'main']);
+  const base = await git(remote, ['rev-parse', 'dev']);
+  await writeFile(path.join(app.root, 'local.txt'), 'local\n'); await git(app.root, ['add', 'local.txt']); await git(app.root, ['commit', '-m', 'Workspace push']);
+  const local = await git(app.root, ['rev-parse', 'dev']);
+  await app.send('r', frame => frame.view === 'workspace');
+  await app.send('P', frame => frame.view === 'menu');
+  await app.send('\r', frame => !!frame.confirm && frame.lines.some(line => line.includes('PUSH BRANCH')));
+  await app.send('\x1b[27u', frame => frame.view === 'menu');
+  await app.send('\r', frame => !!frame.confirm && frame.lines.some(line => line.includes('PUSH BRANCH')));
+  await app.send('\x1b[27u', frame => frame.view === 'menu');
+  await app.send('\x1b[27u', frame => frame.view === 'workspace');
+  assert.equal(await git(remote, ['rev-parse', 'dev']), base);
+  await app.send('P', frame => frame.view === 'menu'); await app.send('\r', frame => !!frame.confirm);
+  await app.send('y', frame => frame.view === 'workspace');
+  assert.equal(await git(remote, ['rev-parse', 'dev']), local);
+  const peer = path.join(app.directory, 'peer'); await git(app.directory, ['clone', '--branch', 'dev', remote, peer]);
+  await writeFile(path.join(peer, 'peer.txt'), 'peer\n'); await git(peer, ['add', 'peer.txt']);
+  await git(peer, ['-c', 'user.name=Peer', '-c', 'user.email=peer@example.test', '-c', 'commit.gpgsign=false', 'commit', '-m', 'Peer update']); await git(peer, ['push', 'origin', 'dev']);
+  const ahead = await git(remote, ['rev-parse', 'dev']);
+  await app.send('p', frame => !!frame.confirm && frame.lines.some(line => line.includes('PULL BRANCH')));
+  await app.send('\x1b[27u', frame => frame.view === 'workspace');
+  assert.equal(await git(app.root, ['rev-parse', 'dev']), local);
+  await app.send('p', frame => !!frame.confirm); await app.send('y', frame => frame.view === 'workspace');
+  assert.equal(await git(app.root, ['rev-parse', 'dev']), ahead);
+  await app.send('\x1b[C', frame => frame.selection.pane === 1);
+  await app.send('P', frame => frame.view === 'dialog' && frame.lines.some(line => line.includes('không được push')));
+  await app.send('\x1b[27u', frame => frame.view === 'workspace');
+  await app.send('p', frame => !!frame.confirm && frame.lines.some(line => line.includes('Branch: main')));
+  await app.send('y', frame => frame.view === 'workspace');
+  assert.equal(await git(remote, ['rev-parse', 'main']), base);
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
+test('Branch commit stays available in the Git Graph pane and commits staged files through dialogs', async t => {
+  const app = await driver(t);
+  await app.send('2', frame => frame.view === 'graph');
+  const graph = await app.send('\t', frame => frame.selection.graphFocus === 1);
+  await app.send(click(graph, 'Commit / Stage HEAD'), frame => frame.view === 'inspect');
+  await app.send('s', frame => !!frame.confirm); await app.send('y', frame => frame.view === 'inspect');
+  await app.send('c', frame => frame.prompt === 'tool-value');
+  await app.send('Commit from Git Graph\r', frame => !!frame.confirm);
+  await app.send('y', frame => frame.view === 'inspect' && !frame.confirm);
+  assert.equal(await git(app.root, ['log', '-1', '--format=%s']), 'Commit from Git Graph');
+  await app.send('\x1b[27u', frame => frame.view === 'graph');
   app.quit(); assert.equal(await app.exit, 0);
 });

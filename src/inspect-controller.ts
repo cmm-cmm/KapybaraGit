@@ -24,14 +24,15 @@ export interface InspectServices {
 }
 export async function inspectInput(browser: InspectBrowser, str: string | undefined, key: Key, service: InspectServices): Promise<void> {
   const {root, kind} = browser.data, item = browser.selected;
-  if (key.name === 'escape') { service.back(); return; }
+  if (key.name === 'escape') { if (browser.focus === 1) browser.focus = 0; else service.back(); return; }
   if (key.name === 'tab') { browser.focus = browser.focus ? 0 : 1; return; }
+  if (key.name === 'left' || key.name === 'right') { browser.focus = key.name === 'left' ? 0 : 1; return; }
   if (key.name === 'up' || str === 'k') { browser.move(-1); return; }
   if (key.name === 'down' || str === 'j') { browser.move(1); return; }
   if (key.name === 'pageup') { browser.move(-8); return; }
   if (key.name === 'pagedown') { browser.move(8); return; }
-  if (key.name === 'home') { browser.cursor = 0; browser.offset = 0; return; }
-  if (key.name === 'end') { browser.cursor = Math.max(0, browser.items.length - 1); return; }
+  if (key.name === 'home') { if (browser.focus) browser.offset = 0; else { browser.cursor = 0; browser.preview = ''; browser.offset = 0; } return; }
+  if (key.name === 'end') { if (browser.focus) browser.offset = Math.max(0, browser.preview.split('\n').length - 1); else { browser.cursor = Math.max(0, browser.items.length - 1); browser.preview = ''; browser.offset = 0; } return; }
   if (str === '/') { service.search(); return; }
   if (key.name === 'space' && item && ['working', 'conflicts'].includes(kind)) { browser.checked.has(item.id) ? browser.checked.delete(item.id) : browser.checked.add(item.id); return; }
   if (str === '?') { service.show('PHÍM TẮT · ' + kind.toUpperCase(), contextActions(kind).map(action => `${action.key.padEnd(8)} ${action.label}`)); return; }

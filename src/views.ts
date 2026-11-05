@@ -46,7 +46,7 @@ export function flowButtons(items: {key: string; label: string}[], size: number,
 export function footerActions(inModal: boolean, graph = false, focus?: number): {key: string; label: string}[] {
   return [
     ...(graph ? focus === undefined ? contextActions('graph').filter(action => ['branch.create', 'branch.delete', 'tag.create', 'tag.delete', 'tag.push', 'tag.info'].includes(action.id)).map(action => ({key: action.key, label: action.label})) : actionButtons('graph', focus) : []),
-    ...(inModal ? [{key: '1', label: 'workspace'}, {key: '2', label: 'Branch'}, {key: '3', label: 'Logs'}, {key: '4', label: 'Workers'}, {key: 'Esc', label: 'quay lại'}]
+    ...(inModal ? [{key: '1', label: 'workspace'}, {key: '2', label: 'Branch'}, {key: '3', label: 'Logs'}, {key: '4', label: 'Workers'}, {key: '5', label: 'Settings'}, {key: 'Esc', label: 'quay lại'}]
       : actionButtons('workspace')),
     {key: 'Ctrl+P', label: 'lệnh'}, {key: 'Tab', label: 'cột'}, {key: 'Space', label: 'chọn'}, {key: '?', label: 'help'}, {key: 'q', label: 'thoát'},
   ];
@@ -113,7 +113,7 @@ export function activity(entries: LogEntry[], size: number, height: number, labe
   return panel(error ? 'ACTIVITY · LỖI GHI LOG' : 'ACTIVITY · l xem lịch sử · LƯU TỰ ĐỘNG', rows, size, height);
 }
 
-export function workerView(workers: WorkerStatus[], jobs: Job[], size: number, height: number, offset: number, label: (root: string) => string): string[] {
+export function workerView(workers: WorkerStatus[], jobs: Job[], size: number, height: number, offset: number, label: (root: string) => string, mouse?: MouseMap, cursor = 0, select?: (index: number) => void): string[] {
   const summaryHeight = height >= 15 && workers.length ? 6 : 0;
   const cards = summaryHeight ? joinColumns(workers.map((w, i) => {
     const available = size - workers.length + 1;
@@ -126,15 +126,18 @@ export function workerView(workers: WorkerStatus[], jobs: Job[], size: number, h
   const list = jobs.slice().reverse();
   const tableHeight = height - summaryHeight;
   const count = Math.max(1, tableHeight - 5);
-  const rows = list.slice(Math.max(0, offset), Math.max(0, offset) + count).map(j => {
+  const rows = list.slice(Math.max(0, offset), Math.max(0, offset) + count).map((j, row) => {
+    const index = Math.max(0, offset) + row;
+    mouse?.add(2, summaryHeight + 3 + row, size - 4, 1, async event => { select?.(index); if (event.double && index === cursor) await mouse.key('Enter'); });
     const tint = j.status === 'failed' ? c.red : j.status === 'success' ? c.green : j.status === 'running' ? c.yellow : c.muted;
     const seconds = (((j.endedAt || Date.now()) - (j.startedAt || j.createdAt)) / 1000).toFixed(1);
-    return `${tint(fit(j.status.toUpperCase(), 8))} ${c.blue(fit(j.kind, 9))} ${fit(j.roots.map(label).join(', '), Math.max(10, Math.floor(size * .2)))} ${c.dim(`${j.worker ? 'W' + j.worker : '—'} ${seconds}s`)}  ${safe(j.message)}`;
+    const text = `${index === cursor ? '›' : ' '} ${tint(fit(j.status.toUpperCase(), 8))} ${c.blue(fit(j.kind, 9))} ${fit(j.roots.map(label).join(', '), Math.max(10, Math.floor(size * .2)))} ${c.dim(`${j.worker ? 'W' + j.worker : '—'} ${seconds}s`)}  ${safe(j.message)}`;
+    return index === cursor ? c.selected(fit(text, size - 4)) : text;
   });
   if (!rows.length) rows.push('', c.muted('  Hàng đợi trống. m để merge một repo, B để merge tất cả.'));
   while (rows.length < count) rows.push('');
   return [...cards, ...panel('JOB QUEUE · tác vụ mới nhất trước', [c.muted(`${jobs.filter(j => j.status === 'running').length} đang chạy · ${jobs.filter(j => j.status === 'queued').length} đang chờ · worker trong phiên TUI`),
-    ...rows, c.dim('↑↓ / PgUp PgDn cuộn · Esc quay lại workspace')], size, tableHeight, true)];
+    ...rows, c.dim('↑↓ chọn · Enter chi tiết · 1–5 chọn màn hình')], size, tableHeight, true)];
 }
 
 export function actionMenu(title: string, items: {label: string}[], cursor: number, size: number, height: number, mouse?: MouseMap, activate?: (index: number) => Promise<void>): string[] {
