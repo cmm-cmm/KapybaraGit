@@ -124,6 +124,34 @@ export function updateRepoInfo(config: Config, root: string, changes: Partial<Re
   return {...config, metadata: {...config.metadata, [root]: {...repoInfo(config, root), ...changes}}};
 }
 
+export function updateRepoInfos(config: Config, updates: readonly {root: string; changes: Partial<RepoInfo>}[]): Config {
+  if (!updates.length) return config;
+  const roots = new Set(config.repos), metadata = {...config.metadata};
+  for (const {root, changes} of updates) {
+    if (!roots.has(root)) throw new Error('Repo chưa được thêm vào quản lý.');
+    metadata[root] = {...(metadata[root] || repoInfo(config, root)), ...changes};
+  }
+  return {...config, metadata};
+}
+
+export interface WorkspaceContext {
+  checked: ReadonlySet<string>;
+  selected: ReadonlyMap<string, ReadonlySet<string>>;
+  known: ReadonlyMap<string, ReadonlySet<string>>;
+  activeRepo?: string;
+}
+export function updateWorkspaceContext(config: Config, state: WorkspaceContext): Config {
+  const updates: {root: string; changes: Partial<RepoInfo>}[] = [];
+  const same = (names: string[], values?: ReadonlySet<string>) => names.length === (values?.size || 0) && names.every(name => values?.has(name));
+  for (const root of config.repos) {
+    const previous = config.metadata?.[root]?.context, selected = state.selected.get(root), known = state.known.get(root), checked = state.checked.has(root);
+    if (previous && previous.checked === checked && same(previous.selected, selected) && same(previous.known, known)) continue;
+    updates.push({root, changes: {context: {checked, selected: [...(selected || [])], known: [...(known || [])]}}});
+  }
+  const next = updateRepoInfos(config, updates), activeRepo = config.repos.includes(state.activeRepo || '') ? state.activeRepo : undefined;
+  return activeRepo !== next.activeRepo ? {...next, activeRepo} : next;
+}
+
 export async function saveConfig(config: Config, file = configFile): Promise<void> {
   await mkdir(path.dirname(file), {recursive: true});
   const temp = `${file}.${process.pid}.tmp`;

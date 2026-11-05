@@ -4,8 +4,72 @@ import {mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {tmpdir} from 'node:os';
 import {Journal, journalPath} from '../src/journal.ts';
-import {loadConfig, mergeTarget, saveConfig, updateRepoInfo} from '../src/store.ts';
+import {loadConfig, mergeTarget, saveConfig, updateRepoInfo, updateRepoInfos, updateWorkspaceContext} from '../src/store.ts';
 import type {Config} from '../src/store.ts';
+
+test('bulk metadata and context updates preserve unrelated settings and skip equivalent selections', () => {
+  let config: Config = {version: 1, repos: ['/api', '/web'], target: 'dev', activeRepo: '/api', workerCount: 3};
+  config = updateRepoInfos(config, [{root: '/api', changes: {name: 'API', target: 'release/api', context: {checked: true, selected: ['feature/b', 'feature/a'], known: ['dev', 'feature/a', 'feature/b']}}}, {root: '/web', changes: {name: 'Web'}}]);
+  const original = structuredClone(config), web = config.metadata!['/web'];
+  const state = {checked: new Set(['/api']), selected: new Map([['/api', new Set(['feature/a', 'feature/b'])]]), known: new Map([['/api', new Set(['feature/b', 'dev', 'feature/a'])]]), activeRepo: '/api'};
+  const initialized = updateWorkspaceContext(config, state);
+  assert.strictEqual(updateWorkspaceContext(initialized, state), initialized);
+  assert.deepEqual(initialized.metadata!['/api'], config.metadata!['/api']);
+  const next = updateRepoInfos(config, [{root: '/api', changes: {name: 'Changed'}}, {root: '/api', changes: {notes: 'Retained name'}}]);
+  assert.equal(next.metadata!['/api']!.name, 'Changed'); assert.equal(next.metadata!['/api']!.target, 'release/api');
+  assert.strictEqual(next.metadata!['/web'], web); assert.deepEqual(config, original);
+  state.selected.get('/api')!.delete('feature/a'); state.activeRepo = '/web';
+  const changed = updateWorkspaceContext(initialized, state);
+  assert.equal(changed.activeRepo, '/web'); assert.deepEqual(changed.metadata!['/api']!.context!.selected, ['feature/b']);
+  assert.equal(changed.workerCount, 3); assert.equal(changed.metadata!['/api']!.target, 'release/api');
+  assert.throws(() => updateRepoInfos(config, [{root: '/missing', changes: {name: 'Invalid'}}]), /chưa được thêm/);
+  assert.strictEqual(updateRepoInfos(config, []), config);
+});
+
+test('batched journal preserves ordering, partial tails and entries added during flush while bounding memory', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'kapygit-journal-batch-'));
+  t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
+  const file = path.join(root, 'activity.jsonl'); await writeFile(file, '{"partial":');
+  let changes = 0;
+  const journal = new Journal(file, {maxEntries: 20, onChange: () => { if (++changes === 1) journal.append('late entry'); }});
+  await journal.load();
+  for (let index = 0; index < 300; index++) journal.append(`Record ${index} 界`);
+  await journal.flush(); assert.equal(journal.error, ''); assert.equal(journal.entries.length, 20);
+  assert(changes > 1 && changes < 300);
+  const loaded = new Journal(file, {maxEntries: 500}); await loaded.load();
+  assert.deepEqual(loaded.entries.map(entry => entry.message), [...Array.from({length: 300}, (_, index) => `Record ${index} 界`), 'late entry']);
+});
+
+test('journal batches rotate on UTF-8 record boundaries and recover after a failed write', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'kapygit-journal-recovery-'));
+  t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
+  const blocker = path.join(root, 'blocked'); await writeFile(blocker, 'not a directory');
+  const journal = new Journal(path.join(blocker, 'activity.jsonl'), {maxBytes: 650, maxEntries: 50});
+  journal.append('failed'); await journal.flush(); assert.match(journal.error, /Không lưu được log/);
+  await rm(blocker);
+  for (let index = 0; index < 25; index++) journal.append(`Record ${index} ` + '界'.repeat(30));
+  await journal.flush(); assert.equal(journal.error, '');
+  const files = await readdir(blocker); assert.equal(files.length, 3);
+  const records: string[] = [];
+  for (const suffix of ['.2', '.1', '']) {
+    const data = await readFile(journal.file + suffix, 'utf8'); assert(Buffer.byteLength(data) <= 650);
+    records.push(...data.split('\n').filter(Boolean).map(line => JSON.parse(line).message));
+  }
+  const loaded = new Journal(journal.file, {maxBytes: 650, maxEntries: 50}); await loaded.load();
+  assert.deepEqual(loaded.entries.map(entry => entry.message), records); assert.match(records.at(-1)!, /^Record 24 /);
+});
+
+test('journal loads only the history needed for its recent window in chronological order', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'kapygit-journal-window-'));
+  t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
+  const file = path.join(root, 'activity.jsonl');
+  const record = (id: number) => JSON.stringify({id: String(id), session: 'test', timestamp: '2026-11-05T00:00:00Z', level: 'info', action: 'test', message: `Entry ${id}`});
+  await writeFile(file + '.2', 'x'.repeat(70_000));
+  await writeFile(file + '.1', [record(0), record(1), record(2)].join('\n') + '\n');
+  await writeFile(file, record(3) + '\n{"partial":');
+  const journal = new Journal(file, {maxBytes: 1000, maxEntries: 3}); await journal.load();
+  assert.deepEqual(journal.entries.map(entry => entry.message), ['Entry 1', 'Entry 2', 'Entry 3']);
+});
 
 test('application settings and every repository context survive reload independently', async t => {
   const root = await mkdtemp(path.join(tmpdir(), 'kapybara-context-')); t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));

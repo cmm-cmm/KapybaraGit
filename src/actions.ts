@@ -1,5 +1,5 @@
 import {text} from './ui-text.ts';
-import {matchesQuery} from './search.ts';
+import {queryMatcher} from './search.ts';
 export type ActionContext = 'workspace' | 'graph' | 'commit' | 'settings' | 'logs' | 'workers' | 'tools' | 'working' | 'conflicts' | 'stash' | 'reflog' | 'worktrees' | 'submodules' | 'tags';
 export interface Action {id: string; key: string; label: string; contexts: readonly ActionContext[]; group: 'navigate' | 'inspect' | 'write' | 'app'}
 const tools: ActionContext[] = ['working', 'conflicts', 'stash', 'reflog', 'worktrees', 'submodules', 'tags'];
@@ -141,7 +141,8 @@ export function disabledReason(action: Action, state: ActionState): string {
   return '';
 }
 export function contextActions(context: ActionContext, query = ''): readonly Action[] {
-  return actions.filter(action => action.contexts.includes(context) && matchesQuery(`${action.id} ${action.label} ${action.key}`, query));
+  const matches = queryMatcher(query);
+  return actions.filter(action => action.contexts.includes(context) && matches(`${action.id} ${action.label} ${action.key}`));
 }
 export function actionButtons(context: ActionContext, focus = 0): {key: string; label: string}[] {
   const ids = context === 'workspace' ? ['repo.overview', 'repo.menu', 'repo.pull', 'repo.push', 'repo.merge', 'repo.mergeAll', 'repo.fetchAll', 'repo.sync', 'repo.openFolder', 'repo.add']

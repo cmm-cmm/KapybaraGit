@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {git} from '../src/git.ts';
 import {readCommit, readGraph} from '../src/git-graph.ts';
+import {inspect} from '../src/git-inspect.ts';
 import {GraphBrowser, renderGraph} from '../src/graph-view.ts';
 import {plain} from '../src/screen.ts';
 
@@ -129,6 +130,9 @@ test('graph reads all tag names and annotated metadata without changing HEAD or 
   assert.equal(graph.tags!.find(tag => tag.name === 'nested')?.sha, sha);
   assert(!graph.tags!.some(tag => tag.name === 'blob-tag'));
   assert(graph.commits.some(commit => commit.sha === tagOnlySha));
+  const tags = await inspect(root, 'tags');
+  assert.equal(tags.branch, 'dev');
+  assert.deepEqual(tags.items.map(item => [item.id, item.sha, item.objectSha]), graph.tags!.map(tag => [tag.name, tag.sha, tag.objectSha]));
   const browser = new GraphBrowser(graph); browser.focus = 1; browser.search('v1.0.0,stable');
   assert.equal(browser.selectedCommit?.sha, sha);
   const rows = renderGraph(browser, 200, 22, 'repo').map(plain);

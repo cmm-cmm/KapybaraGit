@@ -1,13 +1,13 @@
 import {test} from 'node:test';
 import type {TestContext} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, mkdir, readFile, rm, writeFile} from 'node:fs/promises';
+import {mkdtemp, mkdir, readFile, rm, symlink, utimes, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {tmpdir} from 'node:os';
 import {git} from '../src/git.ts';
 import {executeOperation, prepareOperation} from '../src/git-operations.ts';
 import type {GitOperation} from '../src/git-operations.ts';
-import {compareRefs, comparisonDiff, inspect} from '../src/git-inspect.ts';
+import {compareRefs, comparisonDiff, inspect, inspectDiff, workingItems} from '../src/git-inspect.ts';
 import {readGraph} from '../src/git-graph.ts';
 import {renameBranch} from '../src/git-branches.ts';
 
@@ -22,6 +22,39 @@ async function fixture(t: TestContext) {
   const apply = async (operation: GitOperation) => executeOperation(await prepareOperation(root, operation));
   return {root, base, apply};
 }
+
+test('batched untracked hashes cover every batch and UTF-8 paths even when size and timestamps stay unchanged', async t => {
+  const {root} = await fixture(t);
+  const names = ['file with spaces.txt', 'tiếng Việt 日本語.txt', ...Array.from({length: 130}, (_, index) => `file-${index}.txt`)];
+  for (let start = 0; start < names.length; start += 16) await Promise.all(names.slice(start, start + 16).map(name => writeFile(path.join(root, name), 'before\n')));
+  const plan = await prepareOperation(root, {kind: 'stage', paths: [names[0]!]});
+  const item = (await workingItems(root, names.at(-1)!))[0]!;
+  const [, modified] = item.stamp!.split('/');
+  await writeFile(path.join(root, names.at(-1)!), 'after!\n'); await utimes(path.join(root, names.at(-1)!), new Date(Number(modified)), new Date(Number(modified)));
+  await assert.rejects(executeOperation(plan), /đã thay đổi/);
+  const fresh = await prepareOperation(root, {kind: 'stage', paths: [names[1]!]}); await executeOperation(fresh);
+  assert.deepEqual((await git(root, ['diff', '--cached', '--name-only', '-z'])).split('\0').filter(Boolean), [names[1]]);
+});
+
+test('untracked hashing handles quoted/control filenames and hashes link targets instead of outside content', {skip: process.platform === 'win32'}, async t => {
+  const {root} = await fixture(t), outside = path.join(root, '..', path.basename(root) + '-outside');
+  t.after(() => rm(outside, {force: true})); await writeFile(outside, 'outside');
+  await symlink(outside, path.join(root, 'link'));
+  const name = 'quote" line\nvertical\vtab\t.txt'; await writeFile(path.join(root, name), 'content');
+  const plan = await prepareOperation(root, {kind: 'stage', paths: [name, 'link']});
+  await writeFile(outside, 'outside changed'); await executeOperation(plan);
+  assert.equal(await git(root, ['show', ':link']), outside);
+  assert.equal(await git(root, ['show', ':' + name]), 'content');
+});
+
+test('selected working-file reads retain rename metadata, skip other stats and reject missing previews', async t => {
+  const {root} = await fixture(t); await git(root, ['mv', 'a.txt', 'renamed.txt']);
+  await writeFile(path.join(root, 'untracked.txt'), 'preview');
+  const all = await workingItems(root);
+  for (const name of ['renamed.txt', 'untracked.txt']) assert.deepEqual(await workingItems(root, name), all.filter(item => item.id === name));
+  assert.equal(await inspectDiff(root, 'working', 'untracked.txt'), 'preview');
+  assert.deepEqual(await workingItems(root, 'missing'), []); await assert.rejects(inspectDiff(root, 'working', 'missing'), /không còn/);
+});
 
 test('staging, unstaging and commit affect only selected files and reject stale previews', async t => {
   const {root, apply} = await fixture(t);

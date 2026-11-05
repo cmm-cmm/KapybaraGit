@@ -7,7 +7,7 @@ import {homedir} from 'node:os';
 import {writeSync} from 'node:fs';
 import {assertMergeTarget, git, isProtectedBranch, protectedBranchNames, repository, status} from './git.ts';
 import type {RepoStatus} from './git.ts';
-import {configFile, loadConfig, mergeTarget, parseConfig, repoInfo, saveConfig, scanRepos, updateRepoInfo} from './store.ts';
+import {configFile, loadConfig, mergeTarget, parseConfig, repoInfo, saveConfig, scanRepos, updateRepoInfo, updateRepoInfos, updateWorkspaceContext} from './store.ts';
 import type {Config} from './store.ts';
 import {align, canvas, color as c, fit, keycap, ListViewport, panel, panelWidth, plain, safe, setRendering, stackPanels, surface, width} from './screen.ts';
 import {activity, ago, branchLabel, branchRow, flowButtons, footerActions, header, repositoryRows, workerView} from './views.ts';
@@ -41,7 +41,7 @@ import {exportWorkspace, importWorkspace, listPresets, readBundle, savePreset} f
 import {text as uiText} from './ui-text.ts';
 import {DialogCache, renderDialog} from './dialog-view.ts';
 import type {DialogModel} from './dialog-view.ts';
-import {matchesQuery} from './search.ts';
+import {queryMatcher} from './search.ts';
 
 const argv = process.argv.slice(2);
 const testDriver = process.env.KAPYGIT_TEST_DRIVER === '1';
@@ -282,7 +282,8 @@ async function switchGraphRepo(root: string) {
   }, 'graph', false);
 }
 function repoPickerItems(query: string, parent: Modal): MenuItem[] {
-  return config.repos.filter(root => matchesQuery(`${label(root)} ${root} ${repoInfo(config, root).notes}`, query)).map(root => ({
+  const matches = queryMatcher(query);
+  return config.repos.filter(root => matches(`${label(root)} ${root} ${repoInfo(config, root).notes}`)).map(root => ({
     label: `${root === graphBrowser?.data.root ? '●' : '○'} ${label(root)} · ${root}`,
     action: async () => { modal = parent; await switchGraphRepo(root); },
   }));
@@ -622,15 +623,7 @@ async function persist(update: (current: Config) => Config) {
   await pending;
 }
 async function persistContext() {
-  await persist(current => {
-    let next = current;
-    for (const root of current.repos) {
-      const context = {checked: checked.has(root), selected: [...(selected.get(root) || [])], known: [...(known.get(root) || [])]};
-      if (JSON.stringify(current.metadata?.[root]?.context) !== JSON.stringify(context)) next = updateRepoInfo(next, root, {context});
-    }
-    const activeRepo = current.repos[repoCursor];
-    return activeRepo !== next.activeRepo ? {...next, activeRepo} : next;
-  });
+  await persist(current => updateWorkspaceContext(current, {checked, selected, known, activeRepo: current.repos[repoCursor]}));
 }
 function saveContextSoon() {
   clearTimeout(contextTimer);
@@ -653,9 +646,7 @@ async function fetchAllRepos() {
 async function addRepos(inputs: string[]) {
   const roots = await Promise.all(inputs.map(input => repository(expanded(input))));
   await persist(current => {
-    let next = {...current, repos: [...new Set([...current.repos, ...roots])]};
-    for (const root of roots) next = updateRepoInfo(next, root, {});
-    return next;
+    return updateRepoInfos({...current, repos: [...new Set([...current.repos, ...roots])]}, roots.map(root => ({root, changes: {}})));
   });
   for (const root of roots) checked.add(root);
   for (const root of roots) log(`Đã thêm repo: ${root}`, {repo: root, action: 'repo.add', level: 'success'});
@@ -1860,9 +1851,7 @@ const refreshTicker = setInterval(() => {
 refreshTicker.unref();
 ticker.unref();
 await run('Mở workspace…', async () => {
-  if (config.repos.some(root => !config.metadata?.[root])) await persist(current => {
-    let next = current; for (const root of current.repos) next = updateRepoInfo(next, root, {}); return next;
-  });
+  if (config.repos.some(root => !config.metadata?.[root])) await persist(current => updateRepoInfos(current, current.repos.filter(root => !current.metadata?.[root]).map(root => ({root, changes: {}}))));
   if (paths.length) await addRepos(paths);
   for (const input of scans) await addRepos(await scanRepos(expanded(input)));
   if (!startWithLogs && !startWithSettings) checkRepos(config.repos);

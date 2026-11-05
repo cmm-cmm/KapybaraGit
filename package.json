@@ -1,6 +1,6 @@
 {
   "name": "kapybara-git",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "private": true,
   "description": "Terminal dashboard to synchronize Git repositories and merge branches into dev",
   "type": "module",
@@ -29,6 +29,7 @@
     "benchmark": "node scripts/benchmark.ts",
     "benchmark:tui": "node scripts/benchmark-tui.ts",
     "benchmark:processing": "node scripts/benchmark-processing.ts",
+    "benchmark:storage": "node scripts/benchmark-storage.ts",
     "build": "tsc -p tsconfig.build.json && node scripts/copy-runtime.ts",
     "prepack": "npm run typecheck && npm run generate && npm run build",
     "package:smoke": "node scripts/package-smoke.ts",

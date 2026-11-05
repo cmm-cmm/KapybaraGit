@@ -1,5 +1,5 @@
 import type {ChangedFile, CommitData, DiffLine, FileDiff} from './git-graph.ts';
-import {color as c, fit, joinColumns, panel, panelWidth, rendering, safe, surface, viewport, wrapText} from './screen.ts';
+import {color as c, fit, joinColumns, ListViewport, panel, panelWidth, rendering, safe, surface, wrapText} from './screen.ts';
 import type {MouseMap} from './mouse.ts';
 
 export class CommitBrowser {
@@ -15,6 +15,7 @@ export class CommitBrowser {
   notice = '';
   error = '';
   word = false;
+  readonly viewport = new ListViewport();
   private wrapCache?: {diff: FileDiff; size: number; rows: {line: DiffLine; index: number; text: string; continuation: boolean}[]};
   private wrapOffset = 0;
   private wrapLogical = 0;
@@ -104,8 +105,9 @@ export function renderCommit(browser: CommitBrowser, size: number, height: numbe
   const contentMouse = mouse?.at(0, summaryHeight ? summaryHeight + 1 : 0);
   contentMouse?.add(0, 0, leftSize, contentHeight, () => { browser.focus = 0; }, delta => { browser.focus = 0; browser.move(delta * 3); });
   contentMouse?.add(leftSize + 1, 0, rightSize, contentHeight, () => { browser.focus = 1; }, delta => { browser.focus = 1; browser.move(delta * 3); });
-  browser.fileCursor = Math.max(0, Math.min(browser.files.length - 1, browser.fileCursor));
-  const files = viewport(browser.files, browser.fileCursor, count).map(({item, index}, row) => {
+  const visibleFiles = browser.files;
+  browser.fileCursor = Math.max(0, Math.min(visibleFiles.length - 1, browser.fileCursor));
+  const files = browser.viewport.show(visibleFiles, browser.fileCursor, count).map(({item, index}, row) => {
     contentMouse?.add(2, row + 3, leftSize - 4, 1, async () => {
       browser.focus = 0; browser.fileCursor = index;
       await mouse!.key('Enter');

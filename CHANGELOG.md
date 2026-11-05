@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.8 · bản cài thử
+
+- Ghi log theo lô có giới hạn, giữ thứ tự/rotation và chờ flush khi thoát; khởi động chỉ đọc phần lịch sử gần nhất cần hiển thị.
+- Gom cập nhật metadata/ngữ cảnh repo, bỏ sao chép và serialize lặp lại khi lựa chọn không đổi.
+- Băm file untracked theo lô khi xác nhận thao tác Git, vẫn phát hiện nội dung thay đổi sau preview; hỗ trợ đường dẫn UTF-8 và xử lý symlink riêng.
+- Working tree đọc metadata file theo nhóm, preview chỉ lấy thông tin file được chọn; danh sách tag đọc trực tiếp metadata tag.
+- Giảm lọc/tách preview lặp trong Inspector, chuẩn hóa truy vấn một lần và giữ danh sách Inspector/Commit ổn định khi di chuyển; xóa preview cũ khi không còn mục phù hợp.
+- Thêm `benchmark:storage` và hồi quy lưu ngữ cảnh, log rotation/flush, tên file Unicode, nhiều batch hash và stale preview. Bộ đầy đủ đạt 208/213, 0 lỗi; 5 ca Unix/Linux bỏ qua trên Windows.
+
 ## 1.0.7 · bản cài thử
 
 - Workspace, Branch và Logs chỉ cuộn khi con trỏ chạm mép; giữ hàng đứng yên khi di chuyển trong vùng đang thấy và cập nhật vùng click đúng sau cuộn/resize.

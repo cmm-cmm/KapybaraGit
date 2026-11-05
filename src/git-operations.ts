@@ -33,18 +33,29 @@ async function branchDuringOperation(root: string, branch: string): Promise<stri
 }
 async function fingerprint(root: string): Promise<string> {
   const hash = createHash('sha256');
-  for (const args of [['status', '--porcelain=v1', '-z', '--untracked-files=all'], ['ls-files', '--stage', '-z'],
+  for (const args of [['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--untracked-files=all'], ['ls-files', '--stage', '-z'],
     ['diff', '--no-ext-diff', '--no-textconv', '--binary'], ['diff', '--cached', '--no-ext-diff', '--no-textconv', '--binary'], ['for-each-ref', '--format=%(refname) %(objectname)', 'refs/heads/', 'refs/stash']]) {
     hash.update(await git(root, args, 30_000, 8_000_000, 'error', {raw: true})); hash.update('\0');
   }
-  for (const item of await workingItems(root)) {
-    // Include untracked content, which is absent from git diff. Git hashes symlink
-    // contents without following paths outside the repository through a shell.
-    if (item.label.startsWith('??')) {
-      const info = await lstat(path.resolve(root, item.id)); hash.update(item.id);
-      if (info.isSymbolicLink()) hash.update(await readlink(path.resolve(root, item.id)));
-      else if (info.isFile()) hash.update(await git(root, ['hash-object', '--', item.id]));
-    }
+  const items = (await workingItems(root)).filter(item => item.label.startsWith('??'));
+  const untracked: {path: string; regular: boolean; content?: string}[] = [];
+  for (let start = 0; start < items.length; start += 16) untracked.push(...await Promise.all(items.slice(start, start + 16).map(async item => {
+    const info = await lstat(path.resolve(root, item.id));
+    return {path: item.id, regular: info.isFile(), content: info.isSymbolicLink() ? await readlink(path.resolve(root, item.id)) : undefined};
+  })));
+  const regular = untracked.filter(item => item.regular);
+  for (let start = 0; start < regular.length; start += 128) {
+    const batch = regular.slice(start, start + 128);
+    // Git's C-quoted stdin paths preserve whitespace, newlines and UTF-8 bytes.
+    const input = batch.map(item => '"' + [...Buffer.from(item.path)].map(byte => byte >= 32 && byte < 127 && byte !== 34 && byte !== 92 ? String.fromCharCode(byte) : '\\' + byte.toString(8).padStart(3, '0')).join('') + '"').join('\n') + '\n';
+    const hashes = (await git(root, ['hash-object', '--stdin-paths'], 120_000, 1_000_000, 'error', {input})).split(/\r?\n/);
+    if (hashes.length !== batch.length || hashes.some(value => !/^[a-f0-9]{40,64}$/.test(value))) throw new Error('Không đọc đủ hash của file chưa theo dõi. Tải lại trước khi xác nhận.');
+    batch.forEach((item, index) => { item.content = hashes[index]!; });
+  }
+  // Keep record ordering and include link targets, never content outside the repo.
+  for (const item of untracked) {
+    hash.update(item.path);
+    if (item.content !== undefined) hash.update(item.content);
   }
   return hash.digest('hex');
 }

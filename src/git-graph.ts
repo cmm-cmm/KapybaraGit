@@ -13,7 +13,7 @@ export interface GraphData {
   branches: GraphBranch[]; rows: GraphRow[]; commits: GraphCommit[]; tags?: GraphTag[]; filePath?: string; readAt?: string;
 }
 
-async function readTags(root: string): Promise<GraphTag[]> {
+export async function readTags(root: string): Promise<GraphTag[]> {
   const output = await git(root, ['for-each-ref', '--sort=refname', '--format=%(refname)%00%(objectname)%00%(*objectname)%00%(objecttype)%00%(*objecttype)%00%(taggername)%00%(taggerdate:iso-strict)%00%(subject)%00', 'refs/tags/'], 30_000, 8_000_000, 'error');
   const fields = output.split('\0'), tags: GraphTag[] = [];
   for (let i = 0; i + 7 < fields.length; i += 8) {

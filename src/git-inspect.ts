@@ -1,7 +1,7 @@
 import path from 'node:path';
 import {lstat, readFile} from 'node:fs/promises';
 import {git, gitRead} from './git.ts';
-import {readGraph} from './git-graph.ts';
+import {readTags} from './git-graph.ts';
 import type {ChangedFile, CommitData, FileDiff} from './git-graph.ts';
 
 export interface WorktreeInfo {path: string; sha: string; branch: string; bare: boolean; locked: boolean}
@@ -64,17 +64,20 @@ export async function worktreeInfo(root: string): Promise<WorktreeInfo[]> {
   }
   return trees;
 }
-export async function workingItems(root: string): Promise<InspectItem[]> {
-  const fields = (await git(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all'], 30_000, 4_000_000, 'error')).split('\0');
+export async function workingItems(root: string, selectedPath?: string): Promise<InspectItem[]> {
+  const fields = (await git(root, ['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--untracked-files=all'], 30_000, 4_000_000, 'error')).split('\0');
   const items: InspectItem[] = [];
   for (let i = 0; i < fields.length && fields[i]; i++) {
     const field = fields[i]!, code = field.slice(0, 2), name = field.slice(3);
     const old = /[RC]/.test(code) ? fields[++i] : undefined;
+    if (selectedPath !== undefined && name !== selectedPath) continue;
     const conflict = ['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU'].includes(code);
-    let stamp = 'deleted'; try { const info = await lstat(path.resolve(root, name)); stamp = `${info.size}/${info.mtimeMs}`; } catch { /* deleted */ }
-    items.push({id: name, path: name, stamp, label: `${code} ${name}`, staged: code[0] !== ' ' && code[0] !== '?', conflict,
+    items.push({id: name, path: name, stamp: 'deleted', label: `${code} ${name}`, staged: code[0] !== ' ' && code[0] !== '?', conflict,
       lines: [`File: ${name}`, `Trạng thái index / working tree: ${code}`, ...(old ? [`Tên cũ: ${old}`] : []), ...(conflict ? ['XUNG ĐỘT · cần xử lý và stage trước khi tiếp tục.'] : [])]});
   }
+  for (let start = 0; start < items.length; start += 16) await Promise.all(items.slice(start, start + 16).map(async item => {
+    try { const info = await lstat(path.resolve(root, item.path!)); item.stamp = `${info.size}/${info.mtimeMs}`; } catch { /* deleted */ }
+  }));
   return items;
 }
 export async function inspect(root: string, kind: InspectKind): Promise<InspectData> {
@@ -84,7 +87,7 @@ export async function inspect(root: string, kind: InspectKind): Promise<InspectD
     items = await workingItems(root);
     if (kind === 'conflicts') items = items.filter(item => item.conflict);
   } else if (kind === 'tags') {
-    items = (await readGraph(root, undefined, 20)).tags!.map(tag => ({id: tag.name, sha: tag.sha, objectSha: tag.objectSha, label: `${tag.name} · ${tag.kind} · ${tag.sha.slice(0, 8)}`,
+    items = (await readTags(root)).map(tag => ({id: tag.name, sha: tag.sha, objectSha: tag.objectSha, label: `${tag.name} · ${tag.kind} · ${tag.sha.slice(0, 8)}`,
       lines: [`Tag: ${tag.name}`, `Loại: ${tag.kind}`, `Commit: ${tag.sha}`, `Đối tượng: ${tag.objectSha}`, `Người tạo: ${tag.tagger || '—'}`, `Ngày: ${tag.date || '—'}`, tag.subject]}));
   } else if (kind === 'stash' || kind === 'reflog') {
     const format = '%H%x00%gd%x00%gs%x00%aI%x00%an%x00';
@@ -123,7 +126,7 @@ export async function inspectDiff(root: string, kind: InspectKind, id: string, s
     return git(root, ['stash', 'show', '--patch', '--include-untracked', '--no-color', '--no-ext-diff', '--no-textconv', sha], 30_000, 4_000_000, 'error');
   }
   if (kind === 'working' || kind === 'conflicts') {
-    const item = (await workingItems(root)).find(item => item.id === id);
+    const item = (await workingItems(root, id)).find(item => item.id === id);
     if (!item) throw new Error('File đã thay đổi hoặc không còn trong working tree.');
     if (item.label.startsWith('??')) {
       const location = path.resolve(root, id), info = await lstat(location);
