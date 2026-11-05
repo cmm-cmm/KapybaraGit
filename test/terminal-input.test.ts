@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {PassThrough} from 'node:stream';
 import {emitKeypressEvents} from 'node:readline';
 import {setTimeout as delay} from 'node:timers/promises';
-import {TerminalInput} from '../src/mouse.ts';
+import {escapeDelay, TerminalInput} from '../src/mouse.ts';
 import {terminalKey} from '../src/terminal-keys.ts';
 import type {TerminalKey} from '../src/terminal-keys.ts';
 
@@ -101,4 +101,34 @@ test('oversized reports remain bounded and fresh Escape recovers input', () => {
   app.input.feed(Buffer.from('\x1b[200~unfinished')); app.input.dispose();
   app.input.feed(Buffer.from('\x1b[A'));
   assert.deepEqual(app.events.map(event => event.key.name), ['down', 'up']); app.close();
+});
+
+test('standalone Escape responds quickly while incomplete CSI keeps its own longer timeout', async () => {
+  const events: TerminalKey[] = [];
+  const input = new TerminalInput(() => {}, () => {}, {key: event => events.push(event), escapeTimeoutMs: 20});
+  input.feed(Buffer.from('\x1b')); await delay(70);
+  assert.deepEqual(events.map(event => event.key.name), ['escape']);
+  events.length = 0;
+  input.feed(Buffer.from('\x1b[1;')); await delay(85);
+  assert.equal(events.length, 0);
+  input.feed(Buffer.from('1B'));
+  assert.deepEqual(events.map(event => event.key.name), ['down']); input.dispose();
+});
+
+test('SSH keeps a longer standalone prefix allowance and the delay can be configured', async () => {
+  assert.equal(escapeDelay({}), 35);
+  assert.equal(escapeDelay({SSH_TTY: '/dev/pts/1'}), 200);
+  assert.equal(escapeDelay({KAPYGIT_ESCAPE_TIMEOUT_MS: '350'}), 350);
+  assert.equal(escapeDelay({KAPYGIT_ESCAPE_TIMEOUT_MS: 'invalid'}), 35);
+  const events: TerminalKey[] = [];
+  const input = new TerminalInput(() => {}, () => {}, {key: event => events.push(event), escapeTimeoutMs: escapeDelay({SSH_CONNECTION: 'test'})});
+  input.feed(Buffer.from('\x1b')); await delay(85); input.feed(Buffer.from('[1;')); await delay(85); input.feed(Buffer.from('1A'));
+  assert.deepEqual(events.map(event => event.key.name), ['up']); input.dispose();
+});
+
+test('two rapid literal Escape keys both execute without waiting for the CSI timeout', async () => {
+  const events: TerminalKey[] = [];
+  const input = new TerminalInput(() => {}, () => {}, {key: event => events.push(event), escapeTimeoutMs: 20});
+  input.feed(Buffer.from('\x1b\x1b')); await delay(70);
+  assert.deepEqual(events.map(event => event.key.name), ['escape', 'escape']); input.dispose();
 });

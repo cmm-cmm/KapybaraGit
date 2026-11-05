@@ -31,7 +31,7 @@ Trên Windows, nhấp đúp `run.bat` để mở chương trình với màu sắ
 
 Ứng dụng không có dependency runtime. Khi chạy mã nguồn, launcher dùng TypeScript trực tiếp bằng Node; gói cài đặt dùng JavaScript đã biên dịch để chạy được trong `node_modules`. Dùng `npm ci` để cài công cụ phát triển, typecheck và kiểm thử.
 
-Để tạo gói cài đặt: chạy `npm pack`, rồi `npm install -g ./kapybara-git-1.0.4.tgz`. Bước `prepack` tự kiểm tra kiểu, sinh tài liệu/schema và build. Bản cài thử có sẵn tại `release/kapybara-git-1.0.4.tgz`; cài bằng `npm install -g ./release/kapybara-git-1.0.4.tgz` rồi chạy `kapygit --color`. Gỡ lệnh bằng `npm uninstall -g kapybara-git`. `npm run package:smoke` tự tạo/cài gói vào thư mục tạm và chạy kiểm thử TUI, không thay đổi bản cài global đang dùng.
+Để tạo gói cài đặt: chạy `npm pack`, rồi `npm install -g ./kapybara-git-1.0.7.tgz`. Bước `prepack` tự kiểm tra kiểu, sinh tài liệu/schema và build. Bản cài thử có sẵn tại `release/kapybara-git-1.0.7.tgz`; cài bằng `npm install -g ./release/kapybara-git-1.0.7.tgz` rồi chạy `kapygit --color`. Gỡ lệnh bằng `npm uninstall -g kapybara-git`. `npm run package:smoke` tự tạo/cài gói vào thư mục tạm và chạy kiểm thử TUI, không thay đổi bản cài global đang dùng.
 
 Giao diện dùng nền navy, điểm nhấn cyan/tím, thẻ tổng quan, vùng đang chọn được tô nền và màu riêng cho trạng thái Git. Logo chữ **Kapybara Git** in đậm trên một dòng: “Kapybara” chuyển sắc cyan → xanh dương → tím → hồng, “Git” nổi bật bằng vàng ấm. Khung dùng viền nét liền, góc vuông; tiêu đề nằm bên trong để không ngắt đường viền. Phần thông tin repo và nhánh dùng chung đường phân cách. Cửa sổ nhỏ tự chuyển sang header gọn. `--color` bật màu ngay cả khi môi trường đặt `NO_COLOR`; `--no-color` chạy đơn sắc. Có thể mở log bằng `npm run logs -- --color`.
 
@@ -107,7 +107,11 @@ Trong Workspace, **Enter/nhấp đúp repo → Repo overview → Esc/chuột ph�
 
 Trong terminal hỗ trợ chuột SGR, **chuột trái chọn/thực hiện**, **chuột phải quay lại như Esc**: đóng menu, hủy ô nhập hoặc về danh sách/màn hình con trước. Click tab để chuyển màn hình, click dòng để chọn repo/nhánh. Cả hai danh sách dùng nút **`●` nền xanh** khi đã chọn và **`○` nền xám** khi bỏ qua; click nút hoặc nhấn Space để đổi. Tổng số repo đã chọn nằm cuối danh sách, ví dụ `2/4 repo đã chọn`. Các nhánh vẫn hiển thị dấu `*` cho nhánh hiện tại và số commit ahead/behind hoặc `local`. Nhấp đúp tên repo để chuyển sang overview; dùng `o` mở menu. Nhấp đúp branch/commit trong Branch để mở. Click file trong màn hình commit để xem diff. Cuộn chuột trên từng cột để di chuyển danh sách hoặc cuộn nội dung; các nút ở cuối màn hình cũng click được. Chuột không ghi vào ô nhập liệu. Merge vẫn cần preview và click nút `y xác nhận` hoặc nhấn `y`.
 
-Danh sách repo dành cột riêng cho tên và trạng thái: `[OK]` sạch, `[MOD]` có thay đổi, `[ERR]` lỗi hoặc đang có thao tác Git, `[...]` chưa đọc trạng thái, `[CACHE]` dữ liệu lưu từ lần trước đang được kiểm tra lại. Tên dài được rút gọn để không lấn trạng thái hay đường viền.
+Danh sách repo dùng **chấm màu ngay trước tên**: xanh lá khi sạch/đồng nhất, vàng khi có file thay đổi hoặc ahead/behind, đỏ khi lỗi/đang có Git workflow, xám khi chưa đọc hoặc đang dùng cache. Nút ●/○ trong nền riêng vẫn dùng chọn repo cho batch. Cột bên phải hiển thị **số file thay đổi**, ví dụ `0`, `3`; `—` nếu chưa có dữ liệu. Tính cả staged/unstaged/untracked, mỗi file đổi tên chỉ tính một lần; không tính file ignored. Tên dài được rút gọn để không lấn bộ đếm hay đường viền.
+
+Branch có thay đổi working tree trên HEAD hoặc chưa đồng nhất local/remote dùng tên **đỏ san hô, in đậm**, thống nhất giữa Workspace và màn hình Branch. main/master giữ màu vàng; ký tự L cyan/R tím giữ màu riêng. Thanh chọn repo trong Branch dùng cùng chấm màu và bộ đếm file thay đổi.
+
+[Xem trạng thái repo và số thay đổi](docs/repository-status.png) · [Xem branch có thay đổi](docs/branch-status.png).
 
 **`main` và `master` luôn là nhánh được bảo vệ (read only)**: chỉ xem và pull fast-forward; không được chọn làm nguồn hoặc đích merge. Vì vậy không có thao tác `main → dev` hay `master → dev`. Hai nhánh vẫn hiển thị bình thường với tên và nút chọn màu vàng, không thêm nhãn `PROTECTED`. Space, click và chọn tất cả đều bỏ qua chúng. Branch/commit/diff vẫn xem bình thường. Push chỉ gửi nhánh không được bảo vệ sau preview và xác nhận; cả nhánh local lẫn đích remote đều được kiểm tra. Cấu hình cũ và preview cũ cũng được kiểm tra lại trước khi merge.
 
@@ -127,6 +131,8 @@ Ví dụ trong **Branch**, nhấn `b` mở ô nhập tên branch mới, kèm rep
 - Dialog xác nhận có nút chính và **Hủy**, mặc định chọn Hủy. `←`/`→` hoặc Tab chọn nút, Enter thực hiện nút đang chọn; `y` xác nhận trực tiếp. Click nút để thao tác bằng chuột.
 - `Esc`, chuột phải hoặc nút `×` hủy/đóng dialog. `Ctrl+C` thoát ứng dụng và chờ tác vụ Git đang chạy như bình thường.
 - Trong menu: click một dòng để chọn, Enter/nút **Chọn** hoặc nhấp đúp để thực hiện. `↑↓`, PageUp/PageDown và cuộn chuột xem nội dung dài.
+
+Danh sách dialog giữ nguyên vị trí cho đến khi lựa chọn chạm mép khung; vùng click cập nhật theo nội dung cuộn. Nền được giữ yên trong lúc nhập/chọn và làm mới khi đóng dialog. Preview dài tái sử dụng kết quả ngắt dòng; phím nhập và đổi focus được ưu tiên so với cập nhật worker/log. [Ảnh menu đang cuộn](docs/dialog-menu.png).
 
 Merge repo/các repo đã chọn/tất cả repo đều mở [dialog xác nhận merge](docs/dialog-merge.png), hiển thị nhánh nguồn và đích, ví dụ `dev`. Chỉ nút **Merge** hoặc `y` mới thực hiện merge; bước fetch/sync trước preview vẫn hoạt động theo luồng mô tả bên dưới.
 
@@ -420,6 +426,14 @@ npm run package:smoke
 ```
 
 `npm run generate` sinh lại schema và cheatsheet từ định nghĩa ứng dụng. `npm run build` tạo JavaScript phân phối; không cần build khi chạy mã nguồn. `npm run benchmark -- --out docs/benchmark.md` đo Branch/render/worker trên repo tổng hợp; xem [số đo và môi trường](docs/benchmark.md). Có thể dùng `node --cpu-prof src/cli.ts --color` để profile phiên riêng.
+
+`npm run benchmark:tui` đo Esc trên cả năm màn hình, từ lúc gửi phím tới frame TUI nhận được. [Kết quả đo](docs/tui-performance.md): trung vị giảm từ khoảng 512 ms xuống 45 ms trên máy Windows thử nghiệm. Giao diện gộp thông báo vẽ trùng, chỉ ghi các dòng thay đổi và chờ terminal nhận tiếp dữ liệu khi bộ đệm đầy. Không đọc Git khi chỉ đổi focus/quay lại.
+
+Thêm `-- --dialogs` để đo nhập liệu/menu/preview và số byte ANSI. Bản 1.0.6 cập nhật vùng ký tự thay đổi, gộp thông báo nền theo nhịp 16 ms và ưu tiên thao tác người dùng. Trên máy thử, gõ trong dialog giảm khoảng 75% thời gian tới frame; một phím thêm ký tự gửi 163 thay cho 579 byte có màu. Xem phương pháp và giới hạn trong [báo cáo hiệu năng](docs/tui-performance.md).
+
+Bản 1.0.7 giữ danh sách Workspace/Branch/Logs đứng yên khi con trỏ còn trong vùng nhìn thấy; chỉ cuộn ở mép, giữ đúng lựa chọn khi click. Tái sử dụng dữ liệu đã nhóm/lọc cho TUI; đọc HEAD và số file trong một lệnh status, gom kiểm tra đường dẫn operation và ưu tiên job độc lập. `npm run benchmark:processing` đo Git và dựng màn hình trên repo 1.001 branch; `npm run benchmark:tui -- --navigation --branches 1000` đo phím và menu qua CLI thật. Xem [số đo trước/sau và cách lặp lại](docs/processing-performance.md), [ảnh cuộn Branch](docs/branch-scroll.png).
+
+Esc đơn chờ 35 ms trên terminal local, 200 ms khi phát hiện SSH; mã CSI/SS3 đang ghép vẫn có thời gian chờ 500 ms riêng để tránh tách mã phím thành ký tự số. Có thể đặt `KAPYGIT_ESCAPE_TIMEOUT_MS` (1–2000 ms) cho kết nối SSH chậm hoặc terminal đặc biệt, ví dụ `$env:KAPYGIT_ESCAPE_TIMEOUT_MS = '300'` trong PowerShell hoặc `KAPYGIT_ESCAPE_TIMEOUT_MS=300 kapygit` trên Linux.
 
 CI cấu hình Windows/Linux với Node 22.18/24 và job Git 2.38.2; workflow đóng gói chỉ tạo artifact sau kiểm tra, không tự publish. E2E gửi phím/chuột vào tiến trình CLI, chờ busy/idle rồi kiểm tra cả màn hình và trạng thái Git, gồm hủy xác nhận và chuyển tab khi job đang chạy.
 

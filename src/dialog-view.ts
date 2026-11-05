@@ -1,4 +1,4 @@
-import {color as c, fit, plain, safe, surface, viewport, width, wrapText} from './screen.ts';
+import {canvas, charWidth, color as c, fit, plain, safe, surface, width, wrapText} from './screen.ts';
 import type {MouseMap} from './mouse.ts';
 
 export interface DialogModel {
@@ -27,10 +27,45 @@ export interface DialogEvents {
 }
 export interface DialogLayout {lines: string[]; x: number; y: number; width: number; height: number; visibleRows: number; offset: number}
 
+/** One active dialog retains only its backdrop, wrapped preview and menu viewport. */
+export class DialogCache {
+  private background: string[] = [];
+  private backgroundKey = '';
+  private backdrop = {lines: [] as string[], left: [] as string[], right: [] as string[]};
+  private source: string[] = [];
+  private inner = 0;
+  private wrapped: string[] = [];
+  private items?: DialogModel['items'];
+  private query?: string;
+  private start = 0;
+  backgroundRows(background: string[], size: number, height: number, x: number, dialogWidth: number) {
+    const key = `${size}:${height}:${x}:${dialogWidth}:${canvas}`;
+    if (key !== this.backgroundKey || background.length !== this.background.length || background.some((line, index) => line !== this.background[index])) {
+      this.backgroundKey = key; this.background = background.slice();
+      const base = Array.from({length: height}, (_, index) => fit(plain(background[index] || ''), size));
+      this.backdrop = {lines: base.map(c.dim), left: base.map(line => c.dim(cells(line, 0, x))), right: base.map(line => c.dim(cells(line, x + dialogWidth, size)))};
+    }
+    return this.backdrop;
+  }
+  wrap(lines: string[], inner: number): string[] {
+    if (inner !== this.inner || lines.length !== this.source.length || lines.some((line, index) => line !== this.source[index])) {
+      this.inner = inner; this.source = lines.slice();
+      this.wrapped = lines.flatMap(line => line.split('\n').flatMap(part => wrapText(part, inner, 10_000)));
+    }
+    return this.wrapped;
+  }
+  menuStart(items: NonNullable<DialogModel['items']>, query: string | undefined, selected: number, count: number): number {
+    if (items !== this.items || query !== this.query) { this.items = items; this.query = query; this.start = 0; }
+    this.start = Math.max(0, Math.min(this.start, items.length - count, selected));
+    if (selected >= this.start + count) this.start = selected - count + 1;
+    return this.start;
+  }
+}
+
 function cells(value: string, start: number, end: number): string {
   let column = 0, result = '';
   for (const char of plain(value)) {
-    const next = column + width(char);
+    const next = column + charWidth(char);
     if (column >= start && next <= end) result += char;
     else if (next > start && column < end) result += ' '.repeat(Math.min(next, end) - Math.max(column, start));
     column = next;
@@ -41,14 +76,15 @@ function cells(value: string, start: number, end: number): string {
 
 function inputText(value: string, cursor: number, size: number, focused: boolean): string {
   const chars = [...safe(value)], caret = Math.max(0, Math.min(chars.length, cursor));
-  let start = caret;
-  while (start > 0 && width(chars.slice(start - 1, caret).join('')) < size - 4) start--;
-  const before = chars.slice(start, caret).join(''), after = chars.slice(caret).join('');
+  let start = caret, used = 0, end = caret, afterWidth = 0;
+  while (start > 0 && used + charWidth(chars[start - 1]!) < size - 4) used += charWidth(chars[--start]!);
+  while (end < chars.length && afterWidth <= size) afterWidth += charWidth(chars[end++]!);
+  const before = chars.slice(start, caret).join(''), after = chars.slice(caret, end).join('');
   return fit(`${start ? '‹' : ' '}${before}${focused ? c.bold(c.cyan('|')) : ''}${after}`, size);
 }
 
 /** A centered modal owns its mouse map; the page behind it cannot receive clicks. */
-export function renderDialog(background: string[], size: number, height: number, model: DialogModel, mouse?: MouseMap, events?: DialogEvents): DialogLayout {
+export function renderDialog(background: string[], size: number, height: number, model: DialogModel, mouse?: MouseMap, events?: DialogEvents, cache = new DialogCache()): DialogLayout {
   const dialogWidth = Math.min(84, size - 6), inner = dialogWidth - 6, maxHeight = Math.max(12, height - 4);
   const kind = {input: 'NHẬP THÔNG TIN', confirm: 'XÁC NHẬN THAO TÁC', menu: 'CHỌN THAO TÁC', message: 'THÔNG BÁO'}[model.kind];
   const accent = model.danger ? c.red : model.kind === 'confirm' ? c.yellow : c.cyan;
@@ -68,14 +104,15 @@ export function renderDialog(background: string[], size: number, height: number,
     listRow = intro.length + content.length;
     visibleRows = Math.max(1, Math.min(10, maxHeight - intro.length - content.length - 6));
     const items = model.items || [], selection = Math.max(0, Math.min(items.length - 1, model.selected || 0));
-    const shown = viewport(items, selection, visibleRows); listStart = shown[0]?.index || 0;
+    listStart = cache.menuStart(items, model.query, selection, visibleRows);
+    const shown = items.slice(listStart, listStart + visibleRows).map((item, index) => ({item, index: listStart + index}));
     content.push(...shown.map(({item, index}) => index === selection ? surface(fit(` › ${safe(item.label)}`, inner), 24) : fit(`   ${safe(item.label)}`, inner)));
     if (!items.length) content.push(c.muted('Không có mục phù hợp.'));
     while (content.length < 1 + visibleRows) content.push('');
     content.push(c.dim(`${items.length ? selection + 1 : 0}/${items.length} mục`));
   } else {
     content.push('');
-    const lines = (model.lines || []).flatMap(line => line.split('\n').flatMap(part => wrapText(part, inner, 10_000)));
+    const lines = cache.wrap(model.lines || [], inner);
     visibleRows = Math.max(1, Math.min(14, maxHeight - intro.length - 7));
     offset = Math.max(0, Math.min(model.offset || 0, Math.max(0, lines.length - visibleRows)));
     content.push(...lines.slice(offset, offset + visibleRows).map(line => /(?:→|Branch:|Nhánh đích|Target:)/i.test(line) ? c.bold(c.cyan(line)) : safe(line)));
@@ -92,10 +129,9 @@ export function renderDialog(background: string[], size: number, height: number,
   const body = [...intro, ...content, '', c.edge('─'.repeat(inner)), buttonRow, c.dim(hint)];
   const dialogHeight = body.length + 2, x = Math.floor((size - dialogWidth) / 2), y = Math.max(0, Math.floor((height - dialogHeight) / 2));
   const rows = [accent(`╭${'─'.repeat(dialogWidth - 2)}╮`), ...body.map(line => accent('│') + surface('  ' + fit(line, inner) + '  ', 235) + accent('│')), accent(`╰${'─'.repeat(dialogWidth - 2)}╯`)];
-  const lines = Array.from({length: height}, (_, index) => c.dim(fit(plain(background[index] || ''), size)));
+  const backdrop = cache.backgroundRows(background, size, height, x, dialogWidth), lines = backdrop.lines.slice();
   for (let row = 0; row < rows.length && y + row < height; row++) {
-    const base = fit(plain(background[y + row] || ''), size);
-    lines[y + row] = c.dim(cells(base, 0, x)) + rows[row]! + c.dim(cells(base, x + dialogWidth, size));
+    lines[y + row] = backdrop.left[y + row] + rows[row]! + backdrop.right[y + row];
   }
   if (mouse && events) {
     mouse.add(0, 0, size, height, () => {}, () => {});
@@ -115,8 +151,7 @@ export function renderDialog(background: string[], size: number, height: number,
   if (row) {
     const content = body[0] || '';
     const close = fit(content, inner - 3) + c.muted(' × ');
-    const base = fit(plain(background[closeRow] || ''), size);
-    lines[closeRow] = c.dim(cells(base, 0, x)) + accent('│') + surface('  ' + close + '  ', 235) + accent('│') + c.dim(cells(base, x + dialogWidth, size));
+    lines[closeRow] = backdrop.left[closeRow] + accent('│') + surface('  ' + close + '  ', 235) + accent('│') + backdrop.right[closeRow];
   }
   return {lines, x, y, width: dialogWidth, height: dialogHeight, visibleRows, offset};
 }

@@ -5,7 +5,7 @@ import {spawn} from 'node:child_process';
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {tmpdir} from 'node:os';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import {git} from '../src/git.ts';
 
 interface Frame {type: string; busy: boolean; view: string; page: string; prompt?: string; confirm?: boolean; lines: string[]; dialog?: {kind: string; x: number; y: number; width: number; height: number; focus: number}; selection: {repo: number; branch: number; pane: number; worker?: number; workerJob?: string; graphBranch?: number; graphFocus?: number; horizontal?: number; commitFocus?: number; commitFile?: number; log: number; settings?: number; identity?: number; scope?: string; inspectFocus?: number; inspectOffset?: number; menu?: number}}
@@ -14,6 +14,50 @@ function click(frame: Frame, text: string): string {
   assert(row >= 0, `Missing button ${text}`);
   return `\x1b[<0;${frame.lines[row]!.indexOf(text) + 2};${row + 1}M`;
 }
+
+test('long Workspace and Branch lists keep their scroll position and select the visible row with the mouse', async t => {
+  const app = await driver(t);
+  const sha = await git(app.root, ['rev-parse', 'HEAD']);
+  const input = Array.from({length: 30}, (_, index) => `update refs/heads/topic/${String(index).padStart(3, '0')} ${sha}\n`).join('');
+  await git(app.root, ['update-ref', '--stdin'], 30_000, 1_000_000, 'error', {input});
+  const firstTopic = (frame: Frame) => frame.lines.flatMap(line => [...line.matchAll(/topic\/\d{3}/g)].map(match => match[0]))[0]!;
+  await app.send('r', frame => frame.view === 'workspace' && frame.lines.some(line => line.includes('topic/000')));
+  await app.send('\x1b[C', frame => frame.selection.pane === 1);
+  const bottom = await app.send('\x1b[F', frame => frame.selection.branch === 30);
+  const anchor = firstTopic(bottom); assert(anchor);
+  const moved = await app.send('\x1b[A', frame => frame.selection.branch === 29);
+  assert.equal(firstTopic(moved), anchor);
+  await app.send(click(moved, anchor), frame => frame.selection.branch === Number(anchor.slice(-3)) + 1);
+  await app.send('2', frame => frame.view === 'graph');
+  const graph = await app.send('\x1b[F', frame => frame.selection.graphBranch === 32);
+  const graphAnchor = firstTopic(graph); assert(graphAnchor);
+  const graphMoved = await app.send('\x1b[A', frame => frame.selection.graphBranch === 31);
+  assert.equal(firstTopic(graphMoved), graphAnchor);
+  await app.send(click(graphMoved, graphAnchor), frame => frame.selection.graphBranch === Number(graphAnchor.slice(-3)) + 3);
+  await app.send('\t\x1b[27u', frame => frame.view === 'graph' && frame.selection.graphFocus === 0);
+});
+
+test('cached dialogs refresh fields and confirmations without losing Branch context or accepting on Cancel', async t => {
+  const app = await driver(t, 74, 26);
+  await app.send('2', frame => frame.view === 'graph');
+  await app.send('b', frame => frame.prompt === 'branch-name');
+  await app.send('feature/' + 'a'.repeat(500), frame => frame.prompt === 'branch-name');
+  await app.send('\x1b[H\x1b[C\x1b[F\x7f', frame => frame.prompt === 'branch-name');
+  const edited = await app.send('\x15feature/cached-one', frame => frame.prompt === 'branch-name' && frame.lines.some(line => line.includes('feature/cached-one|')));
+  const outside = edited.lines.filter((_, index) => index < edited.dialog!.y || index >= edited.dialog!.y + edited.dialog!.height);
+  const focused = await app.send('\t', frame => frame.dialog?.focus === 1);
+  assert.deepEqual(focused.lines.filter((_, index) => index < focused.dialog!.y || index >= focused.dialog!.y + focused.dialog!.height), outside);
+  await app.send('\r', frame => !!frame.confirm && frame.lines.some(line => line.includes('feature/cached-one')));
+  await app.send('\r', frame => frame.view === 'graph' && !frame.confirm);
+  assert.equal(await git(app.root, ['branch', '--list', 'feature/cached-one']), '');
+  await app.send('b', frame => frame.prompt === 'branch-name');
+  const next = await app.send('feature/cached-two\r', frame => !!frame.confirm && frame.lines.some(line => line.includes('feature/cached-two')));
+  assert(!next.lines.some(line => line.includes('feature/cached-one')));
+  await app.send(click(next, 'Esc · Hủy'), frame => frame.view === 'graph' && !frame.confirm);
+  await app.send('5', frame => frame.view === 'settings');
+  await app.send('w', frame => frame.prompt === 'worker-count' && frame.page === 'settings');
+  await app.send('\x1b[<2;6;6M', frame => frame.view === 'settings' && !frame.prompt);
+});
 async function driver(t: TestContext, cols = 110, rows = 36, env: NodeJS.ProcessEnv = {}, keybindings?: Record<string, string>, repoCount = 1, options: {askPushAfterMergeAll?: boolean; autoSelectNewBranches?: boolean} = {}) {
   const directory = await mkdtemp(path.join(tmpdir(), 'kapygit tui-'));
   const root = path.join(directory, 'repo with spaces'), config = path.join(directory, 'config.json');
@@ -495,7 +539,7 @@ test('Workspace activates Repo overview and returns to the selected repo at comp
     await app.send('\r', frame => frame.view === 'dialog' && frame.lines.some(line => line.includes('REPO · Second App')));
     await app.send('\x1b[27u', frame => frame.view === 'workspace' && frame.selection.pane === 2);
     const repoList = await app.send('\x1b[27u', frame => frame.selection.pane === 0 && frame.selection.repo === 1);
-    const repoRow = repoList.lines.findIndex(line => line.includes('○  Second App'));
+    const repoRow = repoList.lines.findIndex(line => line.includes('○  ● Second App'));
     assert(repoRow >= 0);
     const repoClick = `\x1b[<0;${repoList.lines[repoRow]!.indexOf('Second App') + 2};${repoRow + 1}M`;
     await app.send(repoClick, frame => frame.selection.pane === 0);
@@ -729,5 +773,65 @@ test('Branch commit stays available in the Git Graph pane and commits staged fil
   await app.send('y', frame => frame.view === 'inspect' && !frame.confirm);
   assert.equal(await git(app.root, ['log', '-1', '--format=%s']), 'Commit from Git Graph');
   await app.send('\x1b[27u', frame => frame.view === 'graph');
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
+test('Workspace and Branch show the same changed-file total and clear it after committing', async t => {
+  const app = await driver(t);
+  await git(app.root, ['mv', 'a.txt', 'renamed.txt']);
+  await writeFile(path.join(app.root, 'one.txt'), 'one\n');
+  await writeFile(path.join(app.root, 'hai 日本語.txt'), 'two\n');
+  const workspace = await app.send('r', frame => frame.view === 'workspace');
+  const repo = workspace.lines.find(line => line.includes('>') && line.includes('repo with spaces'));
+  assert(repo && /3\s*│/.test(repo));
+  assert(!workspace.lines.some(line => /\[(?:OK|MOD|ERR|CACHE|\.\.\.)\]/.test(line)));
+  const branch = await app.send('2', frame => frame.view === 'graph');
+  assert(branch.lines.some(line => line.includes('REPO 1/1') && /\s3\s/.test(line)));
+  await git(app.root, ['add', '-A']); await git(app.root, ['commit', '-m', 'Save changed files']);
+  const clean = await app.send('r', frame => frame.view === 'graph');
+  assert(clean.lines.some(line => line.includes('REPO 1/1') && /\s0\s/.test(line)));
+  const back = await app.send('1', frame => frame.view === 'workspace');
+  assert(back.lines.some(line => line.includes('>') && line.includes('repo with spaces') && /0\s*│/.test(line)));
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
+test('coalesced keyboard bursts preserve navigation and a newly opened dialog owns mouse input immediately', async t => {
+  const app = await driver(t);
+  await app.send('2', frame => frame.view === 'graph');
+  const start = app.frames.length;
+  await app.send('jk'.repeat(50), frame => frame.view === 'graph' && frame.selection.graphBranch === 0);
+  assert(app.frames.length - start < 10);
+  await app.send('b\x1b[<0;3;2M', frame => frame.prompt === 'branch-name' && frame.page === 'graph');
+  await app.send('feature/coalesced\r', frame => !!frame.confirm);
+  await app.send('\x1b', frame => frame.view === 'graph' && !frame.confirm);
+  await app.send('\t\x1b[<2;6;6M', frame => frame.view === 'graph' && frame.selection.graphFocus === 0);
+  await app.send('\t\r', frame => frame.view === 'commit');
+  await app.send('\t', frame => frame.selection.commitFocus === 1);
+  await app.send('\x1b\x1b', frame => frame.view === 'graph');
+  assert.equal(await git(app.root, ['branch', '--list', 'feature/coalesced']), '');
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
+test('a blocked terminal resumes painting the latest state after drain without blocking keyboard input', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'kapygit-output-'));
+  t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
+  const preload = path.join(root, 'delayed-output.mjs');
+  await writeFile(preload, `import {isMainThread} from 'node:worker_threads';
+if (isMainThread) {
+  const write = process.stdout.write; let delayed = false;
+  process.stdout.write = function(data, ...args) {
+    const accepted = write.call(this, data, ...args);
+    if (!delayed && typeof data === 'string' && data.startsWith('{') && data.includes('frame')) {
+      delayed = true; setTimeout(() => this.emit('drain'), 80); return false;
+    }
+    return accepted;
+  };
+}
+`);
+  const app = await driver(t, 74, 26, {NODE_OPTIONS: '--import=' + pathToFileURL(preload).href});
+  await app.send('2', frame => frame.view === 'graph');
+  await app.send('b', frame => frame.prompt === 'branch-name');
+  await app.send('\x1b[<2;6;6M', frame => frame.view === 'graph' && !frame.prompt);
+  await app.send('1', frame => frame.view === 'workspace');
   app.quit(); assert.equal(await app.exit, 0);
 });

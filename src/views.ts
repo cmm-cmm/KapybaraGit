@@ -1,4 +1,4 @@
-import {align, color as c, fit, joinColumns, keycap, panel, safe, surface, viewport, width} from './screen.ts';
+import {align, color as c, fit, formatTime, joinColumns, keycap, panel, safe, surface, viewport, width} from './screen.ts';
 import type {WorkerStatus, Job} from './pool.ts';
 import type {LogEntry} from './journal.ts';
 import type {Branch, RepoStatus} from './git.ts';
@@ -56,10 +56,16 @@ export function selectionIndicator(checked: boolean): string {
   return surface(checked ? c.bold(c.green(' ● ')) : c.muted(' ○ '), checked ? 22 : 238);
 }
 
+export interface RepositoryIndicator {dirty?: number; operation?: string; branches?: readonly {ahead: number; behind: number}[]}
+export function repositoryState(snapshot: RepositoryIndicator | undefined, error = false, cached = false) {
+  const pending = snapshot?.dirty || snapshot?.branches?.some(branch => branch.ahead || branch.behind);
+  const tint = error ? c.red : cached ? c.muted : snapshot?.operation ? c.red : snapshot?.dirty === undefined ? c.muted : pending ? c.yellow : c.green;
+  return {tint, count: snapshot?.dirty === undefined ? '—' : String(snapshot.dirty)};
+}
 export function repositoryRows(name: string, checked: boolean, cursor: boolean, active: boolean, snapshot: RepoStatus | undefined, error: boolean, connection: {text: string; color: (s: string) => string}, size: number, expanded: boolean, cached = false): string[] {
-  const status = error ? c.red('[ERR]') : cached ? c.muted('[CACHE]') : snapshot?.operation ? c.red('[ERR]') : !snapshot ? c.muted('[...]') : snapshot.dirty ? c.yellow('[MOD]') : c.green('[OK]');
-  const prefix = `${cursor ? '>' : ' '} ${selectionIndicator(checked)} `;
-  const line = prefix + align(safe(name), status, size - width(prefix));
+  const {tint, count} = repositoryState(snapshot, error, cached);
+  const prefix = `${cursor ? '>' : ' '} ${selectionIndicator(checked)} ${tint('●')} `;
+  const line = prefix + align(safe(name), tint(count), size - width(prefix));
   const result = [active ? surface(line, 24) : line];
   if (expanded) {
     const detail = error ? 'không đọc được repo' : snapshot?.operation || (!snapshot ? 'đang đọc trạng thái' : snapshot.dirty ? `${snapshot.dirty} thay đổi` : snapshot.branch);
@@ -68,12 +74,18 @@ export function repositoryRows(name: string, checked: boolean, cursor: boolean, 
   return result;
 }
 
-export function branchRow(branch: Branch, checked: boolean, cursor: boolean, active: boolean, size: number, protectedBranches: readonly string[] = []): string {
+export function branchLabel(name: string, branch: Pick<Branch, 'current' | 'ahead' | 'behind'>, dirty: number, protectedBranch: boolean, tint: (text: string) => string = value => value, different = false): string {
+  const changed = different || branch.ahead > 0 || branch.behind > 0 || branch.current && dirty > 0;
+  const text = (protectedBranch ? c.yellow : changed ? c.red : tint)(safe(name));
+  return changed ? c.bold(text) : text;
+}
+
+export function branchRow(branch: Branch, checked: boolean, cursor: boolean, active: boolean, size: number, protectedBranches: readonly string[] = [], dirty = 0): string {
   const protectedBranch = isProtectedBranch(branch.name, protectedBranches);
   const indicator = protectedBranch ? surface(c.yellow(' ○ '), 238) : selectionIndicator(checked);
   const prefix = `${cursor ? '>' : ' '} ${indicator} ${branch.current ? c.cyan('*') : ' '} `;
   const status = branch.upstream ? `${c.green('↑' + branch.ahead)} ${c.yellow('↓' + branch.behind)}` : c.dim('local');
-  const row = prefix + align(protectedBranch ? c.yellow(safe(branch.name)) : safe(branch.name), status, size - width(prefix));
+  const row = prefix + align(branchLabel(branch.name, branch, dirty, protectedBranch), status, size - width(prefix));
   return active ? surface(row, 24) : row;
 }
 
@@ -103,7 +115,7 @@ export function header(size: number, compact: boolean, state: {page: Page; repos
 
 export function activity(entries: LogEntry[], size: number, height: number, label: (root: string) => string, error: string): string[] {
   const rows = entries.slice(-(height - 3)).map(entry => {
-    const time = new Date(entry.timestamp).toLocaleTimeString('vi-VN', {hour12: false});
+    const time = formatTime(new Date(entry.timestamp));
     const severity = entry.level === 'error' ? c.red : entry.level === 'success' ? c.green : c.blue;
     const icon = entry.level === 'error' ? '!' : entry.level === 'success' ? '✓' : '·';
     const repo = entry.repo ? label(entry.repo) : 'system';

@@ -1,15 +1,18 @@
 import type {GraphBranch, GraphCommit, GraphData, GraphRow} from './git-graph.ts';
 import {isProtectedBranch} from './git.ts';
-import {color as c, fit, joinColumns, keycap, panel, panelWidth, plain, safe, stackPanels, surface, viewport, width} from './screen.ts';
+import {align, color as c, fit, joinColumns, keycap, ListViewport, panel, panelWidth, plain, safe, stackPanels, surface, width} from './screen.ts';
 import type {MouseMap} from './mouse.ts';
+import {branchLabel, repositoryState} from './views.ts';
+import type {RepositoryIndicator} from './views.ts';
 
 interface BranchOption {ref?: string; name: string; branch?: GraphBranch; refs?: string[]; remotes?: GraphBranch[]}
-export function renderRepoSwitcher(name: string, index: number, total: number, size: number, mouse?: MouseMap): string {
+export function renderRepoSwitcher(name: string, index: number, total: number, size: number, mouse?: MouseMap, snapshot?: RepositoryIndicator): string {
   const previous = index > 0 ? keycap('[', 'trước') : c.dim(' [ trước ');
   const next = index >= 0 && index < total - 1 ? keycap(']', 'sau') : c.dim(' ] sau ');
   const picker = keycap('e', 'chọn repo');
   const middleSize = Math.max(1, size - width(previous) - width(picker) - width(next) - 6);
-  const middle = fit(c.bold(c.cyan(`REPO ${Math.max(0, index + 1)}/${total}`)) + ' · ' + safe(name), middleSize);
+  const {tint, count} = repositoryState(snapshot);
+  const middle = align(c.bold(c.cyan(`REPO ${Math.max(0, index + 1)}/${total}`)) + ' · ' + tint('●') + ' ' + safe(name), tint(count), middleSize);
   mouse?.add(0, 0, width(previous), 1, () => index > 0 ? mouse.key('[') : undefined);
   mouse?.add(width(previous) + 2, 0, middleSize, 1, () => mouse.key('e'));
   const pickerX = width(previous) + middleSize + 4;
@@ -27,10 +30,20 @@ export class GraphBrowser {
   commitQuery = '';
   branchMode: 'all' | 'local' | 'remote' = 'all';
   notice = '';
+  readonly branchViewport = new ListViewport();
+  readonly graphViewport = new ListViewport();
+  private optionCache?: BranchOption[];
+  private optionKey = '';
+  private optionBranches: (GraphBranch & {source: GraphBranch})[] = [];
 
   constructor(data: GraphData) { this.data = data; }
   get options(): BranchOption[] {
     const query = this.branchQuery.toLocaleLowerCase();
+    const key = `${this.branchMode}\0${query}\0${this.data.ref || ''}`;
+    if (this.optionCache && key === this.optionKey && this.optionBranches.length === this.data.branches.length && this.optionBranches.every((before, index) => {
+      const branch = this.data.branches[index]!;
+      return before.source === branch && before.ref === branch.ref && before.name === branch.name && before.kind === branch.kind && before.sha === branch.sha && before.upstream === branch.upstream && before.remote === branch.remote;
+    })) return this.optionCache;
     const grouped = new Map<string, GraphBranch[]>(), hidden = new Set<string>();
     if (this.branchMode === 'all') {
       const remotes = this.data.branches.filter(branch => branch.kind === 'remote');
@@ -59,7 +72,9 @@ export class GraphBrowser {
       const ref = this.data.ref && refs.includes(this.data.ref) ? this.data.ref : branch.ref;
       return [{ref, name: branch.name, branch, refs, remotes}];
     });
-    return [{name: 'Tất cả branch'}, ...options];
+    this.optionKey = key;
+    this.optionBranches = this.data.branches.map(branch => ({...branch, source: branch}));
+    return this.optionCache = [{name: 'Tất cả branch'}, ...options];
   }
   get selectedBranch(): BranchOption { return this.options[this.branchCursor] || this.options[0]!; }
   get selectedCommit(): GraphCommit | undefined { return this.data.commits[this.commitCursor]; }
@@ -122,25 +137,25 @@ function topology(prefix: string, commit: GraphCommit | undefined, head: boolean
   }).join('');
 }
 
-function tagNames(commit: GraphCommit, data: GraphData): string[] {
-  if (data.tags) return data.tags.filter(tag => tag.sha === commit.sha).map(tag => tag.name);
+interface Decorations {branches: Map<string, {locals: string[]; remote?: string}>; tags: Map<string, string[]>}
+function tagNames(commit: GraphCommit, data: GraphData, decorations: Decorations): string[] {
+  if (data.tags) return decorations.tags.get(commit.sha) || [];
   return [...commit.decorations.matchAll(/(?:^|, )tag: ([^,]+)/g)].map(match => match[1]!);
 }
 
-function badges(commit: GraphCommit, data: GraphData): string {
-  const locals = data.branches.filter(b => b.sha === commit.sha && b.kind === 'local');
-  const remote = data.branches.find(b => b.sha === commit.sha && b.kind === 'remote');
-  const names = [...(commit.sha === data.headSha ? ['HEAD'] : []), ...locals.slice(0, 2).map(b => b.name),
-    ...(!locals.length && remote ? [remote.name] : [])];
-  const tags = tagNames(commit, data);
+function badges(commit: GraphCommit, data: GraphData, decorations: Decorations): string {
+  const branches = decorations.branches.get(commit.sha);
+  const names = [...(commit.sha === data.headSha ? ['HEAD'] : []), ...(branches?.locals || []),
+    ...(!branches?.locals.length && branches?.remote ? [branches.remote] : [])];
+  const tags = tagNames(commit, data, decorations);
   return (tags.length ? c.yellow(`[${tags.map(tag => `tag:${safe(tag)}`).join(' · ')}]`) + ' ' : '') + (names.length ? c.violet(`[${names.map(safe).join(' · ')}]`) + ' ' : '');
 }
 
-function graphLine(row: GraphRow, data: GraphData, commits: Map<string, GraphCommit>, horizontal: number): string {
+function graphLine(row: GraphRow, data: GraphData, commits: Map<string, GraphCommit>, horizontal: number, decorations: Decorations): string {
   const commit = row.sha ? commits.get(row.sha) : undefined;
   const prefix = topology(row.graph, commit, row.sha === data.headSha, horizontal);
   if (!commit) return prefix;
-  const metadata = `${c.green(commit.shortSha)} ${badges(commit, data)}${safe(commit.subject)} ${c.dim(`· ${safe(commit.author)} · ${commit.date.slice(0, 10)}`)}`;
+  const metadata = `${c.green(commit.shortSha)} ${badges(commit, data, decorations)}${safe(commit.subject)} ${c.dim(`· ${safe(commit.author)} · ${commit.date.slice(0, 10)}`)}`;
   // Horizontal scrolling skips graph lanes first, then the readable metadata.
   const skip = Math.max(0, horizontal - row.graph.length);
   if (!skip) return prefix + metadata;
@@ -152,8 +167,26 @@ export function renderGraph(browser: GraphBrowser, size: number, height: number,
   const leftSize = panelWidth(size, .29, 23, 36), rightSize = size - leftSize - 1;
   const infoHeight = height >= 15 ? 6 : 0;
   const timelineHeight = height - (infoHeight ? infoHeight - 1 : 0);
-  browser.branchCursor = Math.max(0, Math.min(browser.branchCursor, browser.options.length - 1));
-  const options = viewport(browser.options, browser.branchCursor, Math.max(1, height - 6));
+  const allOptions = browser.options;
+  const decorations: Decorations = {branches: new Map(), tags: new Map()};
+  for (const tag of data.tags || []) {
+    const names = decorations.tags.get(tag.sha) || []; names.push(tag.name); decorations.tags.set(tag.sha, names);
+  }
+  const localByName = new Map<string, GraphBranch>(), remoteByName = new Map<string, GraphBranch>();
+  const localByUpstream = new Map<string, GraphBranch>(), remotesByShortName = new Map<string, GraphBranch[]>();
+  for (const branch of data.branches) {
+    const badge = decorations.branches.get(branch.sha) || {locals: []};
+    if (branch.kind === 'local' && badge.locals.length < 2) badge.locals.push(branch.name);
+    else if (branch.kind === 'remote' && !badge.remote) badge.remote = branch.name;
+    decorations.branches.set(branch.sha, badge);
+    if (branch.kind === 'local') { localByName.set(branch.name, branch); if (branch.upstream) localByUpstream.set(branch.upstream, branch); }
+    else {
+      remoteByName.set(branch.name, branch);
+      if (branch.remote) { const name = branch.name.slice(branch.remote.length + 1); remotesByShortName.set(name, [...(remotesByShortName.get(name) || []), branch]); }
+    }
+  }
+  browser.branchCursor = Math.max(0, Math.min(browser.branchCursor, allOptions.length - 1));
+  const options = browser.branchViewport.show(allOptions, browser.branchCursor, Math.max(1, height - 6));
   mouse?.add(0, 0, leftSize, height, () => { browser.focus = 0; }, delta => { browser.focus = 0; browser.move(delta * 3); });
   mouse?.add(leftSize + 1, 0, rightSize, height, () => { browser.focus = 1; }, delta => { browser.focus = 1; browser.move(delta * 3); });
   const branchRows = options.map(({item, index}, row) => {
@@ -167,25 +200,29 @@ export function renderGraph(browser: GraphBrowser, size: number, height: number,
     const head = item.branch?.current ? c.bold(c.red(' HEAD')) : '';
     const name = item.branch?.kind === 'remote' && item.branch.remote ? item.name.slice(item.branch.remote.length + 1) : item.name;
     const tint = item.branch && isProtectedBranch(name, protectedBranches) ? c.yellow : item.remotes?.length ? c.green : item.branch?.kind === 'local' ? c.cyan : item.branch?.kind === 'remote' ? c.violet : c.muted;
-    const line = `${index === browser.branchCursor ? '›' : ' '} ${selected ? '●' : '○'} ${type} ${tint(safe(item.name))}${head}`;
+    const branch = item.branch;
+    const peer = branch?.kind === 'remote' ? localByUpstream.get(branch.name) || localByName.get(name) : branch?.upstream ? remoteByName.get(branch.upstream) : undefined;
+    const different = branch ? peer ? peer.sha !== branch.sha : branch.kind === 'local' && !branch.upstream && (remotesByShortName.get(name) || []).some(remote => remote.sha !== branch.sha) : false;
+    const text = branch ? branchLabel(item.name, branch, data.dirty || 0, isProtectedBranch(name, protectedBranches), tint, different) : tint(safe(item.name));
+    const line = `${index === browser.branchCursor ? '›' : ' '} ${selected ? '●' : '○'} ${type} ${text}${head}`;
     return index === browser.branchCursor && browser.focus === 0 ? surface(fit(line, leftSize - 4), 24) : line;
   });
   while (branchRows.length < height - 6) branchRows.push('');
-  const option = browser.selectedBranch, picked = option.branch;
+  const option = allOptions[browser.branchCursor] || allOptions[0]!, picked = option.branch;
   const remoteNames = option.remotes?.map(remote => remote.name).join(', ');
-  const branchFooter = picked ? `↑${picked.ahead} ↓${picked.behind} · ${remoteNames || picked.upstream || 'không upstream'}` : `${c.cyan('L local')} ${c.violet('R remote')} ${synchronizedMarker()} đồng nhất`;
+  const branchFooter = picked ? `↑${picked.ahead} ↓${picked.behind}${picked.current && data.dirty ? ` · ${data.dirty} thay đổi` : ''} · ${remoteNames || picked.upstream || 'không upstream'}` : `${c.cyan('L local')} ${c.violet('R remote')} ${synchronizedMarker()} đồng nhất`;
   const left = panel('BRANCHES · chọn để lọc graph', [c.muted(browser.branchQuery ? `Tìm: ${safe(browser.branchQuery)}` : `v loại: ${browser.branchMode.toUpperCase()}`),
     ...branchRows, c.dim(branchFooter), c.cyan('Enter mở · / tìm · a tất cả')], leftSize, height, browser.focus === 0);
 
   const count = Math.max(1, timelineHeight - 5);
   const commits = new Map(data.commits.map(commit => [commit.sha, commit]));
-  const rows = viewport(data.rows, browser.rowCursor, count).map(({item}, row) => {
+  const rows = browser.graphViewport.show(data.rows, browser.rowCursor, count).map(({item}, row) => {
     if (item.sha) mouse?.add(leftSize + 3, row + 3, rightSize - 4, 1, async event => {
       const focused = browser.focus === 1 && browser.selectedCommit?.sha === item.sha;
       browser.focus = 1; browser.commitCursor = data.commits.findIndex(commit => commit.sha === item.sha);
       if (event.double && focused) await mouse.key('Enter');
     });
-    const text = graphLine(item, data, commits, browser.horizontal);
+    const text = graphLine(item, data, commits, browser.horizontal, decorations);
     return item.sha && item.sha === browser.selectedCommit?.sha && browser.focus === 1 ? surface(fit(text, rightSize - 4), 24) : text;
   });
   if (!rows.length) rows.push(c.muted('Repo chưa có commit.'));
@@ -198,7 +235,7 @@ export function renderGraph(browser: GraphBrowser, size: number, height: number,
   let right = panel(`GIT GRAPH · ${safe(repoLabel)}`, [legend, ...rows, c.muted(safe(footer))], rightSize, timelineHeight, browser.focus === 1);
   if (infoHeight) {
     const commit = browser.selectedCommit;
-    const tags = commit ? tagNames(commit, data) : [];
+    const tags = commit ? tagNames(commit, data, decorations) : [];
     const preview = commit ? [c.bold(safe(commit.subject)), c.muted(`${safe(commit.author)} · ${commit.date.slice(0, 19).replace('T', ' ')}`),
       tags.length ? c.yellow(`Tags: ${tags.map(safe).join(' · ')} · t chi tiết`) : `${c.green(commit.shortSha)} ${c.dim(`· ${commit.parents.length} parent${commit.parents.length > 1 ? 's · merge' : ''}`)} ${c.violet(safe(commit.decorations))}`]
       : [c.muted('Chọn commit để xem thông tin.'), '', 'Tab chuyển sang lịch sử commit.'];

@@ -6,9 +6,22 @@ import {CommitBrowser, renderCommit} from '../src/commit-view.ts';
 import {GraphBrowser, renderGraph} from '../src/graph-view.ts';
 import {InspectBrowser, renderInspect} from '../src/inspect-view.ts';
 import {MouseMap} from '../src/mouse.ts';
-import {plain, setRendering, width} from '../src/screen.ts';
+import {ListViewport, plain, setRendering, width} from '../src/screen.ts';
 import type {CommitData} from '../src/git-graph.ts';
 import {redact} from '../src/journal.ts';
+
+test('list navigation keeps visible rows still and clamps on edge, jump, shrink and resize', () => {
+  const viewport = new ListViewport(), items = Array.from({length: 30}, (_, index) => `Row ${index}`);
+  const show = (cursor: number, count = 6, values = items) => viewport.show(values, cursor, count).map(row => row.index);
+  assert.deepEqual(show(0), [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(show(4), [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(show(6), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(show(29), [24, 25, 26, 27, 28, 29]);
+  assert.deepEqual(show(29, 10), [20, 21, 22, 23, 24, 25, 26, 27, 28, 29]);
+  assert.deepEqual(show(29, 6, items.slice(0, 2)), [0, 1]);
+  assert.deepEqual(show(0), [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(show(100, 6, []), []);
+});
 
 test('wrap diff scrolls through continuations and custom panel widths keep terminal cell boundaries', t => {
   t.after(() => setRendering());

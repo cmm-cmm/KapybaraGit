@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.0.7 · bản cài thử
+
+- Workspace, Branch và Logs chỉ cuộn khi con trỏ chạm mép; giữ hàng đứng yên khi di chuyển trong vùng đang thấy và cập nhật vùng click đúng sau cuộn/resize.
+- Tái sử dụng nhóm branch L/R khi refs/bộ lọc không đổi, lập chỉ mục nhãn branch/tag theo SHA và lọc Logs theo phiên bản journal. Tính trạng thái menu/footer một lần, bỏ vòng tìm branch và đối chiếu lựa chọn lồng nhau.
+- Đọc HEAD và số file thay đổi bằng một lệnh status porcelain v2 không ghi lại index; gom đường dẫn merge/rebase/bisect trong một lệnh. Kiểm tra cây sạch chỉ đọc dữ liệu cần thiết và vẫn kiểm tra mới trước thao tác ghi.
+- Đọc graph song song với metadata worktree/merged; hàng đợi worker quét tuyến tính, giữ thứ tự các job cùng repo và ưu tiên job độc lập. Giữ đếm commit theo lô, giới hạn output đầy đủ và bảo vệ main/master.
+- Bổ sung benchmark repo 1.001 branch/2.000 log và CLI 1.002 branch, cùng hồi quy HEAD/rename/worktree, cache thay đổi tại chỗ, phím/chuột sau cuộn và thứ tự job đọc/ghi.
+
+## 1.0.6 · bản cài thử
+
+- Dialog tái sử dụng nền đã làm mờ và nội dung preview đã ngắt dòng; nhập liệu Unicode dài chỉ tính vùng quanh con trỏ. Nền cập nhật lại khi đóng dialog, đổi kích thước/theme hoặc trạng thái tác vụ.
+- Danh sách trong dialog giữ vị trí khi di chuyển, chỉ cuộn lúc chạm mép; vùng click bám đúng mục đang hiển thị, đổi tìm kiếm tự điều chỉnh viewport.
+- Terminal cập nhật vùng ký tự thay đổi và khôi phục màu/nền/in đậm; Unicode kết hợp, emoji hoặc kiểu ANSI chưa hỗ trợ dùng cách vẽ nguyên dòng an toàn.
+- Gộp cập nhật worker/log theo nhịp 16 ms, ưu tiên phím/chuột/resize; giữ xử lý backpressure và xác nhận/Hủy mặc định. Bổ sung benchmark dialog và kiểm thử cache, màu, Unicode, cuộn chuột, nhập nhanh và xác nhận liên tiếp.
+
+## 1.0.5 · bản cài thử
+
+- Repo dùng chấm màu trước tên và số file thay đổi ở cột phải; bỏ các nhãn OK/MOD/ERR/CACHE. Bộ đếm thống nhất Workspace/Branch, tính rename một lần và từng file untracked.
+- Tên branch có thay đổi working tree/ahead/behind hoặc lệch remote in đậm màu san hô; giữ màu vàng main/master và L cyan/R tím. Thanh chọn repo Branch có chấm trạng thái và bộ đếm.
+- Giảm độ trễ Esc: tách chờ Esc đơn khỏi mã phím nhiều byte, hỗ trợ điều chỉnh cho SSH. Gộp yêu cầu render, vẽ các dòng thay đổi, xử lý stdout backpressure, bỏ dựng Workspace khi đang ở màn hình khác và tái sử dụng định dạng giờ.
+- Thêm benchmark TUI trên năm màn hình và kiểm thử render tăng dần, chuỗi phím nhanh, cách ly chuột trong dialog, màu nhánh và bộ đếm Git.
+
 ## 1.0.4 · bản cài thử
 
 - Workspace có Pull (`p`) và Push (`P`) theo branch đang chọn hoặc HEAD, chọn remote và preview/xác nhận; giữ bảo vệ main/master, dirty-tree và stale preview.

@@ -9,11 +9,12 @@ import {assertMergeTarget, git, isProtectedBranch, protectedBranchNames, reposit
 import type {RepoStatus} from './git.ts';
 import {configFile, loadConfig, mergeTarget, parseConfig, repoInfo, saveConfig, scanRepos, updateRepoInfo} from './store.ts';
 import type {Config} from './store.ts';
-import {align, canvas, color as c, fit, keycap, panel, panelWidth, plain, safe, setRendering, stackPanels, surface, viewport, width} from './screen.ts';
-import {activity, ago, branchRow, flowButtons, footerActions, header, repositoryRows, workerView} from './views.ts';
+import {align, canvas, color as c, fit, keycap, ListViewport, panel, panelWidth, plain, safe, setRendering, stackPanels, surface, width} from './screen.ts';
+import {activity, ago, branchLabel, branchRow, flowButtons, footerActions, header, repositoryRows, workerView} from './views.ts';
 import {appVersion} from './version.ts';
 import {MouseMap, TerminalInput, mouseOn, mouseOff, pasteOn, pasteOff} from './mouse.ts';
 import type {MouseEvent} from './mouse.ts';
+import {RenderQueue, TerminalFrame} from './terminal-render.ts';
 import {loadStatusCache, saveStatusCache} from './cache.ts';
 import {GraphBrowser, renderGraph, renderRepoSwitcher} from './graph-view.ts';
 import type {GraphBranch, GraphTag} from './git-graph.ts';
@@ -38,7 +39,7 @@ import {operationLabels} from './git-operations.ts';
 import {copyText, externalDiff, launchFolder, openEditor, openFolder, openUrl, pullRequestUrl} from './external-tools.ts';
 import {exportWorkspace, importWorkspace, listPresets, readBundle, savePreset} from './profiles.ts';
 import {text as uiText} from './ui-text.ts';
-import {renderDialog} from './dialog-view.ts';
+import {DialogCache, renderDialog} from './dialog-view.ts';
 import type {DialogModel} from './dialog-view.ts';
 import {matchesQuery} from './search.ts';
 
@@ -140,12 +141,18 @@ let configQueue: Promise<void> = Promise.resolve();
 let cacheQueue: Promise<void> = Promise.resolve();
 let contextTimer: ReturnType<typeof setTimeout> | undefined;
 let repoCursor = 0, branchCursor = 0, pane: 0 | 1 | 2 = 0, busy = '', frame = 0;
+const repoViewport = new ListViewport(), branchViewport = new ListViewport();
 repoCursor = Math.max(0, config.repos.indexOf(config.activeRepo || ''));
 let modal: Modal | undefined, prompt: Prompt | undefined, exiting = false, quitPending = false, shuttingDown = false;
 let dialogOwner: Modal | Prompt | undefined, dialogFocus = 0, dialogOffset = 0;
+let dialogCache = new DialogCache();
+let dialogBackdrop: {owner: Modal | Prompt; key: string; lines: string[]} | undefined;
 let activeForm: {prompt: Prompt; parent?: Modal} | undefined;
 let previousScreen = '';
+let outputBlocked = false;
+const renderQueue = new RenderQueue(renderNow, 16), terminalFrame = new TerminalFrame();
 let previousDriverBusy: boolean | undefined;
+let driverInputRevision = 0, previousDriverInputRevision = -1;
 let metadataPending = 0;
 let externalActive = false;
 let visibleLogRows = 1;
@@ -485,7 +492,7 @@ async function withExternalTerminal(action: () => Promise<void>): Promise<void> 
 }
 function actionState(context = modal?.kind || 'workspace'): ActionState {
   const graph = graphBrowser, state = snapshots.get(current() || '');
-  const branch = context === 'workspace' ? state?.branches.find(branch => branch.name === (pane === 1 ? branches()[branchCursor]?.name : state.branch)) : graph?.selectedBranch.branch;
+  const branch = context === 'workspace' ? pane === 1 ? branches()[branchCursor] : state?.branches.find(branch => branch.name === state.branch) : graph?.selectedBranch.branch;
   const inspector = context === 'inspect' || context === inspectBrowser?.data.kind ? inspectBrowser : undefined;
   return {context: inspector ? inspector.data.kind : context === 'menu' ? 'tools' : context as ActionContext, hasRepo: !!current(), hasCommit: !!graph?.selectedCommit,
     localBranch: context === 'workspace' ? !!branch : branch && 'kind' in branch && branch.kind === 'local', protected: inspector ? isProtectedBranch(inspector.data.branch, config.protectedBranches) : !!branch && isProtectedBranch(branch.name, config.protectedBranches), currentBranch: branch?.current,
@@ -493,8 +500,9 @@ function actionState(context = modal?.kind || 'workspace'): ActionState {
 }
 function effectiveKey(action: (typeof actions)[number]): string { return config.keybindings?.[action.id] || action.key; }
 function commandItems(context: ActionContext, query: string, parent?: Modal): MenuItem[] {
+  const state = actionState(context);
   return contextActions(context, query).map(action => {
-    const reason = disabledReason(action, actionState(context));
+    const reason = disabledReason(action, state);
     return {label: `${effectiveKey(action).padEnd(8)} ${action.label}${reason ? ' · ' + reason : ''}`, action: async () => {
       modal = parent;
       const freshReason = disabledReason(action, actionState(context));
@@ -661,6 +669,7 @@ async function refresh(background = false) {
       if (!config.repos.includes(root)) return;
       snapshots.set(root, snapshot); errors.delete(root); cachedRoots.delete(root);
       const before = known.get(root);
+      const names = new Set(snapshot.branches.map(branch => branch.name));
       const picks = selected.get(root) || new Set<string>();
       // A saved but empty `known` list means the repo was never read: first sight selects every branch.
       const firstSight = !before?.size;
@@ -671,8 +680,8 @@ async function refresh(background = false) {
         if (branch.upstream && !firstSight && config.autoSelectNewBranches !== true) continue;
         picks.add(branch.name);
       }
-      for (const name of picks) if (isProtectedBranch(name, config.protectedBranches) || !snapshot.branches.some(b => b.name === name) || name === targetFor(root)) picks.delete(name);
-      selected.set(root, picks); known.set(root, new Set(snapshot.branches.map(b => b.name)));
+      for (const name of picks) if (isProtectedBranch(name, config.protectedBranches) || !names.has(name) || name === targetFor(root)) picks.delete(name);
+      selected.set(root, picks); known.set(root, names);
     } catch (error) { errors.set(root, String(error)); snapshots.delete(root); cachedRoots.delete(root); }
   }));
   repoCursor = Math.min(repoCursor, Math.max(0, config.repos.length - 1));
@@ -796,6 +805,7 @@ function syncDialog() {
   const owner = interactionDialog();
   if (owner !== dialogOwner) {
     dialogOwner = owner; dialogOffset = 0;
+    dialogCache = new DialogCache();
     dialogFocus = prompt || modal?.kind === 'menu' ? 0 : modal?.confirm ? 2 : 1;
   }
 }
@@ -868,138 +878,152 @@ function dialogKey(str: string | undefined, key: Key): boolean | Promise<boolean
   return false;
 }
 
-function render() {
+function render(urgent = false) { renderQueue.request(urgent); }
+function renderNow() {
   const view = backgroundModal(modal);
   if (view?.browser) inspectBrowser = view.browser;
-  if (exiting || externalActive) return;
+  if (exiting || externalActive || outputBlocked) return;
   mouseMap = new MouseMap(pressKey);
   const cols = process.stdout.columns || Number(process.env.KAPYGIT_TEST_COLS) || 100, rows = process.stdout.rows || Number(process.env.KAPYGIT_TEST_ROWS) || 30;
   if (cols < 74 || rows < 26) {
+    terminalFrame.reset(); previousScreen = ''; dialogBackdrop = undefined;
     process.stdout.write(`\x1b[H\x1b[2J${c.cyan('Kapybara Git')} ${c.dim('v' + appVersion)}\r\nCần terminal ít nhất 74 × 26 (hiện ${cols} × ${rows}).\r\n${safe(busy || 'Phóng to cửa sổ hoặc nhấn q để thoát.')}\r\n`);
     return;
   }
   const size = cols - 2;
-  let contextModal = view;
-  while (contextModal?.parent && (!contextModal.kind || contextModal.kind === 'menu')) contextModal = contextModal.parent;
-  const inspecting = contextModal?.kind === 'graph' || contextModal?.kind === 'commit' || contextModal?.kind === 'settings' || contextModal?.kind === 'inspect' || view?.backToGraph || view?.backToCommit || view?.backToSettings;
-  const compact = !!inspecting || rows < 32 || cols < 90;
-  const activityHeight = 8;
-  const actions = [...(view?.kind === 'inspect' && inspectBrowser ? inspectButtons(inspectBrowser.data.kind) : []), ...(view?.kind === 'workers' ? actionButtons('workers') : []), ...(view?.kind === 'settings' && settingsBrowser?.section === 'app' ? actionButtons('settings') : []), ...footerActions(!!view, view?.kind === 'graph', graphBrowser?.focus), ...(!view && pane !== 0 ? [{key: 'Esc', label: 'danh sách repo'}] : [])]
-    .filter(button => button.key !== 'Space' || !view && pane !== 2 || view?.kind === 'inspect' && ['working', 'conflicts'].includes(inspectBrowser?.data.kind || ''))
-    .filter(button => button.key !== 'Tab' || !view || ['graph', 'commit', 'inspect'].includes(view.kind || '') || view.kind === 'settings' && settingsBrowser?.section === 'git')
-    .filter(button => button.key !== 'Esc' || !view && pane !== 0 || view?.kind === 'commit' || view?.kind === 'inspect' || view?.kind === 'graph' && graphBrowser?.focus === 1)
-    .map(button => button.key !== 'Esc' ? button : view?.kind === 'graph' ? {...button, label: 'danh sách branch'} : view?.kind === 'commit' && commitBrowser?.focus === 1 ? {...button, label: 'danh sách file'} : view?.kind === 'inspect' && inspectBrowser?.focus === 1 ? {...button, label: 'danh sách'} : button)
-    .map(button => !view && button.key === 'Enter' && pane !== 0 ? {...button, label: pane === 2 ? 'chi tiết repo' : 'chi tiết branch'} : button)
-    .map(button => { const action = contextActions(actionState().context).find(action => action.key === button.key); return action ? {...button, key: effectiveKey(action)} : button; });
-  const menuHeight = flowButtons(actions, size).length;
-  const contentHeight = rows - activityHeight - (compact ? 4 : 8) - menuHeight - 2;
-  const leftSize = panelWidth(size, .37, 28), rightSize = size - leftSize - 1;
-  const showDetails = contentHeight >= 15;
-  const branchHeight = contentHeight - (showDetails ? 6 : 0);
-  const s = snapshots.get(current() || '');
-  const healthy = [...snapshots.values()].filter(repo => !repo.dirty && !repo.operation).length;
-  const online = config.repos.filter(root => connection(root).text === 'online').length;
-  const activeJobs = pool.jobs.filter(j => j.status === 'running').length;
-  const queuedJobs = pool.jobs.filter(j => j.status === 'queued').length;
-  const page = mainPageFor(modal);
-  const head = header(size, compact, {page, repos: config.repos.length, clean: healthy, online, checked: checked.size, target: targetFor(),
-    workers: pool.workers.filter(w => w.status !== 'failed' && w.status !== 'stopped').length, active: activeJobs, queued: queuedJobs}, mouseMap);
-  const bodyMouse = mouseMap.at(0, head.length);
-  const doubleRows = contentHeight >= 14;
-  if (!view) {
-    bodyMouse.add(0, 0, leftSize, contentHeight, () => { pane = 0; }, delta => {
-      pane = 0; repoCursor = Math.max(0, Math.min(config.repos.length - 1, repoCursor + delta * 3)); branchCursor = 0;
-    });
-    if (showDetails || pane !== 2) bodyMouse.add(leftSize + 1, showDetails ? 6 : 0, rightSize, branchHeight, () => { pane = 1; }, delta => {
-      pane = 1; branchCursor = Math.max(0, Math.min(branches().length - 1, branchCursor + delta * 3));
-    });
-    if (showDetails || pane === 2) bodyMouse.add(leftSize + 1, 0, rightSize, showDetails ? 6 : contentHeight, async event => {
-      const focused = pane === 2; pane = 2;
-      if (event.double && focused && current()) details(current()!);
-    });
-  }
-  const repoLines = viewport(config.repos, repoCursor, Math.max(1, Math.floor((contentHeight - 4) / (doubleRows ? 2 : 1)))).flatMap(({item: root, index}, row) => {
-    const snap = snapshots.get(root);
-    const select = () => { if (repoCursor !== index) branchCursor = 0; repoCursor = index; pane = 0; };
+  const page = mainPageFor(modal), owner = interactionDialog();
+  const backdropKey = `${cols}:${rows}:${canvas}:${config.sidePanelPercent}:${config.wrapDiff}:${busy}:${shuttingDown}`;
+  let output: string[];
+  if (owner && dialogBackdrop?.owner === owner && dialogBackdrop.key === backdropKey) output = dialogBackdrop.lines;
+  else {
+    let contextModal = view;
+    while (contextModal?.parent && (!contextModal.kind || contextModal.kind === 'menu')) contextModal = contextModal.parent;
+    const inspecting = contextModal?.kind === 'graph' || contextModal?.kind === 'commit' || contextModal?.kind === 'settings' || contextModal?.kind === 'inspect' || view?.backToGraph || view?.backToCommit || view?.backToSettings;
+    const compact = !!inspecting || rows < 32 || cols < 90;
+    const activityHeight = 8;
+    const availableActions = contextActions(actionState().context);
+    const actions = [...(view?.kind === 'inspect' && inspectBrowser ? inspectButtons(inspectBrowser.data.kind) : []), ...(view?.kind === 'workers' ? actionButtons('workers') : []), ...(view?.kind === 'settings' && settingsBrowser?.section === 'app' ? actionButtons('settings') : []), ...footerActions(!!view, view?.kind === 'graph', graphBrowser?.focus), ...(!view && pane !== 0 ? [{key: 'Esc', label: 'danh sách repo'}] : [])]
+      .filter(button => button.key !== 'Space' || !view && pane !== 2 || view?.kind === 'inspect' && ['working', 'conflicts'].includes(inspectBrowser?.data.kind || ''))
+      .filter(button => button.key !== 'Tab' || !view || ['graph', 'commit', 'inspect'].includes(view.kind || '') || view.kind === 'settings' && settingsBrowser?.section === 'git')
+      .filter(button => button.key !== 'Esc' || !view && pane !== 0 || view?.kind === 'commit' || view?.kind === 'inspect' || view?.kind === 'graph' && graphBrowser?.focus === 1)
+      .map(button => button.key !== 'Esc' ? button : view?.kind === 'graph' ? {...button, label: 'danh sách branch'} : view?.kind === 'commit' && commitBrowser?.focus === 1 ? {...button, label: 'danh sách file'} : view?.kind === 'inspect' && inspectBrowser?.focus === 1 ? {...button, label: 'danh sách'} : button)
+      .map(button => !view && button.key === 'Enter' && pane !== 0 ? {...button, label: pane === 2 ? 'chi tiết repo' : 'chi tiết branch'} : button)
+      .map(button => { const action = availableActions.find(action => action.key === button.key); return action ? {...button, key: effectiveKey(action)} : button; });
+    const menuHeight = flowButtons(actions, size).length;
+    const contentHeight = rows - activityHeight - (compact ? 4 : 8) - menuHeight - 2;
+    const leftSize = panelWidth(size, .37, 28), rightSize = size - leftSize - 1;
+    const showDetails = contentHeight >= 15;
+    const branchHeight = contentHeight - (showDetails ? 6 : 0);
+    const s = snapshots.get(current() || '');
+    const healthy = [...snapshots.values()].filter(repo => !repo.dirty && !repo.operation).length;
+    const online = config.repos.filter(root => connection(root).text === 'online').length;
+    const activeJobs = pool.jobs.filter(j => j.status === 'running').length;
+    const queuedJobs = pool.jobs.filter(j => j.status === 'queued').length;
+    const head = header(size, compact, {page, repos: config.repos.length, clean: healthy, online, checked: checked.size, target: targetFor(),
+      workers: pool.workers.filter(w => w.status !== 'failed' && w.status !== 'stopped').length, active: activeJobs, queued: queuedJobs}, mouseMap);
+    const bodyMouse = mouseMap.at(0, head.length);
+    let body: string[] = [];
     if (!view) {
-      const y = 2 + row * (doubleRows ? 2 : 1);
-      bodyMouse.add(2, y, leftSize - 4, doubleRows ? 2 : 1, async event => {
-        const focused = repoCursor === index && pane === 0;
-        select(); if (event.double && focused) await pressKey('Enter');
+      const doubleRows = contentHeight >= 14;
+      if (!view) {
+        bodyMouse.add(0, 0, leftSize, contentHeight, () => { pane = 0; }, delta => {
+          pane = 0; repoCursor = Math.max(0, Math.min(config.repos.length - 1, repoCursor + delta * 3)); branchCursor = 0;
+        });
+        if (showDetails || pane !== 2) bodyMouse.add(leftSize + 1, showDetails ? 6 : 0, rightSize, branchHeight, () => { pane = 1; }, delta => {
+          pane = 1; branchCursor = Math.max(0, Math.min(branches().length - 1, branchCursor + delta * 3));
+        });
+        if (showDetails || pane === 2) bodyMouse.add(leftSize + 1, 0, rightSize, showDetails ? 6 : contentHeight, async event => {
+          const focused = pane === 2; pane = 2;
+          if (event.double && focused && current()) details(current()!);
+        });
+      }
+      const repoLines = repoViewport.show(config.repos, repoCursor, Math.max(1, Math.floor((contentHeight - 4) / (doubleRows ? 2 : 1)))).flatMap(({item: root, index}, row) => {
+        const snap = snapshots.get(root);
+        const select = () => { if (repoCursor !== index) branchCursor = 0; repoCursor = index; pane = 0; };
+        if (!view) {
+          const y = 2 + row * (doubleRows ? 2 : 1);
+          bodyMouse.add(2, y, leftSize - 4, doubleRows ? 2 : 1, async event => {
+            const focused = repoCursor === index && pane === 0;
+            select(); if (event.double && focused) await pressKey('Enter');
+          });
+          bodyMouse.add(4, y, 3, 1, async () => { select(); await pressKey('Space'); });
+        }
+        return repositoryRows(label(root), checked.has(root), index === repoCursor, pane === 0 && index === repoCursor, snap, errors.has(root), connection(root), leftSize - 4, doubleRows, cachedRoots.has(root));
       });
-      bodyMouse.add(4, y, 3, 1, async () => { select(); await pressKey('Space'); });
+      if (!config.repos.length) repoLines.push(c.cyan(c.bold('Workspace của bạn')), c.muted('Thêm repo để bắt đầu.'), '', keycap('a', 'Thêm repository'), keycap('s', 'Quét thư mục'));
+      if (!view && !config.repos.length) {
+        bodyMouse.add(2, 5, leftSize - 4, 1, () => pressKey('a'));
+        bodyMouse.add(2, 6, leftSize - 4, 1, () => pressKey('s'));
+      }
+      while (repoLines.length < contentHeight - 4) repoLines.push('');
+      repoLines.push(c.muted(` ${checked.size}/${config.repos.length} repo đã chọn · Space`));
+      const currentBranch = s?.branches.find(branch => branch.current);
+      const branchLines = [s ? `${c.blue('● ')}${currentBranch ? branchLabel(s.branch, currentBranch, s.dirty, isProtectedBranch(s.branch, config.protectedBranches), c.blue) : c.blue(safe(s.branch))}  ${(s.operation || s.dirty ? c.yellow : c.green)(s.operation || (s.dirty ? `${s.dirty} thay đổi` : 'working tree sạch'))}` : c.muted('Chọn repo để xem nhánh'), c.dim('   CHỌN  NHÁNH NGUỒN')];
+      const list = branches();
+      for (const [row, {item: b, index}] of branchViewport.show(list, branchCursor, Math.max(1, branchHeight - 7)).entries()) {
+        const picks = selected.get(current() || '');
+        branchLines.push(branchRow(b, picks?.has(b.name) || false, index === branchCursor, pane === 1 && index === branchCursor, rightSize - 4, config.protectedBranches, s?.dirty));
+        if (!view && (showDetails || pane !== 2)) {
+          const x = leftSize + 1, y = (showDetails ? 6 : 0) + 4 + row;
+          const select = () => { pane = 1; branchCursor = index; };
+          bodyMouse.add(x + 2, y, rightSize - 4, 1, async event => {
+            const focused = branchCursor === index && pane === 1;
+            select(); if (event.double && focused) await pressKey('Space');
+          });
+          bodyMouse.add(x + 4, y, 3, 1, async () => { select(); await pressKey('Space'); });
+        }
+      }
+      if (errors.has(current() || '')) branchLines.push(c.red(safe(errors.get(current() || '')!)));
+      if (s && !list.length) branchLines.push(c.muted('Chưa có nhánh nguồn. Nhấn f để đồng bộ remote.'));
+      while (branchLines.length < branchHeight - 4) branchLines.push('');
+      branchLines.push(`${c.violet(`↳ ${safe(targetFor())}`)}   ${c.muted(`${selected.get(current() || '')?.size || 0}/${list.length} nhánh được chọn`)}  ${c.cyan('m merge')}`);
+      if (!current()) branchLines.splice(0, branchLines.length, c.cyan(c.bold('  Git gọn gàng. Tất cả ở một nơi.')), '',
+        c.muted('  01  Thêm repository của bạn'), c.muted('  02  Chọn nhánh cần tích hợp'), c.muted('  03  Xem preview và merge vào dev'), '', keycap('a', 'Thêm repo đầu tiên'));
+      const left = panel('REPOSITORIES', repoLines, leftSize, contentHeight, pane === 0);
+      let right = panel(`BRANCHES → ${safe(targetFor())}`, branchLines, rightSize, branchHeight, pane === 1);
+      if (showDetails || pane === 2) {
+        const root = current(), info = root ? repoInfo(config, root) : undefined;
+        const infoLines = info ? [align(c.bold(label(root!)), connection(root!).color('● ' + connection(root!).text), rightSize - 4), c.dim(safe(root!)), safe(info.notes || 'e: thêm tên và ghi chú cho repo'),
+          `${c.muted('Sync')} ${ago(info.lastSyncAt)}   ${c.muted('Merge')} ${ago(info.lastMergeAt)}`] : ['Thêm repo để bắt đầu', 'Danh sách và log được tự động lưu.', '', 'a thêm repo · s quét thư mục'];
+        const overview = panel('REPO OVERVIEW · Enter chi tiết', infoLines, rightSize, showDetails ? 7 : contentHeight, pane === 2);
+        right = showDetails ? stackPanels([overview, right], pane !== 0) : overview;
+      }
+      body = left.map((line, i) => `${line} ${right[i]}`);
     }
-    return repositoryRows(label(root), checked.has(root), index === repoCursor, pane === 0 && index === repoCursor, snap, errors.has(root), connection(root), leftSize - 4, doubleRows, cachedRoots.has(root));
-  });
-  if (!config.repos.length) repoLines.push(c.cyan(c.bold('Workspace của bạn')), c.muted('Thêm repo để bắt đầu.'), '', keycap('a', 'Thêm repository'), keycap('s', 'Quét thư mục'));
-  if (!view && !config.repos.length) {
-    bodyMouse.add(2, 5, leftSize - 4, 1, () => pressKey('a'));
-    bodyMouse.add(2, 6, leftSize - 4, 1, () => pressKey('s'));
-  }
-  while (repoLines.length < contentHeight - 4) repoLines.push('');
-  repoLines.push(c.muted(` ${checked.size}/${config.repos.length} repo đã chọn · Space`));
-  const branchLines = [s ? `${c.blue('● ' + safe(s.branch))}  ${(s.operation || s.dirty ? c.yellow : c.green)(s.operation || (s.dirty ? `${s.dirty} thay đổi` : 'working tree sạch'))}` : c.muted('Chọn repo để xem nhánh'), c.dim('   CHỌN  NHÁNH NGUỒN')];
-  const list = branches();
-  for (const [row, {item: b, index}] of viewport(list, branchCursor, Math.max(1, branchHeight - 7)).entries()) {
-    const picks = selected.get(current() || '');
-    branchLines.push(branchRow(b, picks?.has(b.name) || false, index === branchCursor, pane === 1 && index === branchCursor, rightSize - 4, config.protectedBranches));
-    if (!view && (showDetails || pane !== 2)) {
-      const x = leftSize + 1, y = (showDetails ? 6 : 0) + 4 + row;
-      const select = () => { pane = 1; branchCursor = index; };
-      bodyMouse.add(x + 2, y, rightSize - 4, 1, async event => {
-        const focused = branchCursor === index && pane === 1;
-        select(); if (event.double && focused) await pressKey('Space');
-      });
-      bodyMouse.add(x + 4, y, 3, 1, async () => { select(); await pressKey('Space'); });
+    if (view) {
+      if (view.kind === 'logs') {
+        visibleLogRows = Math.max(1, contentHeight - 8);
+        body = renderLogs(logBrowser, size, contentHeight, label, bodyMouse);
+      } else if (view.kind === 'workers') {
+        const count = Math.max(1, contentHeight - (contentHeight >= 15 ? 6 : 0) - 5);
+        const jobs = pool.jobs.toReversed(), index = view.jobId ? jobs.findIndex(job => job.id === view.jobId) : view.cursor || 0;
+        view.cursor = Math.max(0, Math.min(jobs.length - 1, index)); view.jobId = jobs[view.cursor]?.id;
+        if (view.cursor < view.offset) view.offset = view.cursor;
+        if (view.cursor >= view.offset + count) view.offset = view.cursor - count + 1;
+        view.offset = Math.max(0, Math.min(view.offset, pool.jobs.length - count));
+        body = workerView(pool.workers, pool.jobs, size, contentHeight, view.offset, label, bodyMouse, view.cursor, selectWorkerJob);
+        bodyMouse.add(0, 0, size, contentHeight, undefined, delta => { selectWorkerJob((view?.cursor || 0) + delta * 3); });
+      } else if (view.kind === 'graph' && graphBrowser) {
+        body = [renderRepoSwitcher(label(graphBrowser.data.root), config.repos.indexOf(graphBrowser.data.root), config.repos.length, size, bodyMouse, {...graphBrowser.data, operation: snapshots.get(graphBrowser.data.root)?.operation}),
+          ...renderGraph(graphBrowser, size, contentHeight - 1, label(graphBrowser.data.root), bodyMouse.at(0, 1), config.protectedBranches)];
+      } else if (view.kind === 'commit' && commitBrowser) {
+        body = renderCommit(commitBrowser, size, contentHeight, bodyMouse);
+      } else if (view.kind === 'settings' && settingsBrowser) {
+        body = renderSettings(settingsBrowser, size, contentHeight, gitVersion, bodyMouse);
+      } else if (view.kind === 'inspect' && inspectBrowser) {
+        body = renderInspect(inspectBrowser, size, contentHeight, bodyMouse);
+      }
     }
+    const activityRows = activity(journal.entries, size, activityHeight, label, journal.error);
+    mouseMap.add(0, head.length + body.length, size, activityRows.length, () => pressKey('3'));
+    const statusLine = busy || shuttingDown ? c.yellow(`${['◐', '◓', '◑', '◒'][frame % 4]} ${busy || 'Đang dừng worker và lưu log…'}${quitPending ? ' · sẽ thoát sau tác vụ' : ''}`)
+        : `${c.green(uiText('ready'))}  ${c.muted(safe(current() || 'Nhấn a để thêm repo đầu tiên'))}`;
+    const footerY = head.length + body.length + activityRows.length;
+    const footer = [surface(fit(` ${statusLine}`, size), 236), ...flowButtons(actions, size, mouseMap.at(0, footerY + 1))];
+    output = [...head, ...body, ...activityRows, ...footer];
+    // Keep the dimmed page still while editing; closing/resize/busy changes rebuild it.
+    dialogBackdrop = owner ? {owner, key: backdropKey, lines: output} : undefined;
   }
-  if (errors.has(current() || '')) branchLines.push(c.red(safe(errors.get(current() || '')!)));
-  if (s && !list.length) branchLines.push(c.muted('Chưa có nhánh nguồn. Nhấn f để đồng bộ remote.'));
-  while (branchLines.length < branchHeight - 4) branchLines.push('');
-  branchLines.push(`${c.violet(`↳ ${safe(targetFor())}`)}   ${c.muted(`${selected.get(current() || '')?.size || 0}/${list.length} nhánh được chọn`)}  ${c.cyan('m merge')}`);
-  if (!current()) branchLines.splice(0, branchLines.length, c.cyan(c.bold('  Git gọn gàng. Tất cả ở một nơi.')), '',
-    c.muted('  01  Thêm repository của bạn'), c.muted('  02  Chọn nhánh cần tích hợp'), c.muted('  03  Xem preview và merge vào dev'), '', keycap('a', 'Thêm repo đầu tiên'));
-  const left = panel('REPOSITORIES', repoLines, leftSize, contentHeight, pane === 0);
-  let right = panel(`BRANCHES → ${safe(targetFor())}`, branchLines, rightSize, branchHeight, pane === 1);
-  if (showDetails || pane === 2) {
-    const root = current(), info = root ? repoInfo(config, root) : undefined;
-    const infoLines = info ? [align(c.bold(label(root!)), connection(root!).color('● ' + connection(root!).text), rightSize - 4), c.dim(safe(root!)), safe(info.notes || 'e: thêm tên và ghi chú cho repo'),
-      `${c.muted('Sync')} ${ago(info.lastSyncAt)}   ${c.muted('Merge')} ${ago(info.lastMergeAt)}`] : ['Thêm repo để bắt đầu', 'Danh sách và log được tự động lưu.', '', 'a thêm repo · s quét thư mục'];
-    const overview = panel('REPO OVERVIEW · Enter chi tiết', infoLines, rightSize, showDetails ? 7 : contentHeight, pane === 2);
-    right = showDetails ? stackPanels([overview, right], pane !== 0) : overview;
-  }
-  let body = left.map((line, i) => `${line} ${right[i]}`);
-  if (view) {
-    if (view.kind === 'logs') {
-      visibleLogRows = Math.max(1, contentHeight - 8);
-      body = renderLogs(logBrowser, size, contentHeight, label, bodyMouse);
-    } else if (view.kind === 'workers') {
-      const count = Math.max(1, contentHeight - (contentHeight >= 15 ? 6 : 0) - 5);
-      const jobs = pool.jobs.toReversed(), index = view.jobId ? jobs.findIndex(job => job.id === view.jobId) : view.cursor || 0;
-      view.cursor = Math.max(0, Math.min(jobs.length - 1, index)); view.jobId = jobs[view.cursor]?.id;
-      if (view.cursor < view.offset) view.offset = view.cursor;
-      if (view.cursor >= view.offset + count) view.offset = view.cursor - count + 1;
-      view.offset = Math.max(0, Math.min(view.offset, pool.jobs.length - count));
-      body = workerView(pool.workers, pool.jobs, size, contentHeight, view.offset, label, bodyMouse, view.cursor, selectWorkerJob);
-      bodyMouse.add(0, 0, size, contentHeight, undefined, delta => { selectWorkerJob((view?.cursor || 0) + delta * 3); });
-    } else if (view.kind === 'graph' && graphBrowser) {
-      body = [renderRepoSwitcher(label(graphBrowser.data.root), config.repos.indexOf(graphBrowser.data.root), config.repos.length, size, bodyMouse),
-        ...renderGraph(graphBrowser, size, contentHeight - 1, label(graphBrowser.data.root), bodyMouse.at(0, 1), config.protectedBranches)];
-    } else if (view.kind === 'commit' && commitBrowser) {
-      body = renderCommit(commitBrowser, size, contentHeight, bodyMouse);
-    } else if (view.kind === 'settings' && settingsBrowser) {
-      body = renderSettings(settingsBrowser, size, contentHeight, gitVersion, bodyMouse);
-    } else if (view.kind === 'inspect' && inspectBrowser) {
-      body = renderInspect(inspectBrowser, size, contentHeight, bodyMouse);
-    }
-  }
-  const activityRows = activity(journal.entries, size, activityHeight, label, journal.error);
-  mouseMap.add(0, head.length + body.length, size, activityRows.length, () => pressKey('3'));
-  const statusLine = busy || shuttingDown ? c.yellow(`${['◐', '◓', '◑', '◒'][frame % 4]} ${busy || 'Đang dừng worker và lưu log…'}${quitPending ? ' · sẽ thoát sau tác vụ' : ''}`)
-      : `${c.green(uiText('ready'))}  ${c.muted(safe(current() || 'Nhấn a để thêm repo đầu tiên'))}`;
-  const footerY = head.length + body.length + activityRows.length;
-  const footer = [surface(fit(` ${statusLine}`, size), 236), ...flowButtons(actions, size, mouseMap.at(0, footerY + 1))];
-  let output = [...head, ...body, ...activityRows, ...footer];
   let dialog: ReturnType<typeof renderDialog> | undefined;
   if (interactionDialog()) {
     mouseMap = new MouseMap(pressKey);
@@ -1011,24 +1035,32 @@ function render() {
         if (modal?.kind === 'menu') modal.offset = Math.max(0, Math.min((modal.menu?.length || 1) - 1, modal.offset + delta));
         else dialogOffset = Math.max(0, dialogOffset + delta);
       },
-    });
+    }, dialogCache);
     output = dialog.lines;
     if (!prompt && modal?.kind !== 'menu') dialogOffset = dialog.offset;
   }
-  const screen = canvas + '\x1b[H' + output.slice(0, rows - 1).map(line => fit(line, size) + canvas + '\x1b[K').join('\r\n') + canvas + '\x1b[J';
+  const lines = output.slice(0, rows - 1).map(line => fit(line, size));
+  const screen = `${cols}:${rows}:${canvas}\n` + lines.join('\n');
   const driverBusy = !!busy || pool.hasWork || activityGate.busy || metadataPending > 0;
-  if (screen !== previousScreen || testDriver && driverBusy !== previousDriverBusy) {
-    if (testDriver) process.stdout.write(JSON.stringify({type: 'frame', busy: driverBusy, view: modal ? modal.kind || 'dialog' : 'workspace', page, confirm: !!modal?.confirm, dialog: dialog && {x: dialog.x, y: dialog.y, width: dialog.width, height: dialog.height, kind: dialogModel().kind, focus: dialogFocus}, prompt: prompt?.kind, lines: output.map(plain), revision: viewRevision,
+  if (screen !== previousScreen || testDriver && (driverBusy !== previousDriverBusy || driverInputRevision !== previousDriverInputRevision)) {
+    let accepted: boolean;
+    if (testDriver) accepted = process.stdout.write(JSON.stringify({type: 'frame', busy: driverBusy, view: modal ? modal.kind || 'dialog' : 'workspace', page, confirm: !!modal?.confirm, dialog: dialog && {x: dialog.x, y: dialog.y, width: dialog.width, height: dialog.height, kind: dialogModel().kind, focus: dialogFocus}, prompt: prompt?.kind, lines: output.map(plain), revision: viewRevision,
       selection: {repo: repoCursor, branch: branchCursor, pane, worker: view?.kind === 'workers' ? view.cursor : undefined, workerJob: view?.kind === 'workers' ? view.jobId : undefined, graphBranch: graphBrowser?.branchCursor, graphFocus: graphBrowser?.focus, horizontal: graphBrowser?.horizontal, commitFocus: commitBrowser?.focus, commitFile: commitBrowser?.fileCursor, log: logBrowser.cursor, settings: settingsBrowser?.appCursor, identity: settingsBrowser?.cursor, scope: settingsBrowser?.scope, inspectFocus: inspectBrowser?.focus, inspectOffset: inspectBrowser?.offset, menu: modal?.kind === 'menu' ? modal.offset : undefined}}) + '\n');
-    else process.stdout.write(screen);
+    else {
+      if (!previousScreen) terminalFrame.reset();
+      accepted = process.stdout.write(terminalFrame.paint(lines, cols, rows, canvas));
+    }
+    if (!accepted) { outputBlocked = true; process.stdout.once('drain', () => { outputBlocked = false; render(true); }); }
     previousScreen = screen;
     previousDriverBusy = driverBusy;
+    previousDriverInputRevision = driverInputRevision;
   }
 }
 
 function cleanup() {
   if (exiting) return;
   exiting = true;
+  renderQueue.dispose();
   clearInterval(ticker);
   clearInterval(refreshTicker);
   terminalInput?.dispose();
@@ -1046,7 +1078,8 @@ function inputError(error: unknown) { log(String(error), {level: 'error'}); mess
 async function mouseInput(event: MouseEvent) {
   if (config.mouseEnabled === false || exiting || shuttingDown || event.x >= (process.stdout.columns || Number(process.env.KAPYGIT_TEST_COLS) || 100) - 2 || event.y >= (process.stdout.rows || Number(process.env.KAPYGIT_TEST_ROWS) || 30) - 1) return;
   if (event.button === 'right') { lastClick.time = 0; await mouseMap.dispatch(event); return; }
-  if (busy) return;
+  if (busy || outputBlocked) return;
+  renderQueue.flush();
   if (!event.scroll) {
     const now = Date.now();
     event.double = event.x === lastClick.x && event.y === lastClick.y && now - lastClick.time < 350;
@@ -1772,13 +1805,15 @@ async function input(str: string | undefined, key: Key, canonical = false, fromD
 const keyboard = new PassThrough();
 emitKeypressEvents(keyboard);
 function keyboardInput(str: string | undefined, key: Key) {
+  driverInputRevision++;
   lastClick.time = 0;
   const revision = viewRevision;
-  void activityGate.run(() => input(str, key)).catch(error => { if (revision === viewRevision) inputError(error); else log(String(error), {level: 'error'}); }).finally(render);
+  void activityGate.run(() => input(str, key)).catch(error => { if (revision === viewRevision) inputError(error); else log(String(error), {level: 'error'}); }).finally(() => render(true));
 }
 terminalInput = new TerminalInput(text => { keyboard.write(text); }, event => {
+  driverInputRevision++;
   const revision = viewRevision;
-  void activityGate.run(() => mouseInput(event)).catch(error => { if (revision === viewRevision) inputError(error); else log(String(error), {level: 'error'}); }).finally(render);
+  void activityGate.run(() => mouseInput(event)).catch(error => { if (revision === viewRevision) inputError(error); else log(String(error), {level: 'error'}); }).finally(() => render(true));
 }, {
   key: event => keyboardInput(event.text, event.key),
   paste: text => {
@@ -1790,7 +1825,7 @@ if (process.stdin.isTTY) process.stdin.setRawMode(true);
 if (!testDriver) process.stdout.write('\x1b[?1049h\x1b[?25l\x1b[2J' + pasteOn + (config.mouseEnabled === false ? mouseOff : mouseOn));
 keyboard.on('keypress', keyboardInput);
 process.stdin.on('data', (chunk: Buffer) => terminalInput?.feed(chunk));
-process.stdout.on('resize', render);
+process.stdout.on('resize', () => render(true));
 process.on('SIGINT', () => { if (!externalActive) requestQuit(); });
 process.on('SIGTERM', requestQuit);
 process.on('exit', cleanup);

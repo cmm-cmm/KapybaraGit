@@ -78,6 +78,39 @@ test('refresh preserves branch identity when synchronized rows merge or split', 
   assert.equal(browser.options.length, 3);
 });
 
+test('reused branch projections track in-place ref changes, new rows, filtering and fresh status fields', () => {
+  const local = branch('dev', 'local', 'a', 'origin/dev'), remote = branch('origin/dev', 'remote', 'a', '', 'origin');
+  const browser = new GraphBrowser(data([local, remote]));
+  assert.equal(browser.options.length, 2);
+  local.sha = 'b'; assert.equal(browser.options.length, 3);
+  local.sha = 'a'; assert.equal(browser.options.length, 2);
+  remote.name = 'origin/develop'; remote.ref = 'refs/remotes/origin/develop'; local.upstream = remote.name;
+  browser.data.ref = remote.ref;
+  assert.equal(browser.options[1]?.ref, remote.ref);
+  browser.branchQuery = 'develop'; assert.equal(browser.options[1]?.name, 'dev');
+  browser.branchMode = 'remote'; assert.equal(browser.options[1]?.name, 'origin/develop');
+  browser.branchMode = 'all'; browser.branchQuery = '';
+  browser.data.branches.push(branch('feature/new', 'local', 'c')); assert.equal(browser.options.length, 3);
+  local.ahead = 3; browser.branchCursor = 1;
+  assert.equal(browser.selectedBranch.branch?.ahead, 3);
+  browser.data.branches[1] = {...remote, sha: 'different'}; assert.equal(browser.options.length, 4);
+  browser.data.branches.splice(1, 1); assert.equal(browser.options.length, 3);
+});
+
+test('Branch keeps rows still within the viewport and mouse selection follows edge scrolling', async () => {
+  const browser = new GraphBrowser(data(Array.from({length: 30}, (_, index) => branch(`topic-${String(index).padStart(2, '0')}`, 'local', String(index)))));
+  const first = renderGraph(browser, 108, 14, 'repo').map(plain);
+  browser.move(4); const moved = renderGraph(browser, 108, 14, 'repo').map(plain);
+  assert(first[3]!.includes('Tất cả branch')); assert(moved[3]!.includes('Tất cả branch'));
+  browser.move(4); const mouse = new MouseMap(async () => {});
+  const scrolled = renderGraph(browser, 108, 14, 'repo', mouse).map(plain);
+  assert(scrolled[3]!.includes('topic-00')); assert(scrolled[10]!.includes('topic-07'));
+  await mouse.dispatch({x: 5, y: 3, scroll: 0});
+  assert.equal(browser.branchCursor, 1); assert.equal(browser.selectedBranch.name, 'topic-00');
+  browser.branchQuery = 'topic-29'; browser.branchCursor = 0;
+  assert(renderGraph(browser, 108, 14, 'repo').some(row => plain(row).includes('topic-29')));
+});
+
 test('untracked matching names and renamed upstreams group without confusing branch or remote slashes', () => {
   const browser = new GraphBrowser(data([branch('feature/auth', 'local', 'a'), branch('auth', 'local', 'a'),
     branch('company/upstream/feature/auth', 'remote', 'a', '', 'company/upstream'),
@@ -113,6 +146,17 @@ test('L stays cyan and R stays violet even on selected synchronized rows and whe
       assert(rows.every(row => width(row) === 158));
     }
     browser.branchCursor = 1;
+    browser.data.dirty = 3;
+    const modified = renderGraph(browser, 158, 18, 'repo').find(row => plain(row).includes('L/R dev'));
+    assert(modified.includes(color.bold(color.red('dev'))));
+    assert(modified.includes(color.cyan('L') + color.dim('/') + color.violet('R')));
+    browser.data.branches.find(branch => branch.name === 'main').ahead = 1;
+    const protectedRow = renderGraph(browser, 158, 18, 'repo').find(row => plain(row).includes('L/R main'));
+    assert(protectedRow.includes(color.bold(color.yellow('main'))));
+    const multi = new GraphBrowser(${JSON.stringify(data([branch('dev', 'local', 'a', 'origin/dev'), branch('backup/dev', 'remote', 'b', '', 'backup'), branch('origin/dev', 'remote', 'a', '', 'origin')]))});
+    const multiRows = renderGraph(multi, 158, 18, 'repo');
+    assert(multiRows.find(row => plain(row).includes('L/R dev')).includes(color.green('dev')));
+    assert(multiRows.find(row => plain(row).includes('backup/dev')).includes(color.bold(color.red('backup/dev'))));
     for (const size of [72, 108]) for (const focus of [0, 1]) {
       browser.focus = focus;
       const rows = renderGraph(browser, size, 14, 'repo');

@@ -145,9 +145,11 @@ export class WorkerPool {
     for (const slot of this.slots) {
       if (slot.state.status !== 'idle' || slot.state.retiring) continue;
       let index = -1;
+      const earlierRoots = new Set<string>();
       for (let i = 0; i < this.queue.length; i++) {
         const task = this.queue[i]!;
-        if (task.job.roots.every(root => !occupied.has(root) && !this.queue.slice(0, i).some(earlier => earlier.job.roots.includes(root))) && (index < 0 || (task.job.priority || 0) > (this.queue[index]!.job.priority || 0))) index = i;
+        if (task.job.roots.every(root => !occupied.has(root) && !earlierRoots.has(root)) && (index < 0 || (task.job.priority || 0) > (this.queue[index]!.job.priority || 0))) index = i;
+        task.job.roots.forEach(root => earlierRoots.add(root));
       }
       if (index < 0) continue;
       const task = this.queue.splice(index, 1)[0]!;

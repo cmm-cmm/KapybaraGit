@@ -46,6 +46,8 @@ export class Journal {
   private pending: Promise<void> = Promise.resolve();
   private onChange: () => void;
   private separator = false;
+  private changes = 0;
+  get revision(): number { return this.changes; }
 
   constructor(file: string, options: {maxBytes?: number; maxEntries?: number; onChange?: () => void} = {}) {
     this.file = file; this.maxBytes = options.maxBytes ?? 2 * 1024 * 1024;
@@ -71,6 +73,7 @@ export class Journal {
       }
     }
     this.entries = entries.slice(-this.maxEntries);
+    this.changes++;
   }
 
   append(message: string, context: LogContext = {}): LogEntry {
@@ -78,6 +81,7 @@ export class Journal {
       level: context.level || 'info', action: context.action || 'app', ...(context.repo ? {repo: context.repo} : {}), message: clean(message)};
     this.entries.push(entry);
     if (this.entries.length > this.maxEntries) this.entries.splice(0, this.entries.length - this.maxEntries);
+    this.changes++;
     this.pending = this.pending.then(async () => {
       await mkdir(path.dirname(this.file), {recursive: true, mode: 0o700});
       const line = (this.separator ? '\n' : '') + JSON.stringify(entry) + '\n';

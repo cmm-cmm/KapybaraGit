@@ -1,4 +1,4 @@
-import {git, GitError, gitRead} from './git.ts';
+import {git, GitError, gitRead, readWorkingState} from './git.ts';
 
 export interface GraphBranch {
   ref: string; name: string; kind: 'local' | 'remote'; sha: string; current: boolean; upstream: string; ahead: number; behind: number;
@@ -9,7 +9,7 @@ export interface GraphCommit {sha: string; shortSha: string; parents: string[]; 
 export interface GraphRow {graph: string; sha?: string}
 export interface GraphTag {ref: string; name: string; sha: string; objectSha: string; kind: 'annotated' | 'lightweight'; tagger: string; date: string; subject: string}
 export interface GraphData {
-  root: string; ref?: string; limit: number; limited: boolean; currentBranch: string; headSha: string;
+  root: string; ref?: string; limit: number; limited: boolean; currentBranch: string; headSha: string; dirty?: number;
   branches: GraphBranch[]; rows: GraphRow[]; commits: GraphCommit[]; tags?: GraphTag[]; filePath?: string; readAt?: string;
 }
 
@@ -32,12 +32,13 @@ async function readTags(root: string): Promise<GraphTag[]> {
 
 export async function readGraph(root: string, ref?: string, requestedLimit = 200, filePath?: string): Promise<GraphData> {
   const limit = Math.max(20, Math.min(1000, Math.floor(requestedLimit) || 200));
-  const [rawRefs, currentBranch, rawRemotes, tags] = await Promise.all([
+  const [rawRefs, rawRemotes, tags, state] = await Promise.all([
     gitRead(root, ['for-each-ref', '--sort=refname', '--format=%(refname)%09%(objectname)%09%(upstream)%09%(upstream:track,nobracket)%09%(symref)', 'refs/heads/', 'refs/remotes/'], 30_000),
-    git(root, ['branch', '--show-current']),
     git(root, ['remote']),
     readTags(root),
+    readWorkingState(root),
   ]);
+  const {branch: currentBranch, headSha, dirty} = state;
   const remoteNames = rawRemotes.split('\n').filter(Boolean).sort((a, b) => b.length - a.length);
   const branches: GraphBranch[] = rawRefs.split('\n').filter(Boolean).flatMap(line => {
     const [ref, sha, upstream = '', track = '', symbolic] = line.split('\t');
@@ -49,14 +50,19 @@ export async function readGraph(root: string, ref?: string, requestedLimit = 200
       upstream: upstream.replace(/^refs\/(remotes|heads)\//, ''), upstreamRef: upstream, ahead: Number(track.match(/ahead (\d+)/)?.[1] || 0), behind: Number(track.match(/behind (\d+)/)?.[1] || 0), ...(remote ? {remote} : {})}];
   });
   if (ref && !branches.some(b => b.ref === ref)) throw new Error('Nhánh đã bị xóa hoặc ref không hợp lệ. Nhấn r để tải lại.');
-  let headSha = '';
-  try { headSha = await git(root, ['rev-parse', '--verify', '--quiet', 'HEAD']); }
-  catch (error) { if (branches.length) throw error; }
-  const [trees, mergedOutput] = await Promise.all([
+  const result: GraphData = {root, ref, limit, limited: false, currentBranch, headSha, dirty, branches, rows: [], commits: [], tags, filePath, readAt: new Date().toISOString()};
+  if (!headSha && !branches.length && !tags.length) return result;
+  // Read topology concurrently with worktree/merge metadata, using delimited fields.
+  const args = ['--literal-pathspecs', 'log', '--graph', '--topo-order', '--decorate=short', '--no-color', '--no-show-signature', `--max-count=${limit + 1}`,
+    '--pretty=format:%x1e%H%x00%h%x00%P%x00%an%x00%aI%x00%D%x00%s%x1f',
+    ...(ref ? [ref] : ['--all', ...(headSha ? ['HEAD'] : [])]), '--', ...(filePath ? [filePath] : [])];
+  const [trees, mergedOutput, output] = await Promise.all([
     gitRead(root, ['worktree', 'list', '--porcelain', '-z']),
     headSha ? gitRead(root, ['for-each-ref', '--merged=HEAD', '--format=%(refname)', 'refs/heads/']) : Promise.resolve(''),
+    git(root, args, 30_000, 8_000_000, 'error'),
   ]);
   const merged = new Set(mergedOutput.split('\n'));
+  const branchRefs = new Set(branches.map(branch => branch.ref));
   const occupied = new Map<string, string>(); let worktreePath = '';
   for (const field of trees.split('\0')) {
     if (field.startsWith('worktree ')) worktreePath = field.slice(9);
@@ -64,16 +70,8 @@ export async function readGraph(root: string, ref?: string, requestedLimit = 200
   }
   for (const branch of branches) if (branch.kind === 'local') {
     branch.worktree = occupied.get(branch.ref);
-    branch.merged = branch.upstreamRef && branches.some(candidate => candidate.ref === branch.upstreamRef) ? branch.ahead === 0 : merged.has(branch.ref);
+    branch.merged = branch.upstreamRef && branchRefs.has(branch.upstreamRef) ? branch.ahead === 0 : merged.has(branch.ref);
   }
-  const result: GraphData = {root, ref, limit, limited: false, currentBranch: currentBranch || '(detached)', headSha, branches, rows: [], commits: [], tags, filePath, readAt: new Date().toISOString()};
-  if (!headSha && !branches.length && !tags.length) return result;
-  // Record/field delimiters separate topology from metadata without parsing a
-  // branch name, subject or abbreviated SHA out of a decorated log line.
-  const args = ['--literal-pathspecs', 'log', '--graph', '--topo-order', '--decorate=short', '--no-color', '--no-show-signature', `--max-count=${limit + 1}`,
-    '--pretty=format:%x1e%H%x00%h%x00%P%x00%an%x00%aI%x00%D%x00%s%x1f',
-    ...(ref ? [ref] : ['--all', ...(headSha ? ['HEAD'] : [])]), '--', ...(filePath ? [filePath] : [])];
-  const output = await git(root, args, 30_000, 8_000_000, 'error');
   for (const line of output.split('\n')) {
     const marker = line.indexOf('\x1e');
     if (marker < 0) { if (line) result.rows.push({graph: line}); continue; }

@@ -6,6 +6,10 @@ export const mouseOn = '\x1b[?1000h\x1b[?1006h';
 export const mouseOff = '\x1b[?1006l\x1b[?1000l';
 export const pasteOn = '\x1b[?2004h';
 export const pasteOff = '\x1b[?2004l';
+export function escapeDelay(env: NodeJS.ProcessEnv = process.env): number {
+  const configured = Number(env.KAPYGIT_ESCAPE_TIMEOUT_MS);
+  return Number.isFinite(configured) && configured >= 1 && configured <= 2000 ? configured : env.SSH_CONNECTION || env.SSH_CLIENT || env.SSH_TTY ? 200 : 35;
+}
 export interface MouseEvent {x: number; y: number; scroll: number; double?: boolean; button?: 'left' | 'right'}
 interface Area {x: number; y: number; width: number; height: number; click?: (event: MouseEvent) => void | Promise<void>; scroll?: (delta: number) => void | Promise<void>}
 
@@ -37,7 +41,7 @@ export class TerminalInput {
   private timer?: ReturnType<typeof setTimeout>;
   private text: (text: string) => void;
   private mouse: (event: MouseEvent) => void;
-  private options: {key?: (event: TerminalKey) => void; paste?: (text: string) => void; escapeTimeoutMs?: number};
+  private options: {key?: (event: TerminalKey) => void; paste?: (text: string) => void; escapeTimeoutMs?: number; sequenceTimeoutMs?: number};
   private discarded = false;
   private discardedBytes = 0;
   private paste?: string;
@@ -127,11 +131,17 @@ export class TerminalInput {
         else if (button === 0 || button === 64 || button === 65) this.mouse({x, y, scroll: button === 64 ? -1 : button === 65 ? 1 : 0});
       }
     }
-    if (this.pending && this.paste === undefined && !this.control) { this.timer = setTimeout(() => this.flush(), this.options.escapeTimeoutMs ?? 500); this.timer.unref(); }
+    if (this.pending && this.paste === undefined && !this.control) {
+      const timeout = this.pending === '\x1b' || this.pending === '\x1b\x1b' ? this.options.escapeTimeoutMs ?? escapeDelay() : this.options.sequenceTimeoutMs ?? 500;
+      this.timer = setTimeout(() => this.flush(), timeout); this.timer.unref();
+    }
   }
   flush() {
     clearTimeout(this.timer);
-    if (this.pending === '\x1b' && !this.control && this.paste === undefined) this.emit(this.pending);
+    if ((this.pending === '\x1b' || this.pending === '\x1b\x1b') && !this.control && this.paste === undefined) {
+      const count = this.pending.length;
+      for (let index = 0; index < count; index++) this.emit('\x1b');
+    }
     else if (this.pending.startsWith('\x1b[M')) this.discardedBytes = Math.max(0, 6 - this.pending.length);
     else if (this.pending && this.paste === undefined && !this.control) this.discarded = true;
     this.pending = '';

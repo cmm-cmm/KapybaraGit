@@ -1,5 +1,7 @@
 // Small ANSI renderer: no runtime dependency, with control-character sanitization.
 const ansi = /\x1b\[[0-?]*[ -/]*[@-~]/g;
+const timeFormat = new Intl.DateTimeFormat('vi-VN', {hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false});
+export const formatTime = (date: Date): string => timeFormat.format(date);
 export const plain = (text: string): string => text.replace(ansi, '').replace(/[\x00-\x1f\x7f-\x9f]/g, '');
 export const safe = (text: string): string => text.replace(/[\x00-\x1f\x7f-\x9f]/g, '');
 const colored = !process.argv.includes('--no-color') && (process.argv.includes('--color') || (process.env.FORCE_COLOR !== undefined && process.env.FORCE_COLOR !== '0') || !('NO_COLOR' in process.env));
@@ -64,18 +66,22 @@ export function joinColumns(columns: string[][], gap = ' '): string[] {
   return Array.from({length: Math.max(0, ...columns.map(c => c.length))}, (_, i) => columns.map(c => c[i] || ' '.repeat(width(c[0] || ''))).join(gap));
 }
 
-function charWidth(char: string): number {
-  if (/\p{Mark}/u.test(char)) return 0;
+export function charWidth(char: string): number {
   const c = char.codePointAt(0)!;
+  if (c < 0x300) return 1;
+  if (/\p{Mark}/u.test(char)) return 0;
   return c >= 0x1100 && (c <= 0x115f || c === 0x2329 || c === 0x232a || (c >= 0x2e80 && c <= 0xa4cf) ||
     (c >= 0xac00 && c <= 0xd7a3) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe10 && c <= 0xfe6f) ||
     (c >= 0xff00 && c <= 0xff60) || c >= 0x1f300) ? 2 : 1;
 }
 
-export const width = (text: string): number => [...plain(text)].reduce((n, ch) => n + charWidth(ch), 0);
+export function width(text: string): number {
+  let cells = 0; for (const char of plain(text)) cells += charWidth(char); return cells;
+}
 export function fit(text: string, size: number): string {
   size = Math.max(0, size);
-  if (width(text) <= size) return text + ' '.repeat(size - width(text));
+  const cells = width(text);
+  if (cells <= size) return text + ' '.repeat(size - cells);
   let result = '', used = 0;
   // Preserve SGR sequences while clipping by display columns.
   for (const token of text.match(/\x1b\[[0-9;]*m|[^]/gu) || []) {
@@ -112,4 +118,15 @@ export function stackPanels(sections: string[][], active = false): string[] {
 export function viewport<T>(items: T[], cursor: number, count: number): {item: T; index: number}[] {
   const start = Math.max(0, Math.min(cursor - Math.floor(count / 2), items.length - count));
   return items.slice(start, start + count).map((item, i) => ({item, index: start + i}));
+}
+
+/** Keep rows still while the cursor is visible; scroll only at an edge. */
+export class ListViewport {
+  private start = 0;
+  show<T>(items: readonly T[], cursor: number, count: number): {item: T; index: number}[] {
+    count = Math.max(1, count); cursor = Math.max(0, Math.min(items.length - 1, cursor));
+    this.start = Math.max(0, Math.min(this.start, cursor, items.length - count));
+    if (cursor >= this.start + count) this.start = cursor - count + 1;
+    return items.slice(this.start, this.start + count).map((item, index) => ({item, index: this.start + index}));
+  }
 }

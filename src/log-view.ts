@@ -1,17 +1,31 @@
 import {filterEntries} from './journal.ts';
 import type {Journal, Level, LogEntry, LogFilter} from './journal.ts';
-import {color as c, fit, panel, safe, viewport} from './screen.ts';
+import {color as c, fit, formatTime, ListViewport, panel, safe} from './screen.ts';
 import type {MouseMap} from './mouse.ts';
 
 export class LogBrowser {
   filter: LogFilter = {};
   cursor = 0;
   live = true;
+  readonly viewport = new ListViewport();
   private frozen?: LogEntry[];
+  private source?: LogEntry[];
+  private version = -1;
+  private filterKey = '';
+  private filtered: LogEntry[] = [];
   readonly journal: Journal;
 
   constructor(journal: Journal) { this.journal = journal; }
-  get entries(): LogEntry[] { return filterEntries(this.frozen || this.journal.entries, this.filter).slice().reverse(); }
+  get entries(): LogEntry[] {
+    const source = this.frozen || this.journal.entries, version = this.frozen ? 0 : this.journal.revision;
+    const {repo, level, session, errorsOnly, query} = this.filter;
+    const key = JSON.stringify([repo, level, session, errorsOnly, query?.toLocaleLowerCase()]);
+    if (source !== this.source || version !== this.version || key !== this.filterKey) {
+      this.source = source; this.version = version; this.filterKey = key;
+      this.filtered = filterEntries(source, this.filter).reverse();
+    }
+    return this.filtered;
+  }
   get selected(): LogEntry | undefined { return this.entries[this.cursor]; }
   open(repo?: string) { this.filter = repo ? {repo} : {}; this.cursor = 0; this.live = true; this.frozen = undefined; }
   private pause() { if (this.live) { this.frozen = this.journal.entries.slice(); this.live = false; } }
@@ -45,14 +59,14 @@ export function renderLogs(browser: LogBrowser, size: number, height: number, re
   const timeWidth = 14, levelWidth = 7, repoWidth = size >= 95 ? 17 : 11, actionWidth = size >= 95 ? 16 : 11;
   const tableHead = `${fit('THỜI GIAN', timeWidth)} ${fit('MỨC', levelWidth)} ${fit('REPO', repoWidth)} ${fit('TÁC VỤ', actionWidth)} NỘI DUNG`;
   mouse?.add(0, 0, size, height, undefined, delta => { browser.move(delta * 3); });
-  const rows = viewport(entries, browser.cursor, count).map(({item: entry, index}, rowIndex) => {
+  const rows = browser.viewport.show(entries, browser.cursor, count).map(({item: entry, index}, rowIndex) => {
     mouse?.add(2, rowIndex + 5, size - 4, 1, async event => {
       const focused = browser.cursor === index;
       browser.move(index - browser.cursor);
       if (event.double && focused) await mouse.key('Enter');
     });
     const time = new Date(entry.timestamp);
-    const stamp = `${time.toLocaleTimeString('vi-VN', {hour12: false})} ${String(time.getDate()).padStart(2, '0')}/${String(time.getMonth() + 1).padStart(2, '0')}`;
+    const stamp = `${formatTime(time)} ${String(time.getDate()).padStart(2, '0')}/${String(time.getMonth() + 1).padStart(2, '0')}`;
     const level = fit(entry.level.toUpperCase(), levelWidth);
     const severity = entry.level === 'error' ? c.red : entry.level === 'success' ? c.green : c.blue;
     const row = `${fit(stamp, timeWidth)} ${severity(level)} ${fit(entry.repo ? repoLabel(entry.repo) : 'Ứng dụng', repoWidth)} ${fit(safe(entry.action), actionWidth)} ${safe(entry.message)}`;

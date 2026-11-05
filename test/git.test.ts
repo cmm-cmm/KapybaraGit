@@ -1,9 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, mkdir, writeFile, rm, readFile} from 'node:fs/promises';
+import {mkdtemp, mkdir, writeFile, rm, readFile, utimes} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {abortMerge, checkConnection, executePlans, git, planMerge, repository, status, synchronize} from '../src/git.ts';
+import {abortMerge, assertClean, changedPathCount, checkConnection, executePlans, git, parseWorkingState, planMerge, readWorkingState, repository, status, synchronize} from '../src/git.ts';
+import {readGraph} from '../src/git-graph.ts';
 import {loadConfig, saveConfig, scanRepos} from '../src/store.ts';
 import {fit, plain, width} from '../src/screen.ts';
 import type {TestContext} from 'node:test';
@@ -15,6 +16,74 @@ async function identity(dir: string) {
   await git(dir, ['config', 'tag.gpgsign', 'false']);
   await git(dir, ['config', 'core.autocrlf', 'false']);
 }
+
+test('working state counts NUL-delimited changes without treating rename paths as branch headers', () => {
+  const head = 'a'.repeat(40), headers = `# branch.oid ${head}\0# branch.head dev\0# branch.upstream origin/dev\0# branch.ab +? -?\0`;
+  const changes = '1 .M N... 100644 100644 100644 sha sha file\0' + '2 R. N... 100644 100644 100644 sha sha R100 renamed\0# branch.head main\0' + '? new\n日本語\0u UU N... conflict\0';
+  assert.deepEqual(parseWorkingState(headers + changes), {branch: 'dev', headSha: head, dirty: 4});
+  assert.deepEqual(parseWorkingState('# branch.oid (initial)\0# branch.head feature/new\0'), {branch: 'feature/new', headSha: '', dirty: 0});
+  assert.deepEqual(parseWorkingState(`# branch.oid ${'b'.repeat(64)}\0# branch.head (detached)\0`), {branch: '(detached)', headSha: 'b'.repeat(64), dirty: 0});
+  for (const output of ['', '# branch.head dev\0', headers + '2 rename\0', headers + 'invalid record\0']) assert.throws(() => parseWorkingState(output));
+});
+
+test('fresh working-state reads detect unborn/detached/dirty HEAD and do not refresh the index on disk', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'kapygit-state-'));
+  t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
+  await git(root, ['init', '--initial-branch=dev']); await identity(root);
+  assert.deepEqual(await readWorkingState(root), {branch: 'dev', headSha: '', dirty: 0});
+  const sha = await commit(root, 'base.txt', 'base');
+  const index = path.resolve(root, await git(root, ['rev-parse', '--git-path', 'index'])), before = await readFile(index);
+  const changedTime = new Date(Date.now() + 10_000); await utimes(path.join(root, 'base.txt'), changedTime, changedTime);
+  assert.deepEqual(await readWorkingState(root), {branch: 'dev', headSha: sha, dirty: 0});
+  await assertClean(root); assert.deepEqual(await readFile(index), before);
+  await writeFile(path.join(root, 'untracked.txt'), 'new'); await assert.rejects(assertClean(root), /working tree/);
+  await rm(path.join(root, 'untracked.txt')); await git(root, ['switch', '--detach']);
+  assert.equal((await readWorkingState(root)).branch, '(detached)'); await assert.rejects(assertClean(root), /detached HEAD/);
+});
+
+test('batched operation paths preserve marker priority and isolate linked worktrees', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'kapygit-operation-'));
+  t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
+  const repo = path.join(root, 'repo'), linked = path.join(root, 'linked worktree');
+  await git(root, ['init', '--initial-branch=dev', repo]); await identity(repo);
+  const sha = await commit(repo, 'base.txt', 'base'); await git(repo, ['worktree', 'add', '-b', 'feature/linked', linked]);
+  const marker = path.resolve(linked, await git(linked, ['rev-parse', '--git-path', 'MERGE_HEAD']));
+  await writeFile(marker, sha + '\n');
+  assert.equal((await status(linked)).operation, 'MERGE_HEAD'); assert.equal((await status(repo)).operation, '');
+  await assert.rejects(assertClean(linked), /MERGE_HEAD/); await assertClean(repo);
+  await rm(marker);
+  const gitDir = path.resolve(repo, await git(repo, ['rev-parse', '--absolute-git-dir']));
+  await writeFile(path.join(gitDir, 'BISECT_LOG'), ''); await writeFile(path.join(gitDir, 'REVERT_HEAD'), sha + '\n');
+  assert.equal((await status(repo)).operation, 'REVERT_HEAD'); assert.equal((await status(linked)).operation, '');
+  await rm(path.join(gitDir, 'REVERT_HEAD')); assert.equal((await status(repo)).operation, 'BISECT_LOG');
+});
+
+test('operation paths containing newlines use unambiguous individual resolution', {skip: process.platform === 'win32'}, async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'kapygit-operation-newline-'));
+  t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
+  const repo = path.join(root, 'line\nrepo'); await git(root, ['init', '--initial-branch=dev', repo]); await identity(repo);
+  await git(repo, ['commit', '--allow-empty', '-m', 'Base']);
+  const marker = path.resolve(repo, await git(repo, ['rev-parse', '--git-path', 'BISECT_LOG']));
+  await writeFile(marker, ''); assert.equal((await status(repo)).operation, 'BISECT_LOG');
+  await assert.rejects(assertClean(repo), /BISECT_LOG/);
+});
+
+test('change totals count renamed/copied paths once and count each untracked file consistently in Workspace and Branch', async t => {
+  assert.equal(changedPathCount('R  new name\0old name\0 M file\0C  copy\0source\0?? thư mục/file\0'), 4);
+  const root = await mkdtemp(path.join(tmpdir(), 'kapygit-count-'));
+  t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
+  await git(root, ['init', '--initial-branch=dev']); await identity(root);
+  for (const name of ['a.txt', 'b.txt', '.gitignore']) await writeFile(path.join(root, name), name === '.gitignore' ? '*.tmp\n' : 'base\n');
+  await git(root, ['add', '.']); await git(root, ['commit', '-m', 'Base']);
+  const before = await git(root, ['rev-parse', 'HEAD']);
+  await git(root, ['mv', 'a.txt', 'renamed.txt']); await rm(path.join(root, 'b.txt'));
+  await mkdir(path.join(root, 'new'));
+  await writeFile(path.join(root, 'new', 'one.txt'), 'one'); await writeFile(path.join(root, 'new', 'hai 日本語.txt'), 'two');
+  await writeFile(path.join(root, 'ignored.tmp'), 'ignored');
+  assert.equal((await status(root)).dirty, 4);
+  assert.equal((await readGraph(root)).dirty, 4);
+  assert.equal(await git(root, ['rev-parse', 'HEAD']), before);
+});
 async function commit(dir: string, file: string, contents: string) {
   await writeFile(path.join(dir, file), contents);
   await git(dir, ['add', '--', file]);

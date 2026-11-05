@@ -13,6 +13,30 @@ async function waitFor(check: () => boolean) {
   while (!check()) { if (Date.now() > deadline) throw new Error('Worker state timeout'); await delay(10); }
 }
 
+test('queued priorities can advance another repo while preserving read/write order within each repo', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'kapygit-priority-'));
+  t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
+  const first = path.join(root, 'first'), second = path.join(root, 'second'), third = path.join(root, 'third');
+  await git(root, ['init', '--initial-branch=dev', first]);
+  await git(first, ['-c', 'user.name=Test', '-c', 'user.email=test@example.test', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-m', 'Base']);
+  await git(root, ['clone', first, second]); await git(root, ['clone', first, third]);
+  const sha = await git(first, ['rev-parse', 'HEAD']), started: string[] = [];
+  const pool = new WorkerPool({size: 1, onChange: () => {
+    for (const job of pool.jobs) if (job.status === 'running' && !started.includes(job.id)) started.push(job.id);
+  }});
+  t.after(() => pool.close());
+  const read = pool.submit('status', {root: first});
+  const write = pool.submit('branchCreate', {root: first, name: 'feature/queued', sha}, 100);
+  const other = pool.submit('status', {root: second}, 10);
+  const background = pool.submit('status', {root: third}, -1);
+  const after = pool.submit('status', {root: first}, 200);
+  await Promise.all([read.promise, write.promise, other.promise, background.promise, after.promise]);
+  assert.deepEqual(started, [other.id, read.id, write.id, after.id, background.id]);
+  assert(!(await read.promise).branches.some(branch => branch.name === 'feature/queued'));
+  assert((await after.promise).branches.some(branch => branch.name === 'feature/queued'));
+  assert(pool.jobs.every(job => job.status === 'success'));
+});
+
 test('worker limits resize live without interrupting running jobs or dropping queued jobs', async t => {
   const pool = new WorkerPool({size: 4}); t.after(() => pool.close());
   await waitFor(() => pool.workers.every(worker => worker.status === 'idle'));

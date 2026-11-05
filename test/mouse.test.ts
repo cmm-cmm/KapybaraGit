@@ -4,7 +4,7 @@ import {PassThrough} from 'node:stream';
 import {emitKeypressEvents} from 'node:readline';
 import {MouseMap, TerminalInput} from '../src/mouse.ts';
 import type {MouseEvent} from '../src/mouse.ts';
-import {activity, buttons, flowButtons, footerActions, header, repositoryRows, workerView} from '../src/views.ts';
+import {activity, branchRow, buttons, flowButtons, footerActions, header, repositoryRows, repositoryState, workerView} from '../src/views.ts';
 import {appVersion} from '../src/version.ts';
 import {align, color, panel, plain, width} from '../src/screen.ts';
 import {GraphBrowser, renderGraph} from '../src/graph-view.ts';
@@ -152,13 +152,30 @@ test('long repository names cannot displace selection pills, status columns or p
   for (const size of [24, 35, 48]) for (const expanded of [true, false]) for (const checked of [true, false]) {
     const rows = repositoryRows('Dự án 日本語 ' + 'repository-'.repeat(12), checked, true, true, snapshot, false, {text: 'đang kiểm tra', color: color.cyan}, size, expanded);
     assert(rows.every(row => width(row) === size));
-    assert(plain(rows[0]!).startsWith(checked ? '>  ●  ' : '>  ○  '));
-    assert(plain(rows[0]!).endsWith('[MOD]'));
+    assert(plain(rows[0]!).startsWith(checked ? '>  ●  ● ' : '>  ○  ● '));
+    assert(plain(rows[0]!).endsWith('3'));
+    assert(!plain(rows[0]!).includes('[MOD]'));
     assert(panel('REPOS', rows, size + 4, rows.length + 3).every(row => width(row) === size + 4));
   }
   const unknown = repositoryRows('repo', false, false, false, undefined, false, {text: 'chưa kiểm tra', color: color.muted}, 24, false);
-  assert(plain(unknown[0]!).endsWith('[...]'));
+  assert(plain(unknown[0]!).endsWith('—'));
   for (const size of [0, 1, 5, 24]) assert.equal(width(align('name', color.red('very long status'), size)), size);
+});
+
+test('repository dots and change counts distinguish clean, changed, error, cached and unread states', () => {
+  const snapshot = {path: '/test', branch: 'dev', dirty: 0, operation: '', branches: [], remotes: []};
+  assert.equal(repositoryState(snapshot).tint, color.green);
+  assert.equal(repositoryState({...snapshot, dirty: 3}).tint, color.yellow);
+  assert.equal(repositoryState(snapshot, true).tint, color.red);
+  assert.equal(repositoryState({...snapshot, operation: 'MERGE_HEAD'}).tint, color.red);
+  assert.equal(repositoryState(snapshot, false, true).tint, color.muted);
+  assert.equal(repositoryState(undefined).tint, color.muted);
+  assert.equal(repositoryState(undefined).count, '—');
+  assert.equal(repositoryState({...snapshot, dirty: 3}).count, '3');
+  const branch = {name: 'dev', sha: 'a', current: true, upstream: 'origin/dev', ahead: 0, behind: 0};
+  assert(branchRow(branch, true, true, true, 60, [], 3).includes(color.bold(color.red('dev'))));
+  assert(branchRow({...branch, current: false, name: 'feature/a', ahead: 1}, true, false, false, 60).includes(color.bold(color.red('feature/a'))));
+  assert(branchRow({...branch, name: 'main'}, false, false, false, 60, [], 3).includes(color.bold(color.yellow('main'))));
 });
 
 test('graph clicks select the visible commit rather than the viewport row index', async () => {
@@ -167,10 +184,12 @@ test('graph clicks select the visible commit rather than the viewport row index'
   browser.commitCursor = 20; browser.focus = 1;
   const calls: string[] = [], map = new MouseMap(async key => { calls.push(key); });
   const rows = renderGraph(browser, 108, 14, 'repo', map.at(0, 4));
-  const y = rows.findIndex(line => plain(line).includes('commit-24'));
+  const y = rows.findIndex(line => /commit-\d+/.test(plain(line)));
   assert(y >= 0);
+  const target = Number(plain(rows[y]!).match(/commit-(\d+)/)![1]);
+  assert(target > 0 && target !== browser.commitCursor);
   await map.dispatch({x: 45, y: y + 4, scroll: 0, double: true});
-  assert.equal(browser.commitCursor, 24);
+  assert.equal(browser.commitCursor, target);
   assert.deepEqual(calls, []); // A shifted row must never open the wrong commit.
   await map.dispatch({x: 45, y: y + 4, scroll: 0, double: true});
   assert.deepEqual(calls, ['Enter']);

@@ -104,20 +104,51 @@ async function exists(file: string): Promise<boolean> {
 }
 
 async function operation(cwd: string): Promise<string> {
-  for (const name of ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'BISECT_LOG']) {
-    const location = await git(cwd, ['rev-parse', '--git-path', name]);
-    if (await exists(path.resolve(cwd, location))) return name;
+  const names = ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'BISECT_LOG'];
+  const locations = (await gitRead(cwd, ['rev-parse', '--path-format=absolute', ...names.flatMap(name => ['--git-path', name])])).split(/\r?\n/);
+  if (locations.length === names.length) {
+    const present = await Promise.all(locations.map(location => exists(path.resolve(cwd, location))));
+    return names.find((_, index) => present[index]) || '';
+  }
+  // A worktree path may contain a newline: resolve each path without line framing.
+  for (const name of names) {
+    if (await exists(path.resolve(cwd, await git(cwd, ['rev-parse', '--git-path', name])))) return name;
   }
   return '';
 }
 
+export interface WorkingState {branch: string; headSha: string; dirty: number}
+export function parseWorkingState(porcelain: string): WorkingState {
+  let branch: string | undefined, headSha: string | undefined, dirty = 0;
+  const records = porcelain.split('\0');
+  for (let index = 0; index < records.length; index++) {
+    const record = records[index]!;
+    if (!record) continue;
+    if (record.startsWith('# branch.head ')) branch = record.slice(14);
+    else if (record.startsWith('# branch.oid ')) headSha = record.slice(13);
+    else if (record.startsWith('# ')) continue;
+    else if (/^[1u?] /.test(record)) dirty++;
+    else if (record.startsWith('2 ')) {
+      if (!records[index + 1]) throw new Error('Không đọc đủ đường dẫn rename/copy của Git.');
+      index++; dirty++;
+    } else throw new Error('Không đọc được trạng thái working tree của Git.');
+  }
+  if (!branch || headSha === undefined || headSha !== '(initial)' && !/^[a-f0-9]{40,64}$/.test(headSha)) throw new Error('Không đọc được HEAD của Git.');
+  return {branch, headSha: headSha === '(initial)' ? '' : headSha, dirty};
+}
+/** HEAD and all changed paths in one read, without refreshing/writing the index. */
+export async function readWorkingState(cwd: string): Promise<WorkingState> {
+  return parseWorkingState(await gitRead(cwd, ['--no-optional-locks', 'status', '--porcelain=v2', '--branch', '--no-ahead-behind', '-z', '--untracked-files=all']));
+}
+
 export async function status(cwd: string): Promise<RepoStatus> {
-  const [branch, porcelain, refs, remotes, op] = await Promise.all([
-    git(cwd, ['branch', '--show-current']), gitRead(cwd, ['status', '--porcelain=v1', '-z']),
+  const [state, refs, remotes, op] = await Promise.all([
+    readWorkingState(cwd),
     gitRead(cwd, ['for-each-ref', '--format=%(refname)%09%(objectname)%09%(upstream)%09%(upstream:track,nobracket)', 'refs/heads/']),
     git(cwd, ['remote']), operation(cwd),
   ]);
-  return {path: cwd, branch: branch || '(detached)', dirty: porcelain.split('\0').filter(Boolean).length, readAt: new Date().toISOString(),
+  const {branch, dirty} = state;
+  return {path: cwd, branch: branch || '(detached)', dirty, readAt: new Date().toISOString(),
     operation: op, remotes: remotes.split('\n').filter(Boolean),
     branches: refs.split('\n').filter(Boolean).map(line => {
       const [ref, sha, upstreamRef, track = ''] = line.split('\t');
@@ -128,11 +159,25 @@ export async function status(cwd: string): Promise<RepoStatus> {
     })};
 }
 
+/** Porcelain -z stores a second path for renames/copies; count each changed entry once. */
+export function changedPathCount(porcelain: string): number {
+  const entries = porcelain.split('\0'); let count = 0;
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i]!; if (!entry) continue;
+    count++;
+    if (/^[RC]|^.[RC]/.test(entry)) i++;
+  }
+  return count;
+}
+export async function workingChanges(cwd: string): Promise<number> {
+  return changedPathCount(await gitRead(cwd, ['status', '--porcelain=v1', '-z', '--untracked-files=all']));
+}
+
 export async function assertClean(cwd: string): Promise<void> {
-  const s = await status(cwd);
-  if (s.operation) throw new Error(`${path.basename(cwd)}: Git operation ${s.operation} đang diễn ra. Hoàn tất hoặc hủy trước.`);
-  if (s.dirty) throw new Error(`${path.basename(cwd)}: working tree có thay đổi/untracked. Commit hoặc stash trước.`);
-  if (s.branch === '(detached)') throw new Error(`${path.basename(cwd)}: detached HEAD. Chuyển sang một nhánh trước.`);
+  const [state, op] = await Promise.all([readWorkingState(cwd), operation(cwd)]);
+  if (op) throw new Error(`${path.basename(cwd)}: Git operation ${op} đang diễn ra. Hoàn tất hoặc hủy trước.`);
+  if (state.dirty) throw new Error(`${path.basename(cwd)}: working tree có thay đổi/untracked. Commit hoặc stash trước.`);
+  if (state.branch === '(detached)') throw new Error(`${path.basename(cwd)}: detached HEAD. Chuyển sang một nhánh trước.`);
 }
 
 async function ancestor(cwd: string, from: string, to: string): Promise<boolean> {
