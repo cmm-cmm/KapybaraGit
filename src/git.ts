@@ -33,7 +33,8 @@ export async function git(cwd: string, args: string[], timeout = 120_000, maxOut
       if (tooLarge) return;
       const next = out + String(data);
       if (overflow === 'error' && next.length > maxOutput) { tooLarge = true; child.kill('SIGTERM'); return; }
-      out = next.slice(-maxOutput);
+      // Slice only on overflow: slicing every chunk flattens the string and makes large reads quadratic.
+      out = next.length > maxOutput ? next.slice(-maxOutput) : next;
     });
     child.stderr!.on('data', data => { err = (err + String(data)).slice(-maxOutput); });
     child.on('error', error => { clearTimeout(timer); reject(error); });
@@ -46,6 +47,17 @@ export async function git(cwd: string, args: string[], timeout = 120_000, maxOut
       else reject(new GitError(args, timedOut ? `Git timeout; inspect repository before retrying.\n${err}` : `${err}\n${out}`, code));
     });
   });
+}
+
+/** Upper bound for machine-readable output (refs, porcelain, worktrees, rev-lists). */
+export const PARSE_LIMIT = 64 * 1024 * 1024;
+/**
+ * Run a read-only Git command whose stdout is parsed. Output must be complete: the default
+ * 'tail' mode keeps only the last bytes, which silently drops leading records and leaves a
+ * partial first line. Never use this for mutating commands (overflow kills the child).
+ */
+export function gitRead(cwd: string, args: string[], timeout = 120_000, maxOutput = PARSE_LIMIT): Promise<string> {
+  return git(cwd, args, timeout, maxOutput, 'error');
 }
 
 export interface Branch {name: string; sha: string; upstream: string; ahead: number; behind: number; current: boolean}
@@ -101,8 +113,8 @@ async function operation(cwd: string): Promise<string> {
 
 export async function status(cwd: string): Promise<RepoStatus> {
   const [branch, porcelain, refs, remotes, op] = await Promise.all([
-    git(cwd, ['branch', '--show-current']), git(cwd, ['status', '--porcelain=v1', '-z']),
-    git(cwd, ['for-each-ref', '--format=%(refname)%09%(objectname)%09%(upstream)%09%(upstream:track,nobracket)', 'refs/heads/']),
+    git(cwd, ['branch', '--show-current']), gitRead(cwd, ['status', '--porcelain=v1', '-z']),
+    gitRead(cwd, ['for-each-ref', '--format=%(refname)%09%(objectname)%09%(upstream)%09%(upstream:track,nobracket)', 'refs/heads/']),
     git(cwd, ['remote']), operation(cwd),
   ]);
   return {path: cwd, branch: branch || '(detached)', dirty: porcelain.split('\0').filter(Boolean).length, readAt: new Date().toISOString(),
@@ -133,7 +145,7 @@ async function ancestor(cwd: string, from: string, to: string): Promise<boolean>
 }
 
 async function occupiedBranches(cwd: string): Promise<Map<string, string>> {
-  const output = await git(cwd, ['worktree', 'list', '--porcelain', '-z']);
+  const output = await gitRead(cwd, ['worktree', 'list', '--porcelain', '-z']);
   const occupied = new Map<string, string>();
   let location = '';
   for (const item of output.split('\0')) {
@@ -174,7 +186,7 @@ export async function synchronize(cwd: string, log: Log = () => {}): Promise<voi
   await assertClean(cwd);
   const s = await status(cwd);
   const occupied = await occupiedBranches(cwd);
-  const remoteRefs = await git(cwd, ['for-each-ref', '--format=%(refname)%09%(objectname)%09%(symref)', 'refs/remotes/']);
+  const remoteRefs = await gitRead(cwd, ['for-each-ref', '--format=%(refname)%09%(objectname)%09%(symref)', 'refs/remotes/']);
   const candidates = new Map<string, {ref: string; sha: string}[]>();
   for (const line of remoteRefs.split('\n').filter(Boolean)) {
     const [fullRef, sha, symref] = line.split('\t');

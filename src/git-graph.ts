@@ -1,4 +1,4 @@
-import {git, GitError} from './git.ts';
+import {git, GitError, gitRead} from './git.ts';
 
 export interface GraphBranch {
   ref: string; name: string; kind: 'local' | 'remote'; sha: string; current: boolean; upstream: string; ahead: number; behind: number;
@@ -33,7 +33,7 @@ async function readTags(root: string): Promise<GraphTag[]> {
 export async function readGraph(root: string, ref?: string, requestedLimit = 200, filePath?: string): Promise<GraphData> {
   const limit = Math.max(20, Math.min(1000, Math.floor(requestedLimit) || 200));
   const [rawRefs, currentBranch, rawRemotes, tags] = await Promise.all([
-    git(root, ['for-each-ref', '--sort=refname', '--format=%(refname)%09%(objectname)%09%(upstream)%09%(upstream:track,nobracket)%09%(symref)', 'refs/heads/', 'refs/remotes/'], 30_000, 8_000_000),
+    gitRead(root, ['for-each-ref', '--sort=refname', '--format=%(refname)%09%(objectname)%09%(upstream)%09%(upstream:track,nobracket)%09%(symref)', 'refs/heads/', 'refs/remotes/'], 30_000),
     git(root, ['branch', '--show-current']),
     git(root, ['remote']),
     readTags(root),
@@ -53,8 +53,8 @@ export async function readGraph(root: string, ref?: string, requestedLimit = 200
   try { headSha = await git(root, ['rev-parse', '--verify', '--quiet', 'HEAD']); }
   catch (error) { if (branches.length) throw error; }
   const [trees, mergedOutput] = await Promise.all([
-    git(root, ['worktree', 'list', '--porcelain', '-z']),
-    headSha ? git(root, ['for-each-ref', '--merged=HEAD', '--format=%(refname)', 'refs/heads/']) : Promise.resolve(''),
+    gitRead(root, ['worktree', 'list', '--porcelain', '-z']),
+    headSha ? gitRead(root, ['for-each-ref', '--merged=HEAD', '--format=%(refname)', 'refs/heads/']) : Promise.resolve(''),
   ]);
   const merged = new Set(mergedOutput.split('\n'));
   const occupied = new Map<string, string>(); let worktreePath = '';

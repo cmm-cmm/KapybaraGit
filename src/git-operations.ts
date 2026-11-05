@@ -2,7 +2,7 @@ import path from 'node:path';
 import {lstat, readFile, readlink, realpath} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
-import {git, isProtectedBranch, status} from './git.ts';
+import {git, gitRead, isProtectedBranch, status} from './git.ts';
 import {commitSha, inspect, worktreeInfo, workingItems} from './git-inspect.ts';
 
 export type GitOperation =
@@ -78,7 +78,7 @@ export async function prepareOperation(root: string, operation: GitOperation, pr
   }
   if (operation.kind === 'commit') {
     if (!operation.message.trim() || /\0/.test(operation.message)) throw new Error('Cần message commit hợp lệ.');
-    const staged = await git(root, ['diff', '--cached', '--name-status']);
+    const staged = await gitRead(root, ['diff', '--cached', '--name-status']);
     if (!staged) throw new Error('Chưa có file staged. Chọn file và stage trước, không tự stage mọi thứ.');
     lines.push(`Message: ${operation.message}`, staged, 'Chỉ commit nội dung trong index; giữ nguyên file chưa stage. Hook Git vẫn chạy.');
   }
@@ -146,7 +146,7 @@ export async function prepareOperation(root: string, operation: GitOperation, pr
 async function rebaseTodo(root: string, sha: string, mode: 'squash' | 'fixup'): Promise<{base: string; todo: string}> {
   const first = await git(root, ['rev-parse', '--verify', `${sha}^`]);
   const base = await git(root, ['rev-parse', '--verify', `${first}^`]);
-  const commits = (await git(root, ['rev-list', '--reverse', '--first-parent', `${base}..HEAD`])).split('\n');
+  const commits = (await gitRead(root, ['rev-list', '--reverse', '--first-parent', `${base}..HEAD`])).split('\n');
   if (!commits.includes(sha) || commits[0] !== first) throw new Error('Chọn commit trên lịch sử branch hiện tại có commit trước nó để squash/fixup.');
   if (await git(root, ['rev-list', '--merges', `${base}..HEAD`])) throw new Error('Không tự viết lại đoạn lịch sử có merge commit.');
   return {base, todo: commits.map(commit => `${commit === sha ? mode : 'pick'} ${commit}`).join('\n') + '\n'};

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import {lstat, readFile} from 'node:fs/promises';
-import {git} from './git.ts';
+import {git, gitRead} from './git.ts';
 import {readGraph} from './git-graph.ts';
 import type {ChangedFile, CommitData, FileDiff} from './git-graph.ts';
 
@@ -50,7 +50,7 @@ export async function comparisonDiff(comparison: Comparison, index: number, word
   return parseDiff(output, file);
 }
 export async function worktreeInfo(root: string): Promise<WorktreeInfo[]> {
-  const fields = (await git(root, ['worktree', 'list', '--porcelain', '-z'])).split('\0');
+  const fields = (await gitRead(root, ['worktree', 'list', '--porcelain', '-z'])).split('\0');
   const trees: WorktreeInfo[] = [];
   for (const field of fields) {
     if (field.startsWith('worktree ')) trees.push({path: field.slice(9), sha: '', branch: '', bare: false, locked: false});
@@ -100,7 +100,7 @@ export async function inspect(root: string, kind: InspectKind): Promise<InspectD
     items = (await worktreeInfo(root)).map(tree => ({id: tree.path, path: tree.path, sha: tree.sha, label: `${tree.branch || '(detached)'} · ${tree.path}`,
       lines: [`Đường dẫn: ${tree.path}`, `Branch: ${tree.branch || '(detached)'}`, `HEAD: ${tree.sha}`, tree.locked ? 'Đã khóa' : '', tree.bare ? 'Bare repository' : '']}));
   } else {
-    const output = await git(root, ['ls-files', '--stage', '-z']);
+    const output = await gitRead(root, ['ls-files', '--stage', '-z']);
     for (const field of output.split('\0')) {
       const match = /^160000 ([a-f0-9]+) 0\t(.+)$/.exec(field);
       if (!match) continue;
