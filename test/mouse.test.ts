@@ -202,6 +202,7 @@ test('application settings expose worker buttons, merge targets and cache in sma
   const defaults = new SettingsBrowser({global: values});
   assert.equal(defaults.workerCount, 2); assert.equal(defaults.target, 'dev'); assert.equal(defaults.cacheEnabled, true); assert.equal(defaults.mouseEnabled, true);
   assert.equal(defaults.askPushAfterMergeAll, false);
+  assert.equal(defaults.autoSelectNewBranches, false); assert.equal(defaults.importRemoteBranches, true);
   assert.deepEqual(defaults.protectedBranches, ['main', 'master']);
   for (const size of [72, 108]) for (const height of [10, 22]) {
     const browser = new SettingsBrowser({root: '/api', global: values}, {workerCount: 4, target: 'dev', repoTarget: 'release/api', cacheEnabled: false});
@@ -221,6 +222,9 @@ test('application settings expose worker buttons, merge targets and cache in sma
     browser.appCursor = 5;
     const scrolled = renderSettings(browser, size, height, 'git').map(plain);
     assert(scrolled.some(row => row.includes('protected branches') && row.includes('main, master')));
+    browser.appCursor = 8;
+    const last = renderSettings(browser, size, height, 'git').map(plain);
+    assert(last.some(row => row.includes('import remote') && row.includes('BẬT')));
   }
   for (const count of [1, 2, 3, 4]) for (const size of [72, 108]) {
     const workers = Array.from({length: count}, (_, i) => ({number: i + 1, threadId: i + 10, status: 'idle' as const, heartbeat: 0, completed: 0}));
@@ -236,7 +240,7 @@ test('left/right adjust workers within bounds and explicitly disable/enable bool
   assert.deepEqual(browser.adjustApp(1), {key: 'workerCount', value: 3});
   browser.workerCount = 1; assert.deepEqual(browser.adjustApp(-1), {key: 'workerCount', value: 1});
   browser.workerCount = 4; assert.deepEqual(browser.adjustApp(1), {key: 'workerCount', value: 4});
-  for (const [cursor, key] of [[3, 'cacheEnabled'], [4, 'mouseEnabled'], [6, 'askPushAfterMergeAll']] as const) {
+  for (const [cursor, key] of [[3, 'cacheEnabled'], [4, 'mouseEnabled'], [6, 'askPushAfterMergeAll'], [7, 'autoSelectNewBranches'], [8, 'importRemoteBranches']] as const) {
     browser.appCursor = cursor;
     assert.deepEqual(browser.adjustApp(-1), {key, value: false});
     assert.deepEqual(browser.adjustApp(1), {key, value: true});

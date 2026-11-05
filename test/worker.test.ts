@@ -85,7 +85,8 @@ test('session workers check connections, queue same-repo jobs, prepare/merge and
   await git(seed, ['add', '.']); await git(seed, ['commit', '-m', 'worker feature']); await git(seed, ['push', '-u', 'origin', 'feature/worker']);
 
   const check = pool.submit('check', {roots: [local]});
-  const prepare = pool.submit('prepare', {roots: [local], target: 'dev', selected: {[local]: []}, known: {[local]: ['dev']}});
+  // feature/worker is imported by this prepare's sync; opt in so it joins the merge.
+  const prepare = pool.submit('prepare', {roots: [local], target: 'dev', selected: {[local]: []}, known: {[local]: ['dev']}, autoSelectNewBranches: true});
   const connection = await check.promise;
   assert.equal(connection[local]?.remotes[0]?.online, true);
   const plans = await prepare.promise;
@@ -117,4 +118,37 @@ test('worker shutdown drains queued jobs and rejects subsequent submissions', as
   await Promise.all([one.promise, two.promise, closing]);
   assert(pool.jobs.every(j => j.status === 'success'));
   assert(pool.workers.every(w => w.status === 'stopped'));
+});
+test('prepare leaves branches first seen during sync unselected unless auto-select is enabled, and can skip importing them', async t => {
+  const pool = new WorkerPool({size: 1}); t.after(() => pool.close());
+  const root = await mkdtemp(path.join(tmpdir(), 'kapygit-autoselect-'));
+  t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
+  const remote = path.join(root, 'remote.git'), seed = path.join(root, 'seed');
+  await git(root, ['init', '--bare', '--initial-branch=dev', remote]);
+  await git(root, ['init', '--initial-branch=dev', seed]);
+  for (const [name, value] of [['user.name', 'Worker Test'], ['user.email', 'worker@example.test'], ['commit.gpgsign', 'false'], ['core.autocrlf', 'false']]) await git(seed, ['config', name!, value!]);
+  await git(seed, ['commit', '--allow-empty', '-m', 'base']);
+  await git(seed, ['remote', 'add', 'origin', remote]); await git(seed, ['push', '-u', 'origin', 'dev']);
+  for (const branch of ['feature/old', 'feature/new']) {
+    await git(seed, ['switch', '-c', branch, 'dev']); await git(seed, ['commit', '--allow-empty', '-m', branch]); await git(seed, ['push', '-u', 'origin', branch]);
+  }
+  const clone = async (name: string) => {
+    const local = path.join(root, name);
+    await git(root, ['clone', '-c', 'core.autocrlf=false', remote, local]);
+    await git(local, ['branch', '--track', 'feature/old', 'origin/feature/old']);
+    return local;
+  };
+  // The UI already knew dev and feature/old; feature/new only exists on the remote.
+  const request = (local: string, options: {autoSelectNewBranches?: boolean; importRemoteBranches?: boolean} = {}) => pool.submit('prepare', {
+    roots: [local], target: 'dev', selected: {[local]: ['feature/old']}, known: {[local]: ['dev', 'feature/old']}, ...options}).promise;
+  const byDefault = await clone('default');
+  // An unseen branch created locally (no upstream) keeps being selected.
+  await git(byDefault, ['branch', '--no-track', 'feature/local', 'dev']);
+  assert.deepEqual((await request(byDefault))[0]?.sources.map(s => s.name), ['feature/local', 'feature/old']);
+  assert.match(await git(byDefault, ['branch', '--list', 'feature/new']), /feature\/new/, 'still imported for review');
+  const auto = await clone('auto');
+  assert.deepEqual((await request(auto, {autoSelectNewBranches: true}))[0]?.sources.map(s => s.name), ['feature/new', 'feature/old']);
+  const noImport = await clone('no-import');
+  assert.deepEqual((await request(noImport, {autoSelectNewBranches: true, importRemoteBranches: false}))[0]?.sources.map(s => s.name), ['feature/old']);
+  assert.equal(await git(noImport, ['branch', '--list', 'feature/new']), '');
 });

@@ -10,7 +10,7 @@ import type {Config} from '../src/store.ts';
 test('application settings and every repository context survive reload independently', async t => {
   const root = await mkdtemp(path.join(tmpdir(), 'kapybara-context-')); t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
   const file = path.join(root, 'config.json');
-  let config: Config = {version: 1, repos: ['/api', '/web'], target: 'dev', workerCount: 4, cacheEnabled: false, mouseEnabled: false, askPushAfterMergeAll: true, activeRepo: '/web'};
+  let config: Config = {version: 1, repos: ['/api', '/web'], target: 'dev', workerCount: 4, cacheEnabled: false, mouseEnabled: false, askPushAfterMergeAll: true, autoSelectNewBranches: true, importRemoteBranches: false, activeRepo: '/web'};
   config = updateRepoInfo(config, '/api', {target: 'release/api', context: {checked: false, selected: [], known: ['dev', 'feature/a']}});
   config = updateRepoInfo(config, '/web', {context: {checked: true, selected: ['feature/b'], known: ['dev', 'feature/b']}});
   await saveConfig(config, file);
@@ -44,6 +44,12 @@ test('configuration rejects invalid worker limits and malformed repository conte
   for (const askPushAfterMergeAll of [null, 'true', 0]) {
     await writeFile(file, JSON.stringify({...base, askPushAfterMergeAll}));
     await assert.rejects(loadConfig(file), /hỏi push/);
+  }
+  for (const value of [null, 'true', 0]) {
+    await writeFile(file, JSON.stringify({...base, autoSelectNewBranches: value}));
+    await assert.rejects(loadConfig(file), /tự chọn nhánh mới/);
+    await writeFile(file, JSON.stringify({...base, importRemoteBranches: value}));
+    await assert.rejects(loadConfig(file), /import nhánh remote/);
   }
   for (const protectedBranches of [null, 'main,master', [1], ['']]) {
     await writeFile(file, JSON.stringify({...base, protectedBranches}));

@@ -18,9 +18,9 @@ export interface Payloads {
   check: {roots: string[]};
   status: {root: string};
   customRead: {root: string; command: CustomCommand; values: CommandValues};
-  sync: {roots: string[]};
+  sync: {roots: string[]; importRemoteBranches?: boolean};
   fetch: {roots: string[]};
-  prepare: {roots: string[]; target: string; targets?: Record<string, string>; protectedBranches?: string[]; selected: Record<string, string[]>; known: Record<string, string[]>};
+  prepare: {roots: string[]; target: string; targets?: Record<string, string>; protectedBranches?: string[]; selected: Record<string, string[]>; known: Record<string, string[]>; autoSelectNewBranches?: boolean; importRemoteBranches?: boolean};
   merge: {plans: MergePlan[]; protectedBranches?: string[]};
   graph: {root: string; ref?: string; limit?: number; filePath?: string};
   compare: {root: string; from: string; to: string};

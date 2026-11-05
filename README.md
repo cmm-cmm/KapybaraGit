@@ -151,6 +151,8 @@ Settings mặc định mở mục **Ứng dụng** (`o`). Dùng ↑↓ để ch�
 | `TUI mouse` | ← tắt, → bật; Enter hoặc `m` đổi trạng thái chuột; mặc định bật và áp dụng ngay |
 | `protected branches` | `p` hoặc Enter sửa danh sách nhánh bảo vệ, phân cách bằng dấu phẩy; mặc định `main, master` |
 | `ask push merge all` | **Mặc định TẮT**. ← tắt, → bật; Enter hoặc `a` đổi trạng thái. Chỉ hỏi push sau Merge all (`B`) thành công |
+| `auto-select new` | **Mặc định TẮT** (`autoSelectNewBranches`). ← tắt, → bật; Enter đổi trạng thái. Khi tắt, nhánh mới có upstream remote (thường do sync vừa import) hiện trong danh sách nhưng không được tích; bật để tự chọn như trước. Nhánh tạo local vẫn được tự chọn |
+| `import remote` | **Mặc định BẬT** (`importRemoteBranches`). ← tắt, → bật; Enter đổi trạng thái. Khi tắt, sync chỉ fast-forward nhánh local đã có, không tạo nhánh local cho nhánh chỉ có trên remote |
 
 [Xem tùy chọn hỏi push trong Settings](docs/merge-push-setting.png).
 
@@ -330,8 +332,8 @@ Theo chế độ đã chọn, worker **chỉ chạy trong phiên TUI**. Khi nh�
 1. Kiểm tra tất cả repo được chọn có working tree sạch, không detached HEAD và không có merge/rebase/cherry-pick đang chờ.
 2. Chạy **`git fetch --all --prune`**. Remote được cấu hình `skipFetchAll` hoặc clone chỉ fetch một nhánh cũng được fetch bổ sung toàn bộ `refs/heads/*`. Với clone có refspec hẹp, ứng dụng thêm wildcard fetch refspec vào `.git/config` để các nhánh mới có upstream hợp lệ.
 3. Đồng bộ mọi nhánh local có upstream remote. Nhánh chưa có upstream được ghép với nhánh remote cùng tên. Chỉ fast-forward; giữ nguyên các commit local đang ahead. Nếu phân kỳ hoặc upstream đã bị xóa, dừng và báo lỗi trước khi cập nhật các local ref của repo đó.
-4. Tạo local branch cho nhánh remote còn thiếu và đặt upstream. Nếu nhiều remote có cùng tên nhánh, ưu tiên `origin`; nếu không có `origin`, yêu cầu bạn chọn upstream thủ công. Mỗi local branch chỉ theo dõi một upstream.
-5. Mở preview các nhánh nguồn và số commit chưa có trong nhánh đích. Mặc định chọn các local branch trừ nhánh đích và hai nhánh protected `main`/`master`. Nhánh mới vừa lấy từ remote chỉ tự chọn nếu không thuộc nhóm protected.
+4. Tạo local branch cho nhánh remote còn thiếu và đặt upstream (bỏ qua bước này khi tắt `import remote` / `importRemoteBranches: false`). Nếu nhiều remote có cùng tên nhánh, ưu tiên `origin`; nếu không có `origin`, yêu cầu bạn chọn upstream thủ công. Mỗi local branch chỉ theo dõi một upstream.
+5. Mở preview các nhánh nguồn và số commit chưa có trong nhánh đích. Mặc định chọn các local branch trừ nhánh đích và hai nhánh protected `main`/`master`. Lần đầu đọc một repo, mọi nhánh không protected được chọn. Sau đó, nhánh mới tạo local được tự chọn, còn nhánh mới có upstream remote (như nhánh sync vừa import) **không** được tự chọn để bạn xem lại trước; bật `auto-select new` (`autoSelectNewBranches: true`) để tự chọn như trước. Nhánh protected không bao giờ được chọn.
 6. Sau khi nhấn `y`, kiểm tra lại các commit trong preview, chặn cả nguồn/đích protected, chuyển sang nhánh đích của từng repo và merge lần lượt theo tên nhánh. Bỏ qua nhánh đã nằm trong lịch sử nhánh đích. Nhánh đích phải tồn tại local hoặc được tạo từ remote trong bước sync.
 
 Fast-forward các nhánh không đang checkout dùng `git update-ref` kèm kiểm tra SHA cũ; nhánh đang checkout dùng `git merge --ff-only`. Đây là cách cập nhật tương đương phần fast-forward của `git pull --ff-only`, đồng thời không cần lần lượt checkout mọi nhánh. Nhánh cần cập nhật hoặc nhánh đích đang mở ở worktree khác sẽ bị chặn.

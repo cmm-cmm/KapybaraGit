@@ -67,6 +67,20 @@ test('fetches all remotes, imports branches, fast-forwards current and other bra
   assert.equal(await git(seed, ['rev-parse', 'origin/dev']), nextDev);
 });
 
+test('with remote import disabled, sync fast-forwards existing branches but creates no new local branch', async t => {
+  const {seed, local} = await fixture(t);
+  await git(seed, ['switch', '-c', 'feature/remote-only']);
+  await commit(seed, 'remote.txt', 'remote\n');
+  await git(seed, ['push', '-u', 'origin', 'feature/remote-only']);
+  await git(seed, ['switch', 'dev']);
+  const nextDev = await commit(seed, 'dev.txt', 'next\n');
+  await git(seed, ['push']);
+  await synchronize(local, () => {}, {importRemoteBranches: false});
+  assert.equal(await git(local, ['rev-parse', 'dev']), nextDev);
+  assert.equal(await git(local, ['rev-parse', '--verify', 'refs/remotes/origin/feature/remote-only']).then(sha => sha.length > 0), true, 'still fetched');
+  assert.deepEqual((await status(local)).branches.map(b => b.name), ['dev']);
+});
+
 test('synchronizes a second remote and tracks an existing local branch with no upstream', async t => {
   const {root, seed, local} = await fixture(t);
   await git(local, ['branch', '--unset-upstream', 'dev']);

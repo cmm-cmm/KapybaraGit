@@ -14,7 +14,7 @@ function click(frame: Frame, text: string): string {
   assert(row >= 0, `Missing button ${text}`);
   return `\x1b[<0;${frame.lines[row]!.indexOf(text) + 2};${row + 1}M`;
 }
-async function driver(t: TestContext, cols = 110, rows = 36, env: NodeJS.ProcessEnv = {}, keybindings?: Record<string, string>, repoCount = 1, options: {askPushAfterMergeAll?: boolean} = {}) {
+async function driver(t: TestContext, cols = 110, rows = 36, env: NodeJS.ProcessEnv = {}, keybindings?: Record<string, string>, repoCount = 1, options: {askPushAfterMergeAll?: boolean; autoSelectNewBranches?: boolean} = {}) {
   const directory = await mkdtemp(path.join(tmpdir(), 'kapygit tui-'));
   const root = path.join(directory, 'repo with spaces'), config = path.join(directory, 'config.json');
   await git(directory, ['init', '--initial-branch=dev', root]);
@@ -594,6 +594,41 @@ test('default-off Merge all and ordinary merge with the option on never offer or
     assert.equal(await git(fixture.root, ['rev-parse', 'dev']), fixture.feature);
     app.quit(); assert.equal(await app.exit, 0);
   });
+});
+
+test('a new branch tracking a remote is selected only with auto-select new; a new local branch always is', async t => {
+  for (const setting of [undefined, true] as const) await t.test(`autoSelectNewBranches:${String(setting)}`, async t => {
+    const app = await driver(t, 110, 36, {}, undefined, 1, setting === undefined ? {} : {autoSelectNewBranches: setting});
+    await app.send('r', frame => frame.view === 'workspace');
+    const remote = path.join(app.directory, 'late.git');
+    await git(app.directory, ['init', '--bare', remote]);
+    await git(app.root, ['remote', 'add', 'origin', remote]);
+    await git(app.root, ['push', 'origin', 'dev:refs/heads/feature/late']);
+    await git(app.root, ['fetch', 'origin']);
+    // Same shape as a branch imported by sync: local branch tracking origin/<name>.
+    await git(app.root, ['branch', '--track', 'feature/late', 'origin/feature/late']);
+    await git(app.root, ['branch', 'feature/mine']);
+    const frame = await app.send('r', frame => frame.lines.some(line => line.includes('feature/late')) && frame.lines.some(line => line.includes('feature/mine')));
+    const row = (name: string) => frame.lines.find(line => line.includes(name))!;
+    assert(row('feature/late').includes(setting ? '●' : '○'), row('feature/late'));
+    assert(row('feature/mine').includes('●'), row('feature/mine'));
+    app.quit(); assert.equal(await app.exit, 0);
+  });
+});
+
+test('auto-select new and import remote toggle from Settings and persist', async t => {
+  const app = await driver(t, 110, 36);
+  await app.send('5', frame => frame.view === 'settings');
+  const auto = await app.send('j'.repeat(7), frame => frame.selection.settings === 7);
+  assert(auto.lines.some(line => line.includes('auto-select new') && line.includes('TẮT')));
+  await app.send('\x1b[C', frame => frame.lines.some(line => line.includes('auto-select new') && line.includes('BẬT')));
+  const remote = await app.send('j', frame => frame.selection.settings === 8);
+  assert(remote.lines.some(line => line.includes('import remote') && line.includes('BẬT')));
+  await app.send('\r', frame => frame.lines.some(line => line.includes('import remote') && line.includes('TẮT')));
+  app.quit(); assert.equal(await app.exit, 0);
+  const saved = JSON.parse(await readFile(app.config, 'utf8'));
+  assert.equal(saved.autoSelectNewBranches, true);
+  assert.equal(saved.importRemoteBranches, false);
 });
 
 test('accepted post-merge push sends exactly the approved targets for all repos including unchecked ones', async t => {

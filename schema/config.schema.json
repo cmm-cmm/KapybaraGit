@@ -43,6 +43,14 @@
       "type": "boolean",
       "default": false
     },
+    "autoSelectNewBranches": {
+      "type": "boolean",
+      "default": false
+    },
+    "importRemoteBranches": {
+      "type": "boolean",
+      "default": true
+    },
     "protectedBranches": {
       "type": "array",
       "items": {

@@ -179,8 +179,14 @@ export async function fetchRemotes(cwd: string, log: Log = () => {}): Promise<vo
   }
 }
 
-/** Fetch every configured remote, then fast-forward all upstreams and import remote-only branches. */
-export async function synchronize(cwd: string, log: Log = () => {}): Promise<void> {
+export interface SyncOptions {
+  /** Create a local tracking branch for every remote-only branch (default true). */
+  importRemoteBranches?: boolean;
+}
+
+/** Fetch every configured remote, then fast-forward all upstreams and, unless disabled, import remote-only branches. */
+export async function synchronize(cwd: string, log: Log = () => {}, options: SyncOptions = {}): Promise<void> {
+  const importRemote = options.importRemoteBranches !== false;
   await assertClean(cwd);
   await fetchRemotes(cwd, log);
   await assertClean(cwd);
@@ -224,7 +230,7 @@ export async function synchronize(cwd: string, log: Log = () => {}): Promise<voi
     updates.push({name: branch.name, sha: remoteSha, old: branch.sha, upstream});
   }
   const localNames = new Set(s.branches.map(b => b.name));
-  for (const name of candidates.keys()) {
+  for (const name of importRemote ? candidates.keys() : []) {
     if (localNames.has(name)) continue;
     const preferred = choose(name)!;
     // A remote-tracking ref name is already a valid refname; these are the extra

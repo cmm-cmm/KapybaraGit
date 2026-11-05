@@ -18,7 +18,8 @@ import {loadStatusCache, saveStatusCache} from './cache.ts';
 import {GraphBrowser, renderGraph, renderRepoSwitcher} from './graph-view.ts';
 import type {GraphBranch, GraphTag} from './git-graph.ts';
 import {CommitBrowser, renderCommit} from './commit-view.ts';
-import {SettingsBrowser, renderSettings} from './settings-view.ts';
+import {SettingsBrowser, lastAppRow, renderSettings, toggleRows} from './settings-view.ts';
+import type {ToggleKey} from './settings-view.ts';
 import {gitProblemLines, probeGit} from './git-runtime.ts';
 import type {IdentityKey, IdentityScope} from './git-identity.ts';
 import {Journal, journalPath, redact} from './journal.ts';
@@ -518,7 +519,7 @@ async function useWorkspace(next: Config) {
       if (context) { selected.set(root, new Set(context.selected.filter(name => !isProtectedBranch(name, value.protectedBranches)))); known.set(root, new Set(context.known)); }
     }
     repoCursor = Math.max(0, value.repos.indexOf(value.activeRepo || '')); branchCursor = 0;
-    settingsBrowser?.configure({workerCount: value.workerCount, target: value.target, repoTarget: value.metadata?.[current() || '']?.target, cacheEnabled: value.cacheEnabled, mouseEnabled: value.mouseEnabled, askPushAfterMergeAll: value.askPushAfterMergeAll, protectedBranches: value.protectedBranches});
+    settingsBrowser?.configure({workerCount: value.workerCount, target: value.target, repoTarget: value.metadata?.[current() || '']?.target, cacheEnabled: value.cacheEnabled, mouseEnabled: value.mouseEnabled, askPushAfterMergeAll: value.askPushAfterMergeAll, autoSelectNewBranches: value.autoSelectNewBranches, importRemoteBranches: value.importRemoteBranches, protectedBranches: value.protectedBranches});
     if (!testDriver) process.stdout.write(value.mouseEnabled === false ? mouseOff : mouseOn);
     if (revision === viewRevision) modal = parent;
   });
@@ -545,7 +546,7 @@ async function openSettings() {
       if (!data.local) settingsBrowser.scope = 'global';
     }
     else settingsBrowser = new SettingsBrowser(data);
-    settingsBrowser.configure({workerCount: config.workerCount, target: config.target, repoTarget: current() ? config.metadata?.[current()!]?.target : undefined, cacheEnabled: config.cacheEnabled, mouseEnabled: config.mouseEnabled, askPushAfterMergeAll: config.askPushAfterMergeAll, protectedBranches: config.protectedBranches});
+    settingsBrowser.configure({workerCount: config.workerCount, target: config.target, repoTarget: current() ? config.metadata?.[current()!]?.target : undefined, cacheEnabled: config.cacheEnabled, mouseEnabled: config.mouseEnabled, askPushAfterMergeAll: config.askPushAfterMergeAll, autoSelectNewBranches: config.autoSelectNewBranches, importRemoteBranches: config.importRemoteBranches, protectedBranches: config.protectedBranches});
     modal = {title: 'SETTINGS', lines: [], offset: 0, kind: 'settings'};
   }, undefined, false);
 }
@@ -574,15 +575,25 @@ async function adjustWorkers(delta: number) {
   pool.resize(config.workerCount ?? 2);
   if (settingsBrowser) settingsBrowser.workerCount = config.workerCount ?? 2;
 }
-async function setToggle(key: 'cacheEnabled' | 'mouseEnabled' | 'askPushAfterMergeAll', enabled?: boolean) {
+// Toggles whose default is off; every other toggle defaults to on.
+const offByDefault = new Set<ToggleKey>(['askPushAfterMergeAll', 'autoSelectNewBranches']);
+const toggleNotices: Record<ToggleKey, string> = {
+  cacheEnabled: 'Đã lưu thiết lập cache.',
+  mouseEnabled: 'Đã lưu thiết lập chuột. Dùng bàn phím để bật lại nếu đã tắt.',
+  askPushAfterMergeAll: 'Chỉ hỏi push sau Merge all thành công; luôn cần xác nhận trước khi push.',
+  autoSelectNewBranches: 'Nhánh mới có upstream remote (thường do sync import) chỉ được tự chọn để merge khi BẬT; nhánh tạo local vẫn được chọn.',
+  importRemoteBranches: 'Khi TẮT, sync chỉ fast-forward nhánh local đã có, không tạo nhánh local cho nhánh chỉ có trên remote.',
+};
+function toggleValue(source: Config, key: ToggleKey): boolean { return offByDefault.has(key) ? source[key] === true : source[key] !== false; }
+async function setToggle(key: ToggleKey, enabled?: boolean) {
   await persist(current => {
-    const active = key === 'askPushAfterMergeAll' ? current[key] === true : current[key] !== false;
+    const active = toggleValue(current, key);
     const value = enabled ?? !active;
     return active === value ? current : {...current, [key]: value};
   });
   if (settingsBrowser) {
-    settingsBrowser[key] = key === 'askPushAfterMergeAll' ? config[key] === true : config[key] !== false;
-    settingsBrowser.notice = key === 'askPushAfterMergeAll' ? 'Chỉ hỏi push sau Merge all thành công; luôn cần xác nhận trước khi push.' : key === 'mouseEnabled' ? 'Đã lưu thiết lập chuột. Dùng bàn phím để bật lại nếu đã tắt.' : 'Đã lưu thiết lập cache.';
+    settingsBrowser[key] = toggleValue(config, key);
+    settingsBrowser.notice = toggleNotices[key];
   }
   if (key === 'mouseEnabled') { lastClick.time = 0; process.stdout.write(config.mouseEnabled === false ? mouseOff : mouseOn); }
   else saveCache();
@@ -649,9 +660,17 @@ async function refresh(background = false) {
       const snapshot = await work('status', {root}, background ? -1 : 1);
       if (!config.repos.includes(root)) return;
       snapshots.set(root, snapshot); errors.delete(root); cachedRoots.delete(root);
-      const before = known.get(root) || new Set<string>();
+      const before = known.get(root);
       const picks = selected.get(root) || new Set<string>();
-      for (const branch of snapshot.branches) if (!isProtectedBranch(branch.name, config.protectedBranches) && !before.has(branch.name) && branch.name !== targetFor(root)) picks.add(branch.name);
+      // A saved but empty `known` list means the repo was never read: first sight selects every branch.
+      const firstSight = !before?.size;
+      for (const branch of snapshot.branches) {
+        if (isProtectedBranch(branch.name, config.protectedBranches) || before?.has(branch.name) || branch.name === targetFor(root)) continue;
+        // A new branch tracking a remote branch normally came from sync importing someone else's work:
+        // leave it for review unless auto-select is on. Branches created locally keep being selected.
+        if (branch.upstream && !firstSight && config.autoSelectNewBranches !== true) continue;
+        picks.add(branch.name);
+      }
       for (const name of picks) if (isProtectedBranch(name, config.protectedBranches) || !snapshot.branches.some(b => b.name === name) || name === targetFor(root)) picks.delete(name);
       selected.set(root, picks); known.set(root, new Set(snapshot.branches.map(b => b.name)));
     } catch (error) { errors.set(root, String(error)); snapshots.delete(root); cachedRoots.delete(root); }
@@ -737,7 +756,8 @@ async function prepare(roots: string[], mergeAll = false) {
     knownBranches[root] = [...(known.get(root) || [])];
   }
   const targets = Object.fromEntries(roots.map(root => [root, targetFor(root)]));
-  const plans = await work('prepare', {roots, target: config.target, targets, protectedBranches: config.protectedBranches, selected: picks, known: knownBranches});
+  const plans = await work('prepare', {roots, target: config.target, targets, protectedBranches: config.protectedBranches, selected: picks, known: knownBranches,
+    autoSelectNewBranches: config.autoSelectNewBranches === true, importRemoteBranches: config.importRemoteBranches !== false});
   await metadataQueue;
   await refresh();
   if (revision !== viewRevision) return;
@@ -1236,7 +1256,7 @@ async function input(str: string | undefined, key: Key, canonical = false, fromD
             saveContextSoon();
             log(`Đổi nhánh đích thành ${target || 'kế thừa mặc định'}`, {repo: p.root, action: 'target.change'});
             if (settingsBrowser && modal?.kind === 'settings') {
-              settingsBrowser.configure({workerCount: config.workerCount, target: config.target, repoTarget: current() ? config.metadata?.[current()!]?.target : undefined, cacheEnabled: config.cacheEnabled, mouseEnabled: config.mouseEnabled, askPushAfterMergeAll: config.askPushAfterMergeAll, protectedBranches: config.protectedBranches});
+              settingsBrowser.configure({workerCount: config.workerCount, target: config.target, repoTarget: current() ? config.metadata?.[current()!]?.target : undefined, cacheEnabled: config.cacheEnabled, mouseEnabled: config.mouseEnabled, askPushAfterMergeAll: config.askPushAfterMergeAll, autoSelectNewBranches: config.autoSelectNewBranches, importRemoteBranches: config.importRemoteBranches, protectedBranches: config.protectedBranches});
               settingsBrowser.notice = 'Đã lưu nhánh merge đích.';
             }
           }
@@ -1351,7 +1371,7 @@ async function input(str: string | undefined, key: Key, canonical = false, fromD
         }
         else if (str === 'v') advancedSettings();
         else if (key.name === 'up' || str === 'k') browser.appCursor = Math.max(0, browser.appCursor - 1);
-        else if (key.name === 'down' || str === 'j') browser.appCursor = Math.min(6, browser.appCursor + 1);
+        else if (key.name === 'down' || str === 'j') browser.appCursor = Math.min(lastAppRow, browser.appCursor + 1);
         else if (key.name === 'left' || key.name === 'right') {
           const change = browser.adjustApp(key.name === 'left' ? -1 : 1);
           if (change?.key === 'workerCount') await adjustWorkers(key.name === 'left' ? -1 : 1);
@@ -1365,7 +1385,7 @@ async function input(str: string | undefined, key: Key, canonical = false, fromD
         else if (str === 'c' || (key.name === 'return' && browser.appCursor === 3)) await setToggle('cacheEnabled');
         else if (str === 'm' || (key.name === 'return' && browser.appCursor === 4)) await setToggle('mouseEnabled');
         else if (str === 'a') { browser.appCursor = 6; await setToggle('askPushAfterMergeAll'); }
-        else if (key.name === 'return' && browser.appCursor === 6) await setToggle('askPushAfterMergeAll');
+        else if (key.name === 'return' && toggleRows[browser.appCursor]) await setToggle(toggleRows[browser.appCursor]!);
         else if (key.name === 'return') editAppSetting();
         else if (str === 'u' && current()) {
           assertMergeTarget(config.target, config.protectedBranches);
@@ -1702,7 +1722,7 @@ async function input(str: string | undefined, key: Key, canonical = false, fromD
   else if (str === 'C') checkRepos(config.repos);
   else if (str === 'w') modal = {title: 'WORKERS · trạng thái trực tiếp', lines: [], offset: 0, kind: 'workers'};
   else if (str === 'F') await run('Fetch all repositories…', fetchAllRepos);
-  else if (str === 'f' && root) await run('Worker đang fetch + fast-forward…', async () => { await work('sync', {roots: [root]}); await metadataQueue; });
+  else if (str === 'f' && root) await run('Worker đang fetch + fast-forward…', async () => { await work('sync', {roots: [root], importRemoteBranches: config.importRemoteBranches !== false}); await metadataQueue; });
   else if (str === 'm' && root) await run('Đồng bộ + lập kế hoạch merge…', () => prepare([root]));
   else if (str === 'b') await run('Đồng bộ batch + lập kế hoạch…', () => prepare(config.repos.filter(r => checked.has(r))));
   else if (str === 'B') await run('Đồng bộ toàn bộ danh sách + lập kế hoạch…', () => prepare([...config.repos], true));

@@ -4,8 +4,12 @@ import {protectedBranchNames} from './git.ts';
 import {buttons} from './views.ts';
 import type {MouseMap} from './mouse.ts';
 
-export interface AppSettings {workerCount?: number; target?: string; repoTarget?: string; cacheEnabled?: boolean; mouseEnabled?: boolean; askPushAfterMergeAll?: boolean; protectedBranches?: string[]}
-export type SettingsChange = {key: 'workerCount'; value: number} | {key: 'cacheEnabled' | 'mouseEnabled' | 'askPushAfterMergeAll'; value: boolean};
+export interface AppSettings {workerCount?: number; target?: string; repoTarget?: string; cacheEnabled?: boolean; mouseEnabled?: boolean; askPushAfterMergeAll?: boolean; autoSelectNewBranches?: boolean; importRemoteBranches?: boolean; protectedBranches?: string[]}
+export type ToggleKey = 'cacheEnabled' | 'mouseEnabled' | 'askPushAfterMergeAll' | 'autoSelectNewBranches' | 'importRemoteBranches';
+export type SettingsChange = {key: 'workerCount'; value: number} | {key: ToggleKey; value: boolean};
+/** Row index of each on/off setting in the Settings · app list. */
+export const toggleRows: Partial<Record<number, ToggleKey>> = {3: 'cacheEnabled', 4: 'mouseEnabled', 6: 'askPushAfterMergeAll', 7: 'autoSelectNewBranches', 8: 'importRemoteBranches'};
+export const lastAppRow = 8;
 
 export class SettingsBrowser {
   data: GitIdentity;
@@ -19,6 +23,8 @@ export class SettingsBrowser {
   cacheEnabled = true;
   mouseEnabled = true;
   askPushAfterMergeAll = false;
+  autoSelectNewBranches = false;
+  importRemoteBranches = true;
   protectedBranches = protectedBranchNames();
   notice = '';
   constructor(data: GitIdentity, settings: AppSettings = {}) { this.data = data; this.configure(settings); }
@@ -26,12 +32,13 @@ export class SettingsBrowser {
     this.workerCount = settings.workerCount ?? 2; this.target = settings.target || 'dev';
     this.repoTarget = settings.repoTarget; this.cacheEnabled = settings.cacheEnabled !== false; this.mouseEnabled = settings.mouseEnabled !== false;
     this.askPushAfterMergeAll = settings.askPushAfterMergeAll === true;
+    this.autoSelectNewBranches = settings.autoSelectNewBranches === true; this.importRemoteBranches = settings.importRemoteBranches !== false;
     this.protectedBranches = protectedBranchNames(settings.protectedBranches);
   }
   adjustApp(direction: -1 | 1): SettingsChange | undefined {
     if (this.appCursor === 0) return {key: 'workerCount', value: Math.max(1, Math.min(4, this.workerCount + direction))};
-    if (this.appCursor === 3 || this.appCursor === 4) return {key: this.appCursor === 3 ? 'cacheEnabled' : 'mouseEnabled', value: direction > 0};
-    if (this.appCursor === 6) return {key: 'askPushAfterMergeAll', value: direction > 0};
+    const toggle = toggleRows[this.appCursor];
+    if (toggle) return {key: toggle, value: direction > 0};
   }
   get key(): IdentityKey { return this.cursor === 0 ? 'user.name' : 'user.email'; }
   value(key = this.key): ConfigValue {
@@ -48,12 +55,14 @@ export function renderSettings(browser: SettingsBrowser, size: number, height: n
   const tabs = buttons([{key: 'o', label: 'Ứng dụng'}, {key: 'd', label: 'Git identity'}], mouse?.at(2, 2));
   if (browser.section === 'app') {
     const count = Math.max(1, height - (height >= 11 ? 6 : 5));
-    mouse?.add(0, 3, size, count, undefined, delta => { browser.appCursor = Math.max(0, Math.min(6, browser.appCursor + delta)); });
+    mouse?.add(0, 3, size, count, undefined, delta => { browser.appCursor = Math.max(0, Math.min(lastAppRow, browser.appCursor + delta)); });
     const rows = [tabs];
-    const labels = ['workers', 'default target', 'repo target', 'Git cache', 'TUI mouse', 'protected branches', 'ask push merge all'];
+    const labels = ['workers', 'default target', 'repo target', 'Git cache', 'TUI mouse', 'protected branches', 'ask push merge all', 'auto-select new', 'import remote'];
+    const onOff = (value: boolean) => value ? c.green('BẬT') : c.muted('TẮT');
     const values = [c.bold(c.cyan(String(browser.workerCount))), c.violet(safe(browser.target)),
       browser.data.root ? c.violet(safe(browser.repoTarget || `${browser.target} (kế thừa)`)) : c.muted('(chưa chọn repo)'),
-      browser.cacheEnabled ? c.green('BẬT') : c.muted('TẮT'), browser.mouseEnabled ? c.green('BẬT') : c.muted('TẮT'), c.yellow(safe(browser.protectedBranches.join(', '))), browser.askPushAfterMergeAll ? c.green('BẬT') : c.muted('TẮT')];
+      browser.cacheEnabled ? c.green('BẬT') : c.muted('TẮT'), browser.mouseEnabled ? c.green('BẬT') : c.muted('TẮT'), c.yellow(safe(browser.protectedBranches.join(', '))), onOff(browser.askPushAfterMergeAll),
+      onOff(browser.autoSelectNewBranches), onOff(browser.importRemoteBranches)];
     for (const {index} of viewport(labels, browser.appCursor, count)) {
       const y = rows.length + 2;
       mouse?.add(2, y, size - 4, 1, async event => {
@@ -62,7 +71,7 @@ export function renderSettings(browser: SettingsBrowser, size: number, height: n
       });
       const prefix = ` ${browser.appCursor === index ? '>' : ' '} ${fit(labels[index]!, 18)} ${values[index]}`;
       const extra = index === 0 ? `  ${buttons([{key: '-', label: ''}, {key: '+', label: ''}], mouse?.at(2 + width(prefix) + 2, y))} ${c.dim('←→ · 1–4 · mặc định 2')}`
-        : index === 2 ? c.dim(' · u kế thừa') : index === 3 || index === 4 || index === 6 ? c.dim(' · ← tắt · → bật · Enter đổi') : '';
+        : index === 2 ? c.dim(' · u kế thừa') : toggleRows[index] ? c.dim(' · ← tắt · → bật · Enter đổi') : '';
       const row = fit(prefix + extra, size - 4);
       rows.push(browser.appCursor === index ? surface(row, 24) : row);
     }

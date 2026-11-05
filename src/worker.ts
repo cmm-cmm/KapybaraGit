@@ -18,8 +18,8 @@ const log = (message: string, context: LogContext) => send({type: 'log', message
 const metadata = (repo: string, patch: Partial<RepoInfo>) => send({type: 'metadata', repo, patch});
 setInterval(() => send({type: 'heartbeat'}), 1000).unref();
 
-async function sync(root: string) {
-  await synchronize(root, message => log(message, {repo: root, action: 'sync'}));
+async function sync(root: string, importRemoteBranches?: boolean) {
+  await synchronize(root, message => log(message, {repo: root, action: 'sync'}), {importRemoteBranches});
   metadata(root, {lastSyncAt: new Date().toISOString()});
   log('Đồng bộ hoàn tất', {repo: root, action: 'sync.complete', level: 'success'});
 }
@@ -53,19 +53,26 @@ async function execute(request: Request): Promise<unknown> {
       return;
     case 'sync':
       for (const root of request.payload.roots) await assertClean(root);
-      for (const root of request.payload.roots) await sync(root);
+      for (const root of request.payload.roots) await sync(root, request.payload.importRemoteBranches);
       return;
     case 'prepare': {
-      const {roots, target, targets, protectedBranches, selected, known} = request.payload;
+      const {roots, target, targets, protectedBranches, selected, known, autoSelectNewBranches, importRemoteBranches} = request.payload;
       for (const root of roots) assertMergeTarget(targets?.[root] || target, protectedBranches);
       for (const root of roots) await assertClean(root);
-      for (const root of roots) await sync(root);
+      for (const root of roots) await sync(root, importRemoteBranches);
       const plans = [];
       for (const root of roots) {
-        // Remote-only branches imported during sync are automatically selected.
         const chosen = selected[root] ? new Set(selected[root]) : undefined;
         const all = await planMerge(root, targets?.[root] || target, undefined, protectedBranches);
-        if (chosen && known[root]) for (const source of all.sources) if (!known[root]!.includes(source.name)) chosen.add(source.name);
+        if (chosen && known[root]) {
+          const upstreams = new Map((await status(root)).branches.map(b => [b.name, b.upstream]));
+          for (const source of all.sources) {
+            if (known[root]!.includes(source.name)) continue;
+            // Unseen branches tracking a remote branch were normally just imported by this sync (someone
+            // else's work): they join the merge only when explicitly enabled. Local-only branches still do.
+            if (!upstreams.get(source.name) || autoSelectNewBranches === true) chosen.add(source.name);
+          }
+        }
         const plan = chosen ? {...all, sources: all.sources.filter(s => chosen.has(s.name))} : all;
         if (plan.sources.length) plans.push(plan);
       }
