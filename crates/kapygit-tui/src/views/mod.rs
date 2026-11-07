@@ -2,3 +2,4 @@
 //! areas; none of them changes application state.
 pub mod common;
 pub mod dialog;
+pub mod logs;

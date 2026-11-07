@@ -6,6 +6,7 @@ import * as screen from '../src/screen.ts';
 import * as views from '../src/views.ts';
 import {TerminalFrame} from '../src/terminal-render.ts';
 import {DialogCache, renderDialog} from '../src/dialog-view.ts';
+import {LogBrowser, renderLogs} from '../src/log-view.ts';
 import {setLanguage} from '../src/i18n.ts';
 
 if (!process.argv.includes('--no-color')) throw new Error('Run with --no-color');
@@ -92,6 +93,21 @@ for (const lang of ['vi', 'en'] as const) {
     dialogCases.push({fn: 'renderDialog', args: [lang, size, height, model], out: renderDialog(background, size, height, model as never, undefined, undefined, new DialogCache())});
   }
 }
+// log-view.ts
+const logEntries = Array.from({length: 30}, (_, i) => ({id: String(i), session: i % 3 ? 's1' : 's0', timestamp: new Date(Date.UTC(2026, 10, 7, 14, i, 5)).toISOString(), level: ['info', 'success', 'error'][i % 3], action: i % 2 ? 'repo.sync' : 'merge', ...(i % 4 ? {repo: `/r/${['api', 'web'][i % 2]}`} : {}), message: `message ${i} · Tiếng Việt`}));
+const logCases: unknown[] = [];
+const scenarios: [string, (browser: LogBrowser) => void][] = [['plain', () => {}], ['moved', b => b.move(3)], ['level', b => b.cycleLevel()], ['repo', b => b.cycleRepo(['/r/api', '/r/web'])], ['errors', b => b.toggleErrors()], ['session', b => b.toggleSession()], ['search', b => b.search('message 1')], ['none', b => b.search('zzz')], ['end', b => b.jump(true)]];
+for (const lang of ['vi', 'en'] as const) {
+  setLanguage(lang);
+  for (const [name, act] of scenarios) for (const [size, height, error] of [[110, 20, ''], [80, 12, 'disk full']] as const) {
+    const journal = {entries: logEntries, revision: 1, error, session: 's1'};
+    const browser = new LogBrowser(journal as never);
+    act(browser);
+    logCases.push({lang, scenario: name, size, height, error, out: renderLogs(browser, size, height, root => root.split('/').pop()!)});
+  }
+}
+await writeFile(new URL('../crates/kapygit-tui/tests/golden/logs.json', import.meta.url), JSON.stringify({entries: logEntries, cases: logCases}, null, 1) + '\n');
+console.log(`${logCases.length} log cases`);
 await writeFile(new URL('../crates/kapygit-tui/tests/golden/dialog.json', import.meta.url), JSON.stringify({background, cases: dialogCases}, null, 1) + '\n');
 console.log(`${dialogCases.length} dialog cases`);
 setLanguage('vi');

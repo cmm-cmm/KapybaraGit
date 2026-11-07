@@ -145,6 +145,13 @@ impl Journal {
         self.error.lock().map(|error| error.clone()).unwrap_or_default()
     }
 
+    /// Records a write failure (also used by tests and screens that show the error state).
+    pub fn set_error(&self, message: &str) {
+        if let Ok(mut error) = self.error.lock() {
+            *error = message.to_string();
+        }
+    }
+
     /// Reads the most recent `max_entries` records from the current and rotated files.
     pub fn load(&mut self) -> crate::Result<()> {
         let mut entries: Vec<LogEntry> = Vec::new();
@@ -375,7 +382,7 @@ mod tests {
         journal.flush();
         let text = std::fs::read_to_string(&file).unwrap();
         assert!(text.ends_with("\"message\":\"next\"}\n") && text.contains("\"sess\n{"));
-        assert_eq!(journal_path(Path::new("/x/work.json")), PathBuf::from("/x/work.logs/activity.jsonl"));
+        assert_eq!(journal_path(&dir.join("work.json")), dir.join("work.logs").join("activity.jsonl"));
         assert_ne!(random_uuid(), random_uuid());
         let _ = std::fs::remove_dir_all(dir);
     }

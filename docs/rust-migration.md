@@ -33,6 +33,7 @@ Các module giao diện (`screen`, `views`, `*-view`) được port sát từng 
 | `navigation.ts`, `help-text.ts` | `tui::{navigation,help}` | ⏳ |
 | `views.ts` | `tui::views::common` (golden: 142 trường hợp, vi + en) | ✅ |
 | `dialog-view.ts` | `tui::views::dialog` (golden: 48 trường hợp) | ✅ |
+| `log-view.ts` | `tui::views::logs` (golden: 36 trường hợp) | ✅ |
 | `graph-view.ts`, `commit-view.ts`, `log-view.ts`, `inspect-view.ts`, `inspect-controller.ts`, `settings-view.ts`, `dialog-view.ts` | `tui::views::*` | ⏳ |
 | `cli.ts`, `cli-args.ts`, `startup.ts`, `version.ts`, `bin/kapygit.js` | `kapygit` (bin) | ⏳ |
 | `test/*.test.ts` (unit, tích hợp Git) | `#[test]` trong từng crate | ⏳ theo từng module |
