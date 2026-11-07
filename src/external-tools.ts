@@ -27,7 +27,10 @@ export function folderOpener(root: string, platform: NodeJS.Platform = process.p
     args: ['-NoProfile', '-NonInteractive', '-Command', 'Invoke-Item -LiteralPath $env:KAPYGIT_OPEN_FOLDER -ErrorAction Stop'],
     env: {KAPYGIT_OPEN_FOLDER: root}, cwd: root, interactive: false,
   };
-  if (platform === 'linux' && (env.KAPYGIT_FOLDER_MODE === 'shell' || env.KAPYGIT_FOLDER_MODE !== 'desktop' && (env.SSH_CONNECTION || env.SSH_TTY || !env.DISPLAY && !env.WAYLAND_DISPLAY))) {
+  // macOS has no DISPLAY to check: it opens Finder unless asked for a shell or reached over SSH.
+  const unix = platform === 'linux' ? env.KAPYGIT_FOLDER_MODE === 'shell' || env.KAPYGIT_FOLDER_MODE !== 'desktop' && (env.SSH_CONNECTION || env.SSH_TTY || !env.DISPLAY && !env.WAYLAND_DISPLAY)
+    : platform === 'darwin' && (env.KAPYGIT_FOLDER_MODE === 'shell' || env.KAPYGIT_FOLDER_MODE !== 'desktop' && (env.SSH_CONNECTION || env.SSH_TTY));
+  if (unix) {
     return {command: env.SHELL && path.posix.isAbsolute(env.SHELL) ? env.SHELL : '/bin/sh', args: ['-i'], env: {}, cwd: root, interactive: true};
   }
   return {command: platform === 'darwin' ? 'open' : 'xdg-open', args: [root], env: {}, cwd: root, interactive: false};

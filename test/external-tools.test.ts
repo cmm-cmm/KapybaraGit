@@ -57,6 +57,13 @@ test('Linux CLI and SSH use an interactive shell in the repo, with explicit desk
   assert.equal(folderOpener(root, 'linux', {SHELL: 'sh -c injected'}).command, '/bin/sh');
   const desktop = folderOpener(root, 'linux', {KAPYGIT_FOLDER_MODE: 'desktop'});
   assert(!desktop.interactive); assert.equal(desktop.command, 'xdg-open');
+  // macOS opens Finder by default and a shell when asked or over SSH.
+  assert.equal(folderOpener(root, 'darwin', {}).command, 'open');
+  for (const env of [{KAPYGIT_FOLDER_MODE: 'shell', SHELL: '/bin/zsh'}, {SSH_TTY: '/dev/ttys001', SHELL: '/bin/zsh'}]) {
+    const shell = folderOpener(root, 'darwin', env);
+    assert(shell.interactive); assert.equal(shell.command, '/bin/zsh');
+  }
+  assert.equal(folderOpener(root, 'darwin', {SSH_TTY: '/dev/ttys001', KAPYGIT_FOLDER_MODE: 'desktop'}).command, 'open');
 });
 
 test('folder launcher waits for acknowledgment and reports command failures instead of succeeding at spawn', async t => {
@@ -65,7 +72,8 @@ test('folder launcher waits for acknowledgment and reports command failures inst
   const marker = path.join(root, 'marker.txt');
   const request: FolderRequest = {command: process.execPath, args: ['-e', 'require("node:fs").writeFileSync(process.argv[1], process.cwd()+"\\n"+process.env.TEST_FOLDER_VALUE)', marker], env: {TEST_FOLDER_VALUE: 'literal ; $()'}, cwd: root, interactive: false};
   await launchFolder(request);
-  assert.equal(await readFile(marker, 'utf8'), root + '\nliteral ; $()');
+  // The child reports its working directory resolved (/var is /private/var on macOS).
+  assert.equal(await readFile(marker, 'utf8'), await realpath(root) + '\nliteral ; $()');
   await assert.rejects(launchFolder({...request, args: ['-e', 'process.stderr.write("not allowed");process.exit(9)']}), /không mở được thư mục/);
   await launchFolder({...request, args: ['-e', 'process.exit(7)'], interactive: true});
 });
