@@ -1,5 +1,7 @@
 @echo off
 setlocal
+rem Kapybara Git opens the Git repo of the folder run.bat was started from.
+set "KAPYGIT_START_DIR=%CD%"
 pushd "%~dp0"
 if errorlevel 1 exit /b 1
 

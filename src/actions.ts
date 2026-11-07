@@ -94,6 +94,7 @@ export const actions: readonly Action[] = [
   {id: 'repo.filter', key: 'V', get label() { return t('Lọc repo theo trạng thái'); }, contexts: ['workspace'], group: 'navigate'},
   {id: 'repo.info', key: 'i', get label() { return text('repo.info'); }, contexts: ['workspace'], group: 'inspect'},
   {id: 'repo.edit', key: 'e', get label() { return text('repo.edit'); }, contexts: ['workspace'], group: 'app'},
+  {id: 'repo.rename', key: 'E', get label() { return text('repo.rename'); }, contexts: ['workspace', 'graph'], group: 'app'},
   {id: 'repo.target', key: 't', get label() { return text('repo.target'); }, contexts: ['workspace'], group: 'app'},
   {id: 'repo.remove', key: 'x', get label() { return text('repo.remove'); }, contexts: ['workspace'], group: 'app'},
   {id: 'repo.abort', key: 'A', get label() { return text('repo.abort'); }, contexts: ['workspace'], group: 'write'},
@@ -127,7 +128,7 @@ export const actions: readonly Action[] = [
 ];
 export interface ActionState {context: ActionContext; hasRepo: boolean; hasCommit?: boolean; localBranch?: boolean; protected?: boolean; currentBranch?: boolean; hasTags?: boolean; busy?: boolean; worktree?: string; merged?: boolean}
 export function disabledReason(action: Action, state: ActionState): string {
-  if (['repo.openFolder', 'repo.pull', 'repo.push'].includes(action.id) && !state.hasRepo) return t('Chưa chọn repository.');
+  if (['repo.openFolder', 'repo.pull', 'repo.push', 'repo.rename'].includes(action.id) && !state.hasRepo) return t('Chưa chọn repository.');
   if (action.id === 'repo.push' && state.protected) return t('Branch được bảo vệ: chỉ xem hoặc pull.');
   if (state.busy && action.group === 'write') return t('Đang có tác vụ Git; chờ hoàn tất.');
   if (action.id.startsWith('tools.') && action.group === 'write' && state.context !== 'tags' && state.protected) return t('Branch hiện tại được bảo vệ, chỉ xem hoặc pull.');

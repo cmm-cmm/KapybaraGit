@@ -86,6 +86,7 @@ const vi = {
   'repo.scan': 'Quét thư mục repo',
   'repo.info': 'Thông tin repo',
   'repo.edit': 'Tên và ghi chú repo',
+  'repo.rename': 'Đổi tên hiển thị',
   'repo.target': 'Đích merge repo',
   'repo.remove': 'Bỏ repo khỏi danh sách',
   'repo.abort': 'Hủy merge đang chờ',

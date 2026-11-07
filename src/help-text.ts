@@ -1,7 +1,7 @@
 // `kapygit --help` in both display languages. "Usage:" stays identical so scripts can detect it.
 import type {Language} from './i18n.ts';
 
-const usage = 'Usage: kapygit [repo-path ...] [--scan directory] [--config file] [--logs | --settings] [--color | --no-color] [--lang vi|en]';
+const usage = 'Usage: kapygit [repo-path ...] [--scan directory] [--config file] [--logs | --settings | --workspace] [--color | --no-color] [--lang vi|en]';
 const en = `Kapybara Git · Git workspace manager
 
 ${usage}
@@ -16,7 +16,7 @@ Node >=22.18 + Git >=2.38.2 required. Runtime has no third-party dependencies.
   m  Merge current repo         b  Merge checked repos / B  Merge all repos
   f  Fetch + sync / F Fetch all  c  Check Git connection / C  Check all
   p / P  Workspace pull / push selected branch (preview required)
-  i  Repo information           e  Edit name and notes
+  i  Repo information           e  Edit name and notes / E  Rename (also in Branch)
   g  Branch                     w  Session workers and job queue
   C  Commit / Stage HEAD in either Branch pane
   O  Open repository folder
@@ -35,6 +35,8 @@ Branch: b creates a local branch, x safely deletes a local branch after confirma
 Branch: C opens stage/commit for HEAD, f pulls the selected local branch, I selects a remote to push it.
 main/master are protected: view/pull only, never merge sources or destinations.
 Repository metadata and rotating JSONL logs survive application restarts.
+Started inside a Git folder: opens that repo in Branch and adds it to the workspace (unchecked for
+Merge checked); --workspace starts on Workspace instead.
 Language: --lang vi|en or KAPYGIT_LANG for this run; Settings → n switches and saves it (default vi).`;
 
 const vi = `Kapybara Git · Quản lý nhiều repository Git
@@ -51,7 +53,7 @@ Cần Node >=22.18 + Git >=2.38.2. Runtime không có dependency bên thứ ba.
   m  Merge repo hiện tại        b  Merge các repo đã tích / B  Merge tất cả
   f  Fetch + sync / F Fetch all  c  Kiểm tra kết nối / C  Kiểm tra tất cả
   p / P  Pull / push branch đang chọn ở Workspace (cần preview)
-  i  Thông tin repo             e  Sửa tên và ghi chú
+  i  Thông tin repo             e  Sửa tên và ghi chú / E  Đổi tên (cả ở Branch)
   g  Branch                     w  Worker và hàng đợi trong phiên
   C  Commit / Stage HEAD ở cả hai cột Branch
   O  Mở thư mục repo
@@ -70,6 +72,8 @@ Branch: b tạo branch local, x xóa an toàn branch local sau khi xác nhận.
 Branch: C mở stage/commit cho HEAD, f pull branch local đang chọn, I chọn remote để push.
 main/master được bảo vệ: chỉ xem/pull, không làm nguồn hay đích merge.
 Thông tin repo và log JSONL xoay vòng được giữ qua các lần chạy.
+Mở trong thư mục Git: mở repo đó ở Branch và thêm vào workspace (không tích cho Merge các repo đã
+tích); --workspace để vẫn mở Workspace.
 Ngôn ngữ: --lang vi|en hoặc KAPYGIT_LANG cho lần chạy này; Settings → n đổi và lưu (mặc định vi).`;
 
 export const helpText = (language: Language): string => language === 'en' ? en : vi;

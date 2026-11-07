@@ -29,11 +29,13 @@ cd kapybara-git
 npm start -- --color
 ```
 
-Trên Windows, nhấp đúp `run.bat` để mở chương trình với màu sắc. Script luôn chạy từ thư mục dự án; cũng có thể dùng `.\run.bat "D:\projects\my-repo"` trong terminal để mở kèm repo. Nhấn `q` để thoát.
+Trên Windows, nhấp đúp `run.bat` để mở chương trình với màu sắc. Script chạy chương trình từ thư mục dự án nhưng ghi nhớ thư mục bạn gọi nó; cũng có thể dùng `.\run.bat "D:\projects\my-repo"` trong terminal để mở kèm repo. Nhấn `q` để thoát.
+
+**Mở trong thư mục Git.** Khi gọi `kapygit` (hoặc `run.bat`) từ bên trong một repo Git, kể cả thư mục con, chương trình mở thẳng màn hình **2 Branch** của repo đó. Nếu repo chưa có trong Workspace, nó được thêm vào nhưng **không được tích** (không nằm trong `b` · Merge các repo đã chọn; nhấn `Space` ở Workspace để tích). Repo đã có sẵn giữ nguyên trạng thái tích. Thư mục mã nguồn của chính Kapybara Git (`npm start`, nhấp đúp `run.bat`) không tính. Dùng `--workspace` để vẫn mở Workspace; truyền đường dẫn repo, `--scan`, `--logs` hoặc `--settings` cũng giữ cách mở cũ.
 
 Ứng dụng không có dependency runtime. Khi chạy mã nguồn, launcher dùng TypeScript trực tiếp bằng Node; gói cài đặt dùng JavaScript đã biên dịch để chạy được trong `node_modules`. Dùng `npm ci` để cài công cụ phát triển, typecheck và kiểm thử.
 
-Để tạo gói cài đặt: chạy `npm pack`, rồi `npm install -g ./kapybara-git-1.0.9.tgz`. Bước `prepack` tự kiểm tra kiểu, sinh tài liệu/schema và build. Bản cài thử có sẵn tại `release/kapybara-git-1.0.9.tgz`; cài bằng `npm install -g ./release/kapybara-git-1.0.9.tgz` rồi chạy `kapygit --color`. Gỡ lệnh bằng `npm uninstall -g kapybara-git`. `npm run package:smoke` tự tạo/cài gói vào thư mục tạm và chạy kiểm thử TUI, không thay đổi bản cài global đang dùng. Trên Linux/macOS có tmux, `npm run acceptance` cài gói trong `release/` vào prefix có khoảng trắng, chạy TUI đã cài trong terminal thật và kiểm tra mở shell/editor/difftool/clipboard/trang PR qua các executable giả lập ghi lại lời gọi, đổi ngôn ngữ, thoát và gỡ cài đặt.
+Để tạo gói cài đặt: chạy `npm pack`, rồi `npm install -g ./kapybara-git-1.0.9.tgz`. Bước `prepack` tự kiểm tra kiểu, sinh tài liệu/schema và build. Bản cài thử có sẵn tại `release/kapybara-git-1.0.9.tgz`; cài bằng `npm install -g ./release/kapybara-git-1.0.9.tgz` rồi chạy `kapygit --color`. Gỡ lệnh bằng `npm uninstall -g kapybara-git`. `npm run package:smoke` tự tạo/cài gói vào thư mục tạm và chạy kiểm thử TUI, không thay đổi bản cài global đang dùng. Trên Linux/macOS có tmux, `npm run acceptance` cài gói trong `release/` vào prefix có khoảng trắng, chạy TUI đã cài trong terminal thật và kiểm tra mở shell/editor/difftool/clipboard/trang PR qua các executable giả lập ghi lại lời gọi, đổi ngôn ngữ, mở từ thư mục con của repo (vào Branch, thêm repo chưa tích), đổi tên hiển thị, thoát và gỡ cài đặt.
 
 Giao diện dùng nền navy, điểm nhấn cyan/tím, thẻ tổng quan, vùng đang chọn được tô nền và màu riêng cho trạng thái Git. Logo chữ **Kapybara Git** in đậm trên một dòng: “Kapybara” chuyển sắc cyan → xanh dương → tím → hồng, “Git” nổi bật bằng vàng ấm. Khung dùng viền nét liền, góc vuông; tiêu đề nằm bên trong để không ngắt đường viền. Phần thông tin repo và nhánh dùng chung đường phân cách. Cửa sổ nhỏ tự chuyển sang header gọn. `--color` bật màu ngay cả khi môi trường đặt `NO_COLOR`; `--no-color` chạy đơn sắc. Có thể mở log bằng `npm run logs -- --color`.
 
@@ -91,6 +93,7 @@ Khi sửa văn bản giao diện: bọc chuỗi bằng `t('…')` hoặc `` t`�
 | `c`, `C` | Kiểm tra kết nối remote của repo hiện tại / toàn bộ danh sách |
 | `i` | Chi tiết repo, trạng thái Git, upstream, kết nối và mốc thời gian |
 | `e` | Sửa tên hiển thị và ghi chú; `Ctrl+U` xóa ô nhập |
+| `E` (Shift+E) | Chỉ đổi tên hiển thị của repo (tối đa 120 ký tự; để trống = tên thư mục). Dùng được trong Workspace, Branch, menu `o` và Ctrl+P; không đổi tên thư mục hay remote |
 | `g` | Git graph với danh sách branch local/remote; chọn commit để xem file và diff |
 | `O` (Shift+O) | Mở thư mục repo đang chọn bằng trình quản lý tệp của hệ điều hành; dùng được trong Workspace và Branch |
 | `w` | Trạng thái worker, heartbeat, hàng đợi, tiến trình và kết quả từng job |

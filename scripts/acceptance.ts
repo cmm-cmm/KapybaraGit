@@ -14,6 +14,7 @@ const args = process.argv.slice(2);
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const archive = path.resolve(args.includes('--package') ? args[args.indexOf('--package') + 1]! : path.join(repoRoot, 'release', `kapybara-git-${appVersion}.tgz`));
 const base = await mkdtemp(path.join(tmpdir(), 'kapygit acceptance-'));
+try {
 const home = path.join(base, 'home'), bin = path.join(base, 'fake bin'), prefix = path.join(base, 'prefix with space'), logs = path.join(base, 'tool-logs');
 await mkdir(home, {recursive: true}); await mkdir(bin, {recursive: true}); await mkdir(logs, {recursive: true});
 const gitconfig = path.join(base, 'gitconfig');
@@ -106,11 +107,25 @@ try {
   start(); s = await waitFor('demo app');
   check('mở lại giữ English', /Workspace/.test(s) && !/Sẵn sàng/.test(s) && /Ready|ready/.test(s));
   await keys('q'); await waitFor('EXITED=0', 8000).catch(async () => { await keys('y'); });
+
+  // Started inside a Git folder with a fresh configuration: Branch opens and the repo is added unchecked.
+  const fresh = path.join(base, 'fresh.json');
+  try { tmux('kill-session', '-t', session); } catch { /* already closed */ }
+  await mkdir(path.join(root, 'step-dir'), {recursive: true});
+  tmux('new-session', '-d', '-s', session, '-x', '120', '-y', '36', `cd '${path.join(root, 'step-dir')}' && HOME='${home}' GIT_CONFIG_GLOBAL='${gitconfig}' TERM=xterm-256color '${kapygit}' --color --lang vi --config '${fresh}'; echo EXITED=$?; sleep 30`);
+  s = await waitFor('GIT GRAPH');
+  check('mở trong thư mục con của repo Git → vào Branch của repo đó', s.includes('Branch › demo app') && s.includes('Đã thêm demo app vào workspace'));
+  const added = JSON.parse(await readFile(fresh, 'utf8'));
+  check('repo mới được thêm, chưa chọn cho Merge các repo đã chọn', added.repos.length === 1 && added.metadata[added.repos[0]].context.checked === false);
+  await keys('E'); await waitFor('Tên hiển thị (trống = demo app)'); await keys('C-u'); tmux('send-keys', '-t', session, '-l', 'Demo chính'); await keys('Enter');
+  s = await waitFor('GIT GRAPH · Demo chính');
+  check('E đổi tên hiển thị ngay trong Branch', JSON.parse(await readFile(fresh, 'utf8')).metadata[added.repos[0]].name === 'Demo chính');
+  await keys('q'); await waitFor('EXITED=0', 8000);
 } finally { try { tmux('kill-session', '-t', session); } catch { /* closed */ } }
 
 sh('npm', ['uninstall', '--global', '--prefix', prefix, 'kapybara-git']);
 check('gỡ cài đặt xóa lệnh kapygit', !(await access(kapygit).then(() => true, () => false)));
 const failed = results.filter(r => !r[1]);
 console.log(`\n${results.length - failed.length}/${results.length} đạt`);
-await rm(base, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});
 process.exitCode = failed.length ? 1 : 0;
+} finally { await rm(base, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); }

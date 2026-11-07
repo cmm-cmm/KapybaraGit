@@ -95,6 +95,7 @@ Sinh từ `src/actions.ts` bằng `npm run generate`. Phím trong từng cột c
 | `repo.filter` | `V` | Lọc repo theo trạng thái | workspace |
 | `repo.info` | `i` | Thông tin repo | workspace |
 | `repo.edit` | `e` | Tên và ghi chú repo | workspace |
+| `repo.rename` | `E` | Đổi tên hiển thị | workspace, graph |
 | `repo.target` | `t` | Đích merge repo | workspace |
 | `repo.remove` | `x` | Bỏ repo khỏi danh sách | workspace |
 | `repo.abort` | `A` | Hủy merge đang chờ | workspace |

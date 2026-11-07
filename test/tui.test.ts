@@ -61,7 +61,8 @@ test('cached dialogs refresh fields and confirmations without losing Branch cont
   await app.send('w', frame => frame.prompt === 'worker-count' && frame.page === 'settings');
   await app.send('\x1b[<2;6;6M', frame => frame.view === 'settings' && !frame.prompt);
 });
-async function driver(t: TestContext, cols = 110, rows = 36, env: NodeJS.ProcessEnv = {}, keybindings?: Record<string, string>, repoCount = 1, options: {askPushAfterMergeAll?: boolean; autoSelectNewBranches?: boolean} = {}) {
+interface Launch {cwd?: (directory: string, roots: string[]) => string; args?: string[]; paths?: boolean; view?: string; config?: (roots: string[]) => object}
+async function driver(t: TestContext, cols = 110, rows = 36, env: NodeJS.ProcessEnv = {}, keybindings?: Record<string, string>, repoCount = 1, options: {askPushAfterMergeAll?: boolean; autoSelectNewBranches?: boolean} = {}, launch: Launch = {}) {
   const directory = await mkdtemp(path.join(tmpdir(), 'kapygit tui-'));
   const root = path.join(directory, 'repo with spaces'), config = path.join(directory, 'config.json');
   await git(directory, ['init', '--initial-branch=dev', root]);
@@ -76,9 +77,10 @@ async function driver(t: TestContext, cols = 110, rows = 36, env: NodeJS.Process
     await git(second, ['-c', 'user.name=TUI Test', '-c', 'user.email=tui@example.test', '-c', 'commit.gpgsign=false', 'commit', '-m', 'Second repository history']);
     await git(second, ['branch', 'topic/second']);
   }
-  if (keybindings || repoCount > 1 || Object.keys(options).length) await writeFile(config, JSON.stringify({version: 1, repos: roots, activeRepo: root, target: 'dev', keybindings, metadata: repoCount > 1 ? {[roots[1]!]: {name: 'Second App', notes: 'Second repo', addedAt: new Date().toISOString(), context: {checked: false, selected: [], known: []}}} : undefined, ...options}));
+  if (launch.config) await writeFile(config, JSON.stringify(launch.config(roots)));
+  else if (keybindings || repoCount > 1 || Object.keys(options).length) await writeFile(config, JSON.stringify({version: 1, repos: roots, activeRepo: root, target: 'dev', keybindings, metadata: repoCount > 1 ? {[roots[1]!]: {name: 'Second App', notes: 'Second repo', addedAt: new Date().toISOString(), context: {checked: false, selected: [], known: []}}} : undefined, ...options}));
   const entry = process.env.KAPYGIT_TEST_ENTRY || fileURLToPath(new URL('../src/cli.ts', import.meta.url));
-  const child = spawn(process.execPath, [entry, '--no-color', '--config', config, ...(repoCount > 1 ? [] : roots)], {cwd: directory, env: {...process.env, ...env, KAPYGIT_TEST_DRIVER: '1', KAPYGIT_TEST_COLS: String(cols), KAPYGIT_TEST_ROWS: String(rows)}, stdio: ['pipe', 'pipe', 'pipe']});
+  const child = spawn(process.execPath, [entry, '--no-color', '--config', config, ...(launch.args || []), ...(repoCount > 1 || launch.paths === false ? [] : roots)], {cwd: launch.cwd?.(directory, roots) || directory, env: {...process.env, ...env, KAPYGIT_TEST_DRIVER: '1', KAPYGIT_TEST_COLS: String(cols), KAPYGIT_TEST_ROWS: String(rows)}, stdio: ['pipe', 'pipe', 'pipe']});
   let pending = '', transcript = '', stderr = '', exited = false;
   const frames: Frame[] = [], listeners = new Set<() => void>();
   child.stderr.on('data', chunk => { stderr += String(chunk); });
@@ -105,7 +107,7 @@ async function driver(t: TestContext, cols = 110, rows = 36, env: NodeJS.Process
       listeners.add(check); check();
     });
   }
-  await wait(frame => frame.view === 'workspace');
+  await wait(frame => frame.view === (launch.view || 'workspace'));
   const waitText = (text: string): Promise<void> => new Promise((resolve, reject) => {
     const timer = setTimeout(() => { listeners.delete(check); reject(new Error('Missing terminal text: ' + text)); }, 12_000);
     const check = () => { if (transcript.includes(text)) { clearTimeout(timer); listeners.delete(check); resolve(); } };
@@ -331,6 +333,46 @@ test('Linux CLI opens a shell in the repo and restores the TUI after exit', asyn
   app.quit(); assert.equal(await app.exit, 0);
 });
 
+test('starting inside a Git folder opens it in Branch and adds it to the workspace unchecked for batch merge', async t => {
+  const app = await driver(t, 110, 36, {}, undefined, 1, {}, {paths: false, cwd: (_, roots) => roots[0]!, view: 'graph'});
+  const opened = app.frames.findLast(frame => frame.view === 'graph')!;
+  assert(opened.lines.some(line => line.includes('REPO 1/1') && line.includes('repo with spaces')));
+  assert(opened.lines.some(line => line.includes('Đã thêm repo with spaces vào workspace')));
+  await app.send('1', frame => frame.view === 'workspace' && frame.lines.some(line => line.includes('0/1 repo đã chọn')));
+  app.quit(); assert.equal(await app.exit, 0);
+  const saved = JSON.parse(await readFile(app.config, 'utf8')), root = await promisify(realpathNative)(app.root);
+  assert.deepEqual(saved.repos, [root]);
+  assert.equal(saved.metadata[root].context.checked, false);
+  assert.equal(saved.activeRepo, root);
+});
+
+test('starting in a subfolder of a known repo opens it in Branch and keeps its checked state; --workspace stays on Workspace', async t => {
+  const config = (roots: string[]) => ({version: 1, repos: roots, activeRepo: roots[0], target: 'dev'});
+  const known = await driver(t, 110, 36, {}, undefined, 2, {}, {cwd: (directory, roots) => roots[1]!, view: 'graph', config});
+  assert(known.frames.findLast(frame => frame.view === 'graph')!.lines.some(line => line.includes('REPO 2/2')));
+  await known.send('1', frame => frame.view === 'workspace' && frame.lines.some(line => line.includes('2/2 repo đã chọn')));
+  known.quit(); assert.equal(await known.exit, 0);
+  assert.equal(JSON.parse(await readFile(known.config, 'utf8')).repos.length, 2);
+  const plain = await driver(t, 110, 36, {}, undefined, 1, {}, {paths: false, args: ['--workspace'], cwd: (_, roots) => roots[0]!});
+  plain.quit(); assert.equal(await plain.exit, 0);
+  assert.deepEqual(JSON.parse(await readFile(plain.config, 'utf8').catch(() => '{"repos":[]}')).repos, []);
+});
+
+test('E renames the display name from Workspace and Branch and an empty name restores the folder name', async t => {
+  const app = await driver(t);
+  const prompt = await app.send('E', frame => frame.prompt !== undefined && frame.lines.some(line => line.includes('Tên hiển thị (trống = repo with spaces)')));
+  assert(prompt.lines.some(line => line.includes('repo with spaces')));
+  await app.send('\x15Kho API\r', frame => frame.view === 'workspace' && frame.lines.some(line => line.includes('Đã đổi tên hiển thị thành Kho API')));
+  let saved = JSON.parse(await readFile(app.config, 'utf8'));
+  assert.equal(saved.metadata[saved.repos[0]].name, 'Kho API');
+  await app.send('2', frame => frame.view === 'graph' && frame.lines.some(line => line.includes('GIT GRAPH · Kho API')));
+  await app.send('E', frame => frame.prompt !== undefined);
+  await app.send('\x15\r', frame => frame.view === 'graph' && frame.lines.some(line => line.includes('GIT GRAPH · repo with spaces')));
+  saved = JSON.parse(await readFile(app.config, 'utf8'));
+  assert.equal(saved.metadata[saved.repos[0]].name, 'repo with spaces');
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
 test('Branch y copies the selected branch or commit and refuses the All branches row without calling the clipboard', async t => {
   if (process.platform !== 'linux') { t.skip('fake xclip on PATH'); return; }
   const tools = await mkdtemp(path.join(tmpdir(), 'kapygit clipboard-')), bin = path.join(tools, 'bin'), log = path.join(tools, 'clipboard.log');
@@ -439,8 +481,8 @@ test('menu navigation honors boundaries and custom bindings work from keyboard, 
   await app.send(';', frame => frame.prompt === 'add');
   await app.send('\x1b', frame => !frame.prompt && frame.view === 'workspace');
   await app.send('o', frame => frame.view === 'menu');
-  await app.send('\t\t\x1b[F', frame => frame.selection.menu === 10 && frame.dialog?.focus === 0);
-  await app.send('\x1b[5~', frame => frame.selection.menu === 2);
+  await app.send('\t\t\x1b[F', frame => frame.selection.menu === 11 && frame.dialog?.focus === 0);
+  await app.send('\x1b[5~', frame => frame.selection.menu === 3);
   await app.send('\x1b[H', frame => frame.selection.menu === 0);
   await app.send('\x1b[B\x1b[B\x1b[B\r', frame => frame.view === 'dialog' && frame.lines.some(line => line.includes('REPO ·')));
   await app.send('\x1b', frame => frame.view === 'workspace');

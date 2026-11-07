@@ -5,7 +5,8 @@ import {PassThrough} from 'node:stream';
 import path from 'node:path';
 import {homedir} from 'node:os';
 import {writeSync} from 'node:fs';
-import {assertMergeTarget, git, isProtectedBranch, protectedBranchNames, repository, status} from './git.ts';
+import {fileURLToPath} from 'node:url';
+import {assertMergeTarget, git, isProtectedBranch, protectedBranchNames, repository, samePath, status} from './git.ts';
 import type {RepoStatus} from './git.ts';
 import {configFile, loadConfig, recentLimit, mergeTarget, parseConfig, repoInfo, saveConfig, scanRepos, updateRepoInfo, updateRepoInfos, updateWorkspaceContext} from './store.ts';
 import type {Config} from './store.ts';
@@ -81,10 +82,14 @@ if ((!process.stdin.isTTY || !process.stdout.isTTY) && !testDriver) {
 let file = configFile;
 const startWithLogs = argv.includes('--logs');
 const startWithSettings = argv.includes('--settings');
+const startWithWorkspace = argv.includes('--workspace');
+// run.bat's caller folder; dropped at once so shells and tools opened from the TUI do not inherit it.
+const startDirectory = process.env.KAPYGIT_START_DIR || process.cwd();
+delete process.env.KAPYGIT_START_DIR;
 const paths: string[] = [], scans: string[] = [];
 for (let i = 0; i < argv.length; i++) {
   const arg = argv[i]!;
-  if (['--logs', '--settings', '--color', '--no-color'].includes(arg)) continue;
+  if (['--logs', '--settings', '--workspace', '--color', '--no-color'].includes(arg)) continue;
   if (arg === '--lang') {
     if (!parseLanguage(argv[++i])) startupError(t('--lang cần vi hoặc en.'));
   } else if (arg === '--config' || arg === '--scan') {
@@ -97,7 +102,7 @@ for (let i = 0; i < argv.length; i++) {
 
 type MenuItem = {label: string; key?: string; action?: () => void | Promise<void>};
 type Modal = {title: string; lines: string[]; offset: number; cursor?: number; jobId?: string; action?: () => Promise<void>; confirm?: boolean; kind?: 'logs' | 'workers' | 'graph' | 'commit' | 'settings' | 'menu' | 'inspect'; browser?: InspectBrowser; menu?: MenuItem[]; parent?: Modal; query?: string; repoPicker?: boolean; commandContext?: ActionContext; backToLogs?: boolean; primary?: string; danger?: boolean; done?: string; backToGraph?: boolean; backToCommit?: boolean; backToSettings?: boolean};
-type Prompt = {kind: 'add' | 'scan' | 'target' | 'repo-target' | 'worker-count' | 'protected-branches' | 'name' | 'notes' | 'search' | 'graph-search' | 'diff-search' | 'identity' | 'tag-name' | 'tag-message' | 'branch-name' | 'branch-rename' | 'history-path' | 'inspect-search' | 'repo-search' | 'tool-value'; label: string; value: string; cursor?: number; error?: string; root?: string; sha?: string; draftName?: string; scope?: IdentityScope; identityKey?: IdentityKey; origin?: number; accept?: (value: string) => void | Promise<void>};
+type Prompt = {kind: 'add' | 'scan' | 'target' | 'repo-target' | 'worker-count' | 'protected-branches' | 'name' | 'notes' | 'repo-name' | 'search' | 'graph-search' | 'diff-search' | 'identity' | 'tag-name' | 'tag-message' | 'branch-name' | 'branch-rename' | 'history-path' | 'inspect-search' | 'repo-search' | 'tool-value'; label: string; value: string; cursor?: number; error?: string; root?: string; sha?: string; draftName?: string; scope?: IdentityScope; identityKey?: IdentityKey; origin?: number; accept?: (value: string) => void | Promise<void>};
 let config: Config;
 try { config = await loadConfig(file); }
 catch (error) { startupError(String(error)); }
@@ -193,6 +198,13 @@ function log(text: string, context: LogContext = {}) {
 }
 const stamp = (value?: string) => value ? new Date(value).toLocaleString(locale(), {hour12: false}) : t('Chưa có');
 const label = (root: string) => safe(repoInfo(config, root).name);
+/** Display names are one line of at most 120 characters; an empty name goes back to the folder name. */
+function displayName(root: string, value: string): string {
+  return value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 120).trim() || path.basename(root);
+}
+function renameRepo(root: string) {
+  prompt = {kind: 'repo-name', label: t`Tên hiển thị (trống = ${path.basename(root)}):`, value: repoInfo(config, root).name, root};
+}
 function connection(root: string, runningChecks?: ReadonlySet<string>): {text: string; color: (s: string) => string} {
   if (errors.has(root)) return {text: t('lỗi repo'), color: c.red};
   const running = runningChecks ? runningChecks.has(root) : pool.jobs.some(j => j.kind === 'check' && j.roots.includes(root) && ['queued', 'running'].includes(j.status));
@@ -634,7 +646,7 @@ function repoItems(query: string, context: ActionContext, parent?: Modal): MenuI
     }};
   });
 }
-const repoMenu = ['repo.merge', 'repo.sync', 'repo.connection', 'repo.info', 'repo.graph', 'repo.openFolder', 'repo.edit', 'repo.logs', 'repo.remove', 'repo.pull', 'repo.push'];
+const repoMenu = ['repo.merge', 'repo.sync', 'repo.connection', 'repo.info', 'repo.graph', 'repo.openFolder', 'repo.rename', 'repo.edit', 'repo.logs', 'repo.remove', 'repo.pull', 'repo.push'];
 /** Keys first, then notes that only this screen needs; both stay in sync with custom bindings. */
 function helpLines(context: ActionContext, notes: readonly string[] = []): string[] {
   return [...orderedActions(context).map(action => `${effectiveKey(action).padEnd(8)} ${action.label}`), ...(notes.length ? ['', t('GHI CHÚ'), ...notes] : [])];
@@ -815,12 +827,14 @@ async function fetchAllRepos() {
   failedRepos(t('Fetch thất bại'), roots, await Promise.allSettled(roots.map(root => work('fetch', {roots: [root]}))));
   log(t`Fetch all hoàn tất: ${roots.length} repo`, {action: 'fetch.all', level: 'success'});
 }
-async function addRepos(inputs: string[]) {
+async function addRepos(inputs: string[], check = true) {
   const roots = await Promise.all(inputs.map(input => repository(expanded(input))));
+  // An unchecked repo saves its context now: without one, the next start would treat it as checked.
+  const changes = check ? {} : {context: {checked: false, selected: [], known: []}};
   await persist(current => {
-    return updateRepoInfos({...current, repos: [...new Set([...current.repos, ...roots])]}, roots.map(root => ({root, changes: {}})));
+    return updateRepoInfos({...current, repos: [...new Set([...current.repos, ...roots])]}, roots.map(root => ({root, changes: current.repos.includes(root) ? {} : changes})));
   });
-  for (const root of roots) checked.add(root);
+  for (const root of roots) if (check) checked.add(root);
   for (const root of roots) log(t`Đã thêm repo: ${root}`, {repo: root, action: 'repo.add', level: 'success'});
   if (!startWithLogs && !startWithSettings) checkRepos(roots);
 }
@@ -1424,8 +1438,18 @@ async function input(str: string | undefined, key: Key, canonical = false, fromD
           render(); return;
         }
         if (!p.value.trim() && ['add', 'scan', 'target'].includes(p.kind)) throw new Error(t('Vui lòng nhập giá trị trước khi tiếp tục.'));
+        if (p.kind === 'repo-name') {
+          const root = p.root!, name = displayName(root, p.value);
+          await run(t('Đổi tên hiển thị…'), async () => {
+            if (!config.repos.includes(root)) throw new Error(t('Repo chưa được thêm vào quản lý.'));
+            await persist(current => updateRepoInfo(current, root, {name}));
+            log(t`Đổi tên hiển thị ${root} thành ${name}`, {repo: root, action: 'repo.rename', level: 'success'});
+          }, modal?.kind === 'graph' ? 'graph' : undefined, false);
+          if (label(root) === safe(name)) notify(t`Đã đổi tên hiển thị thành ${name}`, 'success');
+          render(); return;
+        }
         if (p.kind === 'name') {
-          prompt = {kind: 'notes', label: t('Ghi chú:'), value: repoInfo(config, p.root!).notes, root: p.root, draftName: p.value.trim().slice(0, 120) || path.basename(p.root!)};
+          prompt = {kind: 'notes', label: t('Ghi chú:'), value: repoInfo(config, p.root!).notes, root: p.root, draftName: displayName(p.root!, p.value)};
           render(); return;
         }
         if (p.kind === 'search') {
@@ -1709,6 +1733,7 @@ async function input(str: string | undefined, key: Key, canonical = false, fromD
     if (modal.kind === 'graph' && graphBrowser) {
       const browser = graphBrowser, {data} = browser;
       if (str === 'e') chooseGraphRepo();
+      else if (str === 'E') renameRepo(data.root);
       else if (str === '[' || str === ']') {
         const index = config.repos.indexOf(data.root) + (str === '[' ? -1 : 1);
         if (index >= 0 && index < config.repos.length) await switchGraphRepo(config.repos[index]!);
@@ -1943,6 +1968,7 @@ async function input(str: string | undefined, key: Key, canonical = false, fromD
     : {kind: 'target', label: t('Nhánh merge mặc định:'), value: config.target};
   else if (str === 'r') await run(t('Đọc trạng thái Git…'), () => refresh(), undefined, false);
   else if (str === 'e' && root) prompt = {kind: 'name', label: t('Tên hiển thị:'), value: repoInfo(config, root).name, root};
+  else if (str === 'E' && root) renameRepo(root);
   else if (str === 'i' && root) details(root);
   else if (str === 'g' && root) await loadGraph(root, undefined, 200, false, true);
   else if (str === 'c' && root) checkRepos([root]);
@@ -2023,12 +2049,32 @@ const refreshTicker = setInterval(() => {
 }, 1000);
 refreshTicker.unref();
 ticker.unref();
+/**
+ * The Git repo the program was started in, when nothing else was asked for. run.bat passes the
+ * caller's folder in KAPYGIT_START_DIR; the app's own checkout (run.bat, npm start) never counts.
+ */
+async function startRepository(): Promise<string | undefined> {
+  if (paths.length || scans.length || startWithLogs || startWithSettings || startWithWorkspace) return undefined;
+  let root: string;
+  try { root = await repository(startDirectory); } catch { return undefined; }
+  if (await samePath(root, fileURLToPath(new URL('..', import.meta.url)))) return undefined;
+  for (const known of config.repos) if (await samePath(known, root)) return known;
+  return root;
+}
+let startRoot: string | undefined;
 await run(t('Mở workspace…'), async () => {
   if (config.repos.some(root => !config.metadata?.[root])) await persist(current => updateRepoInfos(current, current.repos.filter(root => !current.metadata?.[root]).map(root => ({root, changes: {}}))));
   if (paths.length) await addRepos(paths);
   for (const input of scans) await addRepos(await scanRepos(expanded(input)));
+  startRoot = await startRepository();
+  if (startRoot && !config.repos.includes(startRoot)) {
+    await addRepos([startRoot], false);
+    notify(t`Đã thêm ${label(startRoot)} vào workspace · chưa chọn cho Merge các repo đã chọn (Space ở Workspace để chọn)`, 'success');
+  }
+  if (startRoot) { repoCursor = Math.max(0, config.repos.indexOf(startRoot)); branchCursor = 0; saveContextSoon(); }
   if (!startWithLogs && !startWithSettings) checkRepos(config.repos);
   log(t`Workspace sẵn sàng · đích ${config.target}`);
 });
 if (startWithLogs && !exiting && !shuttingDown) { showLogs(); render(); }
 else if (startWithSettings && !exiting && !shuttingDown) await openSettings();
+else if (startRoot && config.repos.includes(startRoot) && !exiting && !shuttingDown) await loadGraph(startRoot, undefined, 200, false, true);
