@@ -1,0 +1,332 @@
+//! Centered modal dialogs (input, confirm, menu, message), ported from `src/dialog-view.ts`.
+//! A dialog owns the mouse while open: the page behind it never receives clicks.
+
+use crate::mouse::{Areas, Hit};
+use crate::render::screen::{canvas, char_width, color as c, fit, surface, width, wrap_text};
+use kapygit_core::t;
+use kapygit_core::text::{plain, safe};
+use regex::Regex;
+use std::sync::OnceLock;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DialogKind {
+    Input,
+    Confirm,
+    Menu,
+    Message,
+}
+
+#[derive(Clone, Debug)]
+pub struct DialogModel {
+    pub kind: DialogKind,
+    pub title: String,
+    pub subtitle: Option<String>,
+    pub lines: Vec<String>,
+    pub field: Option<String>,
+    pub value: String,
+    pub cursor: Option<usize>,
+    pub error: Option<String>,
+    pub query: Option<String>,
+    pub items: Vec<String>,
+    pub selected: usize,
+    pub offset: usize,
+    /// 0: field or list, 1: primary action, 2: cancel.
+    pub focus: usize,
+    pub primary: Option<String>,
+    pub danger: bool,
+}
+
+impl DialogModel {
+    pub fn new(kind: DialogKind, title: &str) -> DialogModel {
+        DialogModel {
+            kind,
+            title: title.to_string(),
+            subtitle: None,
+            lines: Vec::new(),
+            field: None,
+            value: String::new(),
+            cursor: None,
+            error: None,
+            query: None,
+            items: Vec::new(),
+            selected: 0,
+            offset: 0,
+            focus: 0,
+            primary: None,
+            danger: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct DialogLayout {
+    pub lines: Vec<String>,
+    pub x: usize,
+    pub y: usize,
+    pub width: usize,
+    pub height: usize,
+    pub visible_rows: usize,
+    pub offset: usize,
+}
+
+/// One open dialog keeps its dimmed backdrop, wrapped preview and menu viewport.
+#[derive(Default, Debug)]
+pub struct DialogCache {
+    background: Vec<String>,
+    background_key: String,
+    backdrop: (Vec<String>, Vec<String>, Vec<String>),
+    source: Vec<String>,
+    inner: usize,
+    wrapped: Vec<String>,
+    items: Option<Vec<String>>,
+    query: Option<Option<String>>,
+    start: usize,
+}
+
+impl DialogCache {
+    fn background_rows(
+        &mut self,
+        background: &[String],
+        size: usize,
+        height: usize,
+        x: usize,
+        dialog_width: usize,
+    ) -> &(Vec<String>, Vec<String>, Vec<String>) {
+        let key = format!("{size}:{height}:{x}:{dialog_width}:{}", canvas());
+        if key != self.background_key || background != self.background.as_slice() {
+            self.background_key = key;
+            self.background = background.to_vec();
+            let base: Vec<String> = (0..height).map(|index| fit(&plain(background.get(index).map(String::as_str).unwrap_or("")), size)).collect();
+            self.backdrop = (
+                base.iter().map(|line| c::dim(line)).collect(),
+                base.iter().map(|line| c::dim(&cells(line, 0, x))).collect(),
+                base.iter().map(|line| c::dim(&cells(line, x + dialog_width, size))).collect(),
+            );
+        }
+        &self.backdrop
+    }
+    fn wrap(&mut self, lines: &[String], inner: usize) -> Vec<String> {
+        if inner != self.inner || lines != self.source.as_slice() {
+            self.inner = inner;
+            self.source = lines.to_vec();
+            self.wrapped = lines.iter().flat_map(|line| line.split('\n').flat_map(|part| wrap_text(part, inner, 10_000)).collect::<Vec<_>>()).collect();
+        }
+        self.wrapped.clone()
+    }
+    fn menu_start(&mut self, items: &[String], query: &Option<String>, selected: usize, count: usize) -> usize {
+        if self.items.as_deref() != Some(items) || self.query.as_ref() != Some(query) {
+            self.items = Some(items.to_vec());
+            self.query = Some(query.clone());
+            self.start = 0;
+        }
+        self.start = self.start.min(items.len().saturating_sub(count)).min(selected);
+        if selected >= self.start + count {
+            self.start = selected + 1 - count;
+        }
+        self.start
+    }
+}
+
+fn cells(value: &str, start: usize, end: usize) -> String {
+    let (mut column, mut result) = (0, String::new());
+    for ch in plain(value).chars() {
+        let next = column + char_width(ch);
+        if column >= start && next <= end {
+            result.push(ch);
+        } else if next > start && column < end {
+            result.push_str(&" ".repeat(next.min(end) - column.max(start)));
+        }
+        column = next;
+        if column >= end {
+            break;
+        }
+    }
+    result
+}
+
+fn input_text(value: &str, cursor: usize, size: usize, focused: bool) -> String {
+    let chars: Vec<char> = safe(value).chars().collect();
+    let caret = cursor.min(chars.len());
+    let (mut start, mut used, mut end, mut after_width) = (caret, 0, caret, 0);
+    while start > 0 && used + char_width(chars[start - 1]) < size.saturating_sub(4) {
+        start -= 1;
+        used += char_width(chars[start]);
+    }
+    while end < chars.len() && after_width <= size {
+        after_width += char_width(chars[end]);
+        end += 1;
+    }
+    let before: String = chars[start..caret].iter().collect();
+    let after: String = chars[caret..end].iter().collect();
+    fit(&format!("{}{before}{}{after}", if start > 0 { "‹" } else { " " }, if focused { c::bold(&c::cyan("|")) } else { String::new() }), size)
+}
+
+fn emphasis() -> &'static Regex {
+    static PATTERN: OnceLock<Regex> = OnceLock::new();
+    PATTERN.get_or_init(|| Regex::new(r"(?i)(?:→|Branch:|Nhánh đích|Target:|Target branch)").unwrap())
+}
+
+/// Renders `model` over a dimmed `background`; registers its controls on `mouse`.
+pub fn render_dialog(
+    background: &[String],
+    size: usize,
+    height: usize,
+    model: &DialogModel,
+    mouse: Option<&mut dyn Areas>,
+    cache: &mut DialogCache,
+) -> DialogLayout {
+    let dialog_width = 84.min(size.saturating_sub(6));
+    let inner = dialog_width.saturating_sub(6);
+    let max_height = 12.max(height.saturating_sub(4));
+    let kind = match model.kind {
+        DialogKind::Input => t!("NHẬP THÔNG TIN"),
+        DialogKind::Confirm => t!("XÁC NHẬN THAO TÁC"),
+        DialogKind::Menu => t!("CHỌN THAO TÁC"),
+        DialogKind::Message => t!("THÔNG BÁO"),
+    };
+    let accent: c::Paint = if model.danger {
+        c::red
+    } else if model.kind == DialogKind::Confirm {
+        c::yellow
+    } else {
+        c::cyan
+    };
+    let intro = vec![c::dim(&kind), c::bold(&accent(&safe(&model.title))), c::muted(&safe(model.subtitle.as_deref().unwrap_or("Kapybara Git")))];
+    let mut content: Vec<String> = Vec::new();
+    let (mut field_row, mut list_row, mut list_start, mut visible_rows, mut offset): (Option<usize>, Option<usize>, usize, usize, usize) =
+        (None, None, 0, 0, 0);
+    match model.kind {
+        DialogKind::Input => {
+            content.push(String::new());
+            content.push(c::bold(&safe(model.field.as_deref().unwrap_or(&t!("Giá trị")))));
+            field_row = Some(intro.len() + content.len());
+            let cursor = model.cursor.unwrap_or_else(|| model.value.chars().count());
+            content.push(surface(&format!("┌{}┐", "─".repeat(inner.saturating_sub(2))), 236));
+            content.push(surface(
+                &format!("│{}│", input_text(&model.value, cursor, inner.saturating_sub(2), model.focus == 0)),
+                if model.focus == 0 { 24 } else { 236 },
+            ));
+            content.push(surface(&format!("└{}┘", "─".repeat(inner.saturating_sub(2))), 236));
+            let mut detail: Vec<String> = match &model.error {
+                Some(error) => wrap_text(&format!("! {error}"), inner, 2).iter().map(|line| c::red(line)).collect(),
+                None => model.lines.iter().flat_map(|line| wrap_text(line, inner, 2)).take(2).map(|line| c::muted(&line)).collect(),
+            };
+            while detail.len() < 2 {
+                detail.push(String::new());
+            }
+            content.extend(detail);
+        }
+        DialogKind::Menu => {
+            match &model.query {
+                Some(query) => content.push(surface(&fit(&format!(" / {}|", safe(query)), inner), 236)),
+                None => content.push(c::muted(&t!("↑↓ chọn · Enter thực hiện"))),
+            }
+            list_row = Some(intro.len() + content.len());
+            visible_rows = 10.min(max_height.saturating_sub(intro.len() + content.len() + 6)).max(1);
+            let items = &model.items;
+            let selection = model.selected.min(items.len().saturating_sub(1));
+            list_start = cache.menu_start(items, &model.query, selection, visible_rows);
+            for (index, item) in items.iter().enumerate().skip(list_start).take(visible_rows) {
+                content.push(if index == selection {
+                    surface(&fit(&format!(" › {}", safe(item)), inner), 24)
+                } else {
+                    fit(&format!("   {}", safe(item)), inner)
+                });
+            }
+            if items.is_empty() {
+                content.push(c::muted(&t!("Không có mục phù hợp.")));
+            }
+            while content.len() < 1 + visible_rows {
+                content.push(String::new());
+            }
+            content.push(c::dim(&t!("{0}/{1} mục", if items.is_empty() { 0 } else { selection + 1 }, items.len())));
+        }
+        DialogKind::Confirm | DialogKind::Message => {
+            content.push(String::new());
+            let lines = cache.wrap(&model.lines, inner);
+            visible_rows = 14.min(max_height.saturating_sub(intro.len() + 7)).max(1);
+            offset = model.offset.min(lines.len().saturating_sub(visible_rows));
+            for line in lines.iter().skip(offset).take(visible_rows) {
+                content.push(if emphasis().is_match(line) { c::bold(&c::cyan(line)) } else { safe(line) });
+            }
+            if lines.len() > visible_rows {
+                content.push(c::dim(&t!("↑↓ cuộn · {0}–{1}/{2} dòng", offset + 1, lines.len().min(offset + visible_rows), lines.len())));
+            }
+        }
+    }
+    let primary_key = if model.kind == DialogKind::Confirm { "y" } else { "Enter" };
+    let primary_label = model.primary.clone().unwrap_or_else(|| match model.kind {
+        DialogKind::Input => t!("Tiếp tục"),
+        DialogKind::Confirm => t!("Xác nhận"),
+        DialogKind::Menu => t!("Chọn"),
+        DialogKind::Message => t!("Đóng"),
+    });
+    let primary = format!(" {} {primary_key} · {primary_label} ", if model.focus == 1 { "›" } else { " " });
+    let cancel = t!(" {0} Esc · Hủy ", if model.focus == 2 { "›" } else { " " });
+    let has_cancel = model.kind != DialogKind::Message;
+    let button_size = width(&primary) + if has_cancel { width(&cancel) + 3 } else { 0 };
+    let button_x = inner.saturating_sub(button_size);
+    let primary_paint: c::Paint = if model.danger { c::red } else { c::green };
+    let mut button_row = format!("{}{}", " ".repeat(button_x), surface(&c::bold(&primary_paint(&primary)), if model.focus == 1 { 24 } else { 238 }));
+    if has_cancel {
+        button_row.push_str("   ");
+        button_row.push_str(&surface(&if model.focus == 2 { c::bold(&c::cyan(&cancel)) } else { c::muted(&cancel) }, if model.focus == 2 { 24 } else { 238 }));
+    }
+    let hint = match model.kind {
+        DialogKind::Input => t!("Tab đổi mục · Enter tiếp tục · Esc / chuột phải hủy"),
+        DialogKind::Confirm => t!("y xác nhận · Tab / ←→ chọn nút · Esc / chuột phải hủy"),
+        _ => t!("Esc / chuột phải quay lại"),
+    };
+    // A menu's Choose/Cancel buttons already say how to leave; other dialogs keep the hint.
+    let mut body: Vec<String> = intro.clone();
+    body.extend(content);
+    body.push(String::new());
+    body.push(c::edge(&"─".repeat(inner)));
+    let button_index = body.len();
+    body.push(button_row);
+    if model.kind != DialogKind::Menu {
+        body.push(c::dim(&hint));
+    }
+    let dialog_height = body.len() + 2;
+    let x = size.saturating_sub(dialog_width) / 2;
+    let y = height.saturating_sub(dialog_height) / 2;
+    let mut rows = vec![accent(&format!("╭{}╮", "─".repeat(dialog_width.saturating_sub(2))))];
+    for line in &body {
+        rows.push(format!("{}{}{}", accent("│"), surface(&format!("  {}  ", fit(line, inner)), 235), accent("│")));
+    }
+    rows.push(accent(&format!("╰{}╯", "─".repeat(dialog_width.saturating_sub(2)))));
+    let (base, left, right) = cache.background_rows(background, size, height, x, dialog_width).clone();
+    let mut lines = base;
+    for (row, text) in rows.iter().enumerate() {
+        if y + row >= height {
+            break;
+        }
+        lines[y + row] = format!("{}{text}{}", left[y + row], right[y + row]);
+    }
+    if let Some(mouse) = mouse {
+        mouse.add_area(0, 0, size, height, Some(Hit::Absorb), Some(Hit::Absorb));
+        mouse.add_area(x, y, dialog_width, dialog_height, Some(Hit::Absorb), Some(Hit::Target { name: "dialog.scroll", index: 0 }));
+        mouse.add_area(x + dialog_width.saturating_sub(5), y + 1, 3, 1, Some(Hit::Target { name: "dialog.cancel", index: 0 }), None);
+        if let Some(row) = field_row {
+            mouse.add_area(x + 3, y + 1 + row, inner, 3, Some(Hit::Target { name: "dialog.focus", index: 0 }), None);
+        }
+        if let Some(list) = list_row {
+            let count = visible_rows.min(model.items.len());
+            for row in 0..count {
+                mouse.add_area(x + 3, y + 1 + list + row, inner, 1, Some(Hit::Row { list: "dialog", index: list_start + row }), None);
+            }
+        }
+        let control_y = y + 1 + button_index;
+        mouse.add_area(x + 3 + button_x, control_y, width(&primary), 1, Some(Hit::Target { name: "dialog.primary", index: 0 }), None);
+        if has_cancel {
+            mouse.add_area(x + 3 + button_x + width(&primary) + 3, control_y, width(&cancel), 1, Some(Hit::Target { name: "dialog.cancel", index: 0 }), None);
+        }
+    }
+    // The close affordance shares the context row so the title remains unclipped.
+    let close_row = y + 1;
+    if close_row < lines.len() {
+        let close = format!("{}{}", fit(&body[0], inner.saturating_sub(3)), c::muted(" × "));
+        lines[close_row] = format!("{}{}{}{}{}", left[close_row], accent("│"), surface(&format!("  {close}  "), 235), accent("│"), right[close_row]);
+    }
+    DialogLayout { lines, x, y, width: dialog_width, height: dialog_height, visible_rows, offset }
+}

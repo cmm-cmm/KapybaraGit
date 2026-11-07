@@ -5,6 +5,7 @@ import {writeFile} from 'node:fs/promises';
 import * as screen from '../src/screen.ts';
 import * as views from '../src/views.ts';
 import {TerminalFrame} from '../src/terminal-render.ts';
+import {DialogCache, renderDialog} from '../src/dialog-view.ts';
 import {setLanguage} from '../src/i18n.ts';
 
 if (!process.argv.includes('--no-color')) throw new Error('Run with --no-color');
@@ -72,6 +73,27 @@ for (const pad of ['', canvas]) {
   }
 }
 await writeFile(new URL('../crates/kapygit-tui/tests/golden/terminal.json', import.meta.url), JSON.stringify(frameCases, null, 1) + '\n');
+// dialog-view.ts
+const dialogCases: Case[] = [];
+const background = Array.from({length: 30}, (_, row) => `row ${row} ` + 'background text '.repeat(8));
+const models = [
+  {kind: 'input', title: 'Thêm branch mới', subtitle: 'api', field: 'Tên branch:', value: 'feature/login', focus: 0, lines: ['Ví dụ: feature/login · Tạo local, giữ nguyên nhánh đang mở.']},
+  {kind: 'input', title: 'Thêm branch mới', field: 'Tên branch:', value: 'x'.repeat(120), cursor: 60, focus: 1, error: 'Tên branch không hợp lệ: x'},
+  {kind: 'confirm', title: 'MERGE 1 REPO → dev', lines: ['Đã fetch và đồng bộ local.', '', 'api → dev', '/tmp/api', '  → feature/a  · 2 commit chưa có trong dev', ...Array.from({length: 20}, (_, i) => `line ${i}`)], focus: 1, primary: 'Merge', offset: 3},
+  {kind: 'confirm', title: 'Xóa branch', lines: ['Branch: feature/x'], focus: 2, primary: 'Xóa', danger: true},
+  {kind: 'menu', title: 'CHỌN REPO', items: Array.from({length: 15}, (_, i) => ({label: `Repo ${i} · ~/projects/r${i}`})), selected: 12, focus: 0, query: 'rep'},
+  {kind: 'menu', title: 'ACTIONS · api', items: [{label: 'c        Kiểm tra kết nối repo'}, {label: 'm        Merge repo'}], selected: 1, focus: 0},
+  {kind: 'menu', title: 'Empty', items: [], selected: 0, focus: 0, query: ''},
+  {kind: 'message', title: 'REPO · api', lines: ['Tên: api', 'Đường dẫn: /home/me/projects/api\nsecond line', 'Nhánh đích: dev'], focus: 1},
+];
+for (const lang of ['vi', 'en'] as const) {
+  setLanguage(lang);
+  for (const model of models) for (const [size, height] of [[110, 36], [74, 26], [90, 28]] as const) {
+    dialogCases.push({fn: 'renderDialog', args: [lang, size, height, model], out: renderDialog(background, size, height, model as never, undefined, undefined, new DialogCache())});
+  }
+}
+await writeFile(new URL('../crates/kapygit-tui/tests/golden/dialog.json', import.meta.url), JSON.stringify({background, cases: dialogCases}, null, 1) + '\n');
+console.log(`${dialogCases.length} dialog cases`);
 setLanguage('vi');
 await writeFile(new URL('../crates/kapygit-tui/tests/golden/views.json', import.meta.url), JSON.stringify(viewCases, null, 1) + '\n');
 console.log(`${viewCases.length} view cases`);

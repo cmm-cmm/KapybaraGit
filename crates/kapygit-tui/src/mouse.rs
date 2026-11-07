@@ -17,6 +17,8 @@ pub enum Hit {
     MenuItem(usize),
     /// A view-specific target named by the view, with an index.
     Target { name: &'static str, index: usize },
+    /// Swallows the event (a modal's backdrop): nothing happens.
+    Absorb,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
