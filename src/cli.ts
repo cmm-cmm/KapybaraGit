@@ -8,7 +8,8 @@ import {writeSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {assertMergeTarget, git, isProtectedBranch, protectedBranchNames, repository, samePath, status} from './git.ts';
 import type {RepoStatus} from './git.ts';
-import {configFile, loadConfig, recentLimit, mergeTarget, parseConfig, repoInfo, saveConfig, scanRepos, updateRepoInfo, updateRepoInfos, updateWorkspaceContext} from './store.ts';
+import {configFile, configStamp, loadConfig, recentLimit, mergeTarget, parseConfig, repoInfo, scanRepos, updateConfigFile, updateRepoInfo, updateRepoInfos, updateWorkspaceContext} from './store.ts';
+import type {ConfigStamp} from './store.ts';
 import type {Config} from './store.ts';
 import {align, canvas, color as c, fit, formatTime, keycap, locale, shortPath, ListViewport, panel, panelWidth, plain, safe, setRendering, stackPanels, surface, width} from './screen.ts';
 import {activity, ago, branchLabel, branchRow, flowButtons, footerActions, header, repositoryRows, workerView} from './views.ts';
@@ -104,6 +105,7 @@ type MenuItem = {label: string; key?: string; action?: () => void | Promise<void
 type Modal = {title: string; lines: string[]; offset: number; cursor?: number; jobId?: string; action?: () => Promise<void>; confirm?: boolean; kind?: 'logs' | 'workers' | 'graph' | 'commit' | 'settings' | 'menu' | 'inspect'; browser?: InspectBrowser; menu?: MenuItem[]; parent?: Modal; query?: string; repoPicker?: boolean; commandContext?: ActionContext; backToLogs?: boolean; primary?: string; danger?: boolean; done?: string; backToGraph?: boolean; backToCommit?: boolean; backToSettings?: boolean};
 type Prompt = {kind: 'add' | 'scan' | 'target' | 'repo-target' | 'worker-count' | 'protected-branches' | 'name' | 'notes' | 'repo-name' | 'search' | 'graph-search' | 'diff-search' | 'identity' | 'tag-name' | 'tag-message' | 'branch-name' | 'branch-rename' | 'history-path' | 'inspect-search' | 'repo-search' | 'tool-value'; label: string; value: string; cursor?: number; error?: string; root?: string; sha?: string; draftName?: string; scope?: IdentityScope; identityKey?: IdentityKey; origin?: number; accept?: (value: string) => void | Promise<void>};
 let config: Config;
+let savedStamp: ConfigStamp | undefined = await configStamp(file);
 try { config = await loadConfig(file); }
 catch (error) { startupError(String(error)); }
 setRendering(config);
@@ -799,12 +801,33 @@ function editIdentity(key?: IdentityKey) {
 }
 
 async function persist(update: (current: Config) => Config) {
-  const pending = configQueue.then(async () => { const next = update(config); if (next !== config) { await saveConfig(next, file); config = next; } });
+  const pending = configQueue.then(async () => {
+    const before = config, active = before.repos[repoCursor];
+    const result = await updateConfigFile(file, config, savedStamp, update);
+    savedStamp = result.stamp;
+    if (result.config !== before) { config = result.config; adoptSavedRepos(before, active); }
+  });
   configQueue = pending.catch(() => {});
   await pending;
 }
+/** Repos another session added or removed in the shared configuration join or leave this one. */
+function adoptSavedRepos(before: Config, active: string | undefined) {
+  const previous = new Set(before.repos), now = new Set(config.repos);
+  const added = config.repos.filter(root => !previous.has(root) && !selected.has(root) && !known.has(root));
+  for (const root of added) {
+    const context = config.metadata?.[root]?.context;
+    if (context?.checked !== false) checked.add(root);
+    if (context) { selected.set(root, new Set(context.selected.filter(name => !isProtectedBranch(name, config.protectedBranches)))); known.set(root, new Set(context.known)); }
+  }
+  for (const root of before.repos) if (!now.has(root)) { checked.delete(root); snapshots.delete(root); selected.delete(root); known.delete(root); errors.delete(root); readEpochs.delete(root); }
+  if (active && now.has(active)) repoCursor = config.repos.indexOf(active);
+  repoCursor = Math.min(repoCursor, Math.max(0, config.repos.length - 1));
+  const unread = added.filter(root => !snapshots.has(root));
+  if (unread.length) setTimeout(() => { void refresh(true, unread).catch(() => {}).finally(render); }, 0);
+}
 async function persistContext() {
-  await persist(current => updateWorkspaceContext(current, {checked, selected, known, activeRepo: current.repos[repoCursor]}));
+  const roots = new Set(config.repos);
+  await persist(current => updateWorkspaceContext(current, {checked, selected, known, activeRepo: config.repos[repoCursor], roots}));
 }
 function saveContextSoon() {
   clearTimeout(contextTimer);

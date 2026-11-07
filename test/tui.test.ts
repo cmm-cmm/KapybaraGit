@@ -358,6 +358,29 @@ test('starting in a subfolder of a known repo opens it in Branch and keeps its c
   assert.deepEqual(JSON.parse(await readFile(plain.config, 'utf8').catch(() => '{"repos":[]}')).repos, []);
 });
 
+test('two sessions sharing a configuration keep the repo the other session added', async t => {
+  const app = await driver(t, 110, 36, {}, undefined, 2, {}, {config: roots => ({version: 1, repos: [roots[0]], activeRepo: roots[0], target: 'dev'})});
+  const second = app.roots[1]!, entry = process.env.KAPYGIT_TEST_ENTRY || fileURLToPath(new URL('../src/cli.ts', import.meta.url));
+  // Another session started inside the second repo adds it to the shared configuration.
+  const other = spawn(process.execPath, [entry, '--no-color', '--config', app.config], {cwd: second, env: {...process.env, KAPYGIT_TEST_DRIVER: '1', KAPYGIT_TEST_COLS: '110', KAPYGIT_TEST_ROWS: '36'}, stdio: ['pipe', 'pipe', 'pipe']});
+  let output = '';
+  other.stdout.on('data', chunk => { output += String(chunk); });
+  const otherExit = new Promise(resolve => other.on('exit', resolve));
+  t.after(() => { other.kill(); });
+  const deadline = Date.now() + 12_000;
+  while (!output.includes('vào workspace')) { assert(Date.now() < deadline, 'second session did not start'); await new Promise(resolve => setTimeout(resolve, 50)); }
+  other.stdin.write('\x03'); await otherExit;
+  // This session saves (repo filter) and then shows the other session's repo instead of dropping it.
+  await app.send('V', frame => frame.lines.some(line => line.includes('cần chú ý')));
+  let saved = JSON.parse(await readFile(app.config, 'utf8'));
+  for (let tries = 0; saved.repoFilter !== 'attention' && tries < 100; tries++) { await new Promise(resolve => setTimeout(resolve, 50)); saved = JSON.parse(await readFile(app.config, 'utf8')); }
+  assert.equal(saved.repos.length, 2); assert.equal(saved.repoFilter, 'attention');
+  assert.equal(saved.metadata[saved.repos[1]].context.checked, false);
+  await app.send('V', frame => frame.lines.some(line => line.includes('/2 repo đã chọn')));
+  app.quit(); assert.equal(await app.exit, 0);
+  assert.equal(JSON.parse(await readFile(app.config, 'utf8')).repos.length, 2);
+});
+
 test('E renames the display name from Workspace and Branch and an empty name restores the folder name', async t => {
   const app = await driver(t);
   const prompt = await app.send('E', frame => frame.prompt !== undefined && frame.lines.some(line => line.includes('Tên hiển thị (trống = repo with spaces)')));

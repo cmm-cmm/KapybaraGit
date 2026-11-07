@@ -4,8 +4,30 @@ import {mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {tmpdir} from 'node:os';
 import {Journal, journalPath} from '../src/journal.ts';
-import {loadConfig, mergeTarget, parseConfig, saveConfig, updateRepoInfo, updateRepoInfos, updateWorkspaceContext} from '../src/store.ts';
+import {configStamp, loadConfig, mergeTarget, parseConfig, saveConfig, updateConfigFile, updateRepoInfo, updateRepoInfos, updateWorkspaceContext} from '../src/store.ts';
 import type {Config} from '../src/store.ts';
+
+test('saving applies the change to the newest file so another session\'s repos and context survive', async t => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'kapygit-config-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const file = path.join(directory, 'config.json');
+  const start: Config = {version: 1, repos: ['/api'], target: 'dev'};
+  await saveConfig(start, file);
+  // Both sessions read the same file; the second one adds a repo unchecked and saves first.
+  const first = {config: await loadConfig(file), stamp: await configStamp(file)};
+  const second = await updateConfigFile(file, await loadConfig(file), await configStamp(file), current => updateRepoInfos({...current, repos: [...current.repos, '/web']}, [{root: '/web', changes: {context: {checked: false, selected: [], known: []}}}]));
+  assert.deepEqual(second.config.repos, ['/api', '/web']);
+  const saved = await updateConfigFile(file, first.config, first.stamp, current => ({...current, repoFilter: 'changes'}));
+  assert.deepEqual(saved.config.repos, ['/api', '/web']); assert.equal(saved.config.repoFilter, 'changes');
+  // The first session only writes context for repos it tracks: the other session's unchecked repo stays unchecked.
+  const context = await updateConfigFile(file, saved.config, saved.stamp, current => updateWorkspaceContext(current, {checked: new Set(['/api']), selected: new Map(), known: new Map(), roots: new Set(['/api'])}));
+  assert.equal(context.config.metadata!['/web']!.context!.checked, false); assert.equal(context.config.metadata!['/api']!.context!.checked, true);
+  assert.deepEqual(await loadConfig(file), context.config);
+  // An unchanged file is not read again, and a no-op update does not write.
+  const before = await readFile(file, 'utf8');
+  const same = await updateConfigFile(file, context.config, context.stamp, current => current);
+  assert.strictEqual(same.config, context.config); assert.equal(await readFile(file, 'utf8'), before);
+});
 
 test('bulk metadata and context updates preserve unrelated settings and skip equivalent selections', () => {
   let config: Config = {version: 1, repos: ['/api', '/web'], target: 'dev', activeRepo: '/api', workerCount: 3};

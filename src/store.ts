@@ -1,4 +1,4 @@
-import {mkdir, readFile, readdir, rename, writeFile} from 'node:fs/promises';
+import {mkdir, readFile, readdir, rename, stat, writeFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {homedir} from 'node:os';
 import path from 'node:path';
@@ -147,17 +147,42 @@ export interface WorkspaceContext {
   selected: ReadonlyMap<string, ReadonlySet<string>>;
   known: ReadonlyMap<string, ReadonlySet<string>>;
   activeRepo?: string;
+  /** Repos this session tracks; others (added by another session) keep their saved context. */
+  roots?: ReadonlySet<string>;
 }
 export function updateWorkspaceContext(config: Config, state: WorkspaceContext): Config {
   const updates: {root: string; changes: Partial<RepoInfo>}[] = [];
   const same = (names: string[], values?: ReadonlySet<string>) => names.length === (values?.size || 0) && names.every(name => values?.has(name));
   for (const root of config.repos) {
+    if (state.roots && !state.roots.has(root)) continue;
     const previous = config.metadata?.[root]?.context, selected = state.selected.get(root), known = state.known.get(root), checked = state.checked.has(root);
     if (previous && previous.checked === checked && same(previous.selected, selected) && same(previous.known, known)) continue;
     updates.push({root, changes: {context: {checked, selected: [...(selected || [])], known: [...(known || [])]}}});
   }
   const next = updateRepoInfos(config, updates), activeRepo = config.repos.includes(state.activeRepo || '') ? state.activeRepo : undefined;
   return activeRepo !== next.activeRepo ? {...next, activeRepo} : next;
+}
+
+export interface ConfigStamp {mtimeMs: number; size: number}
+async function stamp(file: string): Promise<ConfigStamp | undefined> {
+  try { const info = await stat(file); return {mtimeMs: info.mtimeMs, size: info.size}; } catch { return undefined; }
+}
+export const configStamp = stamp;
+/**
+ * Applies `update` to the newest saved configuration instead of this session's copy, so changes
+ * written meanwhile by another session (a repo it added, its filter) survive. The file is only
+ * read again when its size or modification time differs from what this session last wrote.
+ */
+export async function updateConfigFile(file: string, memory: Config, known: ConfigStamp | undefined, update: (current: Config) => Config): Promise<{config: Config; stamp?: ConfigStamp}> {
+  let base = memory;
+  const current = await stamp(file);
+  if (current && (!known || current.mtimeMs !== known.mtimeMs || current.size !== known.size)) {
+    try { base = await loadConfig(file); } catch { /* unreadable edit: keep this session's copy */ }
+  }
+  const next = update(base);
+  if (next === base) return {config: base, stamp: current};
+  await saveConfig(next, file);
+  return {config: next, stamp: await stamp(file)};
 }
 
 export async function saveConfig(config: Config, file = configFile): Promise<void> {

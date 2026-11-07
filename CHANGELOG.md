@@ -2,6 +2,7 @@
 
 ## Chưa phát hành
 
+- **Sửa mất dữ liệu khi chạy nhiều phiên.** Hai phiên `kapygit` dùng chung một cấu hình từng ghi đè nhau: repo do phiên này thêm bị phiên kia xóa ở lần lưu kế tiếp (đổi bộ lọc, chọn branch…). Nay mỗi lần lưu áp dụng thay đổi lên bản mới nhất trên đĩa (chỉ đọc lại khi file đổi kích thước/thời gian), trạng thái tích chỉ ghi cho repo phiên đó quản lý, và repo phiên khác thêm/xóa xuất hiện/biến mất ở phiên này.
 - Mở `kapygit` trong một thư mục Git (kể cả thư mục con) sẽ vào thẳng **2 Branch** của repo đó. Repo chưa có trong Workspace được thêm vào nhưng không được tích cho `b` (Merge các repo đã chọn); repo đã có giữ nguyên trạng thái. `run.bat` truyền thư mục gọi nó qua `KAPYGIT_START_DIR`; thư mục mã nguồn của chính ứng dụng không tính. `--workspace` giữ màn hình Workspace.
 - `E` đổi tên hiển thị của repo ở Workspace và Branch (cũng có trong menu `o` và Ctrl+P); để trống trả về tên thư mục. `e` vẫn sửa cả tên và ghi chú.
 - `npm run acceptance` kiểm tra thêm hai luồng trên từ gói đã cài (18/18 trên Linux). `npm run check` 231/231, package smoke 56/56.
