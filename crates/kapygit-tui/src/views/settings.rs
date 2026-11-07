@@ -1,0 +1,316 @@
+//! Settings: application options and Git identity. Ported from `src/settings-view.ts`.
+
+use crate::mouse::{Areas, Hit, shift};
+use crate::render::screen::{color as c, fit, panel, stack_panels, surface, viewport, width};
+use crate::views::common::{button, buttons};
+use kapygit_core::git::identity::{ConfigValue, GitIdentity, IdentityKey, IdentityScope};
+use kapygit_core::git::status::protected_branch_names;
+use kapygit_core::i18n::Language;
+use kapygit_core::t;
+use kapygit_core::text::safe;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Toggle {
+    CacheEnabled,
+    MouseEnabled,
+    AskPushAfterMergeAll,
+    AutoSelectNewBranches,
+    ImportRemoteBranches,
+    ReturnAfterMerge,
+}
+
+/// The on/off setting shown on `row` of Settings · app.
+pub fn toggle_row(row: usize) -> Option<Toggle> {
+    match row {
+        3 => Some(Toggle::CacheEnabled),
+        4 => Some(Toggle::MouseEnabled),
+        6 => Some(Toggle::AskPushAfterMergeAll),
+        7 => Some(Toggle::AutoSelectNewBranches),
+        8 => Some(Toggle::ImportRemoteBranches),
+        9 => Some(Toggle::ReturnAfterMerge),
+        _ => None,
+    }
+}
+pub const LANGUAGE_ROW: usize = 10;
+pub const LAST_APP_ROW: usize = LANGUAGE_ROW;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingsChange {
+    WorkerCount(u8),
+    Toggle(Toggle, bool),
+    Language(Language),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Section {
+    App,
+    Git,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct AppSettings {
+    pub worker_count: Option<u8>,
+    pub target: Option<String>,
+    pub repo_target: Option<String>,
+    pub cache_enabled: Option<bool>,
+    pub mouse_enabled: Option<bool>,
+    pub ask_push_after_merge_all: Option<bool>,
+    pub return_after_merge: Option<bool>,
+    pub auto_select_new_branches: Option<bool>,
+    pub import_remote_branches: Option<bool>,
+    pub protected_branches: Vec<String>,
+    pub language: Option<Language>,
+}
+
+pub struct SettingsBrowser {
+    pub data: GitIdentity,
+    pub scope: IdentityScope,
+    pub cursor: usize,
+    pub section: Section,
+    pub app_cursor: usize,
+    pub worker_count: u8,
+    pub target: String,
+    pub repo_target: Option<String>,
+    pub cache_enabled: bool,
+    pub mouse_enabled: bool,
+    pub ask_push_after_merge_all: bool,
+    pub return_after_merge: bool,
+    pub auto_select_new_branches: bool,
+    pub import_remote_branches: bool,
+    pub protected_branches: Vec<String>,
+    pub language: Language,
+    pub notice: String,
+}
+
+impl SettingsBrowser {
+    pub fn new(data: GitIdentity, settings: &AppSettings) -> SettingsBrowser {
+        let mut browser = SettingsBrowser {
+            data,
+            scope: IdentityScope::Global,
+            cursor: 0,
+            section: Section::App,
+            app_cursor: 0,
+            worker_count: 2,
+            target: "dev".into(),
+            repo_target: None,
+            cache_enabled: true,
+            mouse_enabled: true,
+            ask_push_after_merge_all: false,
+            return_after_merge: true,
+            auto_select_new_branches: false,
+            import_remote_branches: true,
+            protected_branches: protected_branch_names(&[]),
+            language: Language::Vi,
+            notice: String::new(),
+        };
+        browser.configure(settings);
+        browser
+    }
+    pub fn configure(&mut self, settings: &AppSettings) {
+        self.worker_count = settings.worker_count.unwrap_or(2);
+        self.target = settings.target.clone().filter(|target| !target.is_empty()).unwrap_or_else(|| "dev".into());
+        self.repo_target = settings.repo_target.clone();
+        self.cache_enabled = settings.cache_enabled != Some(false);
+        self.mouse_enabled = settings.mouse_enabled != Some(false);
+        self.ask_push_after_merge_all = settings.ask_push_after_merge_all == Some(true);
+        self.return_after_merge = settings.return_after_merge != Some(false);
+        self.auto_select_new_branches = settings.auto_select_new_branches == Some(true);
+        self.import_remote_branches = settings.import_remote_branches != Some(false);
+        self.protected_branches = protected_branch_names(&settings.protected_branches);
+        self.language = settings.language.unwrap_or(Language::Vi);
+    }
+    pub fn toggle_value(&self, toggle: Toggle) -> bool {
+        match toggle {
+            Toggle::CacheEnabled => self.cache_enabled,
+            Toggle::MouseEnabled => self.mouse_enabled,
+            Toggle::AskPushAfterMergeAll => self.ask_push_after_merge_all,
+            Toggle::AutoSelectNewBranches => self.auto_select_new_branches,
+            Toggle::ImportRemoteBranches => self.import_remote_branches,
+            Toggle::ReturnAfterMerge => self.return_after_merge,
+        }
+    }
+    pub fn adjust_app(&self, direction: i8) -> Option<SettingsChange> {
+        if self.app_cursor == 0 {
+            return Some(SettingsChange::WorkerCount((self.worker_count as i8 + direction).clamp(1, 4) as u8));
+        }
+        if let Some(toggle) = toggle_row(self.app_cursor) {
+            return Some(SettingsChange::Toggle(toggle, direction > 0));
+        }
+        if self.app_cursor == LANGUAGE_ROW {
+            return Some(SettingsChange::Language(next_language(self.language, direction)));
+        }
+        None
+    }
+    pub fn key(&self) -> IdentityKey {
+        if self.cursor == 0 { IdentityKey::Name } else { IdentityKey::Email }
+    }
+    pub fn value(&self, key: IdentityKey) -> ConfigValue {
+        let values = if self.scope == IdentityScope::Global { Some(&self.data.global) } else { self.data.local.as_ref() };
+        values.map(|values| if key == IdentityKey::Name { values.name.clone() } else { values.email.clone() }).unwrap_or_default()
+    }
+    pub fn choose(&mut self, scope: IdentityScope) {
+        if scope == IdentityScope::Local && self.data.local.is_none() {
+            self.notice = self.data.local_error.clone().unwrap_or_else(|| t!("Thêm hoặc chọn một repo để chỉnh cấu hình local."));
+            return;
+        }
+        self.scope = scope;
+        self.notice.clear();
+    }
+}
+
+pub fn next_language(current: Language, direction: i8) -> Language {
+    let all = Language::ALL;
+    let index = all.iter().position(|language| *language == current).unwrap_or(0) as isize;
+    all[((index + direction as isize).rem_euclid(all.len() as isize)) as usize]
+}
+
+pub fn render_settings(browser: &mut SettingsBrowser, size: usize, height: usize, git_version: &str, mouse: Option<&mut dyn Areas>) -> Vec<String> {
+    let mut mouse = mouse;
+    let tabs =
+        buttons(&[button("o", &t!("Ứng dụng")), button("d", "Git identity")], shift(mouse.as_deref_mut(), 2, 2).as_mut().map(|m| m as &mut dyn Areas), None);
+    if browser.section == Section::App {
+        let count = height.saturating_sub(if height >= 11 { 5 } else { 4 }).max(1);
+        if let Some(mouse) = mouse.as_deref_mut() {
+            mouse.add_area(0, 3, size, count, None, Some(Hit::Scroll { list: "settings-app" }));
+        }
+        let mut rows = vec![tabs];
+        let labels = [
+            t!("Số worker"),
+            t!("Đích merge mặc định"),
+            t!("Đích merge của repo"),
+            t!("Cache trạng thái Git"),
+            t!("Chuột trong TUI"),
+            t!("Nhánh bảo vệ"),
+            t!("Hỏi push sau Merge"),
+            t!("Tự chọn nhánh mới"),
+            t!("Tạo nhánh từ remote"),
+            t!("Về nhánh cũ sau merge"),
+            t!("Ngôn ngữ"),
+        ];
+        let on_off = |value: bool| if value { c::green(&t!("BẬT")) } else { c::muted(&t!("TẮT")) };
+        let values = [
+            c::bold(&c::cyan(&browser.worker_count.to_string())),
+            c::violet(&safe(&browser.target)),
+            if browser.data.root.is_some() {
+                c::violet(&safe(&browser.repo_target.clone().unwrap_or_else(|| t!("{0} (kế thừa)", browser.target))))
+            } else {
+                c::muted(&t!("(chưa chọn repo)"))
+            },
+            on_off(browser.cache_enabled),
+            on_off(browser.mouse_enabled),
+            c::yellow(&safe(&browser.protected_branches.join(", "))),
+            on_off(browser.ask_push_after_merge_all),
+            on_off(browser.auto_select_new_branches),
+            on_off(browser.import_remote_branches),
+            on_off(browser.return_after_merge),
+            c::cyan(browser.language.name()),
+        ];
+        for (_, index) in viewport(&labels, browser.app_cursor, count) {
+            let y = rows.len() + 2;
+            if let Some(mouse) = mouse.as_deref_mut() {
+                mouse.add_area(2, y, size.saturating_sub(4), 1, Some(Hit::Row { list: "settings-app", index }), None);
+            }
+            let prefix = format!(" {} {} {}", if browser.app_cursor == index { "›" } else { " " }, fit(&labels[index], 21), values[index]);
+            let extra = if index == 0 {
+                let x = 2 + width(&prefix) + 2;
+                let keys = buttons(&[button("-", ""), button("+", "")], shift(mouse.as_deref_mut(), x, y).as_mut().map(|m| m as &mut dyn Areas), None);
+                t!("  {0} {1}", keys, c::dim(&t!("←→ · 1–4 · mặc định 2")))
+            } else if index == 2 {
+                c::dim(&t!(" · u kế thừa"))
+            } else if toggle_row(index).is_some() {
+                c::dim(&t!(" · ← tắt · → bật · Enter đổi"))
+            } else if index == LANGUAGE_ROW {
+                c::dim(" · n · ←→ · Enter · Tiếng Việt / English")
+            } else {
+                String::new()
+            };
+            let row = fit(&(prefix + &extra), size.saturating_sub(4));
+            rows.push(if browser.app_cursor == index { surface(&row, 24) } else { row });
+        }
+        if height >= 13 {
+            rows.push(c::dim(&t!(
+                "Repo: {0}",
+                safe(&browser.data.root.as_ref().map(|root| root.to_string_lossy().into_owned()).unwrap_or_else(|| t!("(chưa chọn)")))
+            )));
+        }
+        while rows.len() < height.saturating_sub(if height >= 11 { 4 } else { 3 }) {
+            rows.push(String::new());
+        }
+        if height >= 11 {
+            rows.push(c::muted(&t!("Tự lưu cấu hình ứng dụng và ngữ cảnh từng repo.")));
+        }
+        return panel(&t!("SETTINGS · ỨNG DỤNG"), &rows, size, height, true);
+    }
+    let effective_height = if height >= 17 { 7 } else { 0 };
+    let edit_height = height - if effective_height > 0 { effective_height - 1 } else { 0 };
+    let expanded = edit_height >= 13;
+    if let Some(mouse) = mouse.as_deref_mut() {
+        mouse.add_area(2, 3, 10, 1, Some(Hit::Target { name: "identity-scope", index: 0 }), None);
+        mouse.add_area(14, 3, 14, 1, Some(Hit::Target { name: "identity-scope", index: 1 }), None);
+        mouse.add_area(0, 4, size, edit_height.saturating_sub(4), None, Some(Hit::Scroll { list: "settings-identity" }));
+    }
+    let mut rows = vec![tabs];
+    let scope = |name: &str, active: bool| if active { surface(&format!(" {name} "), 24) } else { c::muted(&format!(" {name} ")) };
+    rows.push(format!(
+        "{}  {}  {}",
+        scope("g GLOBAL", browser.scope == IdentityScope::Global),
+        scope("l REPO LOCAL", browser.scope == IdentityScope::Local),
+        c::green(&format!("● {}", safe(git_version)))
+    ));
+    rows.push(c::muted(&if browser.scope == IdentityScope::Global {
+        t!("Global: danh tính commit mặc định của người dùng hiện tại.")
+    } else {
+        format!("Local: {}", safe(&browser.data.root.as_ref().map(|root| root.to_string_lossy().into_owned()).unwrap_or_default()))
+    }));
+    if expanded {
+        rows.push(String::new());
+    }
+    for (index, key) in [IdentityKey::Name, IdentityKey::Email].into_iter().enumerate() {
+        if let Some(mouse) = mouse.as_deref_mut() {
+            let (y, h) = if expanded { (6 + index * 2, 2) } else { (5 + index, 1) };
+            mouse.add_area(2, y, size.saturating_sub(4), h, Some(Hit::Row { list: "settings-identity", index }), None);
+        }
+        let entry = browser.value(key);
+        let value = if entry.value.is_empty() { c::yellow(&t!("(chưa thiết lập)")) } else { c::bold(&safe(&entry.value)) };
+        let row = format!(" {} {} {value}", if browser.cursor == index { "›" } else { " " }, fit(key.as_str(), 14));
+        rows.push(if browser.cursor == index { c::selected(&fit(&row, size.saturating_sub(4))) } else { row });
+        if expanded {
+            let origin = if !entry.origin.is_empty() {
+                entry.origin.clone()
+            } else if browser.scope == IdentityScope::Local {
+                t!("kế thừa global/system")
+            } else {
+                t!("chưa có giá trị global")
+            };
+            rows.push(c::dim(&t!("   Nguồn: {0}", origin)));
+        }
+    }
+    while rows.len() < edit_height.saturating_sub(4) {
+        rows.push(String::new());
+    }
+    rows.push(c::muted(&t!("Mỗi trường được kiểm tra và lưu riêng vào cấu hình Git.")));
+    let editor = panel("SETTINGS · GIT IDENTITY", &rows, size, edit_height, true);
+    if effective_height == 0 {
+        return editor;
+    }
+    let details = match &browser.data.effective {
+        Some(effective) => {
+            let unset = || c::yellow(&t!("Chưa thiết lập"));
+            let name = if safe(&effective.name.value).is_empty() { unset() } else { safe(&effective.name.value) };
+            let email = if safe(&effective.email.value).is_empty() { unset() } else { safe(&effective.email.value) };
+            vec![
+                c::muted(&format!("Repo: {}", safe(&browser.data.root.as_ref().map(|root| root.to_string_lossy().into_owned()).unwrap_or_default()))),
+                t!("{0} {1}", c::cyan("user.name "), name),
+                t!("{0} {1}", c::cyan("user.email"), email),
+                c::dim(&t!("Git dùng giá trị hiệu lực này khi tạo commit mới. i để xem nguồn cấu hình.")),
+            ]
+        }
+        None => vec![
+            c::muted(&browser.data.local_error.clone().unwrap_or_else(|| t!("Chưa chọn repo."))),
+            t!("Global được dùng khi repo không có cấu hình riêng."),
+            t!("Thêm repo để xem danh tính hiệu lực cho repo đó."),
+            String::new(),
+        ],
+    };
+    stack_panels(&[editor, panel(&t!("EFFECTIVE IDENTITY · danh tính Git đang dùng"), &details, size, effective_height, false)], true)
+}

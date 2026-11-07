@@ -205,7 +205,13 @@ pub fn repository_rows(
 }
 
 pub fn branch_label(name: &str, branch: &Branch, dirty: u32, protected_branch: bool, tint: c::Paint, different: bool) -> String {
-    let changed = different || branch.ahead > 0 || branch.behind > 0 || (branch.current && dirty > 0);
+    branch_label_parts(name, (branch.ahead, branch.behind, branch.current), dirty, protected_branch, tint, different)
+}
+
+/// [`branch_label`] from `(ahead, behind, current)`, for branch types other than [`Branch`].
+pub fn branch_label_parts(name: &str, state: (u32, u32, bool), dirty: u32, protected_branch: bool, tint: c::Paint, different: bool) -> String {
+    let (ahead, behind, current) = state;
+    let changed = different || ahead > 0 || behind > 0 || (current && dirty > 0);
     let paint: c::Paint = if protected_branch {
         c::yellow
     } else if changed {

@@ -119,6 +119,22 @@ impl Areas for Origin<'_> {
     }
 }
 
+/// Areas registered through `inner`, moved by `(x, y)`: `mouse?.at(x, y)` for any [`Areas`].
+pub struct Shifted<'a, 'b> {
+    pub inner: &'a mut (dyn Areas + 'b),
+    pub x: usize,
+    pub y: usize,
+}
+impl Areas for Shifted<'_, '_> {
+    fn add_area(&mut self, x: usize, y: usize, width: usize, height: usize, click: Option<Hit>, scroll: Option<Hit>) {
+        self.inner.add_area(self.x + x, self.y + y, width, height, click, scroll);
+    }
+}
+/// `mouse.at(x, y)` for an optional [`Areas`].
+pub fn shift<'a, 'b>(mouse: Option<&'a mut (dyn Areas + 'b)>, x: usize, y: usize) -> Option<Shifted<'a, 'b>> {
+    mouse.map(|inner| Shifted { inner, x, y })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
