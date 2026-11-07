@@ -89,6 +89,28 @@ test('batch preparation uses each repository target and revalidates fresh Git be
   assert.equal(await git(repos[1]!, ['branch', '--show-current']), 'dev');
 });
 
+test('jobs on linked worktrees of one repository queue behind each other once status reports the shared Git directory', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'fleet-worktrees-'));
+  const pool = new WorkerPool({size: 2});
+  t.after(async () => { await pool.close(); await rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); });
+  const main = path.join(root, 'main'), linked = path.join(root, 'linked'), other = path.join(root, 'other');
+  for (const repo of [main, other]) {
+    await git(root, ['init', '--initial-branch=dev', repo]);
+    for (const [name, value] of [['user.name', 'Worker Test'], ['user.email', 'worker@example.test'], ['commit.gpgsign', 'false']]) await git(repo, ['config', name!, value!]);
+    await git(repo, ['commit', '--allow-empty', '-m', 'base']);
+  }
+  await git(main, ['worktree', 'add', '-b', 'feature/linked', linked]);
+  const [first, second, unrelated] = await Promise.all([main, linked, other].map(repo => pool.submit('status', {root: repo}).promise));
+  assert.equal(first.commonDir, second.commonDir);
+  assert.notEqual(first.commonDir, unrelated.commonDir);
+  for (const state of [first, second, unrelated]) pool.shareRepository(state.path, state.commonDir);
+  const jobs = [pool.submit('check', {roots: [main]}), pool.submit('check', {roots: [linked]}), pool.submit('check', {roots: [other]})];
+  await Promise.all(jobs.map(job => job.promise));
+  const [a, b, c] = jobs.map(job => pool.jobs.find(item => item.id === job.id)!);
+  assert(b!.startedAt! >= a!.endedAt!, 'the linked worktree waited for the main worktree');
+  assert(c!.startedAt! < b!.startedAt! || c!.startedAt! < a!.endedAt!, 'an unrelated repository was not held back');
+});
+
 test('session workers check connections, queue same-repo jobs, prepare/merge and graph without blocking the UI thread', async t => {
   const root = await mkdtemp(path.join(tmpdir(), 'fleet-workers-'));
   const metadata: {root: string; patch: Partial<RepoInfo>}[] = [];

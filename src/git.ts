@@ -64,7 +64,7 @@ export function gitRead(cwd: string, args: string[], timeout = 120_000, maxOutpu
 }
 
 export interface Branch {name: string; sha: string; upstream: string; ahead: number; behind: number; current: boolean}
-export interface RepoStatus {path: string; branch: string; dirty: number; operation: string; branches: Branch[]; remotes: string[]; readAt?: string}
+export interface RepoStatus {path: string; branch: string; dirty: number; operation: string; commonDir?: string; branches: Branch[]; remotes: string[]; readAt?: string}
 export interface MergePlan {path: string; target: string; targetSha: string; sources: {name: string; sha: string; commits: number}[]; protectedBranches?: string[]}
 export type Log = (message: string, repo?: string) => void;
 export interface Connection {checkedAt: string; remotes: {name: string; online: boolean; latencyMs: number; error?: string}[]}
@@ -120,18 +120,20 @@ export async function samePath(a: string, b: string): Promise<boolean> {
   return left === right;
 }
 
-async function operation(cwd: string): Promise<string> {
+async function operation(cwd: string): Promise<string> { return (await operationAndCommonDir(cwd)).operation; }
+/** The pending Git operation, and the repository directory that all linked worktrees share. */
+async function operationAndCommonDir(cwd: string): Promise<{operation: string; commonDir?: string}> {
   const names = ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'BISECT_LOG'];
-  const locations = (await gitRead(cwd, ['rev-parse', '--path-format=absolute', ...names.flatMap(name => ['--git-path', name])])).split(/\r?\n/);
+  const [commonDir, ...locations] = (await gitRead(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir', ...names.flatMap(name => ['--git-path', name])])).split(/\r?\n/);
   if (locations.length === names.length) {
     const present = await Promise.all(locations.map(location => exists(path.resolve(cwd, location))));
-    return names.find((_, index) => present[index]) || '';
+    return {operation: names.find((_, index) => present[index]) || '', commonDir};
   }
   // A worktree path may contain a newline: resolve each path without line framing.
   for (const name of names) {
-    if (await exists(path.resolve(cwd, await git(cwd, ['rev-parse', '--git-path', name])))) return name;
+    if (await exists(path.resolve(cwd, await git(cwd, ['rev-parse', '--git-path', name])))) return {operation: name};
   }
-  return '';
+  return {operation: ''};
 }
 
 export interface WorkingState {branch: string; headSha: string; dirty: number}
@@ -162,11 +164,11 @@ export async function status(cwd: string): Promise<RepoStatus> {
   const [state, refs, remotes, op] = await Promise.all([
     readWorkingState(cwd),
     gitRead(cwd, ['for-each-ref', '--format=%(refname)%09%(objectname)%09%(upstream)%09%(upstream:track,nobracket)', 'refs/heads/']),
-    git(cwd, ['remote']), operation(cwd),
+    git(cwd, ['remote']), operationAndCommonDir(cwd),
   ]);
   const {branch, dirty} = state;
   return {path: cwd, branch: branch || '(detached)', dirty, readAt: new Date().toISOString(),
-    operation: op, remotes: remotes.split('\n').filter(Boolean),
+    operation: op.operation, ...(op.commonDir ? {commonDir: op.commonDir} : {}), remotes: remotes.split('\n').filter(Boolean),
     branches: refs.split('\n').filter(Boolean).map(line => {
       const [ref, sha, upstreamRef, track = ''] = line.split('\t');
       const name = ref!.slice('refs/heads/'.length);

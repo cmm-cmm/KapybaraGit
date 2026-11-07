@@ -2,6 +2,7 @@
 
 ## Chưa phát hành
 
+- Các worktree liên kết của cùng một repo (chung refs/objects) không còn chạy thao tác Git song song: worker xếp hàng theo thư mục Git chung, lấy miễn phí từ lần đọc status (`--git-common-dir` gộp vào lệnh `rev-parse` sẵn có).
 - Merge xong, mỗi repo **quay lại nhánh đang làm** thay vì ở lại nhánh đích (Settings → Về nhánh cũ sau merge, mặc định BẬT; khi xung đột vẫn dừng ở nhánh đích). Preview ghi rõ hành vi đang dùng.
 - `B` (Merge tất cả) bỏ qua repo được thêm tự động khi mở trong thư mục Git, cho tới khi repo đó được tích một lần; preview liệt kê repo bị bỏ qua.
 - **Sửa mất dữ liệu khi chạy nhiều phiên.** Hai phiên `kapygit` dùng chung một cấu hình từng ghi đè nhau: repo do phiên này thêm bị phiên kia xóa ở lần lưu kế tiếp (đổi bộ lọc, chọn branch…). Nay mỗi lần lưu áp dụng thay đổi lên bản mới nhất trên đĩa (chỉ đọc lại khi file đổi kích thước/thời gian), trạng thái tích chỉ ghi cho repo phiên đó quản lý, và repo phiên khác thêm/xóa xuất hiện/biến mất ở phiên này.

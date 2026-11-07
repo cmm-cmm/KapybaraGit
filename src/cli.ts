@@ -874,7 +874,7 @@ async function refresh(background = false, only: readonly string[] = config.repo
       const snapshot = await work('status', {root}, background ? -1 : 1);
       if (!config.repos.includes(root)) return;
       readEpochs.set(root, epoch);
-      snapshots.set(root, snapshot); errors.delete(root); cachedRoots.delete(root);
+      snapshots.set(root, snapshot); errors.delete(root); cachedRoots.delete(root); pool.shareRepository(root, snapshot.commonDir);
       const before = known.get(root);
       const names = new Set(snapshot.branches.map(branch => branch.name));
       const picks = selected.get(root) || new Set<string>();

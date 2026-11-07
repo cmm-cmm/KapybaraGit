@@ -30,6 +30,7 @@ export class WorkerPool {
   private reads = new Map<string, {id: string; promise: Promise<unknown>}>();
   private epochs = new Map<string, number>();
   private changes = new Map<string, number>();
+  private repositories = new Map<string, string>();
   private idleWaiters: (() => void)[] = [];
 
   constructor(options: PoolOptions = {}) {
@@ -45,6 +46,12 @@ export class WorkerPool {
   setLanguage(next: Language) { for (const slot of this.slots) slot.worker.postMessage({language: next}); }
   /** Increments when a job that may change a repository's status is submitted. */
   changeEpoch(root: string): number { return this.changes.get(root) || 0; }
+  /**
+   * Linked worktrees of one repository share refs and objects: jobs on any of them queue behind
+   * each other once their shared Git directory is known (from a status read).
+   */
+  shareRepository(root: string, commonDir: string | undefined) { if (commonDir) this.repositories.set(root, commonDir); else this.repositories.delete(root); }
+  private lockKeys(job: Job): string[] { return job.roots.map(root => this.repositories.get(root) || root); }
   whenIdle(): Promise<void> { return this.hasWork ? new Promise(resolve => this.idleWaiters.push(resolve)) : Promise.resolve(); }
 
   private validateSize(size: number) {
@@ -150,21 +157,22 @@ export class WorkerPool {
 
   private schedule() {
     for (const slot of this.slots) if (slot.state.retiring && !slot.pending) this.retire(slot);
-    const occupied = new Set(this.slots.flatMap(s => s.pending?.job.roots || []));
+    const occupied = new Set(this.slots.flatMap(s => s.pending ? this.lockKeys(s.pending.job) : []));
     for (const slot of this.slots) {
       if (slot.state.status !== 'idle' || slot.state.retiring) continue;
       let index = -1;
       const earlierRoots = new Set<string>();
       for (let i = 0; i < this.queue.length; i++) {
         const task = this.queue[i]!;
-        if (task.job.roots.every(root => !occupied.has(root) && !earlierRoots.has(root)) && (index < 0 || (task.job.priority || 0) > (this.queue[index]!.job.priority || 0))) index = i;
-        task.job.roots.forEach(root => earlierRoots.add(root));
+        const keys = this.lockKeys(task.job);
+        if (keys.every(key => !occupied.has(key) && !earlierRoots.has(key)) && (index < 0 || (task.job.priority || 0) > (this.queue[index]!.job.priority || 0))) index = i;
+        keys.forEach(key => earlierRoots.add(key));
       }
       if (index < 0) continue;
       const task = this.queue.splice(index, 1)[0]!;
       slot.pending = task; slot.state.status = 'busy'; slot.state.job = task.job.id;
       task.job.status = 'running'; task.job.startedAt = Date.now(); task.job.worker = slot.state.number; task.job.message = t('Đang thực thi');
-      task.job.roots.forEach(root => occupied.add(root));
+      this.lockKeys(task.job).forEach(key => occupied.add(key));
       slot.worker.postMessage({id: task.job.id, request: task.request});
     }
     if (!this.hasWork) { this.drain?.(); for (const resolve of this.idleWaiters.splice(0)) resolve(); }
