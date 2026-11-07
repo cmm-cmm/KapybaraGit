@@ -26,7 +26,7 @@ Các module giao diện (`screen`, `views`, `*-view`) được port sát từng 
 | `search.ts` | `core::search` | ✅ |
 | `repo-state.ts`, `merge-preview.ts` | `core::workspace` | ⏳ |
 | `screen.ts` | `tui::render::screen` (golden: 163 trường hợp khớp bản TS) | ✅ |
-| `terminal-render.ts` | `tui::render::terminal` | ⏳ |
+| `terminal-render.ts` (TerminalFrame) | `tui::render::terminal` (golden: từng byte) | ✅ |
 | `mouse.ts` (MouseMap) | `tui::mouse` (vùng click trả về `Hit`) | ✅ |
 | `terminal-keys.ts`, `mouse.ts` (TerminalInput), readline | `tui::input` (golden: 54 chuỗi byte, so với TerminalInput + readline thật) | ✅ |
 | `actions.ts`, `ui-text.ts` | `core::actions` (bảng sinh bằng `scripts/rust-tables.ts`) | ✅ |
@@ -54,7 +54,7 @@ Các module giao diện (`screen`, `views`, `*-view`) được port sát từng 
 ## Bước tiếp theo
 
 1. ~~`tui::input`~~ (xong).
-2. `tui::render::terminal`: port `terminal-render.ts` (chỉ ghi dòng thay đổi, vá theo ô).
+2. ~~`tui::render::terminal`~~ (xong; RenderQueue được thay bằng vòng lặp sự kiện của binary).
 3. Các view còn lại: `dialog-view.ts`, `settings-view.ts`, `log-view.ts`, `graph-view.ts`, `commit-view.ts`, `inspect-view.ts` (+ golden).
 4. Các module Git còn lại: graph, branches, transfer, tags, operations, inspect, identity, runtime, tools; job tương ứng.
 5. Binary `kapygit`: vòng lặp sự kiện, trạng thái app (port `cli.ts` theo từng hàm `*Keys`), chế độ test driver JSON frame; chạy `test/tui.test.ts` với `KAPYGIT_TEST_ENTRY`.

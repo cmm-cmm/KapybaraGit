@@ -4,6 +4,7 @@
 import {writeFile} from 'node:fs/promises';
 import * as screen from '../src/screen.ts';
 import * as views from '../src/views.ts';
+import {TerminalFrame} from '../src/terminal-render.ts';
 import {setLanguage} from '../src/i18n.ts';
 
 if (!process.argv.includes('--no-color')) throw new Error('Run with --no-color');
@@ -55,6 +56,22 @@ for (const lang of ['vi', 'en'] as const) {
   for (const [size, height, offset, cursor] of [[110, 20, 0, 0], [80, 12, 0, 1], [110, 20, 1, 1]] as const) view('workerView', [lang, workers, jobs, size, height, offset, cursor], views.workerView(workers as never, jobs as never, size, height, offset, root => root.split('/').pop()!, undefined, cursor));
   view('workerView', [lang, [], [], 80, 10, 0, 0], views.workerView([], [], 80, 10, 0, root => root, undefined, 0));
 }
+// terminal-render.ts: frames painted in sequence, with a canvas as the colored renderer emits.
+const frameCases: {canvas: string; frames: {lines: string[]; columns: number; rows: number}[]; out: string[]}[] = [];
+const canvas = '\x1b[0m\x1b[48;2;10;16;29m\x1b[38;2;219;230;247m';
+const styled = (text: string) => `\x1b[38;2;85;217;246m${text}\x1b[38;2;219;230;247m`;
+for (const pad of ['', canvas]) {
+  const sequences = [
+    [['abc', 'def'], ['abX', 'def'], ['abX', 'dXf', 'new'], ['abX'], ['Tiếng Việt', 'x'], ['Tiếng Viẹt', 'x'], [styled('hello') + ' world', 'x'], [styled('hellp') + ' world', 'x'], ['漢字ab', 'x'], ['漢字ac', 'x'], ['e\u0301x', 'x'], ['e\u0301y', 'x']],
+  ];
+  for (const sequence of sequences) {
+    const frame = new TerminalFrame();
+    const frames = sequence.map(lines => ({lines, columns: 20, rows: 5}));
+    frames.push({lines: ['resized'], columns: 30, rows: 5});
+    frameCases.push({canvas: pad, frames, out: frames.map(f => frame.paint(f.lines, f.columns, f.rows, pad))});
+  }
+}
+await writeFile(new URL('../crates/kapygit-tui/tests/golden/terminal.json', import.meta.url), JSON.stringify(frameCases, null, 1) + '\n');
 setLanguage('vi');
 await writeFile(new URL('../crates/kapygit-tui/tests/golden/views.json', import.meta.url), JSON.stringify(viewCases, null, 1) + '\n');
 console.log(`${viewCases.length} view cases`);
