@@ -1,5 +1,7 @@
 # Kapybara Git
 
+**Tiếng Việt** · [English](README.en.md)
+
 Ứng dụng TUI viết bằng TypeScript để quản lý nhiều Git repo, tự đồng bộ tất cả remote và merge các nhánh vào `dev`.
 
 ![Dashboard Kapybara Git](docs/dashboard.png)

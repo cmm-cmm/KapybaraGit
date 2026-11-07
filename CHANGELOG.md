@@ -2,6 +2,7 @@
 
 ## Chưa phát hành
 
+- Tài liệu: thêm `README.en.md` (tiếng Anh, có trong gói cài); 18 ảnh cũ trong `docs/` (Branch, dialog, working tree, Settings…) được chụp lại từ TUI hiện tại bằng `scripts/screenshots.ts`, mỗi ảnh có kịch bản phím riêng và có thể tự chỉnh cấu hình mẫu.
 - macOS: `O` qua SSH hoặc với `KAPYGIT_FOLDER_MODE=shell` mở shell tại repo như Linux (trước đây luôn gọi Finder, kể cả khi không có màn hình); CI chạy thêm macOS.
 - **Nhóm repo.** `e` thêm bước thứ ba để đặt nhóm (1–40 ký tự, trống = bỏ nhóm); `V` lọc lần lượt theo từng nhóm sau các bộ lọc trạng thái, bộ lọc nhóm được nhớ; `/` và Ctrl+P tìm cả theo nhóm; overview và `i` hiển thị nhóm.
 - Mã nguồn: `input()` (696 dòng) tách thành hàm phím theo màn hình; phần thuần (tham số dòng lệnh, repo khi khởi động, bộ lọc/repo cần chú ý/tên hiển thị, preview merge) chuyển sang module riêng có unit test. TypeScript bật `noUnusedLocals`/`noUnusedParameters` và kiểm tra cả `scripts/`.

@@ -16,7 +16,7 @@ const out = path.resolve(option('--out') || path.join(repoRoot, 'docs'));
 const only = option('--only')?.split(',');
 const tmux = (...command: string[]) => execFileSync('tmux', command, {encoding: 'utf8'});
 
-interface Shot {name: string; language: 'vi' | 'en'; cols: number; rows: number; steps: {keys?: string[]; text?: string; wait?: string}[]}
+interface Shot {name: string; language: 'vi' | 'en'; cols: number; rows: number; steps: {keys?: string[]; text?: string; wait?: string}[]; config?: (base: {repos: string[]}) => Record<string, unknown>}
 const shots: Shot[] = [
   {name: 'dashboard', language: 'vi', cols: 120, rows: 40, steps: [{wait: 'online'}]},
   {name: 'dashboard-en', language: 'en', cols: 120, rows: 40, steps: [{wait: 'online'}]},
@@ -28,6 +28,25 @@ const shots: Shot[] = [
   {name: 'workers', language: 'vi', cols: 110, rows: 32, steps: [{wait: 'online'}, {keys: ['4'], wait: 'JOB QUEUE'}]},
   {name: 'settings', language: 'vi', cols: 110, rows: 32, steps: [{wait: 'online'}, {keys: ['5'], wait: 'SETTINGS'}]},
   {name: 'command-palette', language: 'en', cols: 110, rows: 32, steps: [{wait: 'online'}, {keys: ['C-p'], wait: 'FIND COMMAND'}, {text: 'merge', wait: 'FIND COMMAND · merge'}]},
+  // Screens referenced from the README sections.
+  {name: 'branding', language: 'vi', cols: 90, rows: 26, steps: [{wait: 'online'}]},
+  {name: 'repository-status', language: 'vi', cols: 110, rows: 32, steps: [{wait: 'online'}, {keys: ['Down'], wait: 'Workspace › web'}]},
+  {name: 'workspace-focus', language: 'vi', cols: 110, rows: 32, steps: [{wait: 'online'}, {keys: ['Tab'], wait: 'REPO OVERVIEW'}]},
+  {name: 'workspace-branches', language: 'vi', cols: 110, rows: 32, steps: [{wait: 'online'}, {keys: ['Right'], wait: 'feature/payments'}]},
+  {name: 'workspace-settings', language: 'vi', cols: 110, rows: 32, steps: [{wait: 'online'}, {keys: ['5'], wait: 'SETTINGS'}, {keys: ['Down', 'Down', 'Down', 'Down', 'Down', 'Down', 'Down', 'Down', 'Down'], wait: 'Về nhánh cũ sau merge'}]},
+  {name: 'merge-push-setting', language: 'vi', cols: 110, rows: 32, steps: [{wait: 'online'}, {keys: ['5'], wait: 'SETTINGS'}, {keys: ['Down', 'Down', 'Down', 'Down', 'Down', 'Down'], wait: 'Hỏi push sau Merge'}]},
+  {name: 'dialog-menu', language: 'vi', cols: 110, rows: 32, steps: [{wait: 'online'}, {keys: ['o'], wait: 'CHỌN THAO TÁC'}]},
+  {name: 'open-folder', language: 'vi', cols: 110, rows: 32, steps: [{wait: 'online'}, {keys: ['C-p'], wait: 'TÌM LỆNH'}, {text: 'thu muc', wait: 'Mở thư mục repo'}]},
+  {name: 'dialog-merge', language: 'vi', cols: 110, rows: 32, steps: [{wait: 'online'}, {keys: ['m'], wait: 'MERGE 1 REPO'}]},
+  {name: 'merge-push', language: 'vi', cols: 110, rows: 32, config: base => ({repos: base.repos.slice(0, 1), askPushAfterMergeAll: true}), steps: [{wait: 'online'}, {keys: ['B'], wait: 'MERGE 1 REPO'}, {keys: ['y'], wait: 'PUSH'}]},
+  {name: 'graph-branches', language: 'vi', cols: 110, rows: 32, steps: [{wait: 'online'}, {keys: ['2'], wait: 'GIT GRAPH'}, {keys: ['Down', 'Down'], wait: 'feature/login'}]},
+  {name: 'branch-scroll', language: 'vi', cols: 90, rows: 26, steps: [{wait: 'REPOSITORIES'}, {keys: ['2'], wait: 'GIT GRAPH'}, {keys: ['Down', 'Down', 'Down', 'Down'], wait: 'fix/timeout'}]},
+  {name: 'branch-back', language: 'vi', cols: 110, rows: 32, steps: [{wait: 'online'}, {keys: ['2'], wait: 'GIT GRAPH'}, {keys: ['Tab'], wait: 'GIT GRAPH'}]},
+  {name: 'branch-status', language: 'vi', cols: 110, rows: 32, steps: [{wait: 'online'}, {keys: ['Down'], wait: 'Workspace › web'}, {keys: ['2'], wait: 'GIT GRAPH · web'}]},
+  {name: 'branch-repos', language: 'vi', cols: 110, rows: 32, steps: [{wait: 'online'}, {keys: ['2'], wait: 'GIT GRAPH'}, {keys: ['e'], wait: 'mục'}]},
+  {name: 'branch-transfer', language: 'vi', cols: 110, rows: 32, steps: [{wait: 'online'}, {keys: ['2'], wait: 'GIT GRAPH'}, {keys: ['Down', 'Down', 'f'], wait: 'Pull'}]},
+  {name: 'dialog-branch', language: 'vi', cols: 110, rows: 32, steps: [{wait: 'online'}, {keys: ['2'], wait: 'GIT GRAPH'}, {keys: ['b'], wait: 'Thêm branch mới'}, {text: 'feature/search', wait: 'feature/search'}]},
+  {name: 'working-tree', language: 'vi', cols: 110, rows: 32, steps: [{wait: 'online'}, {keys: ['Down'], wait: 'Workspace › web'}, {keys: ['z'], wait: 'notes.txt'}]},
 ];
 
 async function fixture(directory: string) {
@@ -57,7 +76,7 @@ async function fixture(directory: string) {
   const metadata = Object.fromEntries(repos.map(root => [root, {name: path.basename(root), notes: {api: 'REST API · Node service', web: 'Dashboard frontend', mobile: 'iOS/Android app', docs: 'Product documentation'}[path.basename(root)] || '', addedAt: new Date().toISOString()}]));
   const config = path.join(directory, 'config.json');
   await writeFile(config, JSON.stringify({version: 1, repos, target: 'dev', activeRepo: repos[0], metadata}, null, 2));
-  return {home, gitconfig, config};
+  return {home, gitconfig, config, base: {version: 1, repos, target: 'dev', activeRepo: repos[0], metadata}};
 }
 
 function ansiToHtml(lines: string[]): string {
@@ -94,10 +113,12 @@ try { playwright = require('playwright'); } catch { throw new Error('Cần Playw
 const directory = await mkdtemp(path.join(tmpdir(), 'kapygit-shots-'));
 const browser = await playwright.chromium.launch();
 try {
-  const {home, gitconfig, config} = await fixture(directory);
+  const {home, gitconfig, config, base} = await fixture(directory);
   await mkdir(out, {recursive: true});
   for (const shot of shots.filter(shot => !only || only.includes(shot.name))) {
     const session = `kapygit-shot-${process.pid}`;
+    // Each shot starts from the same workspace; a shot may add settings of its own.
+    await writeFile(config, JSON.stringify({...base, ...shot.config?.(base)}, null, 2));
     const command = `cd '${repoRoot}' && HOME='${home}' GIT_CONFIG_GLOBAL='${gitconfig}' TERM=xterm-256color COLORTERM=truecolor node src/cli.ts --color --lang ${shot.language} --config '${config}'; sleep 60`;
     tmux('new-session', '-d', '-s', session, '-x', String(shot.cols), '-y', String(shot.rows), command);
     try {
