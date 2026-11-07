@@ -1,0 +1,631 @@
+//! Previewed working-tree and history operations (stage, commit, stash, cherry-pick, revert,
+//! rebase, squash/fixup, bisect, continue/abort, worktrees, submodules, partial staging), ported
+//! from `src/git-operations.ts`. Each plan carries a fingerprint of the index, working tree and
+//! refs; execution prepares again and refuses when anything changed.
+
+use super::inspect::{InspectKind, commit_sha, inspect, working_items, worktree_info};
+use super::paths::{real_path, same_path};
+use super::refs::is_sha;
+use super::runner::{GitOptions, Overflow, git, git_limited, git_read, run};
+use super::status::{is_protected_branch, status};
+use crate::error::{Error, Result};
+use crate::t;
+use sha2::{Digest, Sha256};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GitOperation {
+    Stage { paths: Vec<String> },
+    Unstage { paths: Vec<String> },
+    Commit { message: String },
+    StashSave { message: String },
+    StashApply { id: String, sha: String },
+    StashPop { id: String, sha: String },
+    StashDrop { id: String, sha: String },
+    CherryPick { sha: String },
+    Revert { sha: String },
+    Rebase { sha: String },
+    Squash { sha: String },
+    Fixup { sha: String },
+    Continue,
+    Abort,
+    Skip,
+    BisectGood,
+    BisectBad,
+    BisectSkip,
+    BisectReset,
+    BisectStart { good: String, bad: String },
+    WorktreeAdd { location: String, branch: String },
+    WorktreeRemove { location: String },
+    SubmoduleUpdate { path: String },
+    StageHunk { path: String, hunk: usize },
+    StageLines { path: String, hunk: usize, first: usize, last: usize },
+}
+
+impl GitOperation {
+    pub fn label(&self) -> String {
+        use GitOperation::*;
+        match self {
+            Stage { .. } => t!("Stage file đã chọn"),
+            Unstage { .. } => t!("Bỏ stage file đã chọn"),
+            Commit { .. } => t!("Commit nội dung staged"),
+            StashSave { .. } => t!("Lưu stash"),
+            StashApply { .. } => t!("Áp dụng stash"),
+            StashPop { .. } => t!("Áp dụng và bỏ stash khi thành công"),
+            StashDrop { .. } => t!("Xóa stash"),
+            CherryPick { .. } => "Cherry-pick commit".into(),
+            Revert { .. } => "Revert commit".into(),
+            Rebase { .. } => t!("Rebase branch hiện tại"),
+            Squash { .. } => t!("Squash commit vào commit trước"),
+            Fixup { .. } => t!("Fixup commit vào commit trước"),
+            Continue => t!("Tiếp tục workflow"),
+            Abort => t!("Hủy workflow"),
+            Skip => t!("Bỏ qua commit đang xử lý"),
+            BisectStart { .. } => t!("Bắt đầu bisect"),
+            BisectGood => t!("Đánh dấu good"),
+            BisectBad => t!("Đánh dấu bad"),
+            BisectSkip => t!("Bỏ qua bước bisect"),
+            BisectReset => t!("Kết thúc bisect, quay lại branch ban đầu"),
+            WorktreeAdd { .. } => t!("Tạo linked worktree"),
+            WorktreeRemove { .. } => t!("Xóa linked worktree"),
+            SubmoduleUpdate { .. } => t!("Khởi tạo/cập nhật submodule đã chọn"),
+            StageHunk { .. } => t!("Stage hunk đã chọn"),
+            StageLines { .. } => t!("Stage dải dòng đã chọn"),
+        }
+    }
+    fn is_continuation(&self) -> bool {
+        use GitOperation::*;
+        matches!(self, Continue | Abort | Skip | BisectGood | BisectBad | BisectSkip | BisectReset)
+    }
+    fn is_staging(&self) -> bool {
+        use GitOperation::*;
+        matches!(self, Stage { .. } | Unstage { .. } | StageHunk { .. } | StageLines { .. })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OperationPlan {
+    pub root: PathBuf,
+    pub branch: String,
+    pub head: String,
+    pub fingerprint: String,
+    pub operation: GitOperation,
+    pub lines: Vec<String>,
+}
+
+const LONG: u64 = 30_000;
+
+fn git_input(root: &Path, args: &[&str], input: String, timeout_ms: u64, max_output: usize) -> Result<String> {
+    run(
+        root,
+        args,
+        &GitOptions { timeout: Duration::from_millis(timeout_ms), max_output, overflow: Overflow::Error, input: Some(input), ..GitOptions::default() },
+    )
+}
+
+fn branch_during_operation(root: &Path, branch: &str) -> String {
+    if branch != "(detached)" {
+        return branch.to_string();
+    }
+    for name in ["rebase-merge/head-name", "rebase-apply/head-name", "BISECT_START"] {
+        if let Ok(file) = git(root, &["rev-parse", "--git-path", name])
+            && let Ok(value) = std::fs::read_to_string(root.join(file))
+            && !value.trim().is_empty()
+        {
+            let value = value.trim();
+            return value.strip_prefix("refs/heads/").unwrap_or(value).to_string();
+        }
+    }
+    branch.to_string()
+}
+
+/// Git's C-quoting for `--stdin-paths`: keeps whitespace, newlines and UTF-8 bytes exact.
+fn c_quote(path: &str) -> String {
+    let mut out = String::from("\"");
+    for byte in path.bytes() {
+        if (32..127).contains(&byte) && byte != b'"' && byte != b'\\' {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("\\{byte:03o}"));
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn fingerprint(root: &Path) -> Result<String> {
+    let mut hash = Sha256::new();
+    let reads: [&[&str]; 5] = [
+        &["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all"],
+        &["ls-files", "--stage", "-z"],
+        &["diff", "--no-ext-diff", "--no-textconv", "--binary"],
+        &["diff", "--cached", "--no-ext-diff", "--no-textconv", "--binary"],
+        &["for-each-ref", "--format=%(refname) %(objectname)", "refs/heads/", "refs/stash"],
+    ];
+    for args in reads {
+        let output = run(
+            root,
+            args,
+            &GitOptions { timeout: Duration::from_millis(LONG), max_output: 8_000_000, overflow: Overflow::Error, raw: true, ..GitOptions::default() },
+        )?;
+        hash.update(output.as_bytes());
+        hash.update(b"\0");
+    }
+    // Untracked files: regular files by content hash, symlinks by target, never content outside.
+    let mut untracked: Vec<(String, bool, Option<String>)> = Vec::new();
+    for item in working_items(root, None)?.into_iter().filter(|item| item.label.starts_with("??")) {
+        let location = root.join(&item.id);
+        let info = std::fs::symlink_metadata(&location)?;
+        let link = if info.file_type().is_symlink() { std::fs::read_link(&location).ok().map(|target| target.to_string_lossy().into_owned()) } else { None };
+        untracked.push((item.id, info.is_file(), link));
+    }
+    let regular: Vec<usize> = (0..untracked.len()).filter(|&i| untracked[i].1).collect();
+    for batch in regular.chunks(128) {
+        let input = batch.iter().map(|&i| c_quote(&untracked[i].0)).collect::<Vec<_>>().join("\n") + "\n";
+        let output = git_input(root, &["hash-object", "--stdin-paths"], input, 120_000, 1_000_000)?;
+        let hashes: Vec<&str> = output.lines().collect();
+        if hashes.len() != batch.len() || hashes.iter().any(|value| !is_sha(value)) {
+            return Err(Error::refused(t!("Không đọc đủ hash của file chưa theo dõi. Tải lại trước khi xác nhận.")));
+        }
+        for (&i, value) in batch.iter().zip(hashes) {
+            untracked[i].2 = Some(value.to_string());
+        }
+    }
+    for (path, _, content) in &untracked {
+        hash.update(path.as_bytes());
+        if let Some(content) = content {
+            hash.update(content.as_bytes());
+        }
+    }
+    Ok(hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+fn require_sha(sha: &str) -> Result<()> {
+    if is_sha(sha) { Ok(()) } else { Err(Error::refused(t!("SHA commit không hợp lệ."))) }
+}
+
+pub fn writable_branch(root: &Path, protected: &[String]) -> Result<String> {
+    let branch = branch_during_operation(root, &status(root)?.branch);
+    if branch == "(detached)" || is_protected_branch(&branch, protected) {
+        return Err(Error::refused(t!("{0}: chỉ đọc; chọn branch không được bảo vệ trước khi ghi.", branch)));
+    }
+    Ok(branch)
+}
+
+fn valid_paths(root: &Path, paths: &[String]) -> Result<()> {
+    let items = working_items(root, None)?;
+    if paths.is_empty() || paths.iter().any(|name| !items.iter().any(|item| &item.id == name)) {
+        return Err(Error::refused(t!("Chỉ chọn file đang xuất hiện trong working tree. Tải lại trước khi thử.")));
+    }
+    Ok(())
+}
+
+fn absolute(location: &str) -> PathBuf {
+    let path = PathBuf::from(location);
+    let joined = if path.is_absolute() { path } else { std::env::current_dir().unwrap_or_default().join(path) };
+    // Lexical normalization like path.resolve: drop `.` and fold `..`.
+    let mut out = PathBuf::new();
+    for part in joined.components() {
+        match part {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+pub fn prepare_operation(root: &Path, operation: &GitOperation, protected: &[String]) -> Result<OperationPlan> {
+    use GitOperation::*;
+    let state = status(root)?;
+    let branch = branch_during_operation(root, &state.branch);
+    if is_protected_branch(&branch, protected) {
+        return Err(Error::refused(t!("{0} là nhánh được bảo vệ (read only); chỉ xem hoặc pull.", branch)));
+    }
+    if branch == "(detached)" {
+        return Err(Error::refused(t!("Detached HEAD: chuyển sang branch không được bảo vệ trước khi ghi.")));
+    }
+    let continuation = operation.is_continuation();
+    if !state.operation.is_empty() && !continuation && !operation.is_staging() {
+        return Err(Error::refused(t!("Đang có {0}. Hoàn tất hoặc hủy trước.", state.operation)));
+    }
+    if continuation && state.operation.is_empty() {
+        return Err(Error::refused(t!("Không có Git workflow đang chờ để tiếp tục/hủy.")));
+    }
+    let head = git(root, &["rev-parse", "--verify", "HEAD"]).unwrap_or_default();
+    let mut lines = vec![
+        format!("Repo: {}", root.display()),
+        format!("Branch: {branch}"),
+        t!("HEAD: {0}", if head.is_empty() { t!("(chưa có commit)") } else { head.clone() }),
+        t!("Thao tác: {0}", operation.label()),
+    ];
+    match operation {
+        Stage { paths } | Unstage { paths } => {
+            valid_paths(root, paths)?;
+            lines.extend(paths.iter().map(|name| format!("File: {name}")));
+        }
+        StageHunk { path, .. } | StageLines { path, .. } => {
+            valid_paths(root, std::slice::from_ref(path))?;
+            let patch = selected_patch(root, operation)?;
+            git_input(root, &["apply", "--cached", "--check", "--unidiff-zero", "-"], patch.clone(), LONG, 1_000_000)?;
+            lines.push(format!("File: {path}"));
+            lines.push(patch);
+        }
+        Commit { message } => {
+            if message.trim().is_empty() || message.contains('\0') {
+                return Err(Error::refused(t!("Cần message commit hợp lệ.")));
+            }
+            let staged = git_read(root, &["diff", "--cached", "--name-status"])?;
+            if staged.is_empty() {
+                return Err(Error::refused(t!("Chưa có file staged. Chọn file và stage trước, không tự stage mọi thứ.")));
+            }
+            lines.extend([format!("Message: {message}"), staged, t!("Chỉ commit nội dung trong index; giữ nguyên file chưa stage. Hook Git vẫn chạy.")]);
+        }
+        StashSave { .. } => {
+            if state.dirty == 0 {
+                return Err(Error::refused(t!("Working tree sạch, không có gì để stash.")));
+            }
+            lines.push(t!("Lưu tracked + untracked; không gồm ignored files."));
+            lines.extend(working_items(root, None)?.into_iter().map(|item| item.label));
+        }
+        StashApply { id, sha } | StashPop { id, sha } | StashDrop { id, sha } => {
+            require_sha(sha)?;
+            if !inspect(root, InspectKind::Stash)?.items.iter().any(|item| &item.id == id && item.sha.as_deref() == Some(sha.as_str())) {
+                return Err(Error::refused(t!("Stash đã thay đổi. Tải lại danh sách.")));
+            }
+            let drop = matches!(operation, StashDrop { .. });
+            if !drop && state.dirty > 0 {
+                return Err(Error::refused(t!("Working tree có thay đổi. Commit hoặc stash trước khi apply/pop.")));
+            }
+            lines.extend([
+                format!("Stash: {id}"),
+                format!("SHA: {sha}"),
+                if drop {
+                    t!("Xóa stash này; không thể hứa khôi phục bằng undo.")
+                } else {
+                    t!("Nếu xung đột, dừng để xử lý; không bỏ thay đổi tự động.")
+                },
+            ]);
+        }
+        CherryPick { sha } | Revert { sha } | Rebase { sha } | Squash { sha } | Fixup { sha } => {
+            require_sha(sha)?;
+            commit_sha(root, sha)?;
+            if state.dirty > 0 {
+                return Err(Error::refused(t!("Working tree có thay đổi. Commit hoặc stash trước khi sửa lịch sử.")));
+            }
+            let squash_mode = match operation {
+                Squash { .. } => Some("squash"),
+                Fixup { .. } => Some("fixup"),
+                _ => None,
+            };
+            if let Some(mode) = squash_mode {
+                rebase_todo(root, sha, mode)?;
+            }
+            if matches!(operation, CherryPick { .. } | Revert { .. }) && git(root, &["rev-list", "--parents", "-n", "1", sha])?.split(' ').count() > 2 {
+                return Err(Error::refused(t!("Commit merge có nhiều parent; thao tác này chỉ nhận commit thường.")));
+            }
+            lines.extend([format!("Commit: {sha}"), t!("Thao tác local; không push và không force. Khi xung đột có thể tiếp tục hoặc hủy.")]);
+            if matches!(operation, Rebase { .. }) {
+                if !git(root, &["rev-list", "--merges", &format!("{sha}..HEAD")])?.is_empty() {
+                    return Err(Error::refused(t!("Không tự rebase đoạn lịch sử có merge commit. Chọn đoạn tuyến tính hoặc xử lý bằng Git.")));
+                }
+                lines.push(t!("Các commit có thể được viết lại:"));
+                lines.push(git_limited(root, &["log", "--reverse", "--oneline", &format!("{sha}..HEAD")], LONG, 1_000_000, Overflow::Error)?);
+            } else if let Some(mode) = squash_mode {
+                let (base, todo) = rebase_todo(root, sha, mode)?;
+                let first = todo.lines().next().unwrap_or("");
+                lines.push(t!("Gộp vào: {0}", first.get(5..).unwrap_or("")));
+                lines.push(t!("Đoạn lịch sử được viết lại:"));
+                lines.push(git_limited(root, &["log", "--reverse", "--oneline", &format!("{base}..HEAD")], LONG, 1_000_000, Overflow::Error)?);
+            } else {
+                lines.push(git(root, &["show", "--no-patch", "--format=%h %s", sha])?);
+                lines.push(git_limited(root, &["diff-tree", "--root", "--name-status", "--no-commit-id", "-r", sha], LONG, 1_000_000, Overflow::Error)?);
+            }
+        }
+        BisectStart { good, bad } => {
+            if state.dirty > 0 {
+                return Err(Error::refused(t!("Working tree có thay đổi. Commit hoặc stash trước khi bisect.")));
+            }
+            require_sha(good)?;
+            require_sha(bad)?;
+            commit_sha(root, good)?;
+            commit_sha(root, bad)?;
+            lines.extend([format!("Good: {good}"), format!("Bad: {bad}"), t!("Git sẽ checkout các commit để tìm lỗi. Bisect reset quay lại branch ban đầu.")]);
+        }
+        Continue | Abort | Skip | BisectGood | BisectBad | BisectSkip | BisectReset => {
+            let items = working_items(root, None)?;
+            lines.push(format!("Workflow: {}", state.operation));
+            lines.extend(items.iter().map(|item| item.label.clone()));
+            if matches!(operation, Abort | Skip) {
+                lines.push(t!("Thao tác này bỏ bước/chỉnh sửa đang xử lý trong workflow. Không phải undo cho mọi dữ liệu working tree."));
+            }
+            if matches!(operation, Continue) && items.iter().any(|item| item.conflict) {
+                return Err(Error::refused(t!("Còn file xung đột. Sửa nội dung và stage file đã giải quyết trước khi tiếp tục.")));
+            }
+        }
+        WorktreeAdd { location, branch } => {
+            if is_protected_branch(branch, protected) {
+                return Err(Error::refused(t!("Không tạo worktree ghi cho branch được bảo vệ.")));
+            }
+            git(root, &["check-ref-format", "--branch", branch])?;
+            commit_sha(root, &format!("refs/heads/{branch}"))?;
+            let location = absolute(location);
+            if same_path(&location, root) || location.to_string_lossy().chars().any(|c| (c as u32) < 0x20) {
+                return Err(Error::refused(t!("Đường dẫn worktree không hợp lệ.")));
+            }
+            lines.extend([t!("Worktree mới: {0}", location.display()), format!("Branch: {branch}")]);
+        }
+        WorktreeRemove { location } => {
+            let location = real_path(Path::new(location))?;
+            let trees = worktree_info(root)?;
+            let index = trees.iter().position(|item| same_path(Path::new(&item.path), &location));
+            let refused = || Error::refused(t!("Chỉ xóa linked worktree không được bảo vệ, không khóa, khác worktree hiện tại."));
+            let Some(index) = index else { return Err(refused()) };
+            let tree = &trees[index];
+            if index == 0 || same_path(&location, root) || tree.locked || is_protected_branch(&tree.branch, protected) {
+                return Err(refused());
+            }
+            if status(&location)?.dirty > 0 {
+                return Err(Error::refused(t!("Worktree có dữ liệu chưa lưu. Không xóa cưỡng bức.")));
+            }
+            if !git(&location, &["ls-files", "--others", "--ignored", "--exclude-standard", "-z"])?.is_empty() {
+                return Err(Error::refused(t!("Worktree còn file ignored chưa được lưu trong Git. Không xóa để tránh mất dữ liệu.")));
+            }
+            lines.extend([t!("Xóa worktree và metadata: {0}", location.display()), t!("Git từ chối nếu có dữ liệu chưa lưu; không dùng force.")]);
+        }
+        SubmoduleUpdate { path } => {
+            if !inspect(root, InspectKind::Submodules)?.items.iter().any(|item| item.path.as_deref() == Some(path.as_str())) {
+                return Err(Error::refused(t!("Không phải submodule được theo dõi.")));
+            }
+            if state.dirty > 0 {
+                return Err(Error::refused(t!("Repo có thay đổi. Commit hoặc stash trước khi cập nhật submodule.")));
+            }
+            if let Ok(inner) = status(&root.join(path))
+                && inner.dirty > 0
+            {
+                return Err(Error::refused(t!("Submodule có thay đổi chưa lưu.")));
+            }
+            lines.extend([format!("Submodule: {path}"), t!("Khởi tạo/cập nhật đúng SHA trong index; không cập nhật đệ quy các submodule khác.")]);
+        }
+    }
+    Ok(OperationPlan { root: root.to_path_buf(), branch, head, operation: operation.clone(), fingerprint: fingerprint(root)?, lines })
+}
+
+fn rebase_todo(root: &Path, sha: &str, mode: &str) -> Result<(String, String)> {
+    let first = git(root, &["rev-parse", "--verify", &format!("{sha}^")])?;
+    let base = git(root, &["rev-parse", "--verify", &format!("{first}^")])?;
+    let commits: Vec<String> =
+        git_read(root, &["rev-list", "--reverse", "--first-parent", &format!("{base}..HEAD")])?.split('\n').map(str::to_string).collect();
+    if !commits.iter().any(|commit| commit == sha) || commits.first() != Some(&first) {
+        return Err(Error::refused(t!("Chọn commit trên lịch sử branch hiện tại có commit trước nó để squash/fixup.")));
+    }
+    if !git(root, &["rev-list", "--merges", &format!("{base}..HEAD")])?.is_empty() {
+        return Err(Error::refused(t!("Không tự viết lại đoạn lịch sử có merge commit.")));
+    }
+    let todo = commits.iter().map(|commit| format!("{} {commit}", if commit == sha { mode } else { "pick" })).collect::<Vec<_>>().join("\n") + "\n";
+    Ok((base, todo))
+}
+
+fn shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+/// `stash pop` / `bisect good` … the Git command for a continuation of the workflow in progress.
+fn workflow_command(operation: &str) -> Option<&'static str> {
+    if operation.starts_with("rebase") {
+        Some("rebase")
+    } else {
+        match operation {
+            "CHERRY_PICK_HEAD" => Some("cherry-pick"),
+            "REVERT_HEAD" => Some("revert"),
+            "MERGE_HEAD" => Some("merge"),
+            _ => None,
+        }
+    }
+}
+
+pub fn execute_operation(plan: &OperationPlan, protected: &[String]) -> Result<()> {
+    use GitOperation::*;
+    let fresh = prepare_operation(&plan.root, &plan.operation, protected)?;
+    if fresh.branch != plan.branch || fresh.head != plan.head || fresh.fingerprint != plan.fingerprint {
+        return Err(Error::refused(t!("Git đã thay đổi sau preview. Tải lại và xác nhận lại trước khi thực thi.")));
+    }
+    let root = plan.root.as_path();
+    let paths_args = |prefix: &[&str], paths: &[String]| -> Vec<String> { prefix.iter().map(|s| s.to_string()).chain(paths.iter().cloned()).collect() };
+    let run_owned = |args: Vec<String>| -> Result<()> {
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        git(root, &refs).map(|_| ())
+    };
+    match &plan.operation {
+        Stage { paths } => run_owned(paths_args(&["--literal-pathspecs", "add", "--"], paths)),
+        Unstage { paths } => {
+            let prefix: &[&str] =
+                if plan.head.is_empty() { &["--literal-pathspecs", "rm", "--cached", "--"] } else { &["--literal-pathspecs", "restore", "--staged", "--"] };
+            run_owned(paths_args(prefix, paths))
+        }
+        Commit { message } => git(root, &["commit", "--message", message]).map(|_| ()),
+        StashSave { message } => {
+            git(root, &["stash", "push", "--include-untracked", "--message", if message.is_empty() { "Kapybara Git stash" } else { message }]).map(|_| ())
+        }
+        StashApply { sha, .. } => git(root, &["stash", "apply", "--index", sha]).map(|_| ()),
+        StashPop { id, .. } => git(root, &["stash", "pop", "--index", id]).map(|_| ()),
+        StashDrop { id, .. } => git(root, &["stash", "drop", id]).map(|_| ()),
+        CherryPick { sha } => git(root, &["cherry-pick", sha]).map(|_| ()),
+        Revert { sha } => git(root, &["revert", "--no-edit", sha]).map(|_| ()),
+        Rebase { sha } => git(root, &["rebase", sha]).map(|_| ()),
+        Squash { sha } | Fixup { sha } => {
+            let mode = if matches!(plan.operation, Squash { .. }) { "squash" } else { "fixup" };
+            let (base, todo) = rebase_todo(root, sha, mode)?;
+            // Git runs the sequence editor through its own shell with the todo path appended;
+            // `cp` from that shell replaces the todo with the confirmed one.
+            let file = std::env::temp_dir().join(format!("kapygit-rebase-todo-{}-{}", std::process::id(), crate::time::now_millis()));
+            std::fs::write(&file, &todo)?;
+            let editor = format!("cp {}", shell_quote(&file.to_string_lossy().replace('\\', "/")));
+            let result = run(
+                root,
+                &["rebase", "--interactive", &base],
+                &GitOptions {
+                    timeout: Duration::from_secs(120),
+                    max_output: 1_000_000,
+                    overflow: Overflow::Error,
+                    env: vec![("GIT_SEQUENCE_EDITOR".into(), editor)],
+                    ..GitOptions::default()
+                },
+            );
+            let _ = std::fs::remove_file(&file);
+            result.map(|_| ())
+        }
+        BisectStart { good, bad } => git(root, &["bisect", "start", bad, good]).map(|_| ()),
+        BisectGood => git(root, &["bisect", "good"]).map(|_| ()),
+        BisectBad => git(root, &["bisect", "bad"]).map(|_| ()),
+        BisectSkip => git(root, &["bisect", "skip"]).map(|_| ()),
+        BisectReset => git(root, &["bisect", "reset"]).map(|_| ()),
+        Continue | Abort | Skip => {
+            let operation = status(root)?.operation;
+            let flag = match plan.operation {
+                Continue => "--continue",
+                Abort => "--abort",
+                _ => "--skip",
+            };
+            match workflow_command(&operation) {
+                Some(command) if !(command == "merge" && flag == "--skip") => git(root, &[command, flag]).map(|_| ()),
+                _ => Err(Error::refused(t!("Workflow này không hỗ trợ thao tác đã chọn."))),
+            }
+        }
+        WorktreeAdd { location, branch } => git(root, &["worktree", "add", "--", &absolute(location).to_string_lossy(), branch]).map(|_| ()),
+        WorktreeRemove { location } => git(root, &["worktree", "remove", "--", &absolute(location).to_string_lossy()]).map(|_| ()),
+        SubmoduleUpdate { path } => git_limited(root, &["submodule", "update", "--init", "--", path], 300_000, 100_000, Overflow::Tail).map(|_| ()),
+        StageHunk { .. } | StageLines { .. } => {
+            let patch = selected_patch(root, &plan.operation)?;
+            git_input(root, &["apply", "--cached", "--unidiff-zero", "-"], patch, LONG, 1_000_000).map(|_| ())
+        }
+    }
+}
+
+/// The `--unified=0` diff of one tracked text file split into its header and hunks.
+pub fn diff_hunks(root: &Path, name: &str) -> Result<(String, Vec<String>)> {
+    let diff = run(
+        root,
+        &["--literal-pathspecs", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--unified=0", "--", name],
+        &GitOptions { timeout: Duration::from_millis(LONG), max_output: 4_000_000, overflow: Overflow::Error, raw: true, ..GitOptions::default() },
+    )?;
+    // Split before every line that starts with "@@ ".
+    let mut chunks: Vec<String> = Vec::new();
+    let mut header = String::new();
+    for line in diff.split_inclusive('\n') {
+        if line.starts_with("@@ ") {
+            chunks.push(line.to_string());
+        } else if let Some(last) = chunks.last_mut() {
+            last.push_str(line);
+        } else {
+            header.push_str(line);
+        }
+    }
+    let special = header.lines().any(|line| ["old mode", "new mode", "deleted file", "new file", "Binary files"].iter().any(|prefix| line.starts_with(prefix)));
+    if chunks.is_empty() || special {
+        return Err(Error::refused(t!("Chọn hunk chỉ áp dụng file văn bản đã theo dõi, không đổi mode. Dùng stage file cho trường hợp này.")));
+    }
+    Ok((header, chunks))
+}
+
+fn selected_patch(root: &Path, operation: &GitOperation) -> Result<String> {
+    let (path, hunk_index, range) = match operation {
+        GitOperation::StageHunk { path, hunk } => (path, *hunk, None),
+        GitOperation::StageLines { path, hunk, first, last } => (path, *hunk, Some((*first, *last))),
+        _ => return Err(Error::refused(t!("Thao tác Git không được hỗ trợ."))),
+    };
+    let (header, hunks) = diff_hunks(root, path)?;
+    let Some(hunk) = hunks.get(hunk_index) else { return Err(Error::refused(t!("Hunk không tồn tại. Tải lại diff."))) };
+    let Some((first, last)) = range else { return Ok(format!("{header}{hunk}\n")) };
+    let lines: Vec<&str> = hunk.split('\n').collect();
+    let parsed = parse_hunk_header(lines[0]);
+    let Some((old_start, old_length)) = parsed.filter(|_| first >= 1 && last >= first) else {
+        return Err(Error::refused(t!("Khoảng dòng trong hunk không hợp lệ.")));
+    };
+    if last > lines.len() - if lines.last() == Some(&"") { 2 } else { 1 } {
+        return Err(Error::refused(t!("Khoảng dòng vượt quá hunk đã chọn.")));
+    }
+    let (mut old_count, mut new_count, mut changed) = (0usize, 0usize, 0usize);
+    let mut patch: Vec<String> = Vec::new();
+    for i in 1..lines.len() {
+        let line = lines[i];
+        if line.is_empty() || line.starts_with('\\') {
+            continue;
+        }
+        let selected = i >= first && i <= last;
+        if let Some(rest) = line.strip_prefix('-') {
+            old_count += 1;
+            if selected {
+                patch.push(line.to_string());
+                changed += 1;
+            } else {
+                patch.push(format!(" {rest}"));
+                new_count += 1;
+            }
+        } else if line.starts_with('+') {
+            if selected {
+                patch.push(line.to_string());
+                new_count += 1;
+                changed += 1;
+            }
+        } else if line.starts_with(' ') {
+            patch.push(line.to_string());
+            old_count += 1;
+            new_count += 1;
+        }
+        if lines.get(i + 1).is_some_and(|next| next.starts_with('\\')) && (line.starts_with('-') || line.starts_with(' ') || selected) {
+            patch.push(lines[i + 1].to_string());
+        }
+    }
+    if changed == 0 {
+        return Err(Error::refused(t!("Khoảng đã chọn không chứa dòng thay đổi.")));
+    }
+    let new_start = if new_count == 0 {
+        old_start.saturating_sub(1)
+    } else if old_length == 0 {
+        old_start + 1
+    } else {
+        old_start
+    };
+    Ok(format!("{header}@@ -{old_start},{old_count} +{new_start},{new_count} @@\n{}\n", patch.join("\n")))
+}
+
+/// `@@ -a[,b] +c[,d] @@` → `(a, b)` with `b` defaulting to 1.
+fn parse_hunk_header(line: &str) -> Option<(usize, usize)> {
+    let rest = line.strip_prefix("@@ -")?;
+    let (old, rest) = rest.split_once(' ')?;
+    let rest = rest.strip_prefix('+')?;
+    let (new, rest) = rest.split_once(' ')?;
+    if !rest.starts_with("@@") {
+        return None;
+    }
+    let numbers = |part: &str| -> Option<(usize, Option<usize>)> {
+        let mut pieces = part.splitn(2, ',');
+        let start = pieces.next()?.parse().ok()?;
+        let length = match pieces.next() {
+            Some(text) => Some(text.parse().ok()?),
+            None => None,
+        };
+        Some((start, length))
+    };
+    let (old_start, old_length) = numbers(old)?;
+    numbers(new)?;
+    Some((old_start, old_length.unwrap_or(1)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn quotes_paths_for_stdin_and_reads_hunk_headers() {
+        assert_eq!(c_quote("a b\n\"é"), "\"a b\\012\\042\\303\\251\"");
+        assert_eq!(parse_hunk_header("@@ -3 +4,2 @@ ctx"), Some((3, 1)));
+        assert_eq!(parse_hunk_header("@@ -3,0 +4,2 @@"), Some((3, 0)));
+        assert_eq!(parse_hunk_header("@@ -x +4 @@"), None);
+        assert_eq!(workflow_command("rebase-merge"), Some("rebase"));
+        assert_eq!(shell_quote("it's"), "'it'\\''s'");
+    }
+}

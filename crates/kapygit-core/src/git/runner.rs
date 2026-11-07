@@ -172,6 +172,19 @@ fn collect(mut source: impl Read, limit: usize, overflow: Overflow, flag: Option
     String::from_utf8_lossy(&kept).into_owned()
 }
 
+/// `git` with a time limit in milliseconds and an output bound, as `git(cwd, args, timeout, max, overflow)` in TypeScript.
+pub fn git_limited(cwd: &Path, args: &[&str], timeout_ms: u64, max_output: usize, overflow: Overflow) -> Result<String> {
+    run(cwd, args, &GitOptions { timeout: Duration::from_millis(timeout_ms), max_output, overflow, ..GitOptions::default() })
+}
+
+/// The exit code of a failed Git command (`None` for other errors or a timeout).
+pub fn exit_code(error: &Error) -> Option<i32> {
+    match error {
+        Error::Git { code, .. } => *code,
+        _ => None,
+    }
+}
+
 /// `git` with the default options.
 pub fn git(cwd: &Path, args: &[&str]) -> Result<String> {
     run(cwd, args, &GitOptions::default())
