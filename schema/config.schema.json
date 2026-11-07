@@ -122,6 +122,15 @@
       },
       "maxItems": 5
     },
+    "repoFilter": {
+      "enum": [
+        "all",
+        "attention",
+        "changes",
+        "errors"
+      ],
+      "default": "all"
+    },
     "keybindings": {
       "type": "object",
       "properties": {

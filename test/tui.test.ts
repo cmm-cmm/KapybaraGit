@@ -949,3 +949,14 @@ test('Ctrl+P lists recently run commands first and remembers them in the configu
   app.quit(); assert.equal(await app.exit, 0);
   assert.deepEqual(JSON.parse(await readFile(app.config, 'utf8')).recentCommands, ['repo.info']);
 });
+
+test('Ctrl+P finds repositories by name and the repo filter is remembered for the next start', async t => {
+  const app = await driver(t, 110, 36, {}, undefined, 2);
+  await app.send('\x10', frame => frame.view === 'menu');
+  await app.send('second', frame => frame.view === 'menu' && frame.lines.some(line => line.includes('repo') && line.includes('Second App')));
+  // Commands matching the text come first; the repo row is the last entry.
+  await app.send('\x1b[F\r', frame => frame.view === 'workspace' && frame.selection.repo === 1);
+  await app.send('V', frame => frame.lines.some(line => line.includes('REPOSITORIES · cần chú ý')));
+  app.quit(); assert.equal(await app.exit, 0);
+  assert.equal(JSON.parse(await readFile(app.config, 'utf8')).repoFilter, 'attention');
+});

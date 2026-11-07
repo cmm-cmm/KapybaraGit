@@ -12,7 +12,7 @@ import type {Language} from './i18n.ts';
 
 export interface RepoContext {checked: boolean; selected: string[]; known: string[]}
 export interface RepoInfo {name: string; notes: string; addedAt: string; lastSyncAt?: string; lastMergeAt?: string; connection?: Connection; target?: string; context?: RepoContext}
-export interface Config {version: 1; repos: string[]; target: string; workerCount?: number; cacheEnabled?: boolean; mouseEnabled?: boolean; askPushAfterMergeAll?: boolean; autoSelectNewBranches?: boolean; importRemoteBranches?: boolean; protectedBranches?: string[]; activeRepo?: string; metadata?: Record<string, RepoInfo>; refreshSeconds?: number; autoFetchSeconds?: number; keybindings?: Record<string, string>; customCommands?: CustomCommand[]; theme?: 'dark' | 'light' | 'contrast'; sidePanelPercent?: number; wrapDiff?: boolean; language?: Language; recentCommands?: string[]}
+export interface Config {version: 1; repos: string[]; target: string; workerCount?: number; cacheEnabled?: boolean; mouseEnabled?: boolean; askPushAfterMergeAll?: boolean; autoSelectNewBranches?: boolean; importRemoteBranches?: boolean; protectedBranches?: string[]; activeRepo?: string; metadata?: Record<string, RepoInfo>; refreshSeconds?: number; autoFetchSeconds?: number; keybindings?: Record<string, string>; customCommands?: CustomCommand[]; theme?: 'dark' | 'light' | 'contrast'; sidePanelPercent?: number; wrapDiff?: boolean; language?: Language; recentCommands?: string[]; repoFilter?: 'all' | 'attention' | 'changes' | 'errors'}
 /** Ctrl+P keeps this many recently run commands at the top. */
 export const recentLimit = 5;
 const configHome = process.env.XDG_CONFIG_HOME || path.join(homedir(), '.config');
@@ -100,6 +100,7 @@ export function parseConfig(data: unknown): Config {
     }
   }
   if ('keybindings' in data) result.keybindings = validateBindings(data.keybindings);
+  if ('repoFilter' in data) { if (!['all', 'attention', 'changes', 'errors'].includes(data.repoFilter as string)) throw new Error(t('Bộ lọc repo không hợp lệ.')); result.repoFilter = data.repoFilter as Config['repoFilter']; }
   // Unknown or stale IDs are dropped rather than failing the whole configuration.
   if ('recentCommands' in data) { if (!Array.isArray(data.recentCommands)) throw new Error(t('recentCommands cần là danh sách action ID.')); result.recentCommands = [...new Set(data.recentCommands.filter((id): id is string => typeof id === 'string' && actions.some(action => action.id === id)))].slice(0, recentLimit); }
   if ('customCommands' in data) result.customCommands = validateCustomCommands(data.customCommands);

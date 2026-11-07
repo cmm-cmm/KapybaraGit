@@ -140,7 +140,7 @@ type NoticeLevel = 'info' | 'success' | 'error';
 let notice = '', noticeLevel: NoticeLevel = 'info';
 type RepoFilter = 'all' | 'attention' | 'changes' | 'errors';
 const repoFilters: readonly RepoFilter[] = ['all', 'attention', 'changes', 'errors'];
-let repoFilter: RepoFilter = 'all';
+let repoFilter: RepoFilter = config.repoFilter || 'all';
 // Change epoch of each repo when its status was last requested; a later write job makes it stale.
 const readEpochs = new Map<string, number>();
 let statusReads = 0;
@@ -266,8 +266,13 @@ function stepRepo(delta: number) {
   if (position < 0) { const after = shown.findIndex(index => index > repoCursor), next = after < 0 ? shown.length : after; position = delta > 0 ? next - 1 : next; }
   repoCursor = shown[Math.max(0, Math.min(shown.length - 1, Number.isFinite(delta) ? position + delta : delta < 0 ? 0 : shown.length - 1))]!;
 }
+/** The list filter is a view preference: kept for the next start, never part of exported workspaces' Git state. */
+function setRepoFilter(next: RepoFilter) {
+  repoFilter = next;
+  void persist(current => (current.repoFilter || 'all') === next ? current : {...current, repoFilter: next}).catch(error => log(String(error), {level: 'error', action: 'storage'}));
+}
 function cycleRepoFilter() {
-  repoFilter = repoFilters[(repoFilters.indexOf(repoFilter) + 1) % repoFilters.length]!;
+  setRepoFilter(repoFilters[(repoFilters.indexOf(repoFilter) + 1) % repoFilters.length]!);
   const shown = visibleRepos();
   if (shown.length && !shown.includes(repoCursor)) { repoCursor = shown[0]!; branchCursor = 0; }
   notify(t`Bộ lọc repo: ${repoFilterLabel()} · ${shown.length}/${config.repos.length} repo`);
@@ -287,7 +292,7 @@ function clearViewNotice(view: Modal | undefined) {
 }
 function moveRepoCursor(index: number) {
   // Search and attention jumps may land on a repo the filter hides: show everything again.
-  if (repoFilter !== 'all' && config.repos[index] && !repoVisible(config.repos[index]!)) repoFilter = 'all';
+  if (repoFilter !== 'all' && config.repos[index] && !repoVisible(config.repos[index]!)) setRepoFilter('all');
   if (index === repoCursor) return;
   repoCursor = index; branchCursor = 0; pane = 0;
   dialogBackdrop = undefined; // The list behind the search dialog moves with each keystroke.
@@ -426,10 +431,10 @@ async function transferBranch(kind: 'pull' | 'push', root: string, branch: Branc
     const revision = viewRevision;
     const plan = await work('branchTransferPlan', {root, request: {kind, branch, remote}, protectedBranches: config.protectedBranches});
     if (revision !== viewRevision) return;
-    confirmAction(t`${kind.toUpperCase()} BRANCH · xác nhận`, plan.lines, async () => {
+    confirmAction(`${kind.toUpperCase()} BRANCH`, plan.lines, async () => {
       await work('branchTransferApply', {root, plan, protectedBranches: config.protectedBranches});
       await reload();
-    }, parent ?? null);
+    }, parent ?? null, {primary: kind === 'pull' ? 'Pull' : 'Push', done: t`Hoàn tất ${kind} · ${branch.name}`});
   };
   if (kind === 'pull') { await preview(); return; }
   const remotes = await work('tagRemotes', {root});
@@ -539,12 +544,24 @@ async function previewOperation(operation: GitOperation, root: string) {
   await run(t('Đọc Git và lập preview…'), async () => {
     const plan = await work('operationPlan', {root, operation, protectedBranches: config.protectedBranches});
     if (revision !== viewRevision) return;
-    confirmAction(t('GIT · xác nhận'), plan.lines, async () => {
+    confirmAction(`GIT · ${operationLabels[operation.kind].toUpperCase()}`, plan.lines, async () => {
       await work('operationApply', {root, plan, protectedBranches: config.protectedBranches});
       if (owner?.browser) owner.browser.replace(await work('inspect', {root, view: owner.browser.data.kind}));
       if (graphBrowser?.data.root === root) graphBrowser.replace(await work('graph', {root, limit: graphBrowser.data.limit, filePath: graphBrowser.data.filePath}), true);
-    }, owner);
+    }, owner, {primary: operationVerb(operation.kind), danger: ['stashDrop', 'abort', 'worktreeRemove', 'skip'].includes(operation.kind), done: t`Hoàn tất: ${operationLabels[operation.kind]}`});
   }, undefined, false);
+}
+/** The verb on a Git workflow's confirm button. */
+function operationVerb(kind: GitOperation['kind']): string {
+  const verbs: Partial<Record<GitOperation['kind'], string>> = {stage: 'Stage', unstage: 'Unstage', commit: 'Commit', stashSave: 'Stash', stashApply: 'Apply', stashPop: 'Pop', stashDrop: t('Xóa'),
+    cherryPick: 'Cherry-pick', revert: 'Revert', rebase: 'Rebase', squash: 'Squash', fixup: 'Fixup', continue: t('Tiếp tục'), abort: 'Abort', skip: 'Skip',
+    worktreeAdd: t('Tạo'), worktreeRemove: t('Xóa'), submoduleUpdate: t('Cập nhật'), stageHunk: 'Stage', stageLines: 'Stage'};
+  return verbs[kind] || 'Bisect';
+}
+/** A confirm dialog without an explicit button still names its action, in either language. */
+function inferredPrimary(title: string): string | undefined {
+  const rules: [RegExp, string][] = [[/^(?:XÓA|DELETE|DROP)/i, t('Xóa')], [/^(?:TẠO|CREATE)/i, t('Tạo')], [/PUSH/i, 'Push'], [/PULL/i, 'Pull'], [/MERGE/i, 'Merge']];
+  return rules.find(([pattern]) => pattern.test(title))?.[1];
 }
 async function withExternalTerminal(action: () => Promise<void>): Promise<void> {
   externalActive = true;
@@ -603,7 +620,19 @@ function commandItems(context: ActionContext, query: string, parent?: Modal): Me
   // With an empty query, recently run commands available here come first, marked ↺.
   const recent = query ? [] : recentCommands.flatMap(id => list.filter(action => action.id === id));
   const ids = new Set(recent.map(action => action.id));
-  return actionItems([...recent, ...list.filter(action => !ids.has(action.id))], context, parent, ids, true);
+  const items = actionItems([...recent, ...list.filter(action => !ids.has(action.id))], context, parent, ids, true);
+  // A typed query also finds repositories, so one palette both runs commands and jumps between repos.
+  return query.trim() && (context === 'workspace' || context === 'graph') ? [...items, ...repoItems(query, context, parent)] : items;
+}
+function repoItems(query: string, context: ActionContext, parent?: Modal): MenuItem[] {
+  return repoMatches(query).slice(0, 20).map(index => {
+    const root = config.repos[index]!;
+    return {label: `${'repo'.padEnd(8)} ${label(root)} · ${shortPath(root, 60)}`, action: async () => {
+      modal = parent;
+      if (context === 'graph') await switchGraphRepo(root);
+      else moveRepoCursor(index);
+    }};
+  });
 }
 const repoMenu = ['repo.merge', 'repo.sync', 'repo.connection', 'repo.info', 'repo.graph', 'repo.openFolder', 'repo.edit', 'repo.logs', 'repo.remove', 'repo.pull', 'repo.push'];
 /** Keys first, then notes that only this screen needs; both stay in sync with custom bindings. */
@@ -626,7 +655,7 @@ async function useWorkspace(next: Config) {
   if (revision !== viewRevision) return;
   const metadata = Object.fromEntries(next.repos.flatMap((root, index) => next.metadata?.[root] ? [[roots[index]!, next.metadata[root]]] : []));
   const value = parseConfig({...next, repos: roots, metadata, activeRepo: roots[next.repos.indexOf(next.activeRepo || '')]});
-  confirmAction(t('ÁP DỤNG WORKSPACE · xác nhận'), [`${roots.length} repo`, t`Đích mặc định: ${value.target}`, `Worker: ${value.workerCount ?? 2}`, t('Thay cấu hình ứng dụng và ngữ cảnh repo; không đổi danh tính Git hoặc nội dung repo.')], async () => {
+  confirmAction(t('ÁP DỤNG WORKSPACE'), [`${roots.length} repo`, t`Đích mặc định: ${value.target}`, `Worker: ${value.workerCount ?? 2}`, t('Thay cấu hình ứng dụng và ngữ cảnh repo; không đổi danh tính Git hoặc nội dung repo.')], async () => {
     await persist(() => value); pool.resize(value.workerCount ?? 2);
     setRendering(value);
     checked.clear(); selected.clear(); known.clear(); snapshots.clear(); graphRepos.clear(); readEpochs.clear(); recentCommands = value.recentCommands || [];
@@ -639,7 +668,7 @@ async function useWorkspace(next: Config) {
     configureSettings();
     if (!testDriver) process.stdout.write(value.mouseEnabled === false ? mouseOff : mouseOn);
     if (revision === viewRevision) modal = parent;
-  });
+  }, modal, {primary: t('Áp dụng')});
 }
 function advancedSettings() {
   const items = ([['refreshSeconds', t('Làm mới màn hình'), 15], ['autoFetchSeconds', t('Auto-fetch repo đang xem'), 0]] as const).map(([name, label, fallback]) => ({label: t`${label}: ${config[name] ?? fallback}s (0 = tắt)`, action: () => askValue(t`${label} · số giây:`, String(config[name] ?? fallback), async value => {
@@ -980,7 +1009,7 @@ function dialogModel(): DialogModel {
   if (value.kind === 'menu') value.offset = Math.max(0, Math.min(value.offset, (value.menu?.length || 1) - 1));
   return {kind: value.kind === 'menu' ? 'menu' : value.confirm ? 'confirm' : 'message', title: value.title, subtitle,
     lines: value.lines, items: value.menu, selected: value.offset, offset: dialogOffset, query: value.commandContext || value.repoPicker ? value.query || '' : undefined,
-    focus: dialogFocus, primary: value.confirm ? value.primary ?? (/push/i.test(value.title) ? 'Push' : /pull/i.test(value.title) ? 'Pull' : /merge/i.test(value.title) ? 'Merge' : undefined) : undefined, danger: value.danger ?? /(?:xóa|drop|hủy workflow|abort|delete|remove|cancel workflow)/i.test(value.title)};
+    focus: dialogFocus, primary: value.confirm ? value.primary ?? inferredPrimary(value.title) : undefined, danger: value.danger ?? /(?:xóa|drop|hủy workflow|abort|delete|remove|cancel workflow)/i.test(value.title)};
 }
 async function activateDialog(primary: boolean) {
   if (busy) return;

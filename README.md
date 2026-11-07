@@ -70,8 +70,9 @@ Khi sửa văn bản giao diện: bọc chuỗi bằng `t('…')` hoặc `` t`�
 | `,` | Mở Settings |
 | `/` | Tìm repo trực tiếp: con trỏ nhảy theo từng ký tự (không phân biệt dấu, tìm cả đường dẫn/ghi chú), ↑↓ chuyển kết quả, Enter giữ, Esc quay về repo ban đầu |
 | `n`, `N` | Nhảy tới repo cần chú ý kế tiếp / trước đó: có thay đổi, ahead/behind, đang merge/rebase, lỗi đọc hoặc remote offline |
-| `V` | Lọc danh sách repo: tất cả → cần chú ý → có thay đổi → lỗi/offline; điều hướng chỉ đi trong danh sách đã lọc |
+| `V` | Lọc danh sách repo: tất cả → cần chú ý → có thay đổi → lỗi/offline; điều hướng chỉ đi trong danh sách đã lọc; bộ lọc được nhớ cho lần mở sau |
 | `Ctrl+P` (lần sau) | Tối đa 5 lệnh vừa chạy hiện đầu danh sách với dấu `↺` |
+| `Ctrl+P` + gõ tên repo | Dòng `repo` ở cuối danh sách nhảy tới repo đó (Workspace) hoặc chuyển Branch sang repo đó |
 | `Ctrl+P` | Tìm lệnh theo ngữ cảnh; gõ tên, dùng ↑↓ và Enter; hiển thị lý do thao tác bị chặn |
 | `Enter` | Từ danh sách repo sang Repo overview; Enter tiếp xem chi tiết repo. Ở danh sách branch nguồn, mở thông tin branch |
 | `o` | Mở menu thao tác cho repo đang chọn |

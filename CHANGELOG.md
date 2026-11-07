@@ -2,6 +2,8 @@
 
 ## Chưa phát hành
 
+- Ctrl+P tìm cả repository: gõ tên/đường dẫn/ghi chú, chọn dòng `repo` để nhảy tới repo đó (ở Branch thì chuyển graph sang repo đó). Bộ lọc `V` được nhớ cho lần mở sau (`repoFilter`).
+- Các hộp xác nhận còn lại (Pull/Push branch, Git workflow, áp dụng workspace, xóa/push tag trong Inspector) dùng cùng dạng tiêu đề và nút chính rõ nghĩa (`y · Pull`, `y · Cherry-pick`, `y · Áp dụng`…).
 - **Giao diện và luồng xử lý đồng nhất.**
   - Mọi thao tác ghi đi qua một dạng xác nhận: tiêu đề hành động (không còn đuôi “· xác nhận”), nút chính nói rõ việc sẽ làm (`y · Tạo`, `y · Xóa`, `y · Push`, `y · Merge`…; nút nguy hiểm màu đỏ), một dòng hướng dẫn chuẩn thay cho 12 câu “Nhấn y…” viết tay; xong việc, dòng trạng thái báo `✓ …`.
   - Một kênh phản hồi: thông báo của Branch/Commit/Settings/Inspector và của Workspace cùng hiện trên dòng trạng thái với mức ✓ thành công / › thông tin / ! lỗi, tự xóa ở phím kế tiếp.
