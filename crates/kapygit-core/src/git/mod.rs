@@ -8,6 +8,7 @@
 //! - [`connection`]: remote reachability
 
 pub mod connection;
+pub mod custom;
 pub mod merge;
 pub mod paths;
 pub mod runner;

@@ -15,16 +15,20 @@ Các module giao diện (`screen`, `views`, `*-view`) được port sát từng 
 | `git.ts` (runner, paths, status, sync, merge, connection) | `core::git::{runner,paths,status,sync,merge,connection}` | ✅ đã port |
 | `i18n.ts`, `i18n-en.ts` | `core::i18n`, `i18n/en.json` | ✅ |
 | — | `core::time` | ✅ |
-| `store.ts`, `cache.ts`, `profiles.ts` | `core::config` | ⏳ |
+| `store.ts` | `core::config` | ✅ đã port (cache, profiles ⏳) |
+| `cache.ts`, `profiles.ts` | `core::config::{cache,profiles}` | ⏳ |
 | `journal.ts` | `core::journal` | ⏳ |
 | `pool.ts`, `worker.ts`, `work.ts` | `core::jobs` | ⏳ |
 | `git-graph.ts`, `git-branches.ts`, `git-branch-transfer.ts`, `git-tags.ts` | `core::git::{graph,branches,transfer,tags}` | ⏳ |
-| `git-operations.ts`, `git-inspect.ts`, `git-identity.ts`, `git-runtime.ts`, `custom-commands.ts` | `core::git::{operations,inspect,identity,runtime,custom}` | ⏳ |
+| `custom-commands.ts` | `core::git::custom` | ✅ |
+| `git-operations.ts`, `git-inspect.ts`, `git-identity.ts`, `git-runtime.ts` | `core::git::{operations,inspect,identity,runtime}` | ⏳ |
 | `external-tools.ts` | `core::tools` | ⏳ |
-| `search.ts`, `repo-state.ts`, `merge-preview.ts` | `core::{search,workspace}` | ⏳ |
+| `search.ts` | `core::search` | ✅ |
+| `repo-state.ts`, `merge-preview.ts` | `core::workspace` | ⏳ |
 | `screen.ts`, `terminal-render.ts` | `tui::render` | ⏳ |
 | `terminal-keys.ts`, `mouse.ts` | `tui::input` | ⏳ |
-| `actions.ts`, `navigation.ts`, `ui-text.ts`, `help-text.ts` | `tui::{actions,navigation,text,help}` | ⏳ |
+| `actions.ts`, `ui-text.ts` | `core::actions` (bảng sinh bằng `scripts/rust-tables.ts`) | ✅ |
+| `navigation.ts`, `help-text.ts` | `tui::{navigation,help}` | ⏳ |
 | `views.ts`, `graph-view.ts`, `commit-view.ts`, `log-view.ts`, `inspect-view.ts`, `inspect-controller.ts`, `settings-view.ts`, `dialog-view.ts` | `tui::views::*` | ⏳ |
 | `cli.ts`, `cli-args.ts`, `startup.ts`, `version.ts`, `bin/kapygit.js` | `kapygit` (bin) | ⏳ |
 | `test/*.test.ts` (unit, tích hợp Git) | `#[test]` trong từng crate | ⏳ theo từng module |
