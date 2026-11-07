@@ -1,5 +1,5 @@
 import path from 'node:path';
-import {assertClean, git, isProtectedBranch, status} from './git.ts';
+import {assertClean, git, isProtectedBranch, samePath, status} from './git.ts';
 import {readTagRemotes} from './git-tags.ts';
 import {worktreeInfo} from './git-inspect.ts';
 import {redact} from './journal.ts';
@@ -43,7 +43,8 @@ export async function prepareBranchTransfer(root: string, request: BranchTransfe
   if (kind === 'push' && (isProtectedBranch(branch.name, protectedBranches) || isProtectedBranch(destination.slice(11), protectedBranches))) throw new Error(t('Branch được bảo vệ: chỉ xem hoặc pull, không push.'));
   if (kind === 'pull') {
     await assertClean(root);
-    const occupied = (await worktreeInfo(root)).find(tree => tree.branch === branch.name && path.resolve(tree.path) !== path.resolve(root));
+    let occupied: {path: string} | undefined;
+    for (const tree of await worktreeInfo(root)) if (tree.branch === branch.name && !(await samePath(tree.path, root))) { occupied = tree; break; }
     if (occupied) throw new Error(t`Branch đang dùng tại worktree ${occupied.path}.`);
   }
   const urls = kind === 'push' ? remotes.find(item => item.name === remote)!.urls : (await git(root, ['remote', 'get-url', '--all', remote])).split('\n');

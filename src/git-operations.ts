@@ -2,7 +2,7 @@ import path from 'node:path';
 import {lstat, readFile, readlink, realpath} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
-import {git, gitRead, isProtectedBranch, status} from './git.ts';
+import {git, gitRead, isProtectedBranch, samePath, status} from './git.ts';
 import {commitSha, inspect, worktreeInfo, workingItems} from './git-inspect.ts';
 import {t} from './i18n.ts';
 
@@ -134,13 +134,14 @@ export async function prepareOperation(root: string, operation: GitOperation, pr
     await git(root, ['check-ref-format', '--branch', operation.branch]);
     await commitSha(root, `refs/heads/${operation.branch}`);
     const location = path.resolve(operation.location);
-    if (location === path.resolve(root) || /[\x00-\x1f]/.test(location)) throw new Error(t('Đường dẫn worktree không hợp lệ.'));
+    if (await samePath(location, root) || /[\x00-\x1f]/.test(location)) throw new Error(t('Đường dẫn worktree không hợp lệ.'));
     lines.push(t`Worktree mới: ${location}`, `Branch: ${operation.branch}`);
   }
   if (operation.kind === 'worktreeRemove') {
     const location = await realpath(operation.location), trees = await worktreeInfo(root);
-    const tree = trees.find(tree => path.resolve(tree.path) === path.resolve(location));
-    if (!tree || trees[0] === tree || location === await realpath(root) || tree.locked || isProtectedBranch(tree.branch, protectedBranches)) throw new Error(t('Chỉ xóa linked worktree không được bảo vệ, không khóa, khác worktree hiện tại.'));
+    let tree: (typeof trees)[number] | undefined;
+    for (const item of trees) if (await samePath(item.path, location)) { tree = item; break; }
+    if (!tree || trees[0] === tree || await samePath(location, root) || tree.locked || isProtectedBranch(tree.branch, protectedBranches)) throw new Error(t('Chỉ xóa linked worktree không được bảo vệ, không khóa, khác worktree hiện tại.'));
     if ((await status(location)).dirty) throw new Error(t('Worktree có dữ liệu chưa lưu. Không xóa cưỡng bức.'));
     if (await git(location, ['ls-files', '--others', '--ignored', '--exclude-standard', '-z'])) throw new Error(t('Worktree còn file ignored chưa được lưu trong Git. Không xóa để tránh mất dữ liệu.'));
     lines.push(t`Xóa worktree và metadata: ${location}`, t('Git từ chối nếu có dữ liệu chưa lưu; không dùng force.'));

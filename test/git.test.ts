@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, writeFile, rm, readFile, utimes} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {abortMerge, assertClean, changedPathCount, checkConnection, executePlans, git, parseWorkingState, planMerge, readWorkingState, repository, status, synchronize} from '../src/git.ts';
+import {abortMerge, assertClean, canonicalPath, changedPathCount, checkConnection, executePlans, git, parseWorkingState, planMerge, readWorkingState, repository, samePath, status, synchronize} from '../src/git.ts';
 import {readGraph} from '../src/git-graph.ts';
 import {loadConfig, saveConfig, scanRepos} from '../src/store.ts';
 import {fit, plain, width} from '../src/screen.ts';
@@ -313,4 +313,10 @@ test('paths with spaces, config persistence, bounded directory scan and terminal
   assert.equal(width('tiếng Việt'), 10);
   assert.equal(width(fit('\x1b[96mabcdef\x1b[0m', 4)), 4);
   assert.equal(plain('\x1b[31mred\x1b[0m\x07'), 'red');
+});
+
+test('samePath matches Windows short names, slash styles and case but keeps distinct folders apart', async () => {
+  assert.equal(await canonicalPath('C:/Users/RUNNERADMIN/Temp/repo/', 'win32'), await canonicalPath('c:\\users\\runneradmin\\temp\\repo', 'win32'));
+  assert(await samePath(tmpdir(), path.join(tmpdir(), '.')));
+  assert(!(await samePath(path.join(tmpdir(), 'a'), path.join(tmpdir(), 'b'))));
 });

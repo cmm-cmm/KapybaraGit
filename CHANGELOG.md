@@ -2,6 +2,7 @@
 
 ## Chưa phát hành
 
+- Windows: so sánh đường dẫn worktree qua `samePath` (mở rộng tên 8.3 như `RUNNER~1` bằng `realpath.native`, thống nhất dấu phân cách và hoa/thường). Trước đây sync, merge, pull và xóa worktree báo nhầm "branch đang dùng tại worktree khác" khi thư mục tạm/dự án đi qua tên rút gọn — nguyên nhân chính của CI Windows đỏ.
 - `V` lọc danh sách repo: tất cả → cần chú ý → có thay đổi → lỗi/offline. Tiêu đề cột hiện bộ lọc và số repo; ↑↓/Home/End/PgUp/PgDn/chuột chỉ đi trong danh sách đã lọc; tìm repo hoặc `n`/`N` tới repo bị ẩn sẽ tự bỏ lọc.
 - Ctrl+P đưa tối đa 5 lệnh vừa chạy lên đầu (đánh dấu `↺`) và ghi nhớ qua các lần mở (`recentCommands` trong cấu hình; ID lạ bị bỏ qua).
 - Việt hóa nốt các nhãn Settings (Số worker, Đích merge mặc định, …) và `--help` theo ngôn ngữ (`--lang en` cho bản tiếng Anh).

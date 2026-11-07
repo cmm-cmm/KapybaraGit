@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, readFile, rm, symlink, utimes, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {tmpdir} from 'node:os';
-import {git} from '../src/git.ts';
+import {git, samePath} from '../src/git.ts';
 import {executeOperation, prepareOperation} from '../src/git-operations.ts';
 import type {GitOperation} from '../src/git-operations.ts';
 import {compareRefs, comparisonDiff, inspect, inspectDiff, workingItems} from '../src/git-inspect.ts';
@@ -223,7 +223,8 @@ test('linked worktree removal refuses dirty and ignored files and keeps primary 
   t.after(() => rm(linked, {recursive: true, force: true, maxRetries: 5}));
   await git(root, ['branch', 'feature/tree', base]);
   await apply({kind: 'worktreeAdd', branch: 'feature/tree', location: linked});
-  assert((await inspect(root, 'worktrees')).items.some(item => path.resolve(item.path!) === linked));
+  // Git reports long Windows paths while tmpdir() may use 8.3 names; compare canonical locations.
+  assert((await Promise.all((await inspect(root, 'worktrees')).items.map(item => samePath(item.path!, linked)))).some(Boolean));
   await writeFile(path.join(linked, 'a.txt'), 'unsaved\n');
   await assert.rejects(prepareOperation(root, {kind: 'worktreeRemove', location: linked}), /chưa lưu/);
   await git(linked, ['restore', 'a.txt']);

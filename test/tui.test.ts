@@ -7,6 +7,9 @@ import path from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {git} from '../src/git.ts';
+import {realpath as realpathNativeBase} from 'node:fs';
+import {promisify} from 'node:util';
+const realpathNative = realpathNativeBase.native;
 
 interface Frame {type: string; busy: boolean; statusReads?: number; view: string; page: string; prompt?: string; confirm?: boolean; lines: string[]; dialog?: {kind: string; x: number; y: number; width: number; height: number; focus: number}; selection: {repo: number; branch: number; pane: number; worker?: number; workerJob?: string; graphBranch?: number; graphFocus?: number; horizontal?: number; commitFocus?: number; commitFile?: number; log: number; settings?: number; identity?: number; scope?: string; inspectFocus?: number; inspectOffset?: number; menu?: number}}
 function click(frame: Frame, text: string): string {
@@ -332,7 +335,7 @@ test('terminal folder mode returns to the selected repo and restores keyboard in
   const app = await driver(t, 110, 36, {KAPYGIT_FOLDER_MODE: 'shell', SHELL: process.execPath});
   app.raw('O'); await app.waitText('Gõ exit hoặc Ctrl+D');
   const returned = await app.send('require("node:fs").writeFileSync("shell-created.txt","created");console.log("shell-folder:"+process.cwd());process.exit(0)\n', frame => frame.view === 'workspace' && frame.lines.some(line => line.includes('Đã quay lại TUI từ shell')));
-  await app.waitText('shell-folder:' + app.root);
+  await app.waitText('shell-folder:' + await promisify(realpathNative)(app.root));
   assert(returned.lines.some(line => line.includes('2 thay đổi')));
   await app.send('2', frame => frame.view === 'graph');
   app.quit(); assert.equal(await app.exit, 0);

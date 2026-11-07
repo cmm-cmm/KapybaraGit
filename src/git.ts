@@ -1,5 +1,7 @@
 import {spawn} from 'node:child_process';
 import {access, realpath} from 'node:fs/promises';
+import {realpath as realpathCallback} from 'node:fs';
+import {promisify} from 'node:util';
 import path from 'node:path';
 import {t} from './i18n.ts';
 
@@ -102,6 +104,20 @@ export async function repository(input: string): Promise<string> {
 
 async function exists(file: string): Promise<boolean> {
   try { await access(file); return true; } catch { return false; }
+}
+
+const nativeRealpath = promisify(realpathCallback.native);
+/** Canonical form for comparing locations: expands Windows 8.3 names (RUNNER~1), unifies separators and case. */
+export async function canonicalPath(location: string, platform: NodeJS.Platform = process.platform): Promise<string> {
+  let value = (platform === 'win32' ? path.win32 : path.posix).resolve(location);
+  if (platform === process.platform) try { value = await nativeRealpath(value); } catch { /* missing paths compare as written */ }
+  return platform === 'win32' ? value.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase() : value.replace(/\/+$/, '') || '/';
+}
+/** True when both refer to the same directory, even through short names, symlinks or slash styles. */
+export async function samePath(a: string, b: string): Promise<boolean> {
+  if (path.resolve(a) === path.resolve(b)) return true;
+  const [left, right] = await Promise.all([canonicalPath(a), canonicalPath(b)]);
+  return left === right;
 }
 
 async function operation(cwd: string): Promise<string> {
@@ -272,7 +288,7 @@ export async function synchronize(cwd: string, log: Log = () => {}, options: Syn
     if (await ancestor(cwd, remoteSha, branch.sha)) { log(t`${branch.name}: local ahead, giữ commit local`); continue; }
     if (!(await ancestor(cwd, branch.sha, remoteSha))) throw new Error(t`${branch.name} phân kỳ với ${upstream}. Hãy rebase/merge thủ công trước.`);
     const location = occupied.get(branch.name);
-    if (location && path.resolve(location) !== path.resolve(cwd)) throw new Error(t`${branch.name} đang được dùng tại worktree ${location}`);
+    if (location && !(await samePath(location, cwd))) throw new Error(t`${branch.name} đang được dùng tại worktree ${location}`);
     updates.push({name: branch.name, sha: remoteSha, old: branch.sha, upstream});
   }
   const localNames = new Set(s.branches.map(b => b.name));
@@ -349,7 +365,7 @@ export async function planMerge(cwd: string, target: string, selected?: Set<stri
   if (!targetBranch) throw new Error(t`Không có nhánh local ${target}. Tạo nhánh hoặc kiểm tra remote.`);
   const occupied = await occupiedBranches(cwd);
   const location = occupied.get(target);
-  if (location && path.resolve(location) !== path.resolve(cwd)) throw new Error(t`${target} đang mở tại worktree ${location}`);
+  if (location && !(await samePath(location, cwd))) throw new Error(t`${target} đang mở tại worktree ${location}`);
   const sources: MergePlan['sources'] = [];
   const chosen = s.branches.filter(b => !(isProtectedBranch(b.name, protectedBranches) || b.name === target || (selected && !selected.has(b.name))));
   const counts = chosen.length ? await commitsAhead(cwd, targetBranch.sha, chosen) : new Map<string, number>();
@@ -373,7 +389,7 @@ export async function validatePlan(plan: MergePlan, protectedBranches: readonly 
   }
   const occupied = await occupiedBranches(plan.path);
   const location = occupied.get(plan.target);
-  if (location && path.resolve(location) !== path.resolve(plan.path)) throw new Error(t`${plan.target} đang mở tại worktree ${location}`);
+  if (location && !(await samePath(location, plan.path))) throw new Error(t`${plan.target} đang mở tại worktree ${location}`);
 }
 
 export async function executePlans(plans: MergePlan[], log: Log = () => {}, onComplete?: (plan: MergePlan) => Promise<void>, protectedBranches: readonly string[] = []): Promise<void> {
