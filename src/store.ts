@@ -4,7 +4,7 @@ import {homedir} from 'node:os';
 import path from 'node:path';
 import {protectedBranchNames, repository} from './git.ts';
 import type {Connection} from './git.ts';
-import {validateBindings} from './actions.ts';
+import {actions, validateBindings} from './actions.ts';
 import {validateCustomCommands} from './custom-commands.ts';
 import type {CustomCommand} from './custom-commands.ts';
 import {parseLanguage, t} from './i18n.ts';
@@ -12,7 +12,9 @@ import type {Language} from './i18n.ts';
 
 export interface RepoContext {checked: boolean; selected: string[]; known: string[]}
 export interface RepoInfo {name: string; notes: string; addedAt: string; lastSyncAt?: string; lastMergeAt?: string; connection?: Connection; target?: string; context?: RepoContext}
-export interface Config {version: 1; repos: string[]; target: string; workerCount?: number; cacheEnabled?: boolean; mouseEnabled?: boolean; askPushAfterMergeAll?: boolean; autoSelectNewBranches?: boolean; importRemoteBranches?: boolean; protectedBranches?: string[]; activeRepo?: string; metadata?: Record<string, RepoInfo>; refreshSeconds?: number; autoFetchSeconds?: number; keybindings?: Record<string, string>; customCommands?: CustomCommand[]; theme?: 'dark' | 'light' | 'contrast'; sidePanelPercent?: number; wrapDiff?: boolean; language?: Language}
+export interface Config {version: 1; repos: string[]; target: string; workerCount?: number; cacheEnabled?: boolean; mouseEnabled?: boolean; askPushAfterMergeAll?: boolean; autoSelectNewBranches?: boolean; importRemoteBranches?: boolean; protectedBranches?: string[]; activeRepo?: string; metadata?: Record<string, RepoInfo>; refreshSeconds?: number; autoFetchSeconds?: number; keybindings?: Record<string, string>; customCommands?: CustomCommand[]; theme?: 'dark' | 'light' | 'contrast'; sidePanelPercent?: number; wrapDiff?: boolean; language?: Language; recentCommands?: string[]}
+/** Ctrl+P keeps this many recently run commands at the top. */
+export const recentLimit = 5;
 const configHome = process.env.XDG_CONFIG_HOME || path.join(homedir(), '.config');
 const preferredConfig = path.join(configHome, 'kapybara-git', 'config.json');
 const legacyConfig = path.join(configHome, 'repo-fleet', 'config.json');
@@ -98,6 +100,8 @@ export function parseConfig(data: unknown): Config {
     }
   }
   if ('keybindings' in data) result.keybindings = validateBindings(data.keybindings);
+  // Unknown or stale IDs are dropped rather than failing the whole configuration.
+  if ('recentCommands' in data) { if (!Array.isArray(data.recentCommands)) throw new Error(t('recentCommands cần là danh sách action ID.')); result.recentCommands = [...new Set(data.recentCommands.filter((id): id is string => typeof id === 'string' && actions.some(action => action.id === id)))].slice(0, recentLimit); }
   if ('customCommands' in data) result.customCommands = validateCustomCommands(data.customCommands);
   if ('theme' in data) { if (typeof data.theme !== 'string' || !['dark', 'light', 'contrast'].includes(data.theme)) throw new Error(t('Theme cần dark/light/contrast.')); result.theme = data.theme as Config['theme']; }
   if ('sidePanelPercent' in data) { if (typeof data.sidePanelPercent !== 'number' || !Number.isInteger(data.sidePanelPercent) || data.sidePanelPercent < 20 || data.sidePanelPercent > 45) throw new Error(t('Độ rộng cột trái cần 20–45%.')); result.sidePanelPercent = data.sidePanelPercent; }

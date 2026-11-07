@@ -91,6 +91,7 @@ export const actions: readonly Action[] = [
   {id: 'repo.scan', key: 's', get label() { return text('repo.scan'); }, contexts: ['workspace'], group: 'app'},
   {id: 'repo.attention', key: 'n', get label() { return t('Repo cần chú ý tiếp theo'); }, contexts: ['workspace'], group: 'navigate'},
   {id: 'repo.attentionPrevious', key: 'N', get label() { return t('Repo cần chú ý trước đó'); }, contexts: ['workspace'], group: 'navigate'},
+  {id: 'repo.filter', key: 'V', get label() { return t('Lọc repo theo trạng thái'); }, contexts: ['workspace'], group: 'navigate'},
   {id: 'repo.info', key: 'i', get label() { return text('repo.info'); }, contexts: ['workspace'], group: 'inspect'},
   {id: 'repo.edit', key: 'e', get label() { return text('repo.edit'); }, contexts: ['workspace'], group: 'app'},
   {id: 'repo.target', key: 't', get label() { return text('repo.target'); }, contexts: ['workspace'], group: 'app'},

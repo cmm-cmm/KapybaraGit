@@ -92,6 +92,7 @@ Sinh từ `src/actions.ts` bằng `npm run generate`. Phím trong từng cột c
 | `repo.scan` | `s` | Quét thư mục repo | workspace |
 | `repo.attention` | `n` | Repo cần chú ý tiếp theo | workspace |
 | `repo.attentionPrevious` | `N` | Repo cần chú ý trước đó | workspace |
+| `repo.filter` | `V` | Lọc repo theo trạng thái | workspace |
 | `repo.info` | `i` | Thông tin repo | workspace |
 | `repo.edit` | `e` | Tên và ghi chú repo | workspace |
 | `repo.target` | `t` | Đích merge repo | workspace |

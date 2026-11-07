@@ -100,10 +100,11 @@ function diffRow(line: DiffLine, browser: CommitBrowser, size: number, override?
 export function renderCommit(browser: CommitBrowser, size: number, height: number, mouse?: MouseMap): string[] {
   const {data, diff} = browser;
   const summaryHeight = height >= 17 ? 5 : 0;
-  const contentHeight = height - (summaryHeight ? summaryHeight + 1 : 0);
+  // The summary sits directly on the file/diff panels; a spacer row only cost a diff line.
+  const contentHeight = height - summaryHeight;
   const leftSize = panelWidth(size, .3, 23, 39), rightSize = size - leftSize - 1;
   const count = Math.max(1, contentHeight - 6);
-  const contentMouse = mouse?.at(0, summaryHeight ? summaryHeight + 1 : 0);
+  const contentMouse = mouse?.at(0, summaryHeight);
   contentMouse?.add(0, 0, leftSize, contentHeight, () => { browser.focus = 0; }, delta => { browser.focus = 0; browser.move(delta * 3); });
   contentMouse?.add(leftSize + 1, 0, rightSize, contentHeight, () => { browser.focus = 1; }, delta => { browser.focus = 1; browser.move(delta * 3); });
   const visibleFiles = browser.files;
@@ -135,5 +136,5 @@ export function renderCommit(browser: CommitBrowser, size: number, height: numbe
   const content = joinColumns([left, right]);
   if (!summaryHeight) return content;
   const basis = data.parents[0] ? t`parent ${data.parents[0].slice(0, 8)}${data.parents.length > 1 ? t(' · merge, so với parent đầu tiên') : ''}` : t('root commit · tất cả file mới');
-  return [...panel(t`COMMIT · ${data.shortSha} · i xem message đầy đủ`, [c.bold(safe(data.subject)), c.muted(`${safe(data.author)} · ${data.date.slice(0, 19).replace('T', ' ')} · ${basis}`)], size, summaryHeight), ' '.repeat(size), ...content];
+  return [...panel(t`COMMIT · ${data.shortSha} · i xem message đầy đủ`, [c.bold(safe(data.subject)), c.muted(`${safe(data.author)} · ${data.date.slice(0, 19).replace('T', ' ')} · ${basis}`)], size, summaryHeight), ...content];
 }

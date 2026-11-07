@@ -115,6 +115,13 @@
       ],
       "default": "vi"
     },
+    "recentCommands": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 5
+    },
     "keybindings": {
       "type": "object",
       "properties": {

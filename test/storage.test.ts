@@ -4,7 +4,7 @@ import {mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {tmpdir} from 'node:os';
 import {Journal, journalPath} from '../src/journal.ts';
-import {loadConfig, mergeTarget, saveConfig, updateRepoInfo, updateRepoInfos, updateWorkspaceContext} from '../src/store.ts';
+import {loadConfig, mergeTarget, parseConfig, saveConfig, updateRepoInfo, updateRepoInfos, updateWorkspaceContext} from '../src/store.ts';
 import type {Config} from '../src/store.ts';
 
 test('bulk metadata and context updates preserve unrelated settings and skip equivalent selections', () => {
@@ -191,4 +191,10 @@ test('log write failures are visible and do not reject unobserved promises', asy
   journal.append('visible in memory'); await journal.flush();
   assert.match(journal.error, /Không lưu được log/);
   assert.equal(journal.entries.length, 1);
+});
+
+test('recent palette commands keep known action IDs only, without duplicates, up to five', () => {
+  const ids = ['repo.info', 'nope', 'repo.info', 'repo.add', 'repo.merge', 'repo.sync', 'repo.pull', 'repo.push'];
+  assert.deepEqual(parseConfig({version: 1, repos: [], target: 'dev', recentCommands: ids}).recentCommands, ['repo.info', 'repo.add', 'repo.merge', 'repo.sync', 'repo.pull']);
+  assert.throws(() => parseConfig({version: 1, repos: [], target: 'dev', recentCommands: 'repo.info'}), /recentCommands/);
 });

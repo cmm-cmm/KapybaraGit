@@ -2,6 +2,11 @@
 
 ## Chưa phát hành
 
+- `V` lọc danh sách repo: tất cả → cần chú ý → có thay đổi → lỗi/offline. Tiêu đề cột hiện bộ lọc và số repo; ↑↓/Home/End/PgUp/PgDn/chuột chỉ đi trong danh sách đã lọc; tìm repo hoặc `n`/`N` tới repo bị ẩn sẽ tự bỏ lọc.
+- Ctrl+P đưa tối đa 5 lệnh vừa chạy lên đầu (đánh dấu `↺`) và ghi nhớ qua các lần mở (`recentCommands` trong cấu hình; ID lạ bị bỏ qua).
+- Việt hóa nốt các nhãn Settings (Số worker, Đích merge mặc định, …) và `--help` theo ngôn ngữ (`--lang en` cho bản tiếng Anh).
+- Bố cục: đường dẫn repo rút gọn `~/…/tên-repo` thay vì cắt mất tên; tiêu đề/chú giải cột BRANCHES không còn bị cắt; commit bỏ dòng trống thừa (thêm một dòng diff); menu bỏ dòng gợi ý trùng với nút Chọn/Hủy.
+- Ảnh tài liệu chụp lại từ TUI thật (`node scripts/screenshots.ts`), thêm bản tiếng Anh, lọc repo và command palette.
 - **Hai ngôn ngữ hiển thị: tiếng Việt / English.** Toàn bộ giao diện, dialog, trợ giúp, lỗi Git và log do worker tạo ra dùng `t()` với catalog `src/i18n-en.ts` (~940 khóa). Đổi trực tiếp trong Settings (`n`) và lưu vào cấu hình; `--lang vi|en` hoặc `KAPYGIT_LANG` cho một lần chạy. Ngày/giờ theo locale của ngôn ngữ. Test kiểm tra mọi chuỗi tiếng Việt trong `src/` có bản dịch và placeholder khớp.
 - `/` trong Workspace tìm repo trực tiếp theo từng ký tự, không phân biệt dấu, gồm cả đường dẫn và ghi chú; ↑↓ chuyển kết quả, Esc quay về repo ban đầu.
 - `n` / `N` nhảy tới repo cần chú ý kế tiếp/trước đó (thay đổi chưa commit, ahead/behind, Git operation, lỗi, remote offline); báo trên dòng trạng thái khi không còn repo nào.

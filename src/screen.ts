@@ -31,6 +31,21 @@ export function setRendering(options: RenderingOptions = {}) {
 export function panelWidth(size: number, fraction: number, minimum: number, maximum = size - minimum - 1): number {
   return Math.max(minimum, Math.min(rendering.sidePanelPercent ? size - minimum - 1 : maximum, Math.floor(size * (rendering.sidePanelPercent ? rendering.sidePanelPercent / 100 : fraction))));
 }
+/** Home becomes ~ and long paths keep their first folder and the tail, where the repo name is. */
+export function shortPath(value: string, size: number, home = process.env.HOME || process.env.USERPROFILE || ''): string {
+  let text = safe(value);
+  if (home && (text === home || text.startsWith(home + '/') || text.startsWith(home + '\\'))) text = '~' + text.slice(home.length);
+  if (width(text) <= size || size < 8) return text;
+  const separator = text.includes('/') ? '/' : '\\', parts = text.split(separator);
+  const head = parts[0] || parts.slice(0, 2).join(separator);
+  let tail = '';
+  for (let index = parts.length - 1; index > 0; index--) {
+    const next = separator + parts[index] + tail;
+    if (width(head + separator + '…' + next) > size) break;
+    tail = next;
+  }
+  return tail ? head + separator + '…' + tail : '…' + [...text].slice(-(size - 1)).join('');
+}
 export function wrapText(value: string, size: number, limit: number): string[] {
   const rows: string[] = []; let row = '', used = 0;
   for (const char of safe(value)) {

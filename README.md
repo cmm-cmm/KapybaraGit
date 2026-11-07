@@ -4,7 +4,9 @@
 
 ![Dashboard Kapybara Git](docs/dashboard.png)
 
-Ảnh từ TUI chạy với các repo mẫu local. Xem thêm: [Log](docs/logs.png) · [Worker](docs/workers.png) · [Git graph](docs/graph.png) · [Commit và diff theo file](docs/commit.png) · [Settings](docs/settings.png).
+Ảnh từ TUI chạy với các repo mẫu local. Xem thêm: [Log](docs/logs.png) · [Worker](docs/workers.png) · [Git graph](docs/graph.png) · [Commit và diff theo file](docs/commit.png) · [Settings](docs/settings.png) · [Lọc repo](docs/workspace-filter.png) · English: [Dashboard](docs/dashboard-en.png) · [Branch](docs/graph-en.png) · [Command palette](docs/command-palette.png).
+
+Các ảnh trên được tạo lại bằng `node scripts/screenshots.ts` (cần `tmux` và Playwright): script tự dựng workspace mẫu trong thư mục tạm, chạy TUI thật có màu, rồi chụp bằng Chromium. Dùng `--only dashboard,graph` để chụp một phần.
 
 ## Chạy ứng dụng
 
@@ -68,6 +70,8 @@ Khi sửa văn bản giao diện: bọc chuỗi bằng `t('…')` hoặc `` t`�
 | `,` | Mở Settings |
 | `/` | Tìm repo trực tiếp: con trỏ nhảy theo từng ký tự (không phân biệt dấu, tìm cả đường dẫn/ghi chú), ↑↓ chuyển kết quả, Enter giữ, Esc quay về repo ban đầu |
 | `n`, `N` | Nhảy tới repo cần chú ý kế tiếp / trước đó: có thay đổi, ahead/behind, đang merge/rebase, lỗi đọc hoặc remote offline |
+| `V` | Lọc danh sách repo: tất cả → cần chú ý → có thay đổi → lỗi/offline; điều hướng chỉ đi trong danh sách đã lọc |
+| `Ctrl+P` (lần sau) | Tối đa 5 lệnh vừa chạy hiện đầu danh sách với dấu `↺` |
 | `Ctrl+P` | Tìm lệnh theo ngữ cảnh; gõ tên, dùng ↑↓ và Enter; hiển thị lý do thao tác bị chặn |
 | `Enter` | Từ danh sách repo sang Repo overview; Enter tiếp xem chi tiết repo. Ở danh sách branch nguồn, mở thông tin branch |
 | `o` | Mở menu thao tác cho repo đang chọn |

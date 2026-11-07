@@ -211,9 +211,9 @@ export function renderGraph(browser: GraphBrowser, size: number, height: number,
   while (branchRows.length < height - 6) branchRows.push('');
   const option = allOptions[browser.branchCursor] || allOptions[0]!, picked = option.branch;
   const remoteNames = option.remotes?.map(remote => remote.name).join(', ');
-  const branchFooter = picked ? t`↑${picked.ahead} ↓${picked.behind}${picked.current && data.dirty ? t` · ${data.dirty} thay đổi` : ''} · ${remoteNames || picked.upstream || t('không upstream')}` : t`${c.cyan('L local')} ${c.violet('R remote')} ${synchronizedMarker()} đồng nhất`;
-  const left = panel(t('BRANCHES · chọn để lọc graph'), [c.muted(browser.branchQuery ? t`Tìm: ${safe(browser.branchQuery)}` : t`v loại: ${browser.branchMode.toUpperCase()}`),
-    ...branchRows, c.dim(branchFooter), c.cyan(t('Enter mở · / tìm · a tất cả'))], leftSize, height, browser.focus === 0);
+  const branchFooter = picked ? t`↑${picked.ahead} ↓${picked.behind}${picked.current && data.dirty ? t` · ${data.dirty} thay đổi` : ''} · ${remoteNames || picked.upstream || t('không upstream')}` : t`${c.cyan('L local')} ${c.violet('R remote')} ${synchronizedMarker()} khớp`;
+  const left = panel(t('BRANCHES · Enter lọc'), [c.muted(browser.branchQuery ? t`Tìm: ${safe(browser.branchQuery)}` : t`v loại: ${browser.branchMode.toUpperCase()}`),
+    ...branchRows, c.dim(branchFooter), c.cyan(t('Enter · / tìm · a tất cả'))], leftSize, height, browser.focus === 0);
 
   const count = Math.max(1, timelineHeight - 5);
   const commits = new Map(data.commits.map(commit => [commit.sha, commit]));

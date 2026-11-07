@@ -229,21 +229,21 @@ test('application settings expose worker buttons, merge targets and cache in sma
     const rows = renderSettings(browser, size, height, 'git', map);
     assert.equal(rows.length, height); assert(rows.every(row => width(row) === size));
     assert(rows.some(row => plain(row).includes('release/api')));
-    assert(rows.some(row => plain(row).includes('TUI mouse')));
+    assert(rows.some(row => plain(row).includes('Chuột trong TUI')));
     assert(plain(rows[height - 2]!).includes('←→ đổi'));
-    const workerRow = rows.findIndex(row => plain(row).includes('workers'));
+    const workerRow = rows.findIndex(row => plain(row).includes('Số worker'));
     const plusX = plain(rows[workerRow]!).indexOf('+');
     await map.dispatch({x: plusX, y: workerRow, scroll: 0});
     assert.deepEqual(keys, ['+']);
-    const targetRow = rows.findIndex(row => plain(row).includes('repo target'));
+    const targetRow = rows.findIndex(row => plain(row).includes('Đích merge của repo'));
     await map.dispatch({x: 10, y: targetRow, scroll: 0, double: true});
     assert.equal(browser.appCursor, 2); assert.deepEqual(keys, ['+', 'Enter']);
     browser.appCursor = 5;
     const scrolled = renderSettings(browser, size, height, 'git').map(plain);
-    assert(scrolled.some(row => row.includes('protected branches') && row.includes('main, master')));
+    assert(scrolled.some(row => row.includes('Nhánh bảo vệ') && row.includes('main, master')));
     browser.appCursor = 8;
     const last = renderSettings(browser, size, height, 'git').map(plain);
-    assert(last.some(row => row.includes('import remote') && row.includes('BẬT')));
+    assert(last.some(row => row.includes('Tạo nhánh từ remote') && row.includes('BẬT')));
   }
   for (const count of [1, 2, 3, 4]) for (const size of [72, 108]) {
     const workers = Array.from({length: count}, (_, i) => ({number: i + 1, threadId: i + 10, status: 'idle' as const, heartbeat: 0, completed: 0}));

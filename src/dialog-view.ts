@@ -127,7 +127,8 @@ export function renderDialog(background: string[], size: number, height: number,
   const buttonSize = width(primary) + (hasCancel ? width(cancel) + 3 : 0), buttonX = Math.max(0, inner - buttonSize);
   const buttonRow = ' '.repeat(buttonX) + surface(c.bold((model.danger ? c.red : c.green)(primary)), model.focus === 1 ? 24 : 238) + (hasCancel ? '   ' + surface(model.focus === 2 ? c.bold(c.cyan(cancel)) : c.muted(cancel), model.focus === 2 ? 24 : 238) : '');
   const hint = model.kind === 'input' ? t('Tab đổi mục · Enter tiếp tục · Esc / chuột phải hủy') : model.kind === 'confirm' ? t('Tab / ←→ chọn nút · Enter thực hiện nút đã chọn') : t('Esc / chuột phải quay lại');
-  const body = [...intro, ...content, '', c.edge('─'.repeat(inner)), buttonRow, c.dim(hint)];
+  // A menu's Choose/Cancel buttons already say how to leave; other dialogs keep the keyboard hint.
+  const body = [...intro, ...content, '', c.edge('─'.repeat(inner)), buttonRow, ...(model.kind === 'menu' ? [] : [c.dim(hint)])];
   const dialogHeight = body.length + 2, x = Math.floor((size - dialogWidth) / 2), y = Math.max(0, Math.floor((height - dialogHeight) / 2));
   const rows = [accent(`╭${'─'.repeat(dialogWidth - 2)}╮`), ...body.map(line => accent('│') + surface('  ' + fit(line, inner) + '  ', 235) + accent('│')), accent(`╰${'─'.repeat(dialogWidth - 2)}╯`)];
   const backdrop = cache.backgroundRows(background, size, height, x, dialogWidth), lines = backdrop.lines.slice();
@@ -143,7 +144,7 @@ export function renderDialog(background: string[], size: number, height: number,
       const count = Math.min(visibleRows, model.items?.length || 0);
       for (let row = 0; row < count; row++) mouse.add(x + 3, y + 1 + listRow + row, inner, 1, event => events.select(listStart + row, event.double === true));
     }
-    const controlY = y + 1 + body.length - 2;
+    const controlY = y + 1 + body.indexOf(buttonRow);
     mouse.add(x + 3 + buttonX, controlY, width(primary), 1, events.primary);
     if (hasCancel) mouse.add(x + 3 + buttonX + width(primary) + 3, controlY, width(cancel), 1, events.cancel);
   }

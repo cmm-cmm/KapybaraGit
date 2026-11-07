@@ -374,8 +374,8 @@ test('extended arrows never activate numbered tabs across Branch, Logs, Workers,
   await app.send('5', frame => frame.view === 'settings');
   await app.send('\x1b[57353u', frame => frame.view === 'settings' && frame.selection.settings === 1);
   await app.send('\x1b[57352u', frame => frame.selection.settings === 0);
-  await app.send('\x1b[C\x1b[C\x1b[C', frame => frame.lines.some(line => /workers.*4/.test(line)));
-  await app.send('\x1b[D\x1b[D\x1b[D\x1b[D', frame => frame.lines.some(line => /workers.*1/.test(line)));
+  await app.send('\x1b[C\x1b[C\x1b[C', frame => frame.lines.some(line => /Số worker.*4/.test(line)));
+  await app.send('\x1b[D\x1b[D\x1b[D\x1b[D', frame => frame.lines.some(line => /Số worker.*1/.test(line)));
   await app.send('d\x1b[C\x1b[C\x1b[B\x1b[B', frame => frame.selection.scope === 'local' && frame.selection.identity === 1);
   await app.send('\x1b[D\x1b[D\x1b[A\x1b[A', frame => frame.selection.scope === 'global' && frame.selection.identity === 0);
   await app.send('2', frame => frame.view === 'graph');
@@ -615,10 +615,10 @@ test('Merge all asks to push only when enabled and explicit push cancellation ke
   assert(fixture);
   await app.send('5', frame => frame.view === 'settings');
   const off = await app.send('j'.repeat(6), frame => frame.selection.settings === 6);
-  assert(off.lines.some(line => line.includes('ask push merge all') && line.includes('TẮT')));
-  await app.send('\x1b[C', frame => frame.lines.some(line => line.includes('ask push merge all') && line.includes('BẬT')));
-  await app.send('\r', frame => frame.lines.some(line => line.includes('ask push merge all') && line.includes('TẮT')));
-  await app.send('\x1b[C', frame => frame.lines.some(line => line.includes('ask push merge all') && line.includes('BẬT')));
+  assert(off.lines.some(line => line.includes('Hỏi push sau Merge') && line.includes('TẮT')));
+  await app.send('\x1b[C', frame => frame.lines.some(line => line.includes('Hỏi push sau Merge') && line.includes('BẬT')));
+  await app.send('\r', frame => frame.lines.some(line => line.includes('Hỏi push sau Merge') && line.includes('TẮT')));
+  await app.send('\x1b[C', frame => frame.lines.some(line => line.includes('Hỏi push sau Merge') && line.includes('BẬT')));
   await app.send('1', frame => frame.view === 'workspace');
   await app.send('B', frame => !!frame.confirm);
   const push = await app.send('y', frame => !!frame.confirm && frame.lines.some(line => line.includes('PUSH NHÁNH ĐÍCH')));
@@ -667,11 +667,11 @@ test('auto-select new and import remote toggle from Settings and persist', async
   const app = await driver(t, 110, 36);
   await app.send('5', frame => frame.view === 'settings');
   const auto = await app.send('j'.repeat(7), frame => frame.selection.settings === 7);
-  assert(auto.lines.some(line => line.includes('auto-select new') && line.includes('TẮT')));
-  await app.send('\x1b[C', frame => frame.lines.some(line => line.includes('auto-select new') && line.includes('BẬT')));
+  assert(auto.lines.some(line => line.includes('Tự chọn nhánh mới') && line.includes('TẮT')));
+  await app.send('\x1b[C', frame => frame.lines.some(line => line.includes('Tự chọn nhánh mới') && line.includes('BẬT')));
   const remote = await app.send('j', frame => frame.selection.settings === 8);
-  assert(remote.lines.some(line => line.includes('import remote') && line.includes('BẬT')));
-  await app.send('\r', frame => frame.lines.some(line => line.includes('import remote') && line.includes('TẮT')));
+  assert(remote.lines.some(line => line.includes('Tạo nhánh từ remote') && line.includes('BẬT')));
+  await app.send('\r', frame => frame.lines.some(line => line.includes('Tạo nhánh từ remote') && line.includes('TẮT')));
   app.quit(); assert.equal(await app.exit, 0);
   const saved = JSON.parse(await readFile(app.config, 'utf8'));
   assert.equal(saved.autoSelectNewBranches, true);
@@ -914,4 +914,33 @@ test('repo search follows each keystroke without accents, Esc restores and n jum
   await app.send('r', frame => frame.view === 'workspace' && !frame.lines.some(line => line.includes('thay đổi')));
   await app.send('n', frame => frame.lines.some(line => line.includes('Không có repo nào cần chú ý')));
   app.quit(); assert.equal(await app.exit, 0);
+});
+
+test('V filters the repo list by state and navigation stays inside the filtered rows', async t => {
+  const app = await driver(t, 110, 36, {}, undefined, 2);
+  await app.send('\x1b[B', frame => frame.selection.repo === 1);
+  // The first repo has local changes and the second is ahead: both need attention.
+  await app.send('V', frame => frame.lines.some(line => line.includes('REPOSITORIES · cần chú ý 2/2')));
+  const changes = await app.send('V', frame => frame.lines.some(line => line.includes('REPOSITORIES · có thay đổi 1/2')));
+  assert.equal(changes.selection.repo, 0);
+  assert(!changes.lines.some(line => line.includes('● Second App')));
+  await app.send('\x1b[B', frame => frame.selection.repo === 0);
+  await app.send('V', frame => frame.lines.some(line => line.includes('Không có repo khớp bộ lọc')));
+  const all = await app.send('V', frame => frame.lines.some(line => line.includes('● Second App')));
+  assert(!all.lines.some(line => line.includes('REPOSITORIES ·')));
+  await app.send('\x1b[B', frame => frame.selection.repo === 1);
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
+test('Ctrl+P lists recently run commands first and remembers them in the configuration', async t => {
+  const app = await driver(t);
+  await app.send('\x10', frame => frame.view === 'menu');
+  await app.send('repo.info\r', frame => frame.view === 'dialog' && frame.lines.some(line => line.includes('REPO ·')));
+  await app.send('\x1b[27u', frame => frame.view === 'workspace');
+  const palette = await app.send('\x10', frame => frame.view === 'menu');
+  const first = palette.lines.find(line => line.includes('›'))!;
+  assert(first.includes('↺') && first.includes('Thông tin repo'), first);
+  await app.send('\x1b[27u', frame => frame.view === 'workspace');
+  app.quit(); assert.equal(await app.exit, 0);
+  assert.deepEqual(JSON.parse(await readFile(app.config, 'utf8')).recentCommands, ['repo.info']);
 });

@@ -67,7 +67,7 @@ export function renderSettings(browser: SettingsBrowser, size: number, height: n
     const count = Math.max(1, height - (height >= 11 ? 6 : 5));
     mouse?.add(0, 3, size, count, undefined, delta => { browser.appCursor = Math.max(0, Math.min(lastAppRow, browser.appCursor + delta)); });
     const rows = [tabs];
-    const labels = ['workers', 'default target', 'repo target', 'Git cache', 'TUI mouse', 'protected branches', 'ask push merge all', 'auto-select new', 'import remote', 'language'];
+    const labels = [t('Số worker'), t('Đích merge mặc định'), t('Đích merge của repo'), t('Cache trạng thái Git'), t('Chuột trong TUI'), t('Nhánh bảo vệ'), t('Hỏi push sau Merge'), t('Tự chọn nhánh mới'), t('Tạo nhánh từ remote'), t('Ngôn ngữ')];
     const onOff = (value: boolean) => value ? c.green(t('BẬT')) : c.muted(t('TẮT'));
     const values = [c.bold(c.cyan(String(browser.workerCount))), c.violet(safe(browser.target)),
       browser.data.root ? c.violet(safe(browser.repoTarget || t`${browser.target} (kế thừa)`)) : c.muted(t('(chưa chọn repo)')),
@@ -79,7 +79,7 @@ export function renderSettings(browser: SettingsBrowser, size: number, height: n
         browser.appCursor = index;
         if (event.double) await mouse.key('Enter');
       });
-      const prefix = ` ${browser.appCursor === index ? '>' : ' '} ${fit(labels[index]!, 18)} ${values[index]}`;
+      const prefix = ` ${browser.appCursor === index ? '>' : ' '} ${fit(labels[index]!, 21)} ${values[index]}`;
       const extra = index === 0 ? t`  ${buttons([{key: '-', label: ''}, {key: '+', label: ''}], mouse?.at(2 + width(prefix) + 2, y))} ${c.dim(t('←→ · 1–4 · mặc định 2'))}`
         : index === 2 ? c.dim(t(' · u kế thừa')) : toggleRows[index] ? c.dim(t(' · ← tắt · → bật · Enter đổi')) : index === languageRow ? c.dim(' · n · ←→ · Enter · Tiếng Việt / English') : '';
       const row = fit(prefix + extra, size - 4);

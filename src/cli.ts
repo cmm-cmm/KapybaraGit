@@ -7,11 +7,12 @@ import {homedir} from 'node:os';
 import {writeSync} from 'node:fs';
 import {assertMergeTarget, git, isProtectedBranch, protectedBranchNames, repository, status} from './git.ts';
 import type {RepoStatus} from './git.ts';
-import {configFile, loadConfig, mergeTarget, parseConfig, repoInfo, saveConfig, scanRepos, updateRepoInfo, updateRepoInfos, updateWorkspaceContext} from './store.ts';
+import {configFile, loadConfig, recentLimit, mergeTarget, parseConfig, repoInfo, saveConfig, scanRepos, updateRepoInfo, updateRepoInfos, updateWorkspaceContext} from './store.ts';
 import type {Config} from './store.ts';
-import {align, canvas, color as c, fit, formatTime, keycap, locale, ListViewport, panel, panelWidth, plain, safe, setRendering, stackPanels, surface, width} from './screen.ts';
+import {align, canvas, color as c, fit, formatTime, keycap, locale, shortPath, ListViewport, panel, panelWidth, plain, safe, setRendering, stackPanels, surface, width} from './screen.ts';
 import {activity, ago, branchLabel, branchRow, flowButtons, footerActions, header, repositoryRows, workerView} from './views.ts';
 import {appVersion} from './version.ts';
+import {helpText} from './help-text.ts';
 import {MouseMap, TerminalInput, mouseOn, mouseOff, pasteOn, pasteOff} from './mouse.ts';
 import type {MouseEvent} from './mouse.ts';
 import {RenderQueue, TerminalFrame} from './terminal-render.ts';
@@ -55,38 +56,7 @@ function startupError(message: string): never {
   process.exit(1);
 }
 if (argv.includes('--help') || argv.includes('-h')) {
-  console.log(`Kapybara Git · Git workspace manager
-
-Usage: kapygit [repo-path ...] [--scan directory] [--config file] [--logs | --settings] [--color | --no-color] [--lang vi|en]
-From the source checkout: npm start -- [options]
-
-Node >=22.18 + Git >=2.38.2 required. Runtime has no third-party dependencies.
-
-  Enter  Repository overview   o  Repo action menu / a  Add repo / s  Scan directory
-  1–5    Workspace / Branch / Logs / Workers / Settings    Ctrl+P  Command menu
-  m  Merge current repo         b  Merge checked repos / B  Merge all repos
-  f  Fetch + sync / F Fetch all  c  Check Git connection / C  Check all
-  p / P  Workspace pull / push selected branch (preview required)
-  i  Repo information           e  Edit name and notes
-  g  Branch                     w  Session workers and job queue
-  C  Commit / Stage HEAD in either Branch pane
-  O  Open repository folder
-  l  Persistent logs            L  Current repo logs
-  npm run logs                  Open the TUI log browser directly
-  npm run settings              Workers, merge targets, cache and Git identity
-  t  Target (dev)               A  Abort pending merge
-  ?  Help                       q  Drain jobs, save logs, stop workers, quit
-
-Mouse: left-click to select, right-click to go back, double-click selected rows to open, wheel to scroll.
-
-Sync: fetch --all --prune, import remote branches, fast-forward local upstreams.
-Merge requires preview + confirmation; never pushes or force-resets branches.
-Branch: c creates a tag, d deletes a local tag, p pushes a selected tag after confirmation.
-Branch: b creates a local branch, x safely deletes a local branch after confirmation.
-Branch: C opens stage/commit for HEAD, f pulls the selected local branch, I selects a remote to push it.
-main/master are protected: view/pull only, never merge sources or destinations.
-Repository metadata and rotating JSONL logs survive application restarts.
-Language: --lang vi|en or KAPYGIT_LANG for this run; Settings → n switches and saves it (default vi).`);
+  console.log(helpText(language()));
   process.exit(0);
 }
 if (argv.includes('--version')) { console.log(appVersion); process.exit(0); }
@@ -132,6 +102,7 @@ let config: Config;
 try { config = await loadConfig(file); }
 catch (error) { startupError(String(error)); }
 setRendering(config);
+let recentCommands: readonly string[] = config.recentCommands || [];
 // --lang / KAPYGIT_LANG decide this run; otherwise the saved choice applies.
 if (!startupLanguage() && config.language) setLanguage(config.language);
 const snapshots = config.cacheEnabled === false ? new Map<string, RepoStatus>() : await loadStatusCache(file, config.repos);
@@ -165,6 +136,12 @@ let metadataPending = 0;
 let externalActive = false;
 let ignoredKey = '';
 let notice = ''; // One-shot status-line message, cleared by the next key.
+type RepoFilter = 'all' | 'attention' | 'changes' | 'errors';
+const repoFilters: readonly RepoFilter[] = ['all', 'attention', 'changes', 'errors'];
+let repoFilter: RepoFilter = 'all';
+// Change epoch of each repo when its status was last requested; a later write job makes it stale.
+const readEpochs = new Map<string, number>();
+let statusReads = 0;
 let visibleLogRows = 1;
 let mouseMap = new MouseMap(pressKey);
 let terminalInput: TerminalInput | undefined;
@@ -264,7 +241,38 @@ function repoMatches(query: string): number[] {
   const matches = queryMatcher(query);
   return config.repos.flatMap((root, index) => matches(`${label(root)} ${root} ${repoInfo(config, root).notes}`) ? [index] : []);
 }
+function repoFilterLabel(filter = repoFilter): string {
+  return {all: t('tất cả'), attention: t('cần chú ý'), changes: t('có thay đổi'), errors: t('lỗi / offline')}[filter];
+}
+function repoVisible(root: string, filter = repoFilter): boolean {
+  const snapshot = snapshots.get(root);
+  if (filter === 'attention') return needsAttention(root);
+  if (filter === 'changes') return !!snapshot?.dirty;
+  if (filter === 'errors') return errors.has(root) || !!snapshot?.operation || connection(root).text === 'offline';
+  return true;
+}
+/** Config indices shown in the repo list under the active filter. */
+function visibleRepos(): number[] {
+  return repoFilter === 'all' ? config.repos.map((_, index) => index) : config.repos.flatMap((root, index) => repoVisible(root) ? [index] : []);
+}
+/** Moves through the filtered list; ±Infinity jumps to its ends. A hidden current repo steps to its visible neighbour. */
+function stepRepo(delta: number) {
+  const shown = visibleRepos();
+  branchCursor = 0;
+  if (!shown.length) return;
+  let position = shown.indexOf(repoCursor);
+  if (position < 0) { const after = shown.findIndex(index => index > repoCursor), next = after < 0 ? shown.length : after; position = delta > 0 ? next - 1 : next; }
+  repoCursor = shown[Math.max(0, Math.min(shown.length - 1, Number.isFinite(delta) ? position + delta : delta < 0 ? 0 : shown.length - 1))]!;
+}
+function cycleRepoFilter() {
+  repoFilter = repoFilters[(repoFilters.indexOf(repoFilter) + 1) % repoFilters.length]!;
+  const shown = visibleRepos();
+  if (shown.length && !shown.includes(repoCursor)) { repoCursor = shown[0]!; branchCursor = 0; }
+  notice = t`Bộ lọc repo: ${repoFilterLabel()} · ${shown.length}/${config.repos.length} repo`;
+}
 function moveRepoCursor(index: number) {
+  // Search and attention jumps may land on a repo the filter hides: show everything again.
+  if (repoFilter !== 'all' && config.repos[index] && !repoVisible(config.repos[index]!)) repoFilter = 'all';
   if (index === repoCursor) return;
   repoCursor = index; branchCursor = 0; pane = 0;
   dialogBackdrop = undefined; // The list behind the search dialog moves with each keystroke.
@@ -548,17 +556,25 @@ function actionState(context = modal?.kind || 'workspace'): ActionState {
 }
 function effectiveKey(action: (typeof actions)[number]): string { return config.keybindings?.[action.id] || action.key; }
 /** Menu rows for actions: same keys, labels and blocked reasons as the footer and help. */
-function actionItems(list: readonly (typeof actions)[number][], context: ActionContext, parent?: Modal): MenuItem[] {
+function actionItems(list: readonly (typeof actions)[number][], context: ActionContext, parent?: Modal, recent: ReadonlySet<string> = new Set(), remember = false): MenuItem[] {
   const state = actionState(context);
   return list.map(action => {
     const reason = disabledReason(action, state);
-    return {label: `${effectiveKey(action).padEnd(8)} ${action.label}${reason ? ' · ' + reason : ''}`, action: async () => {
+    return {label: `${recent.has(action.id) ? '↺ ' : ''}${effectiveKey(action).padEnd(8)} ${action.label}${reason ? ' · ' + reason : ''}`, action: async () => {
       modal = parent;
       const freshReason = disabledReason(action, actionState(context));
       if (freshReason) { modal = {title: action.label, lines: [freshReason], offset: 0, parent}; return; }
+      if (remember) rememberCommand(action.id);
       await pressKey(effectiveKey(action));
     }};
   });
+}
+/** Most recent first; saved with the configuration so the palette remembers across sessions. */
+function rememberCommand(id: string) {
+  // The palette reads the in-memory list at once; the configuration file catches up in the background.
+  recentCommands = [id, ...recentCommands.filter(item => item !== id)].slice(0, recentLimit);
+  const recent = recentCommands;
+  void persist(current => recent.join() === (current.recentCommands || []).join() ? current : {...current, recentCommands: [...recent]}).catch(error => log(t`Không lưu được lệnh gần đây: ${String(error)}`, {level: 'error', action: 'storage'}));
 }
 // Global page/app commands go last so the palette opens on what the current screen can do.
 function orderedActions(context: ActionContext, query = '') {
@@ -567,7 +583,11 @@ function orderedActions(context: ActionContext, query = '') {
 }
 const paletteHidden = new Set(['app.commands', 'app.back']);
 function commandItems(context: ActionContext, query: string, parent?: Modal): MenuItem[] {
-  return actionItems(orderedActions(context, query).filter(action => !paletteHidden.has(action.id)), context, parent);
+  const list = orderedActions(context, query).filter(action => !paletteHidden.has(action.id));
+  // With an empty query, recently run commands available here come first, marked ↺.
+  const recent = query ? [] : recentCommands.flatMap(id => list.filter(action => action.id === id));
+  const ids = new Set(recent.map(action => action.id));
+  return actionItems([...recent, ...list.filter(action => !ids.has(action.id))], context, parent, ids, true);
 }
 const repoMenu = ['repo.merge', 'repo.sync', 'repo.connection', 'repo.info', 'repo.graph', 'repo.openFolder', 'repo.edit', 'repo.logs', 'repo.remove', 'repo.pull', 'repo.push'];
 /** Keys first, then notes that only this screen needs; both stay in sync with custom bindings. */
@@ -593,7 +613,7 @@ async function useWorkspace(next: Config) {
   confirmAction(t('ÁP DỤNG WORKSPACE · xác nhận'), [`${roots.length} repo`, t`Đích mặc định: ${value.target}`, `Worker: ${value.workerCount ?? 2}`, t('Thay cấu hình ứng dụng và ngữ cảnh repo; không đổi danh tính Git hoặc nội dung repo.')], async () => {
     await persist(() => value); pool.resize(value.workerCount ?? 2);
     setRendering(value);
-    checked.clear(); selected.clear(); known.clear(); snapshots.clear(); graphRepos.clear(); readEpochs.clear();
+    checked.clear(); selected.clear(); known.clear(); snapshots.clear(); graphRepos.clear(); readEpochs.clear(); recentCommands = value.recentCommands || [];
     for (const root of value.repos) {
       const context = value.metadata?.[root]?.context;
       if (context?.checked !== false) checked.add(root);
@@ -737,9 +757,6 @@ async function addRepos(inputs: string[]) {
   for (const root of roots) log(t`Đã thêm repo: ${root}`, {repo: root, action: 'repo.add', level: 'success'});
   if (!startWithLogs && !startWithSettings) checkRepos(roots);
 }
-// Change epoch of each repo when its status was last requested; a later write job makes it stale.
-const readEpochs = new Map<string, number>();
-let statusReads = 0;
 function staleRoots(): string[] { return config.repos.filter(root => readEpochs.get(root) !== pool.changeEpoch(root)); }
 /** Reads only repos written since their last status read (or never read in this session). */
 async function refreshStale() { const roots = staleRoots(); if (roots.length) await refresh(false, roots); }
@@ -1018,7 +1035,7 @@ function renderNow() {
       const doubleRows = contentHeight >= 14;
       if (!view) {
         bodyMouse.add(0, 0, leftSize, contentHeight, () => { pane = 0; }, delta => {
-          pane = 0; repoCursor = Math.max(0, Math.min(config.repos.length - 1, repoCursor + delta * 3)); branchCursor = 0;
+          pane = 0; stepRepo(delta * 3);
         });
         if (showDetails || pane !== 2) bodyMouse.add(leftSize + 1, showDetails ? 6 : 0, rightSize, branchHeight, () => { pane = 1; }, delta => {
           pane = 1; branchCursor = Math.max(0, Math.min(branches().length - 1, branchCursor + delta * 3));
@@ -1028,8 +1045,9 @@ function renderNow() {
           if (event.double && focused && current()) details(current()!);
         });
       }
-      const repoLines = repoViewport.show(config.repos, repoCursor, Math.max(1, Math.floor((contentHeight - 4) / (doubleRows ? 2 : 1)))).flatMap(({item: root, index}, row) => {
-        const snap = snapshots.get(root);
+      const shown = visibleRepos();
+      const repoLines = repoViewport.show(shown, Math.max(0, shown.indexOf(repoCursor)), Math.max(1, Math.floor((contentHeight - 4) / (doubleRows ? 2 : 1)))).flatMap(({item: index}, row) => {
+        const root = config.repos[index]!, snap = snapshots.get(root);
         const select = () => { if (repoCursor !== index) branchCursor = 0; repoCursor = index; pane = 0; };
         if (!view) {
           const y = 2 + row * (doubleRows ? 2 : 1);
@@ -1047,7 +1065,8 @@ function renderNow() {
         bodyMouse.add(2, 6, leftSize - 4, 1, () => pressKey('s'));
       }
       while (repoLines.length < contentHeight - 4) repoLines.push('');
-      repoLines.push(c.muted(t` ${checked.size}/${config.repos.length} repo đã chọn · Space`));
+      if (config.repos.length && !shown.length) repoLines.splice(0, repoLines.length, c.green(t('Không có repo khớp bộ lọc.')), c.muted(t('Nhấn V để đổi bộ lọc.')), ...Array.from({length: Math.max(0, contentHeight - 6)}, () => ''));
+      repoLines.push(c.muted(t` ${checked.size}/${config.repos.length} repo đã chọn · Space · V lọc`));
       const currentBranch = s?.branches.find(branch => branch.current);
       const branchLines = [s ? t`${c.blue('● ')}${currentBranch ? branchLabel(s.branch, currentBranch, s.dirty, isProtectedBranch(s.branch, config.protectedBranches), c.blue) : c.blue(safe(s.branch))}  ${(s.operation || s.dirty ? c.yellow : c.green)(s.operation || (s.dirty ? t`${s.dirty} thay đổi` : t('working tree sạch')))}` : c.muted(t('Chọn repo để xem nhánh')), c.dim(t('   CHỌN  NHÁNH NGUỒN'))];
       const list = branches();
@@ -1070,12 +1089,12 @@ function renderNow() {
       branchLines.push(t`${c.violet(`↳ ${safe(targetFor())}`)}   ${c.muted(t`${selected.get(current() || '')?.size || 0}/${list.length} nhánh được chọn`)}  ${c.cyan('m merge')}`);
       if (!current()) branchLines.splice(0, branchLines.length, c.cyan(c.bold(t('  Git gọn gàng. Tất cả ở một nơi.'))), '',
         c.muted(t('  01  Thêm repository của bạn')), c.muted(t('  02  Chọn nhánh cần tích hợp')), c.muted(t('  03  Xem preview và merge vào dev')), '', keycap('a', t('Thêm repo đầu tiên')));
-      const left = panel('REPOSITORIES', repoLines, leftSize, contentHeight, pane === 0);
+      const left = panel(repoFilter === 'all' ? 'REPOSITORIES' : `REPOSITORIES · ${repoFilterLabel()} ${shown.length}/${config.repos.length}`, repoLines, leftSize, contentHeight, pane === 0);
       let right = panel(`BRANCHES → ${safe(targetFor())}`, branchLines, rightSize, branchHeight, pane === 1);
       if (showDetails || pane === 2) {
         const root = current(), info = root ? repoInfo(config, root) : undefined;
         const link = info ? connection(root!, runningChecks) : undefined;
-        const infoLines = info ? [align(c.bold(label(root!)), link!.color('● ' + link!.text), rightSize - 4), c.dim(safe(root!)), safe(info.notes || t('e: thêm tên và ghi chú cho repo')),
+        const infoLines = info ? [align(c.bold(label(root!)), link!.color('● ' + link!.text), rightSize - 4), c.dim(shortPath(root!, rightSize - 4)), safe(info.notes || t('e: thêm tên và ghi chú cho repo')),
           `${c.muted('Sync')} ${ago(info.lastSyncAt)}   ${c.muted('Merge')} ${ago(info.lastMergeAt)}`] : [t('Thêm repo để bắt đầu'), t('Danh sách và log được tự động lưu.'), '', t('a thêm repo · s quét thư mục')];
         const overview = panel(t('REPO OVERVIEW · Enter chi tiết'), infoLines, rightSize, showDetails ? 7 : contentHeight, pane === 2);
         right = showDetails ? stackPanels([overview, right], pane !== 0) : overview;
@@ -1113,7 +1132,7 @@ function renderNow() {
     const statusSnapshot = statusRoot ? snapshots.get(statusRoot) : undefined;
     const latest = activityRows.length || view?.kind === 'logs' ? undefined : journal.entries.at(-1);
     const statusLine = busy || shuttingDown ? c.yellow(t`${['◐', '◓', '◑', '◒'][frame % 4]} ${busy || t('Đang dừng worker và lưu log…')}${quitPending ? t(' · sẽ thoát sau tác vụ') : ''}${ignoredKey ? t` · đang bận, chưa nhận phím ${ignoredKey}` : ''}`)
-        : notice ? c.yellow(`! ${notice}`) : t`${c.green(uiText('ready'))}  ${statusRoot ? `${c.bold(label(statusRoot))}${statusSnapshot ? c.muted(` · ${safe(statusSnapshot.branch)}`) : ''}` : c.muted(t('Nhấn a để thêm repo đầu tiên'))}${latest ? `  ${c.dim('│')} ${(latest.level === 'error' ? c.red : latest.level === 'success' ? c.green : c.muted)(`${formatTime(new Date(latest.timestamp))} ${latest.repo ? label(latest.repo) + ': ' : ''}${safe(latest.message)}`)}` : ''}`;
+        : notice ? c.cyan(`› ${notice}`) : t`${c.green(uiText('ready'))}  ${statusRoot ? `${c.bold(label(statusRoot))}${statusSnapshot ? c.muted(` · ${safe(statusSnapshot.branch)}`) : ''}` : c.muted(t('Nhấn a để thêm repo đầu tiên'))}${latest ? `  ${c.dim('│')} ${(latest.level === 'error' ? c.red : latest.level === 'success' ? c.green : c.muted)(`${formatTime(new Date(latest.timestamp))} ${latest.repo ? label(latest.repo) + ': ' : ''}${safe(latest.message)}`)}` : ''}`;
     mouseMap.add(0, footerY, size, latest ? 1 : 0, () => pressKey('3'));
     const buttons = flowButtons(actions, size, mouseMap.at(0, footerY + 1));
     while (buttons.length < menuHeight) buttons.push('');
@@ -1817,13 +1836,12 @@ async function input(str: string | undefined, key: Key, canonical = false, fromD
   }
   else if (key.name === 'tab') { const order = [0, 2, 1] as const; pane = order[(order.indexOf(pane) + (key.shift ? 2 : 1)) % 3]!; }
   else if (key.name === 'left' || key.name === 'right') pane = key.name === 'left' ? 0 : 1;
-  else if (key.name === 'up' || str === 'k') { if (pane === 1) branchCursor = Math.max(0, branchCursor - 1); else if (pane === 0) { repoCursor = Math.max(0, repoCursor - 1); branchCursor = 0; } }
-  else if (key.name === 'down' || str === 'j') { if (pane === 1) branchCursor = Math.min(Math.max(0, branches().length - 1), branchCursor + 1); else if (pane === 0) { repoCursor = Math.min(Math.max(0, config.repos.length - 1), repoCursor + 1); branchCursor = 0; } }
+  else if (key.name === 'up' || str === 'k') { if (pane === 1) branchCursor = Math.max(0, branchCursor - 1); else if (pane === 0) stepRepo(-1); }
+  else if (key.name === 'down' || str === 'j') { if (pane === 1) branchCursor = Math.min(Math.max(0, branches().length - 1), branchCursor + 1); else if (pane === 0) stepRepo(1); }
   else if (pane !== 2 && ['home', 'end', 'pageup', 'pagedown'].includes(key.name || '')) {
-    const count = pane === 1 ? branches().length : config.repos.length, cursor = pane === 1 ? branchCursor : repoCursor;
-    const next = key.name === 'home' ? 0 : key.name === 'end' ? count - 1 : cursor + (key.name === 'pageup' ? -8 : 8);
-    if (pane === 1) branchCursor = Math.max(0, Math.min(count - 1, next));
-    else { repoCursor = Math.max(0, Math.min(count - 1, next)); branchCursor = 0; }
+    const delta = key.name === 'home' ? -Infinity : key.name === 'end' ? Infinity : key.name === 'pageup' ? -8 : 8;
+    if (pane === 1) { const count = branches().length; branchCursor = Math.max(0, Math.min(count - 1, Number.isFinite(delta) ? branchCursor + delta : delta < 0 ? 0 : count - 1)); }
+    else stepRepo(delta);
   }
   else if (key.name === 'space' && root) {
     if (pane === 0) { if (checked.has(root)) checked.delete(root); else checked.add(root); }
@@ -1839,6 +1857,7 @@ async function input(str: string | undefined, key: Key, canonical = false, fromD
       selected.set(root, selected.get(root)?.size === allowed.length ? new Set() : new Set(allowed.map(branch => branch.name)));
     }
   } else if ((str === 'n' || str === 'N') && config.repos.length) jumpToAttention(str === 'n' ? 1 : -1);
+  else if (str === 'V') cycleRepoFilter();
   else if (str === 'a') prompt = {kind: 'add', label: t('Đường dẫn repo:'), value: ''};
   else if (str === 's') prompt = {kind: 'scan', label: t('Thư mục quét:'), value: ''};
   else if (str === 't') prompt = current() ? {kind: 'repo-target', label: t('Nhánh đích repo (trống = kế thừa):'), value: targetFor(), root: current()}
