@@ -98,6 +98,7 @@ type Modal = {title: string; lines: string[]; offset: number; cursor?: number; j
 type Prompt = {kind: 'add' | 'scan' | 'target' | 'repo-target' | 'worker-count' | 'protected-branches' | 'name' | 'notes' | 'group' | 'repo-name' | 'search' | 'graph-search' | 'diff-search' | 'identity' | 'tag-name' | 'tag-message' | 'branch-name' | 'branch-rename' | 'history-path' | 'inspect-search' | 'repo-search' | 'tool-value'; label: string; value: string; cursor?: number; error?: string; root?: string; sha?: string; draftName?: string; scope?: IdentityScope; identityKey?: IdentityKey; origin?: number; accept?: (value: string) => void | Promise<void>};
 let config: Config;
 let savedStamp: ConfigStamp | undefined = await configStamp(file);
+const testSaveDelay = testDriver ? Math.min(2000, Number(process.env.KAPYGIT_TEST_SAVE_DELAY_MS) || 0) : 0;
 try { config = await loadConfig(file); }
 catch (error) { startupError(String(error)); }
 setRendering(config);
@@ -779,10 +780,12 @@ function editIdentity(key?: IdentityKey) {
 
 async function persist(update: (current: Config) => Config) {
   const pending = configQueue.then(async () => {
-    const before = config, active = before.repos[repoCursor];
     const result = await updateConfigFile(file, config, savedStamp, update);
+    // Tests stretch the save to reproduce slow disks (Windows antivirus, network drives).
+    if (testSaveDelay) await new Promise(resolve => setTimeout(resolve, testSaveDelay));
     savedStamp = result.stamp;
-    if (result.config !== before) { config = result.config; adoptSavedRepos(before, active); }
+    // The cursor may have moved while the file was written: read the selected repo only now.
+    if (result.config !== config) { const before = config, active = before.repos[repoCursor]; config = result.config; adoptSavedRepos(before, active); }
   });
   configQueue = pending.catch(() => {});
   await pending;
@@ -797,6 +800,8 @@ function adoptSavedRepos(before: Config, active: string | undefined) {
     if (context) { selected.set(root, new Set(context.selected.filter(name => !isProtectedBranch(name, config.protectedBranches)))); known.set(root, new Set(context.known)); }
   }
   for (const root of before.repos) if (!now.has(root)) { checked.delete(root); snapshots.delete(root); selected.delete(root); known.delete(root); errors.delete(root); readEpochs.delete(root); }
+  // Only a changed repo list moves the cursor, and then it follows the repo it was on.
+  if (before.repos.length === config.repos.length && before.repos.every((root, index) => config.repos[index] === root)) return;
   if (active && now.has(active)) repoCursor = config.repos.indexOf(active);
   repoCursor = Math.min(repoCursor, Math.max(0, config.repos.length - 1));
   const unread = added.filter(root => !snapshots.has(root));

@@ -422,6 +422,20 @@ test('e sets a group after the name and notes, and V then filters the list to th
   app.quit(); assert.equal(await app.exit, 0);
 });
 
+test('moving the cursor while the configuration is being saved keeps the new selection', async t => {
+  // Saves take 300 ms here, as on a slow disk: V starts one, then the cursor moves before it ends.
+  const app = await driver(t, 110, 36, {KAPYGIT_TEST_SAVE_DELAY_MS: '300'}, undefined, 2);
+  await new Promise(resolve => setTimeout(resolve, 700));
+  await app.send('V', frame => frame.lines.some(line => line.includes('REPOSITORIES · cần chú ý')));
+  await new Promise(resolve => setTimeout(resolve, 80));
+  await app.send('VVVj', frame => frame.selection.repo === 1 && frame.lines.some(line => line.includes('REPOSITORIES') && !line.includes('REPOSITORIES ·')));
+  await new Promise(resolve => setTimeout(resolve, 1800));
+  assert.equal(app.frames.at(-1)!.selection.repo, 1);
+  const details = await app.send('i', frame => frame.view === 'dialog');
+  assert(details.lines.some(line => line.includes('REPO · Second App')));
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
 test('E renames the display name from Workspace and Branch and an empty name restores the folder name', async t => {
   const app = await driver(t);
   const prompt = await app.send('E', frame => frame.prompt !== undefined && frame.lines.some(line => line.includes('Tên hiển thị (trống = repo with spaces)')));
