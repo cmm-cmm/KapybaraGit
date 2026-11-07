@@ -56,7 +56,7 @@ export function renderLogs(browser: LogBrowser, size: number, height: number, re
   const entries = browser.entries;
   browser.cursor = Math.max(0, Math.min(browser.cursor, entries.length - 1));
   const filter = browser.filter;
-  const count = Math.max(1, height - 8);
+  const count = Math.max(1, height - 6);
   const timeWidth = 14, levelWidth = 7, repoWidth = size >= 95 ? 17 : 11, actionWidth = size >= 95 ? 16 : 11;
   const tableHead = t`${fit(t('THỜI GIAN'), timeWidth)} ${fit(t('MỨC'), levelWidth)} ${fit('REPO', repoWidth)} ${fit(t('TÁC VỤ'), actionWidth)} NỘI DUNG`;
   mouse?.add(0, 0, size, height, undefined, delta => { browser.move(delta * 3); });
@@ -80,7 +80,5 @@ export function renderLogs(browser: LogBrowser, size: number, height: number, re
     browser.journal.error ? c.red(browser.journal.error) : t`Repo: ${filter.repo ? repoLabel(filter.repo) : t('TẤT CẢ')} · Mức: ${filter.level?.toUpperCase() || t('TẤT CẢ')} · Phiên: ${filter.session ? t('HIỆN TẠI') : t('TẤT CẢ')}`,
     c.muted(t`Tìm: ${filter.query || t('(không lọc)')} · ${browser.live ? t('Tự cập nhật log mới') : t('Đã giữ cố định danh sách để đọc')}`),
     c.bold(tableHead), ...rows,
-    c.cyan(t('↑↓ chọn · Enter chi tiết · / tìm · r repo · v mức · e lỗi')),
-    c.cyan(t('s phiên · f live · 0 bỏ lọc · p tệp log · 1–5 màn hình')),
   ], size, height, true);
 }

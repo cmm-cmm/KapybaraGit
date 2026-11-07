@@ -230,7 +230,7 @@ test('new branch dialogs validate inline, edit the field and isolate background 
   await app.send(click(again, 'Esc · Hủy'), frame => frame.view === 'graph' && !frame.prompt);
   await app.send('b', frame => frame.prompt === 'branch-name');
   const ready = await app.send('feature/dialog\r', frame => !!frame.confirm);
-  await app.send(click(ready, 'y · Xác nhận'), frame => frame.view === 'graph' && !frame.confirm);
+  await app.send(click(ready, 'y · Tạo'), frame => frame.view === 'graph' && !frame.confirm);
   assert.equal(await git(app.root, ['rev-parse', 'refs/heads/feature/dialog']), await git(app.root, ['rev-parse', 'HEAD']));
   assert.equal(await git(app.root, ['branch', '--show-current']), 'dev');
   app.quit(); assert.equal(await app.exit, 0);
@@ -788,7 +788,7 @@ test('Workspace and Branch show the same changed-file total and clear it after c
   await writeFile(path.join(app.root, 'one.txt'), 'one\n');
   await writeFile(path.join(app.root, 'hai 日本語.txt'), 'two\n');
   const workspace = await app.send('r', frame => frame.view === 'workspace');
-  const repo = workspace.lines.find(line => line.includes('>') && line.includes('repo with spaces'));
+  const repo = workspace.lines.find(line => /│\s*›/.test(line) && line.includes('repo with spaces'));
   assert(repo && /3\s*│/.test(repo));
   assert(!workspace.lines.some(line => /\[(?:OK|MOD|ERR|CACHE|\.\.\.)\]/.test(line)));
   const branch = await app.send('2', frame => frame.view === 'graph');
@@ -797,7 +797,7 @@ test('Workspace and Branch show the same changed-file total and clear it after c
   const clean = await app.send('r', frame => frame.view === 'graph');
   assert(clean.lines.some(line => line.includes('REPO 1/1') && /\s0\s/.test(line)));
   const back = await app.send('1', frame => frame.view === 'workspace');
-  assert(back.lines.some(line => line.includes('>') && line.includes('repo with spaces') && /0\s*│/.test(line)));
+  assert(back.lines.some(line => /│\s*›/.test(line) && line.includes('repo with spaces') && /0\s*│/.test(line)));
   app.quit(); assert.equal(await app.exit, 0);
 });
 
@@ -893,7 +893,8 @@ test('English display reaches worker messages and Settings switches the language
   assert(!start.lines.some(line => line.includes('Sẵn sàng')));
   await app.send('5', frame => frame.view === 'settings' && frame.lines.some(line => line.includes('English')));
   const vietnamese = await app.send('n', frame => frame.view === 'settings' && frame.lines.some(line => line.includes('Ngôn ngữ hiển thị: Tiếng Việt')));
-  assert(vietnamese.lines.some(line => line.includes('Sẵn sàng')));
+  // The confirmation shows in the status line; the page itself is already in Vietnamese.
+  assert(vietnamese.lines.some(line => line.includes('Tự lưu cấu hình ứng dụng')));
   await app.send('1', frame => frame.view === 'workspace');
   await app.send('c', frame => frame.lines.filter(line => line.includes('Repo local, chưa cấu hình remote')).length > 0);
   app.quit(); assert.equal(await app.exit, 0);
@@ -941,7 +942,8 @@ test('Ctrl+P lists recently run commands first and remembers them in the configu
   await app.send('repo.info\r', frame => frame.view === 'dialog' && frame.lines.some(line => line.includes('REPO ·')));
   await app.send('\x1b[27u', frame => frame.view === 'workspace');
   const palette = await app.send('\x10', frame => frame.view === 'menu');
-  const first = palette.lines.find(line => line.includes('›'))!;
+  // Look only inside the dialog box: the dimmed page behind it has its own › cursor.
+  const box = palette.dialog!, first = palette.lines.slice(box.y, box.y + box.height).map(line => [...line].slice(box.x, box.x + box.width).join('')).find(line => line.includes('›'))!;
   assert(first.includes('↺') && first.includes('Thông tin repo'), first);
   await app.send('\x1b[27u', frame => frame.view === 'workspace');
   app.quit(); assert.equal(await app.exit, 0);

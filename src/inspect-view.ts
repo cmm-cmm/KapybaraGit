@@ -45,7 +45,7 @@ export class InspectBrowser {
 }
 export function renderInspect(browser: InspectBrowser, size: number, height: number, mouse?: MouseMap): string[] {
   const left = panelWidth(size, .4, 24), right = size - left - 1;
-  const count = Math.max(1, height - 6);
+  const count = Math.max(1, height - 5);
   const items = browser.items;
   browser.cursor = Math.max(0, Math.min(browser.cursor, items.length - 1));
   mouse?.add(0, 0, left, height, () => { browser.focus = 0; }, delta => { browser.focus = 0; browser.move(delta * 3); });
@@ -61,10 +61,10 @@ export function renderInspect(browser: InspectBrowser, size: number, height: num
   while (rows.length < count) rows.push('');
   const previewLines = browser.previewLines;
   const lines = browser.preview ? previewLines : items[browser.cursor]?.lines || [t('Chọn một mục để xem thông tin.')];
-  const preview = lines.slice(browser.offset, browser.offset + Math.max(1, height - 5)).map(line => line.startsWith('+') ? c.green(safe(line)) : line.startsWith('-') ? c.red(safe(line)) : safe(line));
-  while (preview.length < height - 5) preview.push('');
+  const preview = lines.slice(browser.offset, browser.offset + Math.max(1, height - 4)).map(line => line.startsWith('+') ? c.green(safe(line)) : line.startsWith('-') ? c.red(safe(line)) : safe(line));
+  while (preview.length < height - 4) preview.push('');
   return joinColumns([
-    panel(inspectTitles[browser.data.kind], [c.muted(browser.query ? t`Tìm: ${browser.query}` : t`${browser.data.branch} · / tìm`), ...rows, c.dim(t`${items.length}/${browser.data.items.length} mục${browser.checked.size ? t` · ${browser.checked.size} chọn` : ''}`), c.cyan(t('Enter chi tiết · r tải lại'))], left, height, browser.focus === 0),
-    panel(t('CHI TIẾT'), [c.muted(t`Đọc lúc ${formatTime(new Date(browser.data.readAt))} · Tab đổi cột`), ...preview, c.yellow(safe(browser.notice || (browser.focus ? t('Esc/chuột phải về danh sách') : t('Esc/chuột phải quay lại'))))], right, height, browser.focus === 1),
+    panel(inspectTitles[browser.data.kind], [c.muted(browser.query ? t`Tìm: ${browser.query}` : t`${browser.data.branch} · / tìm`), ...rows, c.dim(t`${items.length}/${browser.data.items.length} mục${browser.checked.size ? t` · ${browser.checked.size} chọn` : ''}`)], left, height, browser.focus === 0),
+    panel(t('CHI TIẾT'), [c.muted(t`Đọc lúc ${formatTime(new Date(browser.data.readAt))} · Tab đổi cột`), ...preview], right, height, browser.focus === 1),
   ]);
 }

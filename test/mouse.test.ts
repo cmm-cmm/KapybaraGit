@@ -152,7 +152,7 @@ test('long repository names cannot displace selection pills, status columns or p
   for (const size of [24, 35, 48]) for (const expanded of [true, false]) for (const checked of [true, false]) {
     const rows = repositoryRows('Dự án 日本語 ' + 'repository-'.repeat(12), checked, true, true, snapshot, false, {text: 'đang kiểm tra', color: color.cyan}, size, expanded);
     assert(rows.every(row => width(row) === size));
-    assert(plain(rows[0]!).startsWith(checked ? '>  ●  ● ' : '>  ○  ● '));
+    assert(plain(rows[0]!).startsWith(checked ? '›  ●  ● ' : '›  ○  ● '));
     assert(plain(rows[0]!).endsWith('3'));
     assert(!plain(rows[0]!).includes('[MOD]'));
     assert(panel('REPOS', rows, size + 4, rows.length + 3).every(row => width(row) === size + 4));
@@ -230,7 +230,8 @@ test('application settings expose worker buttons, merge targets and cache in sma
     assert.equal(rows.length, height); assert(rows.every(row => width(row) === size));
     assert(rows.some(row => plain(row).includes('release/api')));
     assert(rows.some(row => plain(row).includes('Chuột trong TUI')));
-    assert(plain(rows[height - 2]!).includes('←→ đổi'));
+    // Keys are listed once, in the footer; the panel no longer repeats them.
+    assert(!rows.some(row => plain(row).includes('1–5 màn hình')));
     const workerRow = rows.findIndex(row => plain(row).includes('Số worker'));
     const plusX = plain(rows[workerRow]!).indexOf('+');
     await map.dispatch({x: plusX, y: workerRow, scroll: 0});

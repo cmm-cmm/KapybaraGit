@@ -29,8 +29,8 @@ Sinh từ `src/actions.ts` bằng `npm run generate`. Phím trong từng cột c
 | `history.pr` | `P` | Mở trang Pull Request | graph |
 | `diff.word` | `v` | Word diff / unified diff | commit |
 | `diff.external` | `E` | Mở difftool | commit |
-| `graph.next` | `n` | Kết quả tìm tiếp theo | graph |
-| `graph.previous` | `N` | Kết quả tìm trước | graph |
+| `graph.next` | `n` | Kết quả tìm tiếp theo | graph, commit |
+| `graph.previous` | `N` | Kết quả tìm trước | graph, commit |
 | `graph.all` | `a` | Tất cả branch | graph |
 | `graph.mode` | `v` | Đổi loại L/R/tất cả | graph |
 | `graph.search` | `/` | Tìm trong cột | graph |
@@ -109,6 +109,7 @@ Sinh từ `src/actions.ts` bằng `npm run generate`. Phím trong từng cột c
 | `repo.allLogs` | `l` | Tất cả log | workspace |
 | `repo.workers` | `w` | Worker và hàng đợi | workspace |
 | `worker.details` | `Enter` | Chi tiết tác vụ | workers |
+| `logs.details` | `Enter` | Chi tiết log | logs |
 | `logs.repo` | `r` | Đổi phạm vi repo | logs |
 | `logs.level` | `v` | Đổi mức log | logs |
 | `logs.errors` | `e` | Chỉ lỗi / mọi mức | logs |
@@ -116,6 +117,7 @@ Sinh từ `src/actions.ts` bằng `npm run generate`. Phím trong từng cột c
 | `logs.live` | `f` | Live / tạm dừng | logs |
 | `logs.search` | `/` | Tìm log | logs |
 | `logs.storage` | `p` | Thông tin lưu log | logs |
+| `diff.open` | `Enter` | Mở diff của file | commit |
 | `diff.search` | `/` | Tìm file/nội dung diff | commit |
 | `diff.info` | `i` | Chi tiết commit | commit |
 | `view.refresh` | `r` | Tải lại | workspace, graph, commit, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |

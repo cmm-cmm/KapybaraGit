@@ -102,7 +102,8 @@ test('Branch keeps rows still within the viewport and mouse selection follows ed
   const first = renderGraph(browser, 108, 14, 'repo').map(plain);
   browser.move(4); const moved = renderGraph(browser, 108, 14, 'repo').map(plain);
   assert(first[3]!.includes('Tất cả branch')); assert(moved[3]!.includes('Tất cả branch'));
-  browser.move(4); const mouse = new MouseMap(async () => {});
+  // The branch list gained the row that used to repeat footer keys, so it scrolls one move later.
+  browser.move(5); const mouse = new MouseMap(async () => {});
   const scrolled = renderGraph(browser, 108, 14, 'repo', mouse).map(plain);
   assert(scrolled[3]!.includes('topic-00')); assert(scrolled[10]!.includes('topic-07'));
   await mouse.dispatch({x: 5, y: 3, scroll: 0});

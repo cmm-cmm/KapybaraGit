@@ -65,7 +65,7 @@ export function repositoryState(snapshot: RepositoryIndicator | undefined, error
 }
 export function repositoryRows(name: string, checked: boolean, cursor: boolean, active: boolean, snapshot: RepoStatus | undefined, error: boolean, connection: {text: string; color: (s: string) => string}, size: number, expanded: boolean, cached = false): string[] {
   const {tint, count} = repositoryState(snapshot, error, cached);
-  const prefix = `${cursor ? '>' : ' '} ${selectionIndicator(checked)} ${tint('●')} `;
+  const prefix = `${cursor ? '›' : ' '} ${selectionIndicator(checked)} ${tint('●')} `;
   const line = prefix + align(safe(name), tint(count), size - width(prefix));
   const result = [active ? surface(line, 24) : line];
   if (expanded) {
@@ -84,15 +84,17 @@ export function branchLabel(name: string, branch: Pick<Branch, 'current' | 'ahea
 export function branchRow(branch: Branch, checked: boolean, cursor: boolean, active: boolean, size: number, protectedBranches: readonly string[] = [], dirty = 0): string {
   const protectedBranch = isProtectedBranch(branch.name, protectedBranches);
   const indicator = protectedBranch ? surface(c.yellow(' ○ '), 238) : selectionIndicator(checked);
-  const prefix = `${cursor ? '>' : ' '} ${indicator} ${branch.current ? c.cyan('*') : ' '} `;
+  const prefix = `${cursor ? '›' : ' '} ${indicator} ${branch.current ? c.cyan('*') : ' '} `;
   const status = branch.upstream ? `${c.green('↑' + branch.ahead)} ${c.yellow('↓' + branch.behind)}` : c.dim('local');
   const row = prefix + align(branchLabel(branch.name, branch, dirty, protectedBranch), status, size - width(prefix));
   return active ? surface(row, 24) : row;
 }
 
-export function header(size: number, compact: boolean, state: {page: Page; repos: number; clean: number; online: number; checked: number; target: string; workers: number; active: number; queued: number}, mouse?: MouseMap): string[] {
+export function header(size: number, compact: boolean, state: {page: Page; repos: number; clean: number; online: number; checked: number; target: string; workers: number; active: number; queued: number; crumbs?: readonly string[]}, mouse?: MouseMap): string[] {
   const name = c.bold(`${c.cyan('Ka')}${c.blue('py')}${c.violet('ba')}${c.red('ra')} ${c.yellow('Git')}`);
-  const brand = ` ${name} ${c.dim('v' + appVersion)}  ${c.dim('/')}  ${c.muted('GIT WORKSPACE')}`;
+  // Breadcrumb: where you are (page › repo › item), the same shape on every screen.
+  const crumbs = state.crumbs?.length ? state.crumbs.map((crumb, index, all) => index === all.length - 1 ? c.bold(safe(crumb)) : c.muted(safe(crumb))).join(c.dim(' › ')) : c.muted('GIT WORKSPACE');
+  const brand = ` ${name} ${c.dim('v' + appVersion)}  ${c.dim('/')}  ${crumbs}`;
   const line = align(brand, `${c.violet('↳ ' + safe(state.target))}  ${c.green('●')} ${c.muted('LOCAL')}`, size);
   const tabs: [Page, string, string][] = [['workspace', '1', 'Workspace'], ['graph', '2', 'Branch'], ['logs', '3', 'Logs'], ['workers', '4', 'Workers'], ['settings', '5', 'Settings']];
   let tabX = 0;
@@ -127,7 +129,7 @@ export function activity(entries: LogEntry[], size: number, height: number, labe
     return `${c.dim(time)}  ${severity(icon)} ${c.muted(fit(repo, Math.min(16, Math.floor(size / 5))))} ${safe(entry.message)}`;
   });
   if (!rows.length) rows.push(c.muted(t('Chưa có tác vụ. Nhấn a để thêm repo đầu tiên.')));
-  return panel(error ? t('ACTIVITY · LỖI GHI LOG') : t('ACTIVITY · l xem lịch sử · LƯU TỰ ĐỘNG'), rows, size, height);
+  return panel(error ? t('ACTIVITY · LỖI GHI LOG') : 'ACTIVITY', rows, size, height);
 }
 
 export function workerView(workers: WorkerStatus[], jobs: Job[], size: number, height: number, offset: number, label: (root: string) => string, mouse?: MouseMap, cursor = 0, select?: (index: number) => void): string[] {
@@ -142,7 +144,7 @@ export function workerView(workers: WorkerStatus[], jobs: Job[], size: number, h
   })) : [];
   const list = jobs.slice().reverse();
   const tableHeight = height - summaryHeight;
-  const count = Math.max(1, tableHeight - 5);
+  const count = Math.max(1, tableHeight - 4);
   const rows = list.slice(Math.max(0, offset), Math.max(0, offset) + count).map((j, row) => {
     const index = Math.max(0, offset) + row;
     mouse?.add(2, summaryHeight + 3 + row, size - 4, 1, async event => { select?.(index); if (event.double && index === cursor) await mouse.key('Enter'); });
@@ -153,8 +155,8 @@ export function workerView(workers: WorkerStatus[], jobs: Job[], size: number, h
   });
   if (!rows.length) rows.push('', c.muted(t('  Hàng đợi trống. m để merge một repo, B để merge tất cả.')));
   while (rows.length < count) rows.push('');
-  return [...cards, ...panel(t('JOB QUEUE · tác vụ mới nhất trước'), [c.muted(t`${jobs.filter(j => j.status === 'running').length} đang chạy · ${jobs.filter(j => j.status === 'queued').length} đang chờ · worker trong phiên TUI`),
-    ...rows, c.dim(t('↑↓ chọn · Enter chi tiết · 1–5 chọn màn hình'))], size, tableHeight, true)];
+  return [...cards, ...panel('JOB QUEUE', [c.muted(t`${jobs.filter(j => j.status === 'running').length} đang chạy · ${jobs.filter(j => j.status === 'queued').length} đang chờ · worker trong phiên TUI`),
+    ...rows], size, tableHeight, true)];
 }
 
 export function actionMenu(title: string, items: {label: string}[], cursor: number, size: number, height: number, mouse?: MouseMap, activate?: (index: number) => Promise<void>): string[] {

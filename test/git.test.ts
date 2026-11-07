@@ -303,7 +303,9 @@ test('paths with spaces, config persistence, bounded directory scan and terminal
   const {root, local} = await fixture(t);
   const group = path.join(root, 'group with spaces'); await mkdir(group);
   const clone = path.join(group, 'repo with spaces'); await git(root, ['clone', local, clone]);
-  assert.equal(await repository(clone), clone);
+  // repository() returns the canonical long path; tmpdir() may be an 8.3 name on Windows.
+  assert.equal(await canonicalPath(await repository(clone)), await canonicalPath(clone));
+  assert(await samePath(await repository(clone), clone));
   const file = path.join(root, 'config', 'config.json');
   assert.deepEqual(await loadConfig(file), {version: 1, repos: [], target: 'dev'});
   await saveConfig({version: 1, repos: [clone], target: 'develop'}, file);

@@ -28,10 +28,12 @@ test('Inspect and Commit file lists keep rows stable and mouse indices correct a
     const render = () => browser instanceof InspectBrowser ? renderInspect(browser, 108, 14, mouse) : renderCommit(browser, 108, 14, mouse);
     assert(plain(render()[3]!).includes('file-00.ts'));
     browser.move(4); assert(plain(render()[3]!).includes('file-00.ts'));
-    browser.move(4); assert(plain(render()[3]!).includes('file-01.ts'));
+    browser.move(6);
+    const top = Number(/file-(\d\d)/.exec(plain(render()[3]!))?.[1]);
+    assert(top >= 1, 'list scrolled at its bottom edge');
     await mouse.dispatch({x: 15, y: 3, scroll: 0});
-    if (browser instanceof InspectBrowser) { assert.equal(browser.selected?.id, 'file-01.ts'); browser.query = 'doi ten 29'; browser.cursor = 0; }
-    else { assert.equal(browser.selectedFile?.index, 1); browser.fileQuery = 'file-29'; browser.fileCursor = 0; }
+    if (browser instanceof InspectBrowser) { assert.equal(browser.selected?.id, `file-${String(top).padStart(2, '0')}.ts`); browser.query = 'doi ten 29'; browser.cursor = 0; }
+    else { assert.equal(browser.selectedFile?.index, top); browser.fileQuery = 'file-29'; browser.fileCursor = 0; }
     assert(render().some(line => plain(line).includes('file-29.ts')));
     assert.deepEqual(keys, browser instanceof InspectBrowser ? [] : ['Enter']);
   }

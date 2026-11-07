@@ -96,7 +96,7 @@ for (let i = 0; i < argv.length; i++) {
 }
 
 type MenuItem = {label: string; key?: string; action?: () => void | Promise<void>};
-type Modal = {title: string; lines: string[]; offset: number; cursor?: number; jobId?: string; action?: () => Promise<void>; confirm?: boolean; kind?: 'logs' | 'workers' | 'graph' | 'commit' | 'settings' | 'menu' | 'inspect'; browser?: InspectBrowser; menu?: MenuItem[]; parent?: Modal; query?: string; repoPicker?: boolean; commandContext?: ActionContext; backToLogs?: boolean; backToGraph?: boolean; backToCommit?: boolean; backToSettings?: boolean};
+type Modal = {title: string; lines: string[]; offset: number; cursor?: number; jobId?: string; action?: () => Promise<void>; confirm?: boolean; kind?: 'logs' | 'workers' | 'graph' | 'commit' | 'settings' | 'menu' | 'inspect'; browser?: InspectBrowser; menu?: MenuItem[]; parent?: Modal; query?: string; repoPicker?: boolean; commandContext?: ActionContext; backToLogs?: boolean; primary?: string; danger?: boolean; done?: string; backToGraph?: boolean; backToCommit?: boolean; backToSettings?: boolean};
 type Prompt = {kind: 'add' | 'scan' | 'target' | 'repo-target' | 'worker-count' | 'protected-branches' | 'name' | 'notes' | 'search' | 'graph-search' | 'diff-search' | 'identity' | 'tag-name' | 'tag-message' | 'branch-name' | 'branch-rename' | 'history-path' | 'inspect-search' | 'repo-search' | 'tool-value'; label: string; value: string; cursor?: number; error?: string; root?: string; sha?: string; draftName?: string; scope?: IdentityScope; identityKey?: IdentityKey; origin?: number; accept?: (value: string) => void | Promise<void>};
 let config: Config;
 try { config = await loadConfig(file); }
@@ -135,7 +135,9 @@ let driverInputRevision = 0, previousDriverInputRevision = -1;
 let metadataPending = 0;
 let externalActive = false;
 let ignoredKey = '';
-let notice = ''; // One-shot status-line message, cleared by the next key.
+type NoticeLevel = 'info' | 'success' | 'error';
+// One-shot status-line message, cleared by the next key. Every screen reports feedback here.
+let notice = '', noticeLevel: NoticeLevel = 'info';
 type RepoFilter = 'all' | 'attention' | 'changes' | 'errors';
 const repoFilters: readonly RepoFilter[] = ['all', 'attention', 'changes', 'errors'];
 let repoFilter: RepoFilter = 'all';
@@ -268,7 +270,20 @@ function cycleRepoFilter() {
   repoFilter = repoFilters[(repoFilters.indexOf(repoFilter) + 1) % repoFilters.length]!;
   const shown = visibleRepos();
   if (shown.length && !shown.includes(repoCursor)) { repoCursor = shown[0]!; branchCursor = 0; }
-  notice = t`Bộ lọc repo: ${repoFilterLabel()} · ${shown.length}/${config.repos.length} repo`;
+  notify(t`Bộ lọc repo: ${repoFilterLabel()} · ${shown.length}/${config.repos.length} repo`);
+}
+function notify(text: string, level: NoticeLevel = 'info') { notice = text; noticeLevel = level; render(); }
+/** The page's own browser notice (graph, commit, settings, inspector) shares the status line. */
+function viewNotice(view: Modal | undefined): string {
+  const kind = view?.kind;
+  return (kind === 'graph' ? graphBrowser?.notice : kind === 'commit' ? commitBrowser?.notice : kind === 'settings' ? settingsBrowser?.notice : kind === 'inspect' ? inspectBrowser?.notice : '') || '';
+}
+function clearViewNotice(view: Modal | undefined) {
+  const kind = view?.kind;
+  if (kind === 'graph' && graphBrowser) graphBrowser.notice = '';
+  else if (kind === 'commit' && commitBrowser) commitBrowser.notice = '';
+  else if (kind === 'settings' && settingsBrowser) settingsBrowser.notice = '';
+  else if (kind === 'inspect' && inspectBrowser) inspectBrowser.notice = '';
 }
 function moveRepoCursor(index: number) {
   // Search and attention jumps may land on a repo the filter hides: show everything again.
@@ -299,7 +314,7 @@ function jumpToAttention(delta: 1 | -1) {
     const index = ((repoCursor + delta * step) % count + count) % count;
     if (needsAttention(config.repos[index]!)) { moveRepoCursor(index); notice = ''; return; }
   }
-  notice = t('Không có repo nào cần chú ý: tất cả sạch, đồng bộ và online.');
+  notify(t('Không có repo nào cần chú ý: tất cả sạch, đồng bộ và online.'), 'success');
 }
 function details(root: string) {
   const info = repoInfo(config, root), s = snapshots.get(root);
@@ -388,9 +403,9 @@ function deleteGraphBranch() {
     if (reason) { browser.notice = reason; return; }
     if (isProtectedBranch(branch.name, config.protectedBranches)) { browser.notice = t`${branch.name} là nhánh được bảo vệ, không được xóa.`; return; }
     if (branch.current) { browser.notice = t('Không xóa branch đang checkout. Chọn branch local khác.'); return; }
-    modal = {title: t('XÓA BRANCH LOCAL · xác nhận'), offset: 0, backToGraph: true, confirm: true,
+    modal = {title: t('XÓA BRANCH LOCAL'), offset: 0, backToGraph: true, confirm: true, primary: t('Xóa'), danger: true, done: t`Đã xóa branch local ${branch.name}`,
       lines: [`Repo: ${label(browser.data.root)}`, `Branch: ${branch.name}`, `Commit: ${branch.sha}`, '',
-        t('Chỉ xóa branch local; nhánh remote được giữ nguyên.'), t('Git sẽ từ chối nếu branch chưa merge đầy đủ hoặc đang dùng ở worktree khác.'), t('Nhấn y để xóa, Esc/chuột phải để hủy.')],
+        t('Chỉ xóa branch local; nhánh remote được giữ nguyên.'), t('Git sẽ từ chối nếu branch chưa merge đầy đủ hoặc đang dùng ở worktree khác.')],
       action: () => applyGraphBranch({kind: 'branchDelete', root: browser.data.root, branch})};
   };
   const branch = browser.selectedBranch.branch;
@@ -441,8 +456,8 @@ function chooseGraphTag(action: 'delete' | 'push') {
   const select = async (tag: GraphTag) => {
     const root = browser.data.root, revision = viewRevision;
     if (action === 'delete') {
-      modal = {title: t('XÓA TAG LOCAL · xác nhận'), offset: 0, backToGraph: true, confirm: true,
-        lines: [`Repo: ${label(root)}`, `Tag: ${tag.name}`, `Commit: ${tag.sha}`, '', t('Chỉ xóa tag local. Tag trên remote được giữ nguyên.'), t('Nhấn y để xóa, Esc/chuột phải để hủy.')],
+      modal = {title: t('XÓA TAG LOCAL'), offset: 0, backToGraph: true, confirm: true, primary: t('Xóa'), danger: true, done: t`Đã xóa tag local ${tag.name}`,
+        lines: [`Repo: ${label(root)}`, `Tag: ${tag.name}`, `Commit: ${tag.sha}`, '', t('Chỉ xóa tag local. Tag trên remote được giữ nguyên.')],
         action: () => applyGraphTag('tagDelete', {root, tag})};
       return;
     }
@@ -455,9 +470,9 @@ function chooseGraphTag(action: 'delete' | 'push') {
       }
       modal = {title: t`PUSH ${tag.name} · chọn remote`, lines: [], offset: 0, kind: 'menu', backToGraph: true,
         menu: remotes.map(remote => ({label: remote.name, action: () => {
-          modal = {title: t('PUSH TAG · xác nhận'), offset: 0, backToGraph: true, confirm: true,
+          modal = {title: 'PUSH TAG', offset: 0, backToGraph: true, confirm: true, primary: 'Push', done: t`Đã push tag ${tag.name} → ${remote.name}`,
             lines: [`Repo: ${label(root)}`, `Tag: ${tag.name}`, `Commit: ${tag.sha}`, `Remote: ${remote.name}`, ...remote.urls.map(url => t`Đích push: ${url}`), '',
-              t('Chỉ gửi tag này. Không force, không push branch hoặc các tag khác.'), t('Nhấn y để push, Esc/chuột phải để hủy.')],
+              t('Chỉ gửi tag này. Không force, không push branch hoặc các tag khác.')],
             action: () => applyGraphTag('tagPush', {root, tag, remote: remote.name})};
         }}))};
     }, 'graph', false);
@@ -512,9 +527,10 @@ async function openInspect(view: InspectKind, root = graphBrowser?.data.root || 
 }
 function askValue(label: string, value: string, accept: (value: string) => void | Promise<void>) { prompt = {kind: 'tool-value', label, value, accept}; }
 function childMenu(title: string, menu: MenuItem[]) { modal = {title, lines: [], offset: 0, kind: 'menu', parent: modal, menu}; }
-function confirmAction(title: string, lines: string[], action: () => Promise<void>, destination: Modal | null | undefined = modal) {
+/** Every write goes through one shape: preview lines, an explicit primary button, then the action. */
+function confirmAction(title: string, lines: string[], action: () => Promise<void>, destination: Modal | null | undefined = modal, options: {primary?: string; danger?: boolean; done?: string} = {}) {
   const parent = modal;
-  modal = {title, lines: [...lines, '', uiText('confirm')], offset: 0, parent, confirm: true, action: async () => { const revision = viewRevision; await action(); if (revision === viewRevision) modal = destination ?? undefined; }};
+  modal = {title, lines, offset: 0, parent, confirm: true, ...options, action: async () => { const revision = viewRevision; await action(); if (revision === viewRevision) modal = destination ?? undefined; }};
 }
 async function previewOperation(operation: GitOperation, root: string) {
   const parent = modal, revision = viewRevision;
@@ -635,6 +651,28 @@ function advancedSettings() {
     {label: t`Wrap diff: ${config.wrapDiff ? t('BẬT') : t('TẮT')}`, action: async () => { await persist(current => ({...current, wrapDiff: !current.wrapDiff})); setRendering(config); }},
   ];
   childMenu(t('SETTINGS · giao diện / làm mới nền'), [...items, ...extra]);
+}
+const pageNames: Record<ReturnType<typeof mainPageFor>, string> = {workspace: 'Workspace', graph: 'Branch', logs: 'Logs', workers: 'Workers', settings: 'Settings'};
+/** Page › repo › item, built the same way for every screen so the header always says where you are. */
+function breadcrumb(view: Modal | undefined, page: ReturnType<typeof mainPageFor>): string[] {
+  const crumbs = [pageNames[page]];
+  const repo = (root?: string) => { if (root && config.repos.includes(root)) crumbs.push(label(root)); };
+  if (!view) { repo(current()); if (repoFilter !== 'all') crumbs.push(repoFilterLabel()); }
+  else if (view.kind === 'graph' && graphBrowser) {
+    repo(graphBrowser.data.root);
+    const ref = graphBrowser.data.ref;
+    if (ref) crumbs.push(graphBrowser.data.branches.find(branch => branch.ref === ref)?.name || ref);
+    if (graphBrowser.data.filePath) crumbs.push(graphBrowser.data.filePath);
+  } else if (view.kind === 'commit' && commitBrowser) { repo(commitBrowser.data.root); crumbs.push(comparison ? t('so sánh A → B') : commitBrowser.data.shortSha); }
+  else if (view.kind === 'inspect' && inspectBrowser) { repo(inspectBrowser.data.root); crumbs.push(inspectTitles[inspectBrowser.data.kind]); }
+  else if (view.kind === 'logs') crumbs.push(logBrowser.filter.repo ? label(logBrowser.filter.repo) : t('tất cả repo'));
+  else if (view.kind === 'settings' && settingsBrowser) crumbs.push(settingsBrowser.section === 'app' ? t('Ứng dụng') : 'Git identity');
+  return crumbs;
+}
+/** Settings → Git identity keys; they are local to that section, so they stay out of the action registry. */
+function identityButtons(scope: IdentityScope): {key: string; label: string}[] {
+  return [{key: 'g', label: 'Global'}, {key: 'l', label: 'Local'}, {key: 'n', label: 'user.name'}, {key: 'e', label: 'user.email'},
+    ...(scope === 'local' ? [{key: 'u', label: t('Dùng kế thừa')}] : []), {key: 'i', label: t('Nguồn cấu hình')}, {key: 'r', label: t('Tải lại')}, {key: 'o', label: t('Ứng dụng')}];
 }
 /** Mirrors the saved application settings into the Settings page. */
 function configureSettings() {
@@ -833,9 +871,9 @@ async function offerPushMergedTargets(merged: Payloads['merge']['plans'], revisi
     return;
   }
   if (revision !== viewRevision) return;
-  modal = {title: t('MERGE ALL HOÀN TẤT · PUSH NHÁNH ĐÍCH?'), confirm: true, offset: 0,
+  modal = {title: t('MERGE ALL HOÀN TẤT · PUSH NHÁNH ĐÍCH?'), confirm: true, offset: 0, primary: 'Push',
     lines: [t('Merge all đã thành công. Bạn có muốn push các nhánh đích vừa merge?'), ...transfers.flatMap(plan => ['', ...plan.lines]), '',
-      t('Chỉ gửi những nhánh đích này; không force, không push tag hoặc main/master.'), t('Push tuần tự; nếu một repo lỗi thì dừng. Repo đã push thành công giữ kết quả.'), t('y xác nhận push · Esc / chuột phải giữ local và bỏ qua')],
+      t('Chỉ gửi những nhánh đích này; không force, không push tag hoặc main/master.'), t('Push tuần tự; nếu một repo lỗi thì dừng. Repo đã push thành công giữ kết quả.'), t('Hủy: giữ các merge ở local và bỏ qua push.')],
     action: async () => {
       const revision = viewRevision, pushed: string[] = [];
       try {
@@ -885,8 +923,8 @@ async function prepare(roots: string[], mergeAll = false) {
     t('Thứ tự: tên nhánh tăng dần. Số commit có thể chồng lặp giữa các nhánh.'),
     t('Mỗi repo sẽ chuyển sang nhánh đích hiển thị ở trên và giữ tại đó.'),
     t('Xung đột sẽ dừng cả batch. Các merge đã thành công vẫn được giữ.'),
-    t('Không push. Nhấn y để merge, Esc để quay lại.')];
-  modal = {title: `MERGE ${plans.length} REPO → ${[...new Set(plans.map(plan => plan.target))].join(', ')}`, lines, offset: 0, confirm: true,
+    t('Không push.')];
+  modal = {title: `MERGE ${plans.length} REPO → ${[...new Set(plans.map(plan => plan.target))].join(', ')}`, lines, offset: 0, confirm: true, primary: 'Merge',
     action: async () => {
       const revision = viewRevision;
       await work('merge', {plans, protectedBranches: config.protectedBranches}); await metadataQueue;
@@ -942,7 +980,7 @@ function dialogModel(): DialogModel {
   if (value.kind === 'menu') value.offset = Math.max(0, Math.min(value.offset, (value.menu?.length || 1) - 1));
   return {kind: value.kind === 'menu' ? 'menu' : value.confirm ? 'confirm' : 'message', title: value.title, subtitle,
     lines: value.lines, items: value.menu, selected: value.offset, offset: dialogOffset, query: value.commandContext || value.repoPicker ? value.query || '' : undefined,
-    focus: dialogFocus, primary: value.confirm ? /push/i.test(value.title) ? 'Push' : /pull/i.test(value.title) ? 'Pull' : /merge/i.test(value.title) ? 'Merge' : undefined : undefined, danger: /(?:xóa|drop|hủy workflow|abort|delete|remove|cancel workflow)/i.test(value.title)};
+    focus: dialogFocus, primary: value.confirm ? value.primary ?? (/push/i.test(value.title) ? 'Push' : /pull/i.test(value.title) ? 'Pull' : /merge/i.test(value.title) ? 'Merge' : undefined) : undefined, danger: value.danger ?? /(?:xóa|drop|hủy workflow|abort|delete|remove|cancel workflow)/i.test(value.title)};
 }
 async function activateDialog(primary: boolean) {
   if (busy) return;
@@ -1008,7 +1046,7 @@ function renderNow() {
     const compact = !!inspecting || !!view || rows < 40 || cols < 90;
     const activityHeight = !view && rows >= 30 ? rows >= 40 ? 8 : 6 : 0;
     const availableActions = contextActions(actionState().context);
-    const actions = [...(view?.kind === 'inspect' && inspectBrowser ? inspectButtons(inspectBrowser.data.kind) : []), ...(view?.kind === 'workers' ? actionButtons('workers') : []), ...(view?.kind === 'settings' && settingsBrowser?.section === 'app' ? actionButtons('settings') : []), ...footerActions(!!view, view?.kind === 'graph', graphBrowser?.focus), ...(!view && pane !== 0 ? [{key: 'Esc', label: t('danh sách repo')}] : [])]
+    const actions = [...(view?.kind === 'inspect' && inspectBrowser ? inspectButtons(inspectBrowser.data.kind) : []), ...(view?.kind === 'workers' ? actionButtons('workers') : []), ...(view?.kind === 'logs' ? actionButtons('logs') : []), ...(view?.kind === 'commit' && commitBrowser ? actionButtons('commit', commitBrowser.focus) : []), ...(view?.kind === 'settings' && settingsBrowser?.section === 'app' ? actionButtons('settings') : []), ...(view?.kind === 'settings' && settingsBrowser?.section === 'git' ? identityButtons(settingsBrowser.scope) : []), ...footerActions(!!view, view?.kind === 'graph', graphBrowser?.focus), ...(!view && pane !== 0 ? [{key: 'Esc', label: t('danh sách repo')}] : [])]
       .filter(button => button.key !== 'Space' || !view && pane !== 2 || view?.kind === 'inspect' && ['working', 'conflicts'].includes(inspectBrowser?.data.kind || ''))
       .filter(button => button.key !== 'Tab' || !view || ['graph', 'commit', 'inspect'].includes(view.kind || '') || view.kind === 'settings' && settingsBrowser?.section === 'git')
       .filter(button => button.key !== 'Esc' || !view && pane !== 0 || view?.kind === 'commit' || view?.kind === 'inspect' || view?.kind === 'graph' && graphBrowser?.focus === 1)
@@ -1024,7 +1062,7 @@ function renderNow() {
     const activeJobs = pool.jobs.filter(j => j.status === 'running').length;
     const queuedJobs = pool.jobs.filter(j => j.status === 'queued').length;
     const head = header(size, compact, {page, repos: config.repos.length, clean: healthy, online, checked: checked.size, target: targetFor(),
-      workers: pool.workers.filter(w => w.status !== 'failed' && w.status !== 'stopped').length, active: activeJobs, queued: queuedJobs}, mouseMap);
+      workers: pool.workers.filter(w => w.status !== 'failed' && w.status !== 'stopped').length, active: activeJobs, queued: queuedJobs, crumbs: breadcrumb(view, page)}, mouseMap);
     const contentHeight = rows - activityHeight - head.length - menuHeight - 2;
     const leftSize = panelWidth(size, .37, 28), rightSize = size - leftSize - 1;
     const showDetails = contentHeight >= 15;
@@ -1096,17 +1134,17 @@ function renderNow() {
         const link = info ? connection(root!, runningChecks) : undefined;
         const infoLines = info ? [align(c.bold(label(root!)), link!.color('● ' + link!.text), rightSize - 4), c.dim(shortPath(root!, rightSize - 4)), safe(info.notes || t('e: thêm tên và ghi chú cho repo')),
           `${c.muted('Sync')} ${ago(info.lastSyncAt)}   ${c.muted('Merge')} ${ago(info.lastMergeAt)}`] : [t('Thêm repo để bắt đầu'), t('Danh sách và log được tự động lưu.'), '', t('a thêm repo · s quét thư mục')];
-        const overview = panel(t('REPO OVERVIEW · Enter chi tiết'), infoLines, rightSize, showDetails ? 7 : contentHeight, pane === 2);
+        const overview = panel('REPO OVERVIEW', infoLines, rightSize, showDetails ? 7 : contentHeight, pane === 2);
         right = showDetails ? stackPanels([overview, right], pane !== 0) : overview;
       }
       body = left.map((line, i) => `${line} ${right[i]}`);
     }
     if (view) {
       if (view.kind === 'logs') {
-        visibleLogRows = Math.max(1, contentHeight - 8);
+        visibleLogRows = Math.max(1, contentHeight - 6);
         body = renderLogs(logBrowser, size, contentHeight, label, bodyMouse);
       } else if (view.kind === 'workers') {
-        const count = Math.max(1, contentHeight - (contentHeight >= 15 ? 6 : 0) - 5);
+        const count = Math.max(1, contentHeight - (contentHeight >= 15 ? 6 : 0) - 4);
         const jobs = pool.jobs.toReversed(), index = view.jobId ? jobs.findIndex(job => job.id === view.jobId) : view.cursor || 0;
         view.cursor = Math.max(0, Math.min(jobs.length - 1, index)); view.jobId = jobs[view.cursor]?.id;
         if (view.cursor < view.offset) view.offset = view.cursor;
@@ -1128,11 +1166,12 @@ function renderNow() {
     const activityRows = activityHeight ? activity(journal.entries, size, activityHeight, label, journal.error) : [];
     mouseMap.add(0, head.length + body.length, size, activityRows.length, () => pressKey('3'));
     const footerY = head.length + body.length + activityRows.length;
+    const shownNotice = notice || viewNotice(view), shownLevel: NoticeLevel = notice ? noticeLevel : 'info';
     const statusRoot = view === undefined ? current() : graphBrowser && (view.kind === 'graph' || view.kind === 'commit') ? graphBrowser.data.root : current();
     const statusSnapshot = statusRoot ? snapshots.get(statusRoot) : undefined;
     const latest = activityRows.length || view?.kind === 'logs' ? undefined : journal.entries.at(-1);
     const statusLine = busy || shuttingDown ? c.yellow(t`${['◐', '◓', '◑', '◒'][frame % 4]} ${busy || t('Đang dừng worker và lưu log…')}${quitPending ? t(' · sẽ thoát sau tác vụ') : ''}${ignoredKey ? t` · đang bận, chưa nhận phím ${ignoredKey}` : ''}`)
-        : notice ? c.cyan(`› ${notice}`) : t`${c.green(uiText('ready'))}  ${statusRoot ? `${c.bold(label(statusRoot))}${statusSnapshot ? c.muted(` · ${safe(statusSnapshot.branch)}`) : ''}` : c.muted(t('Nhấn a để thêm repo đầu tiên'))}${latest ? `  ${c.dim('│')} ${(latest.level === 'error' ? c.red : latest.level === 'success' ? c.green : c.muted)(`${formatTime(new Date(latest.timestamp))} ${latest.repo ? label(latest.repo) + ': ' : ''}${safe(latest.message)}`)}` : ''}`;
+        : shownNotice ? ({success: c.green, error: c.red, info: c.cyan} as const)[shownLevel](`${{success: '✓', error: '!', info: '›'}[shownLevel]} ${safe(shownNotice)}`) : t`${c.green(uiText('ready'))}  ${statusRoot ? `${c.bold(label(statusRoot))}${statusSnapshot ? c.muted(` · ${safe(statusSnapshot.branch)}`) : ''}` : c.muted(t('Nhấn a để thêm repo đầu tiên'))}${latest ? `  ${c.dim('│')} ${(latest.level === 'error' ? c.red : latest.level === 'success' ? c.green : c.muted)(`${formatTime(new Date(latest.timestamp))} ${latest.repo ? label(latest.repo) + ': ' : ''}${safe(latest.message)}`)}` : ''}`;
     mouseMap.add(0, footerY, size, latest ? 1 : 0, () => pressKey('3'));
     const buttons = flowButtons(actions, size, mouseMap.at(0, footerY + 1));
     while (buttons.length < menuHeight) buttons.push('');
@@ -1314,7 +1353,7 @@ async function input(str: string | undefined, key: Key, canonical = false, fromD
         if (p.kind === 'branch-rename') {
           const root = p.root!, name = p.value.trim(), branch = {name: p.draftName!, sha: p.sha!}, parent = modal;
           if (!name) throw new Error(t('Vui lòng nhập tên branch.'));
-          modal = {title: t('ĐỔI TÊN BRANCH LOCAL · xác nhận'), lines: [`Repo: ${label(root)}`, `${branch.name} → ${name}`, `SHA: ${branch.sha}`, t('Chỉ đổi tên local; không đổi branch remote.'), t('y xác nhận · Esc hủy')], offset: 0, confirm: true, parent, backToGraph: true,
+          modal = {title: t('ĐỔI TÊN BRANCH LOCAL'), primary: t('Đổi tên'), done: t`Đã đổi tên branch ${branch.name} → ${name}`, lines: [`Repo: ${label(root)}`, `${branch.name} → ${name}`, `SHA: ${branch.sha}`, t('Chỉ đổi tên local; không đổi branch remote.')], offset: 0, confirm: true, parent, backToGraph: true,
             action: async () => {
               await work('branchRename', {root, branch, name, protectedBranches: config.protectedBranches});
               if (graphBrowser) {
@@ -1329,9 +1368,9 @@ async function input(str: string | undefined, key: Key, canonical = false, fromD
         if (p.kind === 'branch-name') {
           const root = p.root!, name = p.value.trim(), sha = p.sha!, parent = modal;
           if (!name) throw new Error(t('Vui lòng nhập tên branch mới, ví dụ feature/login.'));
-          modal = {title: t('TẠO BRANCH LOCAL · xác nhận'), offset: 0, backToGraph: parent?.kind === 'graph', parent, confirm: true,
+          modal = {title: t('TẠO BRANCH LOCAL'), offset: 0, backToGraph: parent?.kind === 'graph', parent, confirm: true, primary: t('Tạo'), done: t`Đã tạo branch local ${name}`,
             lines: [`Repo: ${label(root)}`, `Branch: ${name}`, t`Commit gốc: ${sha}`, '',
-              t('Tạo branch local tại commit này; giữ nguyên branch đang checkout và working tree.'), t('Nhấn y để tạo, Esc/chuột phải để hủy.')],
+              t('Tạo branch local tại commit này; giữ nguyên branch đang checkout và working tree.')],
             action: async () => {
               if (parent?.kind === 'inspect') {
                 const revision = viewRevision;
@@ -1349,9 +1388,9 @@ async function input(str: string | undefined, key: Key, canonical = false, fromD
         }
         if (p.kind === 'tag-message') {
           const root = p.root!, name = p.draftName!, sha = p.sha!, annotation = p.value.trim();
-          modal = {title: t('TẠO TAG · xác nhận'), offset: 0, backToGraph: true, confirm: true,
+          modal = {title: t('TẠO TAG'), offset: 0, backToGraph: true, confirm: true, primary: t('Tạo'), done: t`Đã tạo tag ${name}`,
             lines: [`Repo: ${label(root)}`, `Tag: ${name}`, `Commit: ${sha}`, t`Loại: ${annotation ? t('Annotated (có chú thích)') : 'Lightweight'}`,
-              ...(annotation ? [t`Chú thích: ${annotation}`] : []), '', t('Tạo tại commit đã chọn, chưa push lên remote.'), t('Nhấn y để tạo, Esc/chuột phải để hủy.')],
+              ...(annotation ? [t`Chú thích: ${annotation}`] : []), '', t('Tạo tại commit đã chọn, chưa push lên remote.')],
             action: () => applyGraphTag('tagCreate', {root, name, sha, message: annotation})};
           render(); return;
         }
@@ -1566,8 +1605,8 @@ async function input(str: string | undefined, key: Key, canonical = false, fromD
       else if (str === 'r') await openSettings();
       else if (str === 'u' && browser.scope === 'local' && browser.data.root) {
         const root = browser.data.root;
-        modal = {title: t('Dùng danh tính Git kế thừa?'), lines: [root, '', t('Xóa user.name và user.email trực tiếp trong cấu hình local của repo.'),
-          t('Git sẽ dùng cấu hình còn lại (global/system/include).'), t('Nhấn y để thực hiện, Esc quay lại Settings.')], offset: 0, confirm: true, backToSettings: true,
+        modal = {title: t('DÙNG DANH TÍNH GIT KẾ THỪA'), lines: [root, '', t('Xóa user.name và user.email trực tiếp trong cấu hình local của repo.'),
+          t('Git sẽ dùng cấu hình còn lại (global/system/include).')], offset: 0, confirm: true, backToSettings: true, primary: t('Dùng kế thừa'),
           action: async () => {
             const revision = viewRevision;
             browser.data = await work('configInherit', {root});
@@ -1819,7 +1858,14 @@ async function input(str: string | undefined, key: Key, canonical = false, fromD
     else if (key.name === 'down') modal.offset++;
     else if (key.name === 'pageup') modal.offset -= 8;
     else if (key.name === 'pagedown') modal.offset += 8;
-    else if (str === 'y' && modal.action) { const {action, backToGraph, parent} = modal; modal = parent; await run(t('Đang thực thi…'), action, backToGraph ? 'graph' : undefined); }
+    else if (str === 'y' && modal.action) {
+      const {action, backToGraph, parent, title, done} = modal;
+      let finished = false;
+      modal = parent;
+      await run(t('Đang thực thi…'), async () => { await action(); finished = true; }, backToGraph ? 'graph' : undefined);
+      // Same feedback for every confirmed write: a ✓ line, unless the action opened its own result dialog.
+      if (finished && !interactionDialog()) notify(done || t`Hoàn tất: ${title}`, 'success');
+    }
     render(); return;
   }
   const root = current();
@@ -1874,13 +1920,13 @@ async function input(str: string | undefined, key: Key, canonical = false, fromD
   else if (str === 'm' && root) await run(t('Đồng bộ + lập kế hoạch merge…'), () => prepare([root]));
   else if (str === 'b') await run(t('Đồng bộ batch + lập kế hoạch…'), () => prepare(config.repos.filter(r => checked.has(r))));
   else if (str === 'B') await run(t('Đồng bộ toàn bộ danh sách + lập kế hoạch…'), () => prepare([...config.repos], true));
-  else if (str === 'x' && root) modal = {title: t('Bỏ repo khỏi danh sách?'), lines: [root, '', t('Thao tác chỉ sửa cấu hình. Nhấn y để xác nhận.')], offset: 0, confirm: true,
+  else if (str === 'x' && root) modal = {title: t('BỎ REPO KHỎI DANH SÁCH'), lines: [root, '', t('Chỉ sửa cấu hình; thư mục repo giữ nguyên.')], offset: 0, confirm: true, primary: t('Bỏ khỏi danh sách'), danger: true, done: t`Đã bỏ ${label(root)} khỏi danh sách`,
     action: async () => {
       await persist(current => { const metadata = {...current.metadata}; delete metadata[root]; return {...current, repos: current.repos.filter(r => r !== root), metadata}; });
       checked.delete(root); snapshots.delete(root); selected.delete(root); known.delete(root); errors.delete(root); graphRepos.delete(root); readEpochs.delete(root);
       log(t`Đã bỏ ${root} khỏi danh sách`, {repo: root, action: 'repo.remove'});
     }};
-  else if (str === 'A' && root) modal = {title: t('Hủy merge đang chờ?'), lines: [root, t('git merge --abort sẽ bỏ các chỉnh sửa xử lý xung đột của merge hiện tại.'), t('Nhấn y để xác nhận.')], offset: 0, confirm: true, action: async () => { await work('abort', {root}); }};
+  else if (str === 'A' && root) modal = {title: t('HỦY MERGE ĐANG CHỜ'), primary: 'Abort', danger: true, done: t('Đã hủy merge đang chờ'), lines: [root, t('git merge --abort sẽ bỏ các chỉnh sửa xử lý xung đột của merge hiện tại.')], offset: 0, confirm: true, action: async () => { await work('abort', {root}); }};
   else if (str === 'l') showLogs();
   else if (str === 'L' && root) showLogs(root);
   saveContextSoon(); render();
@@ -1890,7 +1936,7 @@ const keyboard = new PassThrough();
 emitKeypressEvents(keyboard);
 function keyboardInput(str: string | undefined, key: Key) {
   driverInputRevision++;
-  notice = '';
+  notice = ''; clearViewNotice(backgroundModal(modal));
   lastClick.time = 0;
   const revision = viewRevision;
   void activityGate.run(() => input(str, key)).catch(error => { if (revision === viewRevision) inputError(error); else log(String(error), {level: 'error'}); }).finally(() => render(true));

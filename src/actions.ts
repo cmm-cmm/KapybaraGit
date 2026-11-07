@@ -28,8 +28,8 @@ export const actions: readonly Action[] = [
   {id: 'history.pr', key: 'P', get label() { return text('history.pr'); }, contexts: graph, group: 'inspect'},
   {id: 'diff.word', key: 'v', get label() { return text('diff.word'); }, contexts: ['commit'], group: 'inspect'},
   {id: 'diff.external', key: 'E', get label() { return text('diff.external'); }, contexts: ['commit'], group: 'inspect'},
-  {id: 'graph.next', key: 'n', get label() { return text('graph.next'); }, contexts: graph, group: 'inspect'},
-  {id: 'graph.previous', key: 'N', get label() { return text('graph.previous'); }, contexts: graph, group: 'inspect'},
+  {id: 'graph.next', key: 'n', get label() { return text('graph.next'); }, contexts: ['graph', 'commit'], group: 'inspect'},
+  {id: 'graph.previous', key: 'N', get label() { return text('graph.previous'); }, contexts: ['graph', 'commit'], group: 'inspect'},
   {id: 'graph.all', key: 'a', get label() { return text('graph.all'); }, contexts: graph, group: 'inspect'},
   {id: 'graph.mode', key: 'v', get label() { return text('graph.mode'); }, contexts: graph, group: 'inspect'},
   {id: 'graph.search', key: '/', get label() { return text('graph.search'); }, contexts: graph, group: 'inspect'},
@@ -108,6 +108,7 @@ export const actions: readonly Action[] = [
   {id: 'repo.allLogs', key: 'l', get label() { return text('repo.allLogs'); }, contexts: ['workspace'], group: 'inspect'},
   {id: 'repo.workers', key: 'w', get label() { return text('repo.workers'); }, contexts: ['workspace'], group: 'inspect'},
   {id: 'worker.details', key: 'Enter', get label() { return text('worker.details'); }, contexts: ['workers'], group: 'inspect'},
+  {id: 'logs.details', key: 'Enter', get label() { return t('Chi tiết log'); }, contexts: ['logs'], group: 'inspect'},
   {id: 'logs.repo', key: 'r', get label() { return text('logs.repo'); }, contexts: ['logs'], group: 'inspect'},
   {id: 'logs.level', key: 'v', get label() { return text('logs.level'); }, contexts: ['logs'], group: 'inspect'},
   {id: 'logs.errors', key: 'e', get label() { return text('logs.errors'); }, contexts: ['logs'], group: 'inspect'},
@@ -115,6 +116,7 @@ export const actions: readonly Action[] = [
   {id: 'logs.live', key: 'f', get label() { return text('logs.live'); }, contexts: ['logs'], group: 'inspect'},
   {id: 'logs.search', key: '/', get label() { return text('logs.search'); }, contexts: ['logs'], group: 'inspect'},
   {id: 'logs.storage', key: 'p', get label() { return text('logs.storage'); }, contexts: ['logs'], group: 'inspect'},
+  {id: 'diff.open', key: 'Enter', get label() { return t('Mở diff của file'); }, contexts: ['commit'], group: 'inspect'},
   {id: 'diff.search', key: '/', get label() { return text('diff.search'); }, contexts: ['commit'], group: 'inspect'},
   {id: 'diff.info', key: 'i', get label() { return text('diff.info'); }, contexts: ['commit'], group: 'inspect'},
   {id: 'view.refresh', key: 'r', get label() { return text('view.refresh'); }, contexts: ['workspace', 'graph', 'commit', 'tools', ...tools], group: 'inspect'},
@@ -153,7 +155,9 @@ export function actionButtons(context: ActionContext, focus = 0): {key: string; 
   const ids = context === 'workspace' ? ['repo.overview', 'repo.menu', 'repo.pull', 'repo.push', 'repo.merge', 'repo.mergeAll', 'repo.fetchAll', 'repo.sync', 'repo.openFolder', 'repo.add']
     : context === 'graph' ? focus === 0 ? ['branch.commit', 'branch.pull', 'branch.push', 'branch.create', 'branch.delete', 'branch.info', 'repo.openFolder']
       : ['branch.commit', 'tag.create', 'tag.delete', 'tag.push', 'tag.info', 'compare.mark', 'compare.open', 'history.workflow']
-    : context === 'settings' ? ['settings.export', 'settings.import', 'settings.savePreset', 'settings.loadPreset', 'settings.keys', 'settings.refresh', 'settings.language'] : context === 'workers' ? ['worker.details'] : [];
+    : context === 'settings' ? ['settings.export', 'settings.import', 'settings.savePreset', 'settings.loadPreset', 'settings.keys', 'settings.refresh', 'settings.language'] : context === 'workers' ? ['worker.details']
+    : context === 'logs' ? ['logs.details', 'logs.search', 'logs.repo', 'logs.level', 'logs.errors', 'logs.session', 'logs.live', 'logs.storage']
+    : context === 'commit' ? focus === 0 ? ['diff.open', 'diff.search', 'diff.info', 'diff.word', 'diff.external'] : ['diff.search', 'diff.info', 'diff.word', 'diff.external', 'graph.next', 'graph.previous'] : [];
   const shortLabels: Record<string, string> = {'repo.openFolder': text('repo.openFolder.short'), 'repo.overview': text('repo.overview.short'), 'repo.menu': text('repo.menu.short'), 'repo.merge': text('repo.merge.short'), 'repo.pull': 'Pull', 'repo.push': 'Push'};
   return ids.map(id => { const action = actions.find(action => action.id === id)!; return {key: action.key, label: shortLabels[id] || action.label}; });
 }

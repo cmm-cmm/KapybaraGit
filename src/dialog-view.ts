@@ -126,7 +126,7 @@ export function renderDialog(background: string[], size: number, height: number,
   const hasCancel = model.kind !== 'message';
   const buttonSize = width(primary) + (hasCancel ? width(cancel) + 3 : 0), buttonX = Math.max(0, inner - buttonSize);
   const buttonRow = ' '.repeat(buttonX) + surface(c.bold((model.danger ? c.red : c.green)(primary)), model.focus === 1 ? 24 : 238) + (hasCancel ? '   ' + surface(model.focus === 2 ? c.bold(c.cyan(cancel)) : c.muted(cancel), model.focus === 2 ? 24 : 238) : '');
-  const hint = model.kind === 'input' ? t('Tab đổi mục · Enter tiếp tục · Esc / chuột phải hủy') : model.kind === 'confirm' ? t('Tab / ←→ chọn nút · Enter thực hiện nút đã chọn') : t('Esc / chuột phải quay lại');
+  const hint = model.kind === 'input' ? t('Tab đổi mục · Enter tiếp tục · Esc / chuột phải hủy') : model.kind === 'confirm' ? t('y xác nhận · Tab / ←→ chọn nút · Esc / chuột phải hủy') : t('Esc / chuột phải quay lại');
   // A menu's Choose/Cancel buttons already say how to leave; other dialogs keep the keyboard hint.
   const body = [...intro, ...content, '', c.edge('─'.repeat(inner)), buttonRow, ...(model.kind === 'menu' ? [] : [c.dim(hint)])];
   const dialogHeight = body.length + 2, x = Math.floor((size - dialogWidth) / 2), y = Math.max(0, Math.floor((height - dialogHeight) / 2));

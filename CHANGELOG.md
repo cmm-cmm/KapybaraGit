@@ -2,6 +2,12 @@
 
 ## Chưa phát hành
 
+- **Giao diện và luồng xử lý đồng nhất.**
+  - Mọi thao tác ghi đi qua một dạng xác nhận: tiêu đề hành động (không còn đuôi “· xác nhận”), nút chính nói rõ việc sẽ làm (`y · Tạo`, `y · Xóa`, `y · Push`, `y · Merge`…; nút nguy hiểm màu đỏ), một dòng hướng dẫn chuẩn thay cho 12 câu “Nhấn y…” viết tay; xong việc, dòng trạng thái báo `✓ …`.
+  - Một kênh phản hồi: thông báo của Branch/Commit/Settings/Inspector và của Workspace cùng hiện trên dòng trạng thái với mức ✓ thành công / › thông tin / ! lỗi, tự xóa ở phím kế tiếp.
+  - Footer là nơi duy nhất liệt kê phím: thêm thao tác cho Logs, Commit (theo cột), Settings → Git identity; bỏ các dòng gợi ý phím lặp trong panel và trong tiêu đề panel (REPO OVERVIEW, COMMIT PREVIEW, ACTIVITY, JOB QUEUE…), trả lại 1–2 dòng nội dung cho mỗi danh sách.
+  - Header có breadcrumb: `Workspace › api`, `Branch › web › d393460`, `Logs › tất cả repo`, `Settings › Git identity`.
+  - Dấu dòng đang chọn thống nhất là `›` ở mọi danh sách.
 - Windows: so sánh đường dẫn worktree qua `samePath` (mở rộng tên 8.3 như `RUNNER~1` bằng `realpath.native`, thống nhất dấu phân cách và hoa/thường). Trước đây sync, merge, pull và xóa worktree báo nhầm "branch đang dùng tại worktree khác" khi thư mục tạm/dự án đi qua tên rút gọn — nguyên nhân chính của CI Windows đỏ.
 - `V` lọc danh sách repo: tất cả → cần chú ý → có thay đổi → lỗi/offline. Tiêu đề cột hiện bộ lọc và số repo; ↑↓/Home/End/PgUp/PgDn/chuột chỉ đi trong danh sách đã lọc; tìm repo hoặc `n`/`N` tới repo bị ẩn sẽ tự bỏ lọc.
 - Ctrl+P đưa tối đa 5 lệnh vừa chạy lên đầu (đánh dấu `↺`) và ghi nhớ qua các lần mở (`recentCommands` trong cấu hình; ID lạ bị bỏ qua).

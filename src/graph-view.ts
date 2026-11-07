@@ -187,7 +187,7 @@ export function renderGraph(browser: GraphBrowser, size: number, height: number,
     }
   }
   browser.branchCursor = Math.max(0, Math.min(browser.branchCursor, allOptions.length - 1));
-  const options = browser.branchViewport.show(allOptions, browser.branchCursor, Math.max(1, height - 6));
+  const options = browser.branchViewport.show(allOptions, browser.branchCursor, Math.max(1, height - 5));
   mouse?.add(0, 0, leftSize, height, () => { browser.focus = 0; }, delta => { browser.focus = 0; browser.move(delta * 3); });
   mouse?.add(leftSize + 1, 0, rightSize, height, () => { browser.focus = 1; }, delta => { browser.focus = 1; browser.move(delta * 3); });
   const branchRows = options.map(({item, index}, row) => {
@@ -208,12 +208,13 @@ export function renderGraph(browser: GraphBrowser, size: number, height: number,
     const line = `${index === browser.branchCursor ? '›' : ' '} ${selected ? '●' : '○'} ${type} ${text}${head}`;
     return index === browser.branchCursor && browser.focus === 0 ? surface(fit(line, leftSize - 4), 24) : line;
   });
-  while (branchRows.length < height - 6) branchRows.push('');
+  while (branchRows.length < height - 5) branchRows.push('');
   const option = allOptions[browser.branchCursor] || allOptions[0]!, picked = option.branch;
   const remoteNames = option.remotes?.map(remote => remote.name).join(', ');
   const branchFooter = picked ? t`↑${picked.ahead} ↓${picked.behind}${picked.current && data.dirty ? t` · ${data.dirty} thay đổi` : ''} · ${remoteNames || picked.upstream || t('không upstream')}` : t`${c.cyan('L local')} ${c.violet('R remote')} ${synchronizedMarker()} khớp`;
-  const left = panel(t('BRANCHES · Enter lọc'), [c.muted(browser.branchQuery ? t`Tìm: ${safe(browser.branchQuery)}` : t`v loại: ${browser.branchMode.toUpperCase()}`),
-    ...branchRows, c.dim(branchFooter), c.cyan(t('Enter · / tìm · a tất cả'))], leftSize, height, browser.focus === 0);
+  // Keys live in the footer; the last row describes the selected branch or the L/R legend.
+  const left = panel('BRANCHES', [c.muted(browser.branchQuery ? t`Tìm: ${safe(browser.branchQuery)}` : t`v loại: ${browser.branchMode.toUpperCase()}`),
+    ...branchRows, c.dim(branchFooter)], leftSize, height, browser.focus === 0);
 
   const count = Math.max(1, timelineHeight - 5);
   const commits = new Map(data.commits.map(commit => [commit.sha, commit]));
@@ -231,8 +232,8 @@ export function renderGraph(browser: GraphBrowser, size: number, height: number,
   const scope = data.ref ? data.branches.find(b => b.ref === data.ref)?.name || data.ref : t('tất cả branch');
   const age = data.readAt ? Math.max(0, Math.floor((Date.now() - Date.parse(data.readAt)) / 1000)) : 0;
   const legend = `${c.cyan('● commit')} ${c.yellow('◆ merge · tag')} ${c.green('HEAD')} · ${safe(data.filePath || scope)} · ${age}s`;
-  const footer = browser.notice || (browser.commitQuery ? t`Tìm: ${browser.commitQuery} · ${browser.matches.length} khớp · n/N tiếp/trước`
-    : t`${data.commits.length} commit${data.limited ? t(' · + tải thêm') : ''} · Tab cột · Enter chi tiết · t tag`);
+  const footer = browser.commitQuery ? t`Tìm: ${browser.commitQuery} · ${browser.matches.length} khớp · n/N tiếp/trước`
+    : t`${data.commits.length} commit${data.limited ? t(' · + tải thêm') : ''}`;
   let right = panel(`GIT GRAPH · ${safe(repoLabel)}`, [legend, ...rows, c.muted(safe(footer))], rightSize, timelineHeight, browser.focus === 1);
   if (infoHeight) {
     const commit = browser.selectedCommit;
@@ -240,7 +241,7 @@ export function renderGraph(browser: GraphBrowser, size: number, height: number,
     const preview = commit ? [c.bold(safe(commit.subject)), c.muted(`${safe(commit.author)} · ${commit.date.slice(0, 19).replace('T', ' ')}`),
       tags.length ? c.yellow(t`Tags: ${tags.map(safe).join(' · ')} · t chi tiết`) : `${c.green(commit.shortSha)} ${c.dim(`· ${commit.parents.length} parent${commit.parents.length > 1 ? 's · merge' : ''}`)} ${c.violet(safe(commit.decorations))}`]
       : [c.muted(t('Chọn commit để xem thông tin.')), '', t('Tab chuyển sang lịch sử commit.')];
-    right = stackPanels([right, panel(t('COMMIT PREVIEW · Enter xem đầy đủ'), preview, rightSize, infoHeight)], browser.focus === 1);
+    right = stackPanels([right, panel('COMMIT PREVIEW', preview, rightSize, infoHeight)], browser.focus === 1);
   }
   return joinColumns([left, right]);
 }

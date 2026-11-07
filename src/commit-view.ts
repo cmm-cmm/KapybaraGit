@@ -103,7 +103,7 @@ export function renderCommit(browser: CommitBrowser, size: number, height: numbe
   // The summary sits directly on the file/diff panels; a spacer row only cost a diff line.
   const contentHeight = height - summaryHeight;
   const leftSize = panelWidth(size, .3, 23, 39), rightSize = size - leftSize - 1;
-  const count = Math.max(1, contentHeight - 6);
+  const count = Math.max(1, contentHeight - 4);
   const contentMouse = mouse?.at(0, summaryHeight);
   contentMouse?.add(0, 0, leftSize, contentHeight, () => { browser.focus = 0; }, delta => { browser.focus = 0; browser.move(delta * 3); });
   contentMouse?.add(leftSize + 1, 0, rightSize, contentHeight, () => { browser.focus = 1; }, delta => { browser.focus = 1; browser.move(delta * 3); });
@@ -122,7 +122,7 @@ export function renderCommit(browser: CommitBrowser, size: number, height: numbe
   if (!files.length) files.push(c.muted(data.files.length ? t('Không có file phù hợp.') : t('Commit không thay đổi file.')));
   while (files.length < count) files.push('');
   const left = panel(t`FILES · ${data.files.length} thay đổi`, [c.muted(browser.fileQuery ? t`Tìm: ${browser.fileQuery}` : t('A thêm · M sửa · D xóa · R đổi tên')),
-    ...files, c.cyan(t('Enter mở diff · / tìm file')), c.dim(t('Tab cột · i commit · Esc quay lại'))], leftSize, contentHeight, browser.focus === 0);
+    ...files], leftSize, contentHeight, browser.focus === 0);
 
   const visibleCount = Math.max(1, contentHeight - 5);
   const wrapped = rendering.wrapDiff ? browser.wrapped(rightSize - 4, visibleCount) : [];
@@ -131,10 +131,11 @@ export function renderCommit(browser: CommitBrowser, size: number, height: numbe
   if (!rows.length) rows.push(browser.error ? c.red(browser.error) : c.muted(data.files.length ? t('Chọn file rồi nhấn Enter để xem thay đổi.') : t('Không có diff trong commit này.')));
   while (rows.length < contentHeight - 5) rows.push('');
   const info = browser.error ? c.red(t('Không đọc được diff · chọn file khác hoặc mở log (3)')) : diff ? t`${c.green(`+${diff.additions}`)} ${c.red(`−${diff.deletions}`)}  ${diff.binary ? c.yellow(t('BINARY · không có diff văn bản')) : c.dim(t('dòng cũ │ dòng mới · nội dung'))}` : c.dim(t('Chọn file ở cột bên trái'));
-  const footer = browser.notice || (browser.diffQuery ? t`${browser.matches.length} kết quả · n/N tiếp/trước` : t('↑↓ cuộn · ←→ ngang · / tìm · Tab file'));
+  const total = diff?.lines.length || 0;
+  const footer = browser.diffQuery ? t`${browser.matches.length} kết quả · n/N tiếp/trước` : total ? t`dòng ${Math.min(total, browser.offset + 1)}–${Math.min(total, browser.offset + visibleCount)}/${total}` : '';
   const right = panel(diff ? `DIFF · ${safe(diff.file.path)}` : 'FILE DIFF', [info, ...rows, c.muted(footer)], rightSize, contentHeight, browser.focus === 1);
   const content = joinColumns([left, right]);
   if (!summaryHeight) return content;
   const basis = data.parents[0] ? t`parent ${data.parents[0].slice(0, 8)}${data.parents.length > 1 ? t(' · merge, so với parent đầu tiên') : ''}` : t('root commit · tất cả file mới');
-  return [...panel(t`COMMIT · ${data.shortSha} · i xem message đầy đủ`, [c.bold(safe(data.subject)), c.muted(`${safe(data.author)} · ${data.date.slice(0, 19).replace('T', ' ')} · ${basis}`)], size, summaryHeight), ...content];
+  return [...panel(`COMMIT · ${data.shortSha}`, [c.bold(safe(data.subject)), c.muted(`${safe(data.author)} · ${data.date.slice(0, 19).replace('T', ' ')} · ${basis}`)], size, summaryHeight), ...content];
 }

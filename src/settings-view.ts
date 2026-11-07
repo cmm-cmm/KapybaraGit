@@ -64,7 +64,7 @@ export function nextLanguage(current: Language, direction: -1 | 1 = 1): Language
 export function renderSettings(browser: SettingsBrowser, size: number, height: number, gitVersion: string, mouse?: MouseMap): string[] {
   const tabs = buttons([{key: 'o', label: t('Ứng dụng')}, {key: 'd', label: 'Git identity'}], mouse?.at(2, 2));
   if (browser.section === 'app') {
-    const count = Math.max(1, height - (height >= 11 ? 6 : 5));
+    const count = Math.max(1, height - (height >= 11 ? 5 : 4));
     mouse?.add(0, 3, size, count, undefined, delta => { browser.appCursor = Math.max(0, Math.min(lastAppRow, browser.appCursor + delta)); });
     const rows = [tabs];
     const labels = [t('Số worker'), t('Đích merge mặc định'), t('Đích merge của repo'), t('Cache trạng thái Git'), t('Chuột trong TUI'), t('Nhánh bảo vệ'), t('Hỏi push sau Merge'), t('Tự chọn nhánh mới'), t('Tạo nhánh từ remote'), t('Ngôn ngữ')];
@@ -79,16 +79,15 @@ export function renderSettings(browser: SettingsBrowser, size: number, height: n
         browser.appCursor = index;
         if (event.double) await mouse.key('Enter');
       });
-      const prefix = ` ${browser.appCursor === index ? '>' : ' '} ${fit(labels[index]!, 21)} ${values[index]}`;
+      const prefix = ` ${browser.appCursor === index ? '›' : ' '} ${fit(labels[index]!, 21)} ${values[index]}`;
       const extra = index === 0 ? t`  ${buttons([{key: '-', label: ''}, {key: '+', label: ''}], mouse?.at(2 + width(prefix) + 2, y))} ${c.dim(t('←→ · 1–4 · mặc định 2'))}`
         : index === 2 ? c.dim(t(' · u kế thừa')) : toggleRows[index] ? c.dim(t(' · ← tắt · → bật · Enter đổi')) : index === languageRow ? c.dim(' · n · ←→ · Enter · Tiếng Việt / English') : '';
       const row = fit(prefix + extra, size - 4);
       rows.push(browser.appCursor === index ? surface(row, 24) : row);
     }
     if (height >= 13) rows.push(c.dim(t`Repo: ${safe(browser.data.root || t('(chưa chọn)'))}`));
-    while (rows.length < height - 5) rows.push('');
-    if (height >= 11) rows.push(browser.notice ? c.yellow(safe(browser.notice)) : c.muted(t('Tự lưu cấu hình ứng dụng và ngữ cảnh từng repo.')));
-    rows.push(c.cyan(t('↑↓ chọn · ←→ đổi · Enter sửa · d Git · 1–5 màn hình')));
+    while (rows.length < height - (height >= 11 ? 4 : 3)) rows.push('');
+    if (height >= 11) rows.push(c.muted(t('Tự lưu cấu hình ứng dụng và ngữ cảnh từng repo.')));
     return panel(t('SETTINGS · ỨNG DỤNG'), rows, size, height, true);
   }
   const effectiveHeight = height >= 17 ? 7 : 0;
@@ -113,9 +112,8 @@ export function renderSettings(browser: SettingsBrowser, size: number, height: n
     rows.push(browser.cursor === index ? c.selected(fit(row, size - 4)) : row);
     if (expanded) rows.push(c.dim(t`   Nguồn: ${entry.origin || (browser.scope === 'local' ? t('kế thừa global/system') : t('chưa có giá trị global'))}`));
   }
-  while (rows.length < editHeight - 5) rows.push('');
-  rows.push(browser.notice ? c.yellow(safe(browser.notice)) : c.muted(t`Enter sửa và lưu từng trường · n tên · e email${browser.scope === 'local' ? t(' · u dùng global') : ''}`));
-  rows.push(c.cyan(t('↑↓ chọn · Tab phạm vi · r tải lại · i chi tiết · 1–5 màn hình')));
+  while (rows.length < editHeight - 4) rows.push('');
+  rows.push(c.muted(t('Mỗi trường được kiểm tra và lưu riêng vào cấu hình Git.')));
   const editor = panel('SETTINGS · GIT IDENTITY', rows, size, editHeight, true);
   if (!effectiveHeight) return editor;
   const effective = browser.data.effective;
