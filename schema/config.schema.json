@@ -1,0 +1,785 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Kapybara Git workspace",
+  "type": "object",
+  "required": [
+    "version",
+    "repos",
+    "target"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "version": {
+      "const": 1
+    },
+    "repos": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "target": {
+      "type": "string",
+      "minLength": 1
+    },
+    "workerCount": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4,
+      "default": 2
+    },
+    "cacheEnabled": {
+      "type": "boolean",
+      "default": true
+    },
+    "mouseEnabled": {
+      "type": "boolean",
+      "default": true
+    },
+    "askPushAfterMergeAll": {
+      "type": "boolean",
+      "default": false
+    },
+    "returnAfterMerge": {
+      "type": "boolean",
+      "default": true
+    },
+    "autoSelectNewBranches": {
+      "type": "boolean",
+      "default": false
+    },
+    "importRemoteBranches": {
+      "type": "boolean",
+      "default": true
+    },
+    "protectedBranches": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "default": [
+        "main",
+        "master"
+      ]
+    },
+    "activeRepo": {
+      "type": "string"
+    },
+    "refreshSeconds": {
+      "type": "integer",
+      "anyOf": [
+        {
+          "const": 0
+        },
+        {
+          "minimum": 5,
+          "maximum": 300
+        }
+      ],
+      "default": 15
+    },
+    "autoFetchSeconds": {
+      "type": "integer",
+      "anyOf": [
+        {
+          "const": 0
+        },
+        {
+          "minimum": 30,
+          "maximum": 3600
+        }
+      ],
+      "default": 0
+    },
+    "theme": {
+      "enum": [
+        "dark",
+        "light",
+        "contrast"
+      ],
+      "default": "dark"
+    },
+    "sidePanelPercent": {
+      "type": "integer",
+      "minimum": 20,
+      "maximum": 45
+    },
+    "wrapDiff": {
+      "type": "boolean",
+      "default": false
+    },
+    "language": {
+      "enum": [
+        "vi",
+        "en"
+      ],
+      "default": "vi"
+    },
+    "recentCommands": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 5
+    },
+    "repoFilter": {
+      "anyOf": [
+        {
+          "enum": [
+            "all",
+            "attention",
+            "changes",
+            "errors"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^group:.{1,40}$"
+        }
+      ],
+      "default": "all"
+    },
+    "keybindings": {
+      "type": "object",
+      "properties": {
+        "branch.create": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "branch.delete": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "branch.rename": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "branch.info": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "branch.commit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "branch.pull": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "branch.push": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tag.create": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tag.delete": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tag.push": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tag.info": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tags.list": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "compare.mark": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "compare.open": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "history.path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "history.workflow": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "history.copy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "history.pr": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "diff.word": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "diff.external": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "graph.next": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "graph.previous": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "graph.all": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "graph.mode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "graph.search": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "app.diagnostics": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "app.custom": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "settings.export": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "settings.import": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "settings.savePreset": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "settings.loadPreset": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "settings.keys": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "settings.refresh": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "settings.workers": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "settings.target": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "settings.repoTarget": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "settings.protected": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "settings.cache": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "settings.mouse": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "settings.askPush": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "settings.language": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "settings.identity": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.diff": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.stage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.unstage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.hunk": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.commit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.saveStash": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.index": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.conflicts": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.editor": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.workflow": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.stashApply": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.stashPop": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.stashDrop": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.stashNew": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.recover": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.worktreeAdd": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.worktreeRemove": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.submoduleUpdate": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.tagDelete": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.tagPush": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.search": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.select": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "worktree.open": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "stash.open": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "reflog.open": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "worktrees.open": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "submodules.open": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "repo.menu": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "repo.merge": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "repo.mergeChecked": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "repo.mergeAll": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "repo.fetchAll": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "repo.sync": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "repo.pull": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "repo.push": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "repo.add": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "repo.search": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "repo.scan": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "repo.info": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "repo.edit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "repo.rename": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "repo.target": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "repo.remove": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "repo.abort": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "repo.connection": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "repo.connections": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "repo.graph": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "repo.openFolder": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "repo.logs": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "repo.allLogs": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "repo.workers": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "worker.details": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "logs.details": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "logs.repo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "logs.level": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "logs.errors": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "logs.session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "logs.live": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "logs.search": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "logs.storage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "diff.open": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "diff.search": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "diff.info": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "view.refresh": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "app.help": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "customCommands": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "executable",
+          "args",
+          "contexts"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "executable": {
+            "const": "git"
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "contexts": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "workspace",
+                "graph"
+              ]
+            },
+            "minItems": 1
+          }
+        }
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "name",
+          "notes",
+          "addedAt"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "addedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "group": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "mergeAll": {
+            "const": false
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1
+          },
+          "context": {
+            "type": "object",
+            "required": [
+              "checked",
+              "selected",
+              "known"
+            ],
+            "properties": {
+              "checked": {
+                "type": "boolean"
+              },
+              "selected": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "known": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

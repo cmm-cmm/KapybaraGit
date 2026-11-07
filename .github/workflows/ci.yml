@@ -1,0 +1,68 @@
+name: Check
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+# A newer push to the same branch replaces a run that is still going.
+concurrency:
+  group: check-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  rust:
+    # A pull request from a branch of this repository is already checked by that branch's push;
+    # the push run reports on the same commit, so the pull request still shows it.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+      - run: git --version
+      - run: rustup component add rustfmt clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+  minimum-git:
+    # The oldest Git the application supports runs the integration tests too.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    env:
+      GIT_PREFIX: /home/runner/.cache/kapygit-git-2.38.2
+    steps:
+      - uses: actions/checkout@v7
+      # Building Git takes minutes; the installed build is reused (bump -v1 to rebuild).
+      - id: git-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.GIT_PREFIX }}
+          key: git-2.38.2-${{ runner.os }}-${{ runner.arch }}-v1
+      - if: steps.git-cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: git/git
+          ref: v2.38.2
+          path: .ci-git
+      - if: steps.git-cache.outputs.cache-hit != 'true'
+        name: Build supported minimum Git
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libssl-dev libcurl4-openssl-dev libexpat1-dev zlib1g-dev
+          make -C .ci-git -j2 prefix="$GIT_PREFIX" NO_GETTEXT=YesPlease NO_TCLTK=YesPlease install
+      - run: printf '%s\n' "$GIT_PREFIX/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-minimum-git-${{ hashFiles('Cargo.lock') }}
+      - run: git --version
+      - run: cargo test

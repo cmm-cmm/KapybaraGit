@@ -1,0 +1,287 @@
+//! Repository state: HEAD, changed paths, local branches with upstream tracking, remotes, the
+//! Git operation in progress, and the safeguards built on them.
+
+use super::runner::{git, git_read, git_read_raw};
+use crate::error::{Error, Result};
+use crate::t;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Branch {
+    pub name: String,
+    pub sha: String,
+    pub upstream: String,
+    pub ahead: u32,
+    pub behind: u32,
+    pub current: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoStatus {
+    pub path: String,
+    /// Checked-out branch, `(detached)` without one.
+    pub branch: String,
+    pub dirty: u32,
+    /// `MERGE_HEAD`, `rebase-merge`… or empty.
+    pub operation: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub common_dir: Option<String>,
+    pub branches: Vec<Branch>,
+    pub remotes: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_at: Option<String>,
+}
+
+/// `main` and `master` are always protected; `additional` adds more (case-insensitive).
+pub fn protected_branch_names(additional: &[String]) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for name in ["main", "master"].iter().map(|name| name.to_string()).chain(additional.iter().cloned()) {
+        let clean = name.trim().trim_start_matches("refs/heads/").to_lowercase();
+        if !clean.is_empty() && !names.contains(&clean) {
+            names.push(clean);
+        }
+    }
+    names
+}
+pub fn is_protected_branch(name: &str, additional: &[String]) -> bool {
+    protected_branch_names(additional).contains(&name.trim_start_matches("refs/heads/").to_lowercase())
+}
+pub fn assert_merge_target(target: &str, additional: &[String]) -> Result<()> {
+    if is_protected_branch(target, additional) {
+        return Err(Error::refused(t!("{0} là nhánh PROTECTED (read only), chỉ được xem hoặc pull; không được làm đích merge.", target)));
+    }
+    Ok(())
+}
+pub fn assert_merge_source(source: &str, additional: &[String]) -> Result<()> {
+    if is_protected_branch(source, additional) {
+        return Err(Error::refused(t!("{0} là nhánh PROTECTED (read only); không được merge vào bất kỳ nhánh nào.", source)));
+    }
+    Ok(())
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorkingState {
+    pub branch: String,
+    /// Empty before the first commit.
+    pub head_sha: String,
+    pub dirty: u32,
+}
+
+/// Parses `status --porcelain=v2 --branch -z`, counting each changed path once.
+pub fn parse_working_state(porcelain: &str) -> Result<WorkingState> {
+    let (mut branch, mut head, mut dirty) = (None::<String>, None::<String>, 0u32);
+    let records: Vec<&str> = porcelain.split('\0').collect();
+    let mut index = 0;
+    while index < records.len() {
+        let record = records[index];
+        index += 1;
+        if record.is_empty() {
+            continue;
+        }
+        if let Some(rest) = record.strip_prefix("# branch.head ") {
+            branch = Some(rest.to_string());
+        } else if let Some(rest) = record.strip_prefix("# branch.oid ") {
+            head = Some(rest.to_string());
+        } else if record.starts_with("# ") {
+            continue;
+        } else if record.starts_with("1 ") || record.starts_with("u ") || record.starts_with("? ") {
+            dirty += 1;
+        } else if record.starts_with("2 ") {
+            // Renames and copies carry the original path as the next record.
+            if records.get(index).map(|next| next.is_empty()).unwrap_or(true) {
+                return Err(Error::refused(t!("Không đọc đủ đường dẫn rename/copy của Git.")));
+            }
+            index += 1;
+            dirty += 1;
+        } else {
+            return Err(Error::refused(t!("Không đọc được trạng thái working tree của Git.")));
+        }
+    }
+    let valid = |sha: &str| sha == "(initial)" || (sha.len() >= 40 && sha.len() <= 64 && sha.bytes().all(|b| b.is_ascii_hexdigit()));
+    match (branch, head) {
+        (Some(branch), Some(head)) if !branch.is_empty() && valid(&head) => {
+            Ok(WorkingState { branch, head_sha: if head == "(initial)" { String::new() } else { head }, dirty })
+        }
+        _ => Err(Error::refused(t!("Không đọc được HEAD của Git."))),
+    }
+}
+
+/// HEAD and all changed paths in one read, without refreshing or writing the index.
+pub fn read_working_state(cwd: &Path) -> Result<WorkingState> {
+    parse_working_state(&git_read_raw(
+        cwd,
+        &["--no-optional-locks", "status", "--porcelain=v2", "--branch", "--no-ahead-behind", "-z", "--untracked-files=all"],
+    )?)
+}
+
+const OPERATIONS: [&str; 6] = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "BISECT_LOG"];
+
+/// The pending Git operation, and the Git directory that all linked worktrees share.
+pub fn operation_and_common_dir(cwd: &Path) -> Result<(String, Option<String>)> {
+    let mut args = vec!["rev-parse", "--path-format=absolute", "--git-common-dir"];
+    for name in OPERATIONS {
+        args.push("--git-path");
+        args.push(name);
+    }
+    let output = git_read(cwd, &args)?;
+    let lines: Vec<&str> = output.lines().collect();
+    if lines.len() == OPERATIONS.len() + 1 {
+        let operation = OPERATIONS.iter().zip(&lines[1..]).find(|(_, location)| cwd.join(location).exists()).map(|(name, _)| name.to_string());
+        return Ok((operation.unwrap_or_default(), Some(lines[0].to_string())));
+    }
+    // A worktree path may contain a newline: resolve each path without line framing.
+    for name in OPERATIONS {
+        if cwd.join(git(cwd, &["rev-parse", "--git-path", name])?).exists() {
+            return Ok((name.to_string(), None));
+        }
+    }
+    Ok((String::new(), None))
+}
+
+pub fn operation(cwd: &Path) -> Result<String> {
+    Ok(operation_and_common_dir(cwd)?.0)
+}
+
+/// Branch name, SHA, upstream and ahead/behind of every local branch, plus remotes and state.
+pub fn status(cwd: &Path) -> Result<RepoStatus> {
+    // Four independent reads; Git does the work, so run them side by side.
+    let (state, refs, remotes, operation) = std::thread::scope(|scope| {
+        let refs =
+            scope.spawn(|| git_read(cwd, &["for-each-ref", "--format=%(refname)%09%(objectname)%09%(upstream)%09%(upstream:track,nobracket)", "refs/heads/"]));
+        let remotes = scope.spawn(|| git(cwd, &["remote"]));
+        let operation = scope.spawn(|| operation_and_common_dir(cwd));
+        let state = read_working_state(cwd);
+        (state, refs.join().expect("thread"), remotes.join().expect("thread"), operation.join().expect("thread"))
+    });
+    let (state, refs, remotes, (operation, common_dir)) = (state?, refs?, remotes?, operation?);
+    let branches = refs
+        .lines()
+        .filter(|line| !line.is_empty())
+        .map(|line| {
+            let parts: Vec<&str> = line.split('\t').collect();
+            let name = parts[0].trim_start_matches("refs/heads/").to_string();
+            let upstream_ref = parts.get(2).copied().unwrap_or("");
+            let upstream = upstream_ref.strip_prefix("refs/remotes/").unwrap_or(upstream_ref).to_string();
+            let track = parts.get(3).copied().unwrap_or("");
+            let count = |word: &str| track.split(", ").find_map(|part| part.strip_prefix(word).and_then(|n| n.trim().parse().ok())).unwrap_or(0);
+            Branch {
+                current: name == state.branch,
+                name,
+                sha: parts.get(1).unwrap_or(&"").to_string(),
+                upstream,
+                ahead: count("ahead "),
+                behind: count("behind "),
+            }
+        })
+        .collect();
+    Ok(RepoStatus {
+        path: cwd.to_string_lossy().to_string(),
+        branch: if state.branch.is_empty() { "(detached)".into() } else { state.branch },
+        dirty: state.dirty,
+        operation,
+        common_dir,
+        branches,
+        remotes: remotes.lines().filter(|line| !line.is_empty()).map(str::to_string).collect(),
+        read_at: Some(crate::time::now_iso()),
+    })
+}
+
+fn base_name(cwd: &Path) -> String {
+    cwd.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_else(|| cwd.to_string_lossy().to_string())
+}
+
+/// Refuses an operation in progress, uncommitted or untracked changes, and a detached HEAD.
+pub fn assert_clean(cwd: &Path) -> Result<()> {
+    let (state, operation) = std::thread::scope(|scope| {
+        let operation = scope.spawn(|| operation(cwd));
+        (read_working_state(cwd), operation.join().expect("thread"))
+    });
+    let (state, operation) = (state?, operation?);
+    let name = base_name(cwd);
+    if !operation.is_empty() {
+        return Err(Error::refused(t!("{0}: Git operation {1} đang diễn ra. Hoàn tất hoặc hủy trước.", name, operation)));
+    }
+    if state.dirty > 0 {
+        return Err(Error::refused(t!("{0}: working tree có thay đổi/untracked. Commit hoặc stash trước.", name)));
+    }
+    if state.branch == "(detached)" {
+        return Err(Error::refused(t!("{0}: detached HEAD. Chuyển sang một nhánh trước.", name)));
+    }
+    Ok(())
+}
+
+/// `from` is an ancestor of `to`. Exit status 1 is the ordinary "no"; other failures propagate.
+pub fn ancestor(cwd: &Path, from: &str, to: &str) -> Result<bool> {
+    match git(cwd, &["merge-base", "--is-ancestor", from, to]) {
+        Ok(_) => Ok(true),
+        Err(Error::Git { output, .. }) if output.trim().is_empty() => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+/// Branch name → path of the worktree that has it checked out.
+pub fn occupied_branches(cwd: &Path) -> Result<HashMap<String, PathBuf>> {
+    let output = git_read_raw(cwd, &["worktree", "list", "--porcelain", "-z"])?;
+    let mut occupied = HashMap::new();
+    let mut location = PathBuf::new();
+    for item in output.split('\0') {
+        if let Some(rest) = item.strip_prefix("worktree ") {
+            location = PathBuf::from(rest);
+        }
+        if let Some(rest) = item.strip_prefix("branch refs/heads/") {
+            occupied.insert(rest.to_string(), location.clone());
+        }
+    }
+    Ok(occupied)
+}
+
+/// Porcelain v1 `-z` stores a second path for renames and copies; count each entry once.
+pub fn changed_path_count(porcelain: &str) -> u32 {
+    let entries: Vec<&str> = porcelain.split('\0').collect();
+    let (mut count, mut index) = (0, 0);
+    while index < entries.len() {
+        let entry = entries[index];
+        index += 1;
+        if entry.is_empty() {
+            continue;
+        }
+        count += 1;
+        let bytes = entry.as_bytes();
+        if matches!(bytes.first(), Some(b'R' | b'C')) || matches!(bytes.get(1), Some(b'R' | b'C')) {
+            index += 1;
+        }
+    }
+    count
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn working_state_counts_nul_delimited_changes_and_renames_once() {
+        let sha = "a".repeat(40);
+        let porcelain = format!(
+            "# branch.oid {sha}\0# branch.head dev\01 .M N... 100644 100644 100644 a a file.txt\02 R. N... 100644 100644 100644 a a R100 new.txt\0old.txt\0? untracked.txt\0"
+        );
+        assert_eq!(parse_working_state(&porcelain).unwrap(), WorkingState { branch: "dev".into(), head_sha: sha, dirty: 3 });
+        let unborn = parse_working_state("# branch.oid (initial)\0# branch.head dev\0").unwrap();
+        assert_eq!(unborn.head_sha, "");
+        assert!(parse_working_state("# branch.head dev\0").is_err());
+        assert!(parse_working_state("# branch.oid (initial)\0# branch.head dev\0X weird\0").is_err());
+        assert_eq!(changed_path_count("R  new\0old\0 M a\0?? b\0"), 3);
+    }
+
+    #[test]
+    fn main_and_master_are_always_protected() {
+        assert!(is_protected_branch("Main", &[]));
+        assert!(is_protected_branch("refs/heads/master", &[]));
+        assert!(is_protected_branch("release", &["Release".into()]));
+        assert!(!is_protected_branch("dev", &[]));
+        assert!(assert_merge_target("main", &[]).is_err());
+        assert_eq!(protected_branch_names(&[" main ".into(), "prod".into()]), vec!["main", "master", "prod"]);
+    }
+}

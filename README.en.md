@@ -1,0 +1,99 @@
+# Kapybara Git
+
+[Tiếng Việt](README.md) · **English**
+
+Kapybara Git is a terminal dashboard (TUI) for managing many Git repositories at once. It synchronizes every remote, previews and merges branches into `dev` (or a target branch set per repository), and lets you browse branches, history and diffs without leaving the terminal. This repository is the **Rust rewrite**, and its interface matches the TypeScript version character for character.
+
+![Kapybara Git dashboard in English](docs/screenshots/dashboard-en.png)
+
+> **Status: 2.0.0-alpha.1, migration in progress.** The Git core, configuration, logging, workers and most of the renderer are ported and checked against the TypeScript version. The `kapygit` binary does not start the interface yet; for now it only prints its version. For daily use, install the TypeScript version 1.0.9 from [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript). Per-module progress is tracked in [docs/rust-migration.md](docs/rust-migration.md) (Vietnamese).
+
+## Features
+
+- **Multi-repository workspace.** Add repositories by path or with `--scan <dir>`. Each one has its own display name, notes, group and target branch. You get live search, filters by state or group, and keys that jump to the repositories that need attention.
+- **Safe sync.** Fetches every remote with `--prune`, then fast-forwards local branches in one `update-ref` transaction. It never resets, rebases or force-pushes.
+- **Previewed merges.** Merge one repository, the checked ones, or all of them. Every merge shows a preview and asks for confirmation, and SHAs are verified again right before anything is written. Afterwards each repository returns to the branch you were on.
+- **Branches and Git graph.** Local and remote branches, a colored lane graph, tags, commit details and per-file diffs. Browsing is read-only. Pulling or pushing one branch, committing, stashing and working-tree actions all go through a preview.
+- **Logs and workers.** Rotating JSONL logs with filters. Workers run in parallel but queue per repository and per shared Git directory of linked worktrees.
+- **Two languages.** Vietnamese and English, switched live in Settings. Also: mouse support, a command palette (`Ctrl+P`) and remappable keys.
+
+The full guide (Vietnamese) is in [docs/usage.md](docs/usage.md). The key table is in [docs/keybindings.md](docs/keybindings.md).
+
+## Screens
+
+| Key | Screen | Content |
+| --- | --- | --- |
+| `1` | Workspace | Repositories, their state, checking repositories for batch merge (`Space`, `b`, `B`) |
+| `2` | Branch | Branches, Git graph, commit/diff, pull/push one branch |
+| `3` | Logs | Task history filtered by repository, level or session, with search |
+| `4` | Workers | Running and queued jobs, durations, Git command counts |
+| `5` | Settings | Application settings, language, keys, Git identity |
+
+Started inside a Git folder (or one of its subfolders), `kapygit` opens that repository in **2 Branch**. If the repository is not in the workspace yet, it is added **unchecked**: `b`/`B` leave it out until you check it.
+
+## Build and run
+
+You need:
+
+- **Git ≥ 2.38.2**;
+- an ANSI/UTF-8 terminal of at least 74 × 26 characters (110 × 36 or larger recommended);
+- **Rust ≥ 1.85** (edition 2024), to build from source.
+
+```bash
+git clone https://github.com/cmm-cmm/kapybara-git
+cd kapybara-git
+cargo build --release
+./target/release/kapygit --version
+```
+
+Once the binary is complete it takes the same options as the TypeScript version: repository paths, `--scan`, `--logs`, `--settings`, `--workspace`, `--config`, `--lang`, `--color`/`--no-color`, `--help`. Releases will attach binaries for Linux, macOS and Windows.
+
+**Configuration:**
+
+- The configuration lives in `$XDG_CONFIG_HOME/kapybara-git/config.json` (or `~/.config/kapybara-git/config.json`). Override it with `--config` or `KAPYBARA_GIT_CONFIG`.
+- The format is shared with the TypeScript version, so both versions can use the same file. Schema: [schema/config.schema.json](schema/config.schema.json).
+
+## Safety model
+
+- Every write shows a preview and asks for confirmation. The primary button says exactly what will happen.
+- A merge batch goes in this order:
+  1. it checks that every repository is clean;
+  2. it syncs and plans each one;
+  3. before writing, it verifies that every source and target still points at the previewed commit.
+- A conflict stops on the target branch, where you can resolve it or abort with `A`.
+- `main`, `master` and any protected branch from Settings can be viewed and fast-forward pulled. They are never a merge source or target and are never pushed by a batch.
+- Git runs without a shell, with terminal prompts disabled. Credentials and tokens are redacted from logs.
+
+## Project layout
+
+```
+crates/
+  kapygit-core/   domain: Git, configuration, logs, workers, i18n, action table (no drawing, no keys)
+  kapygit-tui/    terminal: keys and mouse, renderer, screens and dialogs (no processes)
+  kapygit/        binary: arguments, event loop, test-driver mode
+i18n/en.json      English catalog (keys are the Vietnamese text)
+schema/           JSON Schema of the configuration
+docs/             guide, architecture, migration plan, screenshots
+```
+
+Each layer depends only on the layers below it. See [docs/architecture.md](docs/architecture.md).
+
+## Development
+
+```bash
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
+
+CI runs these commands on Linux, Windows and macOS. It also runs the integration tests against Git 2.38.2. The integration tests use temporary repositories and bare remotes, so they need no network and no accounts.
+
+**Checking against the TypeScript version.** The TypeScript version in [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript) is the reference. Its `scripts/rust-oracle/*` scripts write the expected output into this repository:
+
+- `crates/kapygit-tui/tests/golden/*.json`;
+- `crates/kapygit-core/src/actions/table.rs`;
+- `i18n/en.json`.
+
+`cargo test` then compares the Rust output with it cell for cell. Its E2E suite `test/tui.test.ts` will drive the Rust binary through `KAPYGIT_TEST_ENTRY`.
+
+**UI text.** Write the Vietnamese sentence in `t!("…")`, with `{0}`, `{1}` for values, and add the English translation to `i18n/en.json`. `cargo test` fails when a translation is missing or its placeholders differ.

@@ -1,0 +1,3240 @@
+{
+ "background": [
+  "row 0 background text background text background text background text background text background text background text background text ",
+  "row 1 background text background text background text background text background text background text background text background text ",
+  "row 2 background text background text background text background text background text background text background text background text ",
+  "row 3 background text background text background text background text background text background text background text background text ",
+  "row 4 background text background text background text background text background text background text background text background text ",
+  "row 5 background text background text background text background text background text background text background text background text ",
+  "row 6 background text background text background text background text background text background text background text background text ",
+  "row 7 background text background text background text background text background text background text background text background text ",
+  "row 8 background text background text background text background text background text background text background text background text ",
+  "row 9 background text background text background text background text background text background text background text background text ",
+  "row 10 background text background text background text background text background text background text background text background text ",
+  "row 11 background text background text background text background text background text background text background text background text ",
+  "row 12 background text background text background text background text background text background text background text background text ",
+  "row 13 background text background text background text background text background text background text background text background text ",
+  "row 14 background text background text background text background text background text background text background text background text ",
+  "row 15 background text background text background text background text background text background text background text background text ",
+  "row 16 background text background text background text background text background text background text background text background text ",
+  "row 17 background text background text background text background text background text background text background text background text ",
+  "row 18 background text background text background text background text background text background text background text background text ",
+  "row 19 background text background text background text background text background text background text background text background text ",
+  "row 20 background text background text background text background text background text background text background text background text ",
+  "row 21 background text background text background text background text background text background text background text background text ",
+  "row 22 background text background text background text background text background text background text background text background text ",
+  "row 23 background text background text background text background text background text background text background text background text ",
+  "row 24 background text background text background text background text background text background text background text background text ",
+  "row 25 background text background text background text background text background text background text background text background text ",
+  "row 26 background text background text background text background text background text background text background text background text ",
+  "row 27 background text background text background text background text background text background text background text background text ",
+  "row 28 background text background text background text background text background text background text background text background text ",
+  "row 29 background text background text background text background text background text background text background text background text "
+ ],
+ "cases": [
+  {
+   "fn": "renderDialog",
+   "args": [
+    "vi",
+    110,
+    36,
+    {
+     "kind": "input",
+     "title": "Thêm branch mới",
+     "subtitle": "api",
+     "field": "Tên branch:",
+     "value": "feature/login",
+     "focus": 0,
+     "lines": [
+      "Ví dụ: feature/login · Tạo local, giữ nguyên nhánh đang mở."
+     ]
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text background text backgro…",
+     "row 1 background text background text background text background text background text background text backgro…",
+     "row 2 background text background text background text background text background text background text backgro…",
+     "row 3 background text background text background text background text background text background text backgro…",
+     "row 4 background text background text background text background text background text background text backgro…",
+     "row 5 background text background text background text background text background text background text backgro…",
+     "row 6 background text background text background text background text background text background text backgro…",
+     "row 7 background text background text background text background text background text background text backgro…",
+     "row 8 background text background text background text background text background text background text backgro…",
+     "row 9 background text background text background text background text background text background text backgro…",
+     "row 10 backgr╭──────────────────────────────────────────────────────────────────────────────────╮ text backgr…",
+     "row 11 backgr│  NHẬP THÔNG TIN                                                              ×   │ text backgr…",
+     "row 12 backgr│  Thêm branch mới                                                                 │ text backgr…",
+     "row 13 backgr│  api                                                                             │ text backgr…",
+     "row 14 backgr│                                                                                  │ text backgr…",
+     "row 15 backgr│  Tên branch:                                                                     │ text backgr…",
+     "row 16 backgr│  ┌────────────────────────────────────────────────────────────────────────────┐  │ text backgr…",
+     "row 17 backgr│  │ feature/login|                                                             │  │ text backgr…",
+     "row 18 backgr│  └────────────────────────────────────────────────────────────────────────────┘  │ text backgr…",
+     "row 19 backgr│  Ví dụ: feature/login · Tạo local, giữ nguyên nhánh đang mở.                     │ text backgr…",
+     "row 20 backgr│                                                                                  │ text backgr…",
+     "row 21 backgr│                                                                                  │ text backgr…",
+     "row 22 backgr│  ──────────────────────────────────────────────────────────────────────────────  │ text backgr…",
+     "row 23 backgr│                                               Enter · Tiếp tục       Esc · Hủy   │ text backgr…",
+     "row 24 backgr│  Tab đổi mục · Enter tiếp tục · Esc / chuột phải hủy                             │ text backgr…",
+     "row 25 backgr╰──────────────────────────────────────────────────────────────────────────────────╯ text backgr…",
+     "row 26 background text background text background text background text background text background text backgr…",
+     "row 27 background text background text background text background text background text background text backgr…",
+     "row 28 background text background text background text background text background text background text backgr…",
+     "row 29 background text background text background text background text background text background text backgr…",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              "
+    ],
+    "x": 13,
+    "y": 10,
+    "width": 84,
+    "height": 16,
+    "visibleRows": 0,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "vi",
+    74,
+    26,
+    {
+     "kind": "input",
+     "title": "Thêm branch mới",
+     "subtitle": "api",
+     "field": "Tên branch:",
+     "value": "feature/login",
+     "focus": 0,
+     "lines": [
+      "Ví dụ: feature/login · Tạo local, giữ nguyên nhánh đang mở."
+     ]
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text bac…",
+     "row 1 background text background text background text background text bac…",
+     "row 2 background text background text background text background text bac…",
+     "row 3 background text background text background text background text bac…",
+     "row 4 background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────╮ac…",
+     "row│  NHẬP THÔNG TIN                                              ×   │ac…",
+     "row│  Thêm branch mới                                                 │ac…",
+     "row│  api                                                             │ac…",
+     "row│                                                                  │ac…",
+     "row│  Tên branch:                                                     │ba…",
+     "row│  ┌────────────────────────────────────────────────────────────┐  │ba…",
+     "row│  │ feature/login|                                             │  │ba…",
+     "row│  └────────────────────────────────────────────────────────────┘  │ba…",
+     "row│  Ví dụ: feature/login · Tạo local, giữ nguyên nhánh đang mở.     │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────  │ba…",
+     "row│                               Enter · Tiếp tục       Esc · Hủy   │ba…",
+     "row│  Tab đổi mục · Enter tiếp tục · Esc / chuột phải hủy             │ba…",
+     "row╰──────────────────────────────────────────────────────────────────╯ba…",
+     "row 21 background text background text background text background text ba…",
+     "row 22 background text background text background text background text ba…",
+     "row 23 background text background text background text background text ba…",
+     "row 24 background text background text background text background text ba…",
+     "row 25 background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 5,
+    "width": 68,
+    "height": 16,
+    "visibleRows": 0,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "vi",
+    90,
+    28,
+    {
+     "kind": "input",
+     "title": "Thêm branch mới",
+     "subtitle": "api",
+     "field": "Tên branch:",
+     "value": "feature/login",
+     "focus": 0,
+     "lines": [
+      "Ví dụ: feature/login · Tạo local, giữ nguyên nhánh đang mở."
+     ]
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text bac…",
+     "row 1 background text background text background text background text background text bac…",
+     "row 2 background text background text background text background text background text bac…",
+     "row 3 background text background text background text background text background text bac…",
+     "row 4 background text background text background text background text background text bac…",
+     "row 5 background text background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────────────────────╮ac…",
+     "row│  NHẬP THÔNG TIN                                                              ×   │ac…",
+     "row│  Thêm branch mới                                                                 │ac…",
+     "row│  api                                                                             │ac…",
+     "row│                                                                                  │ba…",
+     "row│  Tên branch:                                                                     │ba…",
+     "row│  ┌────────────────────────────────────────────────────────────────────────────┐  │ba…",
+     "row│  │ feature/login|                                                             │  │ba…",
+     "row│  └────────────────────────────────────────────────────────────────────────────┘  │ba…",
+     "row│  Ví dụ: feature/login · Tạo local, giữ nguyên nhánh đang mở.                     │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────────────────────  │ba…",
+     "row│                                               Enter · Tiếp tục       Esc · Hủy   │ba…",
+     "row│  Tab đổi mục · Enter tiếp tục · Esc / chuột phải hủy                             │ba…",
+     "row╰──────────────────────────────────────────────────────────────────────────────────╯ba…",
+     "row 22 background text background text background text background text background text ba…",
+     "row 23 background text background text background text background text background text ba…",
+     "row 24 background text background text background text background text background text ba…",
+     "row 25 background text background text background text background text background text ba…",
+     "row 26 background text background text background text background text background text ba…",
+     "row 27 background text background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 6,
+    "width": 84,
+    "height": 16,
+    "visibleRows": 0,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "vi",
+    110,
+    36,
+    {
+     "kind": "input",
+     "title": "Thêm branch mới",
+     "field": "Tên branch:",
+     "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "cursor": 60,
+     "focus": 1,
+     "error": "Tên branch không hợp lệ: x"
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text background text backgro…",
+     "row 1 background text background text background text background text background text background text backgro…",
+     "row 2 background text background text background text background text background text background text backgro…",
+     "row 3 background text background text background text background text background text background text backgro…",
+     "row 4 background text background text background text background text background text background text backgro…",
+     "row 5 background text background text background text background text background text background text backgro…",
+     "row 6 background text background text background text background text background text background text backgro…",
+     "row 7 background text background text background text background text background text background text backgro…",
+     "row 8 background text background text background text background text background text background text backgro…",
+     "row 9 background text background text background text background text background text background text backgro…",
+     "row 10 backgr╭──────────────────────────────────────────────────────────────────────────────────╮ text backgr…",
+     "row 11 backgr│  NHẬP THÔNG TIN                                                              ×   │ text backgr…",
+     "row 12 backgr│  Thêm branch mới                                                                 │ text backgr…",
+     "row 13 backgr│  Kapybara Git                                                                    │ text backgr…",
+     "row 14 backgr│                                                                                  │ text backgr…",
+     "row 15 backgr│  Tên branch:                                                                     │ text backgr…",
+     "row 16 backgr│  ┌────────────────────────────────────────────────────────────────────────────┐  │ text backgr…",
+     "row 17 backgr│  │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…│  │ text backgr…",
+     "row 18 backgr│  └────────────────────────────────────────────────────────────────────────────┘  │ text backgr…",
+     "row 19 backgr│  ! Tên branch không hợp lệ: x                                                    │ text backgr…",
+     "row 20 backgr│                                                                                  │ text backgr…",
+     "row 21 backgr│                                                                                  │ text backgr…",
+     "row 22 backgr│  ──────────────────────────────────────────────────────────────────────────────  │ text backgr…",
+     "row 23 backgr│                                             › Enter · Tiếp tục       Esc · Hủy   │ text backgr…",
+     "row 24 backgr│  Tab đổi mục · Enter tiếp tục · Esc / chuột phải hủy                             │ text backgr…",
+     "row 25 backgr╰──────────────────────────────────────────────────────────────────────────────────╯ text backgr…",
+     "row 26 background text background text background text background text background text background text backgr…",
+     "row 27 background text background text background text background text background text background text backgr…",
+     "row 28 background text background text background text background text background text background text backgr…",
+     "row 29 background text background text background text background text background text background text backgr…",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              "
+    ],
+    "x": 13,
+    "y": 10,
+    "width": 84,
+    "height": 16,
+    "visibleRows": 0,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "vi",
+    74,
+    26,
+    {
+     "kind": "input",
+     "title": "Thêm branch mới",
+     "field": "Tên branch:",
+     "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "cursor": 60,
+     "focus": 1,
+     "error": "Tên branch không hợp lệ: x"
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text bac…",
+     "row 1 background text background text background text background text bac…",
+     "row 2 background text background text background text background text bac…",
+     "row 3 background text background text background text background text bac…",
+     "row 4 background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────╮ac…",
+     "row│  NHẬP THÔNG TIN                                              ×   │ac…",
+     "row│  Thêm branch mới                                                 │ac…",
+     "row│  Kapybara Git                                                    │ac…",
+     "row│                                                                  │ac…",
+     "row│  Tên branch:                                                     │ba…",
+     "row│  ┌────────────────────────────────────────────────────────────┐  │ba…",
+     "row│  │‹xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…│  │ba…",
+     "row│  └────────────────────────────────────────────────────────────┘  │ba…",
+     "row│  ! Tên branch không hợp lệ: x                                    │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────  │ba…",
+     "row│                             › Enter · Tiếp tục       Esc · Hủy   │ba…",
+     "row│  Tab đổi mục · Enter tiếp tục · Esc / chuột phải hủy             │ba…",
+     "row╰──────────────────────────────────────────────────────────────────╯ba…",
+     "row 21 background text background text background text background text ba…",
+     "row 22 background text background text background text background text ba…",
+     "row 23 background text background text background text background text ba…",
+     "row 24 background text background text background text background text ba…",
+     "row 25 background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 5,
+    "width": 68,
+    "height": 16,
+    "visibleRows": 0,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "vi",
+    90,
+    28,
+    {
+     "kind": "input",
+     "title": "Thêm branch mới",
+     "field": "Tên branch:",
+     "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "cursor": 60,
+     "focus": 1,
+     "error": "Tên branch không hợp lệ: x"
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text bac…",
+     "row 1 background text background text background text background text background text bac…",
+     "row 2 background text background text background text background text background text bac…",
+     "row 3 background text background text background text background text background text bac…",
+     "row 4 background text background text background text background text background text bac…",
+     "row 5 background text background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────────────────────╮ac…",
+     "row│  NHẬP THÔNG TIN                                                              ×   │ac…",
+     "row│  Thêm branch mới                                                                 │ac…",
+     "row│  Kapybara Git                                                                    │ac…",
+     "row│                                                                                  │ba…",
+     "row│  Tên branch:                                                                     │ba…",
+     "row│  ┌────────────────────────────────────────────────────────────────────────────┐  │ba…",
+     "row│  │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…│  │ba…",
+     "row│  └────────────────────────────────────────────────────────────────────────────┘  │ba…",
+     "row│  ! Tên branch không hợp lệ: x                                                    │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────────────────────  │ba…",
+     "row│                                             › Enter · Tiếp tục       Esc · Hủy   │ba…",
+     "row│  Tab đổi mục · Enter tiếp tục · Esc / chuột phải hủy                             │ba…",
+     "row╰──────────────────────────────────────────────────────────────────────────────────╯ba…",
+     "row 22 background text background text background text background text background text ba…",
+     "row 23 background text background text background text background text background text ba…",
+     "row 24 background text background text background text background text background text ba…",
+     "row 25 background text background text background text background text background text ba…",
+     "row 26 background text background text background text background text background text ba…",
+     "row 27 background text background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 6,
+    "width": 84,
+    "height": 16,
+    "visibleRows": 0,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "vi",
+    110,
+    36,
+    {
+     "kind": "confirm",
+     "title": "MERGE 1 REPO → dev",
+     "lines": [
+      "Đã fetch và đồng bộ local.",
+      "",
+      "api → dev",
+      "/tmp/api",
+      "  → feature/a  · 2 commit chưa có trong dev",
+      "line 0",
+      "line 1",
+      "line 2",
+      "line 3",
+      "line 4",
+      "line 5",
+      "line 6",
+      "line 7",
+      "line 8",
+      "line 9",
+      "line 10",
+      "line 11",
+      "line 12",
+      "line 13",
+      "line 14",
+      "line 15",
+      "line 16",
+      "line 17",
+      "line 18",
+      "line 19"
+     ],
+     "focus": 1,
+     "primary": "Merge",
+     "offset": 3
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text background text backgro…",
+     "row 1 background text background text background text background text background text background text backgro…",
+     "row 2 background text background text background text background text background text background text backgro…",
+     "row 3 background text background text background text background text background text background text backgro…",
+     "row 4 background text background text background text background text background text background text backgro…",
+     "row 5 backgro╭──────────────────────────────────────────────────────────────────────────────────╮text backgro…",
+     "row 6 backgro│  XÁC NHẬN THAO TÁC                                                           ×   │text backgro…",
+     "row 7 backgro│  MERGE 1 REPO → dev                                                              │text backgro…",
+     "row 8 backgro│  Kapybara Git                                                                    │text backgro…",
+     "row 9 backgro│                                                                                  │text backgro…",
+     "row 10 backgr│  /tmp/api                                                                        │ text backgr…",
+     "row 11 backgr│    → feature/a  · 2 commit chưa có trong dev                                     │ text backgr…",
+     "row 12 backgr│  line 0                                                                          │ text backgr…",
+     "row 13 backgr│  line 1                                                                          │ text backgr…",
+     "row 14 backgr│  line 2                                                                          │ text backgr…",
+     "row 15 backgr│  line 3                                                                          │ text backgr…",
+     "row 16 backgr│  line 4                                                                          │ text backgr…",
+     "row 17 backgr│  line 5                                                                          │ text backgr…",
+     "row 18 backgr│  line 6                                                                          │ text backgr…",
+     "row 19 backgr│  line 7                                                                          │ text backgr…",
+     "row 20 backgr│  line 8                                                                          │ text backgr…",
+     "row 21 backgr│  line 9                                                                          │ text backgr…",
+     "row 22 backgr│  line 10                                                                         │ text backgr…",
+     "row 23 backgr│  line 11                                                                         │ text backgr…",
+     "row 24 backgr│  ↑↓ cuộn · 4–17/25 dòng                                                          │ text backgr…",
+     "row 25 backgr│                                                                                  │ text backgr…",
+     "row 26 backgr│  ──────────────────────────────────────────────────────────────────────────────  │ text backgr…",
+     "row 27 backgr│                                                    › y · Merge       Esc · Hủy   │ text backgr…",
+     "row 28 backgr│  y xác nhận · Tab / ←→ chọn nút · Esc / chuột phải hủy                           │ text backgr…",
+     "row 29 backgr╰──────────────────────────────────────────────────────────────────────────────────╯ text backgr…",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              "
+    ],
+    "x": 13,
+    "y": 5,
+    "width": 84,
+    "height": 25,
+    "visibleRows": 14,
+    "offset": 3
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "vi",
+    74,
+    26,
+    {
+     "kind": "confirm",
+     "title": "MERGE 1 REPO → dev",
+     "lines": [
+      "Đã fetch và đồng bộ local.",
+      "",
+      "api → dev",
+      "/tmp/api",
+      "  → feature/a  · 2 commit chưa có trong dev",
+      "line 0",
+      "line 1",
+      "line 2",
+      "line 3",
+      "line 4",
+      "line 5",
+      "line 6",
+      "line 7",
+      "line 8",
+      "line 9",
+      "line 10",
+      "line 11",
+      "line 12",
+      "line 13",
+      "line 14",
+      "line 15",
+      "line 16",
+      "line 17",
+      "line 18",
+      "line 19"
+     ],
+     "focus": 1,
+     "primary": "Merge",
+     "offset": 3
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────╮ac…",
+     "row│  XÁC NHẬN THAO TÁC                                           ×   │ac…",
+     "row│  MERGE 1 REPO → dev                                              │ac…",
+     "row│  Kapybara Git                                                    │ac…",
+     "row│                                                                  │ac…",
+     "row│  /tmp/api                                                        │ac…",
+     "row│    → feature/a  · 2 commit chưa có trong dev                     │ac…",
+     "row│  line 0                                                          │ac…",
+     "row│  line 1                                                          │ac…",
+     "row│  line 2                                                          │ba…",
+     "row│  line 3                                                          │ba…",
+     "row│  line 4                                                          │ba…",
+     "row│  line 5                                                          │ba…",
+     "row│  line 6                                                          │ba…",
+     "row│  line 7                                                          │ba…",
+     "row│  line 8                                                          │ba…",
+     "row│  line 9                                                          │ba…",
+     "row│  ↑↓ cuộn · 4–15/25 dòng                                          │ba…",
+     "row│                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────  │ba…",
+     "row│                                    › y · Merge       Esc · Hủy   │ba…",
+     "row│  y xác nhận · Tab / ←→ chọn nút · Esc / chuột phải hủy           │ba…",
+     "row╰──────────────────────────────────────────────────────────────────╯ba…",
+     "row 24 background text background text background text background text ba…",
+     "row 25 background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 1,
+    "width": 68,
+    "height": 23,
+    "visibleRows": 12,
+    "offset": 3
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "vi",
+    90,
+    28,
+    {
+     "kind": "confirm",
+     "title": "MERGE 1 REPO → dev",
+     "lines": [
+      "Đã fetch và đồng bộ local.",
+      "",
+      "api → dev",
+      "/tmp/api",
+      "  → feature/a  · 2 commit chưa có trong dev",
+      "line 0",
+      "line 1",
+      "line 2",
+      "line 3",
+      "line 4",
+      "line 5",
+      "line 6",
+      "line 7",
+      "line 8",
+      "line 9",
+      "line 10",
+      "line 11",
+      "line 12",
+      "line 13",
+      "line 14",
+      "line 15",
+      "line 16",
+      "line 17",
+      "line 18",
+      "line 19"
+     ],
+     "focus": 1,
+     "primary": "Merge",
+     "offset": 3
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────────────────────╮ac…",
+     "row│  XÁC NHẬN THAO TÁC                                                           ×   │ac…",
+     "row│  MERGE 1 REPO → dev                                                              │ac…",
+     "row│  Kapybara Git                                                                    │ac…",
+     "row│                                                                                  │ac…",
+     "row│  /tmp/api                                                                        │ac…",
+     "row│    → feature/a  · 2 commit chưa có trong dev                                     │ac…",
+     "row│  line 0                                                                          │ac…",
+     "row│  line 1                                                                          │ac…",
+     "row│  line 2                                                                          │ba…",
+     "row│  line 3                                                                          │ba…",
+     "row│  line 4                                                                          │ba…",
+     "row│  line 5                                                                          │ba…",
+     "row│  line 6                                                                          │ba…",
+     "row│  line 7                                                                          │ba…",
+     "row│  line 8                                                                          │ba…",
+     "row│  line 9                                                                          │ba…",
+     "row│  line 10                                                                         │ba…",
+     "row│  line 11                                                                         │ba…",
+     "row│  ↑↓ cuộn · 4–17/25 dòng                                                          │ba…",
+     "row│                                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────────────────────  │ba…",
+     "row│                                                    › y · Merge       Esc · Hủy   │ba…",
+     "row│  y xác nhận · Tab / ←→ chọn nút · Esc / chuột phải hủy                           │ba…",
+     "row╰──────────────────────────────────────────────────────────────────────────────────╯ba…",
+     "row 26 background text background text background text background text background text ba…",
+     "row 27 background text background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 1,
+    "width": 84,
+    "height": 25,
+    "visibleRows": 14,
+    "offset": 3
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "vi",
+    110,
+    36,
+    {
+     "kind": "confirm",
+     "title": "Xóa branch",
+     "lines": [
+      "Branch: feature/x"
+     ],
+     "focus": 2,
+     "primary": "Xóa",
+     "danger": true
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text background text backgro…",
+     "row 1 background text background text background text background text background text background text backgro…",
+     "row 2 background text background text background text background text background text background text backgro…",
+     "row 3 background text background text background text background text background text background text backgro…",
+     "row 4 background text background text background text background text background text background text backgro…",
+     "row 5 background text background text background text background text background text background text backgro…",
+     "row 6 background text background text background text background text background text background text backgro…",
+     "row 7 background text background text background text background text background text background text backgro…",
+     "row 8 background text background text background text background text background text background text backgro…",
+     "row 9 background text background text background text background text background text background text backgro…",
+     "row 10 background text background text background text background text background text background text backgr…",
+     "row 11 background text background text background text background text background text background text backgr…",
+     "row 12 backgr╭──────────────────────────────────────────────────────────────────────────────────╮ text backgr…",
+     "row 13 backgr│  XÁC NHẬN THAO TÁC                                                           ×   │ text backgr…",
+     "row 14 backgr│  Xóa branch                                                                      │ text backgr…",
+     "row 15 backgr│  Kapybara Git                                                                    │ text backgr…",
+     "row 16 backgr│                                                                                  │ text backgr…",
+     "row 17 backgr│  Branch: feature/x                                                               │ text backgr…",
+     "row 18 backgr│                                                                                  │ text backgr…",
+     "row 19 backgr│  ──────────────────────────────────────────────────────────────────────────────  │ text backgr…",
+     "row 20 backgr│                                                        y · Xóa     › Esc · Hủy   │ text backgr…",
+     "row 21 backgr│  y xác nhận · Tab / ←→ chọn nút · Esc / chuột phải hủy                           │ text backgr…",
+     "row 22 backgr╰──────────────────────────────────────────────────────────────────────────────────╯ text backgr…",
+     "row 23 background text background text background text background text background text background text backgr…",
+     "row 24 background text background text background text background text background text background text backgr…",
+     "row 25 background text background text background text background text background text background text backgr…",
+     "row 26 background text background text background text background text background text background text backgr…",
+     "row 27 background text background text background text background text background text background text backgr…",
+     "row 28 background text background text background text background text background text background text backgr…",
+     "row 29 background text background text background text background text background text background text backgr…",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              "
+    ],
+    "x": 13,
+    "y": 12,
+    "width": 84,
+    "height": 11,
+    "visibleRows": 14,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "vi",
+    74,
+    26,
+    {
+     "kind": "confirm",
+     "title": "Xóa branch",
+     "lines": [
+      "Branch: feature/x"
+     ],
+     "focus": 2,
+     "primary": "Xóa",
+     "danger": true
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text bac…",
+     "row 1 background text background text background text background text bac…",
+     "row 2 background text background text background text background text bac…",
+     "row 3 background text background text background text background text bac…",
+     "row 4 background text background text background text background text bac…",
+     "row 5 background text background text background text background text bac…",
+     "row 6 background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────╮ac…",
+     "row│  XÁC NHẬN THAO TÁC                                           ×   │ac…",
+     "row│  Xóa branch                                                      │ac…",
+     "row│  Kapybara Git                                                    │ba…",
+     "row│                                                                  │ba…",
+     "row│  Branch: feature/x                                               │ba…",
+     "row│                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────  │ba…",
+     "row│                                        y · Xóa     › Esc · Hủy   │ba…",
+     "row│  y xác nhận · Tab / ←→ chọn nút · Esc / chuột phải hủy           │ba…",
+     "row╰──────────────────────────────────────────────────────────────────╯ba…",
+     "row 18 background text background text background text background text ba…",
+     "row 19 background text background text background text background text ba…",
+     "row 20 background text background text background text background text ba…",
+     "row 21 background text background text background text background text ba…",
+     "row 22 background text background text background text background text ba…",
+     "row 23 background text background text background text background text ba…",
+     "row 24 background text background text background text background text ba…",
+     "row 25 background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 7,
+    "width": 68,
+    "height": 11,
+    "visibleRows": 12,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "vi",
+    90,
+    28,
+    {
+     "kind": "confirm",
+     "title": "Xóa branch",
+     "lines": [
+      "Branch: feature/x"
+     ],
+     "focus": 2,
+     "primary": "Xóa",
+     "danger": true
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text bac…",
+     "row 1 background text background text background text background text background text bac…",
+     "row 2 background text background text background text background text background text bac…",
+     "row 3 background text background text background text background text background text bac…",
+     "row 4 background text background text background text background text background text bac…",
+     "row 5 background text background text background text background text background text bac…",
+     "row 6 background text background text background text background text background text bac…",
+     "row 7 background text background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────────────────────╮ac…",
+     "row│  XÁC NHẬN THAO TÁC                                                           ×   │ac…",
+     "row│  Xóa branch                                                                      │ba…",
+     "row│  Kapybara Git                                                                    │ba…",
+     "row│                                                                                  │ba…",
+     "row│  Branch: feature/x                                                               │ba…",
+     "row│                                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────────────────────  │ba…",
+     "row│                                                        y · Xóa     › Esc · Hủy   │ba…",
+     "row│  y xác nhận · Tab / ←→ chọn nút · Esc / chuột phải hủy                           │ba…",
+     "row╰──────────────────────────────────────────────────────────────────────────────────╯ba…",
+     "row 19 background text background text background text background text background text ba…",
+     "row 20 background text background text background text background text background text ba…",
+     "row 21 background text background text background text background text background text ba…",
+     "row 22 background text background text background text background text background text ba…",
+     "row 23 background text background text background text background text background text ba…",
+     "row 24 background text background text background text background text background text ba…",
+     "row 25 background text background text background text background text background text ba…",
+     "row 26 background text background text background text background text background text ba…",
+     "row 27 background text background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 8,
+    "width": 84,
+    "height": 11,
+    "visibleRows": 14,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "vi",
+    110,
+    36,
+    {
+     "kind": "menu",
+     "title": "CHỌN REPO",
+     "items": [
+      {
+       "label": "Repo 0 · ~/projects/r0"
+      },
+      {
+       "label": "Repo 1 · ~/projects/r1"
+      },
+      {
+       "label": "Repo 2 · ~/projects/r2"
+      },
+      {
+       "label": "Repo 3 · ~/projects/r3"
+      },
+      {
+       "label": "Repo 4 · ~/projects/r4"
+      },
+      {
+       "label": "Repo 5 · ~/projects/r5"
+      },
+      {
+       "label": "Repo 6 · ~/projects/r6"
+      },
+      {
+       "label": "Repo 7 · ~/projects/r7"
+      },
+      {
+       "label": "Repo 8 · ~/projects/r8"
+      },
+      {
+       "label": "Repo 9 · ~/projects/r9"
+      },
+      {
+       "label": "Repo 10 · ~/projects/r10"
+      },
+      {
+       "label": "Repo 11 · ~/projects/r11"
+      },
+      {
+       "label": "Repo 12 · ~/projects/r12"
+      },
+      {
+       "label": "Repo 13 · ~/projects/r13"
+      },
+      {
+       "label": "Repo 14 · ~/projects/r14"
+      }
+     ],
+     "selected": 12,
+     "focus": 0,
+     "query": "rep"
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text background text backgro…",
+     "row 1 background text background text background text background text background text background text backgro…",
+     "row 2 background text background text background text background text background text background text backgro…",
+     "row 3 background text background text background text background text background text background text backgro…",
+     "row 4 background text background text background text background text background text background text backgro…",
+     "row 5 background text background text background text background text background text background text backgro…",
+     "row 6 background text background text background text background text background text background text backgro…",
+     "row 7 background text background text background text background text background text background text backgro…",
+     "row 8 backgro╭──────────────────────────────────────────────────────────────────────────────────╮text backgro…",
+     "row 9 backgro│  CHỌN THAO TÁC                                                               ×   │text backgro…",
+     "row 10 backgr│  CHỌN REPO                                                                       │ text backgr…",
+     "row 11 backgr│  Kapybara Git                                                                    │ text backgr…",
+     "row 12 backgr│   / rep|                                                                         │ text backgr…",
+     "row 13 backgr│     Repo 3 · ~/projects/r3                                                       │ text backgr…",
+     "row 14 backgr│     Repo 4 · ~/projects/r4                                                       │ text backgr…",
+     "row 15 backgr│     Repo 5 · ~/projects/r5                                                       │ text backgr…",
+     "row 16 backgr│     Repo 6 · ~/projects/r6                                                       │ text backgr…",
+     "row 17 backgr│     Repo 7 · ~/projects/r7                                                       │ text backgr…",
+     "row 18 backgr│     Repo 8 · ~/projects/r8                                                       │ text backgr…",
+     "row 19 backgr│     Repo 9 · ~/projects/r9                                                       │ text backgr…",
+     "row 20 backgr│     Repo 10 · ~/projects/r10                                                     │ text backgr…",
+     "row 21 backgr│     Repo 11 · ~/projects/r11                                                     │ text backgr…",
+     "row 22 backgr│   › Repo 12 · ~/projects/r12                                                     │ text backgr…",
+     "row 23 backgr│  13/15 mục                                                                       │ text backgr…",
+     "row 24 backgr│                                                                                  │ text backgr…",
+     "row 25 backgr│  ──────────────────────────────────────────────────────────────────────────────  │ text backgr…",
+     "row 26 backgr│                                                   Enter · Chọn       Esc · Hủy   │ text backgr…",
+     "row 27 backgr╰──────────────────────────────────────────────────────────────────────────────────╯ text backgr…",
+     "row 28 background text background text background text background text background text background text backgr…",
+     "row 29 background text background text background text background text background text background text backgr…",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              "
+    ],
+    "x": 13,
+    "y": 8,
+    "width": 84,
+    "height": 20,
+    "visibleRows": 10,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "vi",
+    74,
+    26,
+    {
+     "kind": "menu",
+     "title": "CHỌN REPO",
+     "items": [
+      {
+       "label": "Repo 0 · ~/projects/r0"
+      },
+      {
+       "label": "Repo 1 · ~/projects/r1"
+      },
+      {
+       "label": "Repo 2 · ~/projects/r2"
+      },
+      {
+       "label": "Repo 3 · ~/projects/r3"
+      },
+      {
+       "label": "Repo 4 · ~/projects/r4"
+      },
+      {
+       "label": "Repo 5 · ~/projects/r5"
+      },
+      {
+       "label": "Repo 6 · ~/projects/r6"
+      },
+      {
+       "label": "Repo 7 · ~/projects/r7"
+      },
+      {
+       "label": "Repo 8 · ~/projects/r8"
+      },
+      {
+       "label": "Repo 9 · ~/projects/r9"
+      },
+      {
+       "label": "Repo 10 · ~/projects/r10"
+      },
+      {
+       "label": "Repo 11 · ~/projects/r11"
+      },
+      {
+       "label": "Repo 12 · ~/projects/r12"
+      },
+      {
+       "label": "Repo 13 · ~/projects/r13"
+      },
+      {
+       "label": "Repo 14 · ~/projects/r14"
+      }
+     ],
+     "selected": 12,
+     "focus": 0,
+     "query": "rep"
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text bac…",
+     "row 1 background text background text background text background text bac…",
+     "row 2 background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────╮ac…",
+     "row│  CHỌN THAO TÁC                                               ×   │ac…",
+     "row│  CHỌN REPO                                                       │ac…",
+     "row│  Kapybara Git                                                    │ac…",
+     "row│   / rep|                                                         │ac…",
+     "row│     Repo 3 · ~/projects/r3                                       │ac…",
+     "row│     Repo 4 · ~/projects/r4                                       │ac…",
+     "row│     Repo 5 · ~/projects/r5                                       │ba…",
+     "row│     Repo 6 · ~/projects/r6                                       │ba…",
+     "row│     Repo 7 · ~/projects/r7                                       │ba…",
+     "row│     Repo 8 · ~/projects/r8                                       │ba…",
+     "row│     Repo 9 · ~/projects/r9                                       │ba…",
+     "row│     Repo 10 · ~/projects/r10                                     │ba…",
+     "row│     Repo 11 · ~/projects/r11                                     │ba…",
+     "row│   › Repo 12 · ~/projects/r12                                     │ba…",
+     "row│  13/15 mục                                                       │ba…",
+     "row│                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────  │ba…",
+     "row│                                   Enter · Chọn       Esc · Hủy   │ba…",
+     "row╰──────────────────────────────────────────────────────────────────╯ba…",
+     "row 23 background text background text background text background text ba…",
+     "row 24 background text background text background text background text ba…",
+     "row 25 background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 3,
+    "width": 68,
+    "height": 20,
+    "visibleRows": 10,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "vi",
+    90,
+    28,
+    {
+     "kind": "menu",
+     "title": "CHỌN REPO",
+     "items": [
+      {
+       "label": "Repo 0 · ~/projects/r0"
+      },
+      {
+       "label": "Repo 1 · ~/projects/r1"
+      },
+      {
+       "label": "Repo 2 · ~/projects/r2"
+      },
+      {
+       "label": "Repo 3 · ~/projects/r3"
+      },
+      {
+       "label": "Repo 4 · ~/projects/r4"
+      },
+      {
+       "label": "Repo 5 · ~/projects/r5"
+      },
+      {
+       "label": "Repo 6 · ~/projects/r6"
+      },
+      {
+       "label": "Repo 7 · ~/projects/r7"
+      },
+      {
+       "label": "Repo 8 · ~/projects/r8"
+      },
+      {
+       "label": "Repo 9 · ~/projects/r9"
+      },
+      {
+       "label": "Repo 10 · ~/projects/r10"
+      },
+      {
+       "label": "Repo 11 · ~/projects/r11"
+      },
+      {
+       "label": "Repo 12 · ~/projects/r12"
+      },
+      {
+       "label": "Repo 13 · ~/projects/r13"
+      },
+      {
+       "label": "Repo 14 · ~/projects/r14"
+      }
+     ],
+     "selected": 12,
+     "focus": 0,
+     "query": "rep"
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text bac…",
+     "row 1 background text background text background text background text background text bac…",
+     "row 2 background text background text background text background text background text bac…",
+     "row 3 background text background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────────────────────╮ac…",
+     "row│  CHỌN THAO TÁC                                                               ×   │ac…",
+     "row│  CHỌN REPO                                                                       │ac…",
+     "row│  Kapybara Git                                                                    │ac…",
+     "row│   / rep|                                                                         │ac…",
+     "row│     Repo 3 · ~/projects/r3                                                       │ac…",
+     "row│     Repo 4 · ~/projects/r4                                                       │ba…",
+     "row│     Repo 5 · ~/projects/r5                                                       │ba…",
+     "row│     Repo 6 · ~/projects/r6                                                       │ba…",
+     "row│     Repo 7 · ~/projects/r7                                                       │ba…",
+     "row│     Repo 8 · ~/projects/r8                                                       │ba…",
+     "row│     Repo 9 · ~/projects/r9                                                       │ba…",
+     "row│     Repo 10 · ~/projects/r10                                                     │ba…",
+     "row│     Repo 11 · ~/projects/r11                                                     │ba…",
+     "row│   › Repo 12 · ~/projects/r12                                                     │ba…",
+     "row│  13/15 mục                                                                       │ba…",
+     "row│                                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────────────────────  │ba…",
+     "row│                                                   Enter · Chọn       Esc · Hủy   │ba…",
+     "row╰──────────────────────────────────────────────────────────────────────────────────╯ba…",
+     "row 24 background text background text background text background text background text ba…",
+     "row 25 background text background text background text background text background text ba…",
+     "row 26 background text background text background text background text background text ba…",
+     "row 27 background text background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 4,
+    "width": 84,
+    "height": 20,
+    "visibleRows": 10,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "vi",
+    110,
+    36,
+    {
+     "kind": "menu",
+     "title": "ACTIONS · api",
+     "items": [
+      {
+       "label": "c        Kiểm tra kết nối repo"
+      },
+      {
+       "label": "m        Merge repo"
+      }
+     ],
+     "selected": 1,
+     "focus": 0
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text background text backgro…",
+     "row 1 background text background text background text background text background text background text backgro…",
+     "row 2 background text background text background text background text background text background text backgro…",
+     "row 3 background text background text background text background text background text background text backgro…",
+     "row 4 background text background text background text background text background text background text backgro…",
+     "row 5 background text background text background text background text background text background text backgro…",
+     "row 6 background text background text background text background text background text background text backgro…",
+     "row 7 background text background text background text background text background text background text backgro…",
+     "row 8 backgro╭──────────────────────────────────────────────────────────────────────────────────╮text backgro…",
+     "row 9 backgro│  CHỌN THAO TÁC                                                               ×   │text backgro…",
+     "row 10 backgr│  ACTIONS · api                                                                   │ text backgr…",
+     "row 11 backgr│  Kapybara Git                                                                    │ text backgr…",
+     "row 12 backgr│  ↑↓ chọn · Enter thực hiện                                                       │ text backgr…",
+     "row 13 backgr│     c        Kiểm tra kết nối repo                                               │ text backgr…",
+     "row 14 backgr│   › m        Merge repo                                                          │ text backgr…",
+     "row 15 backgr│                                                                                  │ text backgr…",
+     "row 16 backgr│                                                                                  │ text backgr…",
+     "row 17 backgr│                                                                                  │ text backgr…",
+     "row 18 backgr│                                                                                  │ text backgr…",
+     "row 19 backgr│                                                                                  │ text backgr…",
+     "row 20 backgr│                                                                                  │ text backgr…",
+     "row 21 backgr│                                                                                  │ text backgr…",
+     "row 22 backgr│                                                                                  │ text backgr…",
+     "row 23 backgr│  2/2 mục                                                                         │ text backgr…",
+     "row 24 backgr│                                                                                  │ text backgr…",
+     "row 25 backgr│  ──────────────────────────────────────────────────────────────────────────────  │ text backgr…",
+     "row 26 backgr│                                                   Enter · Chọn       Esc · Hủy   │ text backgr…",
+     "row 27 backgr╰──────────────────────────────────────────────────────────────────────────────────╯ text backgr…",
+     "row 28 background text background text background text background text background text background text backgr…",
+     "row 29 background text background text background text background text background text background text backgr…",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              "
+    ],
+    "x": 13,
+    "y": 8,
+    "width": 84,
+    "height": 20,
+    "visibleRows": 10,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "vi",
+    74,
+    26,
+    {
+     "kind": "menu",
+     "title": "ACTIONS · api",
+     "items": [
+      {
+       "label": "c        Kiểm tra kết nối repo"
+      },
+      {
+       "label": "m        Merge repo"
+      }
+     ],
+     "selected": 1,
+     "focus": 0
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text bac…",
+     "row 1 background text background text background text background text bac…",
+     "row 2 background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────╮ac…",
+     "row│  CHỌN THAO TÁC                                               ×   │ac…",
+     "row│  ACTIONS · api                                                   │ac…",
+     "row│  Kapybara Git                                                    │ac…",
+     "row│  ↑↓ chọn · Enter thực hiện                                       │ac…",
+     "row│     c        Kiểm tra kết nối repo                               │ac…",
+     "row│   › m        Merge repo                                          │ac…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│  2/2 mục                                                         │ba…",
+     "row│                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────  │ba…",
+     "row│                                   Enter · Chọn       Esc · Hủy   │ba…",
+     "row╰──────────────────────────────────────────────────────────────────╯ba…",
+     "row 23 background text background text background text background text ba…",
+     "row 24 background text background text background text background text ba…",
+     "row 25 background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 3,
+    "width": 68,
+    "height": 20,
+    "visibleRows": 10,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "vi",
+    90,
+    28,
+    {
+     "kind": "menu",
+     "title": "ACTIONS · api",
+     "items": [
+      {
+       "label": "c        Kiểm tra kết nối repo"
+      },
+      {
+       "label": "m        Merge repo"
+      }
+     ],
+     "selected": 1,
+     "focus": 0
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text bac…",
+     "row 1 background text background text background text background text background text bac…",
+     "row 2 background text background text background text background text background text bac…",
+     "row 3 background text background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────────────────────╮ac…",
+     "row│  CHỌN THAO TÁC                                                               ×   │ac…",
+     "row│  ACTIONS · api                                                                   │ac…",
+     "row│  Kapybara Git                                                                    │ac…",
+     "row│  ↑↓ chọn · Enter thực hiện                                                       │ac…",
+     "row│     c        Kiểm tra kết nối repo                                               │ac…",
+     "row│   › m        Merge repo                                                          │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│  2/2 mục                                                                         │ba…",
+     "row│                                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────────────────────  │ba…",
+     "row│                                                   Enter · Chọn       Esc · Hủy   │ba…",
+     "row╰──────────────────────────────────────────────────────────────────────────────────╯ba…",
+     "row 24 background text background text background text background text background text ba…",
+     "row 25 background text background text background text background text background text ba…",
+     "row 26 background text background text background text background text background text ba…",
+     "row 27 background text background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 4,
+    "width": 84,
+    "height": 20,
+    "visibleRows": 10,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "vi",
+    110,
+    36,
+    {
+     "kind": "menu",
+     "title": "Empty",
+     "items": [],
+     "selected": 0,
+     "focus": 0,
+     "query": ""
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text background text backgro…",
+     "row 1 background text background text background text background text background text background text backgro…",
+     "row 2 background text background text background text background text background text background text backgro…",
+     "row 3 background text background text background text background text background text background text backgro…",
+     "row 4 background text background text background text background text background text background text backgro…",
+     "row 5 background text background text background text background text background text background text backgro…",
+     "row 6 background text background text background text background text background text background text backgro…",
+     "row 7 background text background text background text background text background text background text backgro…",
+     "row 8 backgro╭──────────────────────────────────────────────────────────────────────────────────╮text backgro…",
+     "row 9 backgro│  CHỌN THAO TÁC                                                               ×   │text backgro…",
+     "row 10 backgr│  Empty                                                                           │ text backgr…",
+     "row 11 backgr│  Kapybara Git                                                                    │ text backgr…",
+     "row 12 backgr│   / |                                                                            │ text backgr…",
+     "row 13 backgr│  Không có mục phù hợp.                                                           │ text backgr…",
+     "row 14 backgr│                                                                                  │ text backgr…",
+     "row 15 backgr│                                                                                  │ text backgr…",
+     "row 16 backgr│                                                                                  │ text backgr…",
+     "row 17 backgr│                                                                                  │ text backgr…",
+     "row 18 backgr│                                                                                  │ text backgr…",
+     "row 19 backgr│                                                                                  │ text backgr…",
+     "row 20 backgr│                                                                                  │ text backgr…",
+     "row 21 backgr│                                                                                  │ text backgr…",
+     "row 22 backgr│                                                                                  │ text backgr…",
+     "row 23 backgr│  0/0 mục                                                                         │ text backgr…",
+     "row 24 backgr│                                                                                  │ text backgr…",
+     "row 25 backgr│  ──────────────────────────────────────────────────────────────────────────────  │ text backgr…",
+     "row 26 backgr│                                                   Enter · Chọn       Esc · Hủy   │ text backgr…",
+     "row 27 backgr╰──────────────────────────────────────────────────────────────────────────────────╯ text backgr…",
+     "row 28 background text background text background text background text background text background text backgr…",
+     "row 29 background text background text background text background text background text background text backgr…",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              "
+    ],
+    "x": 13,
+    "y": 8,
+    "width": 84,
+    "height": 20,
+    "visibleRows": 10,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "vi",
+    74,
+    26,
+    {
+     "kind": "menu",
+     "title": "Empty",
+     "items": [],
+     "selected": 0,
+     "focus": 0,
+     "query": ""
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text bac…",
+     "row 1 background text background text background text background text bac…",
+     "row 2 background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────╮ac…",
+     "row│  CHỌN THAO TÁC                                               ×   │ac…",
+     "row│  Empty                                                           │ac…",
+     "row│  Kapybara Git                                                    │ac…",
+     "row│   / |                                                            │ac…",
+     "row│  Không có mục phù hợp.                                           │ac…",
+     "row│                                                                  │ac…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│  0/0 mục                                                         │ba…",
+     "row│                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────  │ba…",
+     "row│                                   Enter · Chọn       Esc · Hủy   │ba…",
+     "row╰──────────────────────────────────────────────────────────────────╯ba…",
+     "row 23 background text background text background text background text ba…",
+     "row 24 background text background text background text background text ba…",
+     "row 25 background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 3,
+    "width": 68,
+    "height": 20,
+    "visibleRows": 10,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "vi",
+    90,
+    28,
+    {
+     "kind": "menu",
+     "title": "Empty",
+     "items": [],
+     "selected": 0,
+     "focus": 0,
+     "query": ""
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text bac…",
+     "row 1 background text background text background text background text background text bac…",
+     "row 2 background text background text background text background text background text bac…",
+     "row 3 background text background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────────────────────╮ac…",
+     "row│  CHỌN THAO TÁC                                                               ×   │ac…",
+     "row│  Empty                                                                           │ac…",
+     "row│  Kapybara Git                                                                    │ac…",
+     "row│   / |                                                                            │ac…",
+     "row│  Không có mục phù hợp.                                                           │ac…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│  0/0 mục                                                                         │ba…",
+     "row│                                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────────────────────  │ba…",
+     "row│                                                   Enter · Chọn       Esc · Hủy   │ba…",
+     "row╰──────────────────────────────────────────────────────────────────────────────────╯ba…",
+     "row 24 background text background text background text background text background text ba…",
+     "row 25 background text background text background text background text background text ba…",
+     "row 26 background text background text background text background text background text ba…",
+     "row 27 background text background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 4,
+    "width": 84,
+    "height": 20,
+    "visibleRows": 10,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "vi",
+    110,
+    36,
+    {
+     "kind": "message",
+     "title": "REPO · api",
+     "lines": [
+      "Tên: api",
+      "Đường dẫn: /home/me/projects/api\nsecond line",
+      "Nhánh đích: dev"
+     ],
+     "focus": 1
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text background text backgro…",
+     "row 1 background text background text background text background text background text background text backgro…",
+     "row 2 background text background text background text background text background text background text backgro…",
+     "row 3 background text background text background text background text background text background text backgro…",
+     "row 4 background text background text background text background text background text background text backgro…",
+     "row 5 background text background text background text background text background text background text backgro…",
+     "row 6 background text background text background text background text background text background text backgro…",
+     "row 7 background text background text background text background text background text background text backgro…",
+     "row 8 background text background text background text background text background text background text backgro…",
+     "row 9 background text background text background text background text background text background text backgro…",
+     "row 10 background text background text background text background text background text background text backgr…",
+     "row 11 backgr╭──────────────────────────────────────────────────────────────────────────────────╮ text backgr…",
+     "row 12 backgr│  THÔNG BÁO                                                                   ×   │ text backgr…",
+     "row 13 backgr│  REPO · api                                                                      │ text backgr…",
+     "row 14 backgr│  Kapybara Git                                                                    │ text backgr…",
+     "row 15 backgr│                                                                                  │ text backgr…",
+     "row 16 backgr│  Tên: api                                                                        │ text backgr…",
+     "row 17 backgr│  Đường dẫn: /home/me/projects/api                                                │ text backgr…",
+     "row 18 backgr│  second line                                                                     │ text backgr…",
+     "row 19 backgr│  Nhánh đích: dev                                                                 │ text backgr…",
+     "row 20 backgr│                                                                                  │ text backgr…",
+     "row 21 backgr│  ──────────────────────────────────────────────────────────────────────────────  │ text backgr…",
+     "row 22 backgr│                                                                 › Enter · Đóng   │ text backgr…",
+     "row 23 backgr│  Esc / chuột phải quay lại                                                       │ text backgr…",
+     "row 24 backgr╰──────────────────────────────────────────────────────────────────────────────────╯ text backgr…",
+     "row 25 background text background text background text background text background text background text backgr…",
+     "row 26 background text background text background text background text background text background text backgr…",
+     "row 27 background text background text background text background text background text background text backgr…",
+     "row 28 background text background text background text background text background text background text backgr…",
+     "row 29 background text background text background text background text background text background text backgr…",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              "
+    ],
+    "x": 13,
+    "y": 11,
+    "width": 84,
+    "height": 14,
+    "visibleRows": 14,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "vi",
+    74,
+    26,
+    {
+     "kind": "message",
+     "title": "REPO · api",
+     "lines": [
+      "Tên: api",
+      "Đường dẫn: /home/me/projects/api\nsecond line",
+      "Nhánh đích: dev"
+     ],
+     "focus": 1
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text bac…",
+     "row 1 background text background text background text background text bac…",
+     "row 2 background text background text background text background text bac…",
+     "row 3 background text background text background text background text bac…",
+     "row 4 background text background text background text background text bac…",
+     "row 5 background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────╮ac…",
+     "row│  THÔNG BÁO                                                   ×   │ac…",
+     "row│  REPO · api                                                      │ac…",
+     "row│  Kapybara Git                                                    │ac…",
+     "row│                                                                  │ba…",
+     "row│  Tên: api                                                        │ba…",
+     "row│  Đường dẫn: /home/me/projects/api                                │ba…",
+     "row│  second line                                                     │ba…",
+     "row│  Nhánh đích: dev                                                 │ba…",
+     "row│                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────  │ba…",
+     "row│                                                 › Enter · Đóng   │ba…",
+     "row│  Esc / chuột phải quay lại                                       │ba…",
+     "row╰──────────────────────────────────────────────────────────────────╯ba…",
+     "row 20 background text background text background text background text ba…",
+     "row 21 background text background text background text background text ba…",
+     "row 22 background text background text background text background text ba…",
+     "row 23 background text background text background text background text ba…",
+     "row 24 background text background text background text background text ba…",
+     "row 25 background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 6,
+    "width": 68,
+    "height": 14,
+    "visibleRows": 12,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "vi",
+    90,
+    28,
+    {
+     "kind": "message",
+     "title": "REPO · api",
+     "lines": [
+      "Tên: api",
+      "Đường dẫn: /home/me/projects/api\nsecond line",
+      "Nhánh đích: dev"
+     ],
+     "focus": 1
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text bac…",
+     "row 1 background text background text background text background text background text bac…",
+     "row 2 background text background text background text background text background text bac…",
+     "row 3 background text background text background text background text background text bac…",
+     "row 4 background text background text background text background text background text bac…",
+     "row 5 background text background text background text background text background text bac…",
+     "row 6 background text background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────────────────────╮ac…",
+     "row│  THÔNG BÁO                                                                   ×   │ac…",
+     "row│  REPO · api                                                                      │ac…",
+     "row│  Kapybara Git                                                                    │ba…",
+     "row│                                                                                  │ba…",
+     "row│  Tên: api                                                                        │ba…",
+     "row│  Đường dẫn: /home/me/projects/api                                                │ba…",
+     "row│  second line                                                                     │ba…",
+     "row│  Nhánh đích: dev                                                                 │ba…",
+     "row│                                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────────────────────  │ba…",
+     "row│                                                                 › Enter · Đóng   │ba…",
+     "row│  Esc / chuột phải quay lại                                                       │ba…",
+     "row╰──────────────────────────────────────────────────────────────────────────────────╯ba…",
+     "row 21 background text background text background text background text background text ba…",
+     "row 22 background text background text background text background text background text ba…",
+     "row 23 background text background text background text background text background text ba…",
+     "row 24 background text background text background text background text background text ba…",
+     "row 25 background text background text background text background text background text ba…",
+     "row 26 background text background text background text background text background text ba…",
+     "row 27 background text background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 7,
+    "width": 84,
+    "height": 14,
+    "visibleRows": 14,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "en",
+    110,
+    36,
+    {
+     "kind": "input",
+     "title": "Thêm branch mới",
+     "subtitle": "api",
+     "field": "Tên branch:",
+     "value": "feature/login",
+     "focus": 0,
+     "lines": [
+      "Ví dụ: feature/login · Tạo local, giữ nguyên nhánh đang mở."
+     ]
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text background text backgro…",
+     "row 1 background text background text background text background text background text background text backgro…",
+     "row 2 background text background text background text background text background text background text backgro…",
+     "row 3 background text background text background text background text background text background text backgro…",
+     "row 4 background text background text background text background text background text background text backgro…",
+     "row 5 background text background text background text background text background text background text backgro…",
+     "row 6 background text background text background text background text background text background text backgro…",
+     "row 7 background text background text background text background text background text background text backgro…",
+     "row 8 background text background text background text background text background text background text backgro…",
+     "row 9 background text background text background text background text background text background text backgro…",
+     "row 10 backgr╭──────────────────────────────────────────────────────────────────────────────────╮ text backgr…",
+     "row 11 backgr│  ENTER DETAILS                                                               ×   │ text backgr…",
+     "row 12 backgr│  Thêm branch mới                                                                 │ text backgr…",
+     "row 13 backgr│  api                                                                             │ text backgr…",
+     "row 14 backgr│                                                                                  │ text backgr…",
+     "row 15 backgr│  Tên branch:                                                                     │ text backgr…",
+     "row 16 backgr│  ┌────────────────────────────────────────────────────────────────────────────┐  │ text backgr…",
+     "row 17 backgr│  │ feature/login|                                                             │  │ text backgr…",
+     "row 18 backgr│  └────────────────────────────────────────────────────────────────────────────┘  │ text backgr…",
+     "row 19 backgr│  Ví dụ: feature/login · Tạo local, giữ nguyên nhánh đang mở.                     │ text backgr…",
+     "row 20 backgr│                                                                                  │ text backgr…",
+     "row 21 backgr│                                                                                  │ text backgr…",
+     "row 22 backgr│  ──────────────────────────────────────────────────────────────────────────────  │ text backgr…",
+     "row 23 backgr│                                            Enter · Continue       Esc · Cancel   │ text backgr…",
+     "row 24 backgr│  Tab switches focus · Enter continues · Esc / right-click cancels                │ text backgr…",
+     "row 25 backgr╰──────────────────────────────────────────────────────────────────────────────────╯ text backgr…",
+     "row 26 background text background text background text background text background text background text backgr…",
+     "row 27 background text background text background text background text background text background text backgr…",
+     "row 28 background text background text background text background text background text background text backgr…",
+     "row 29 background text background text background text background text background text background text backgr…",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              "
+    ],
+    "x": 13,
+    "y": 10,
+    "width": 84,
+    "height": 16,
+    "visibleRows": 0,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "en",
+    74,
+    26,
+    {
+     "kind": "input",
+     "title": "Thêm branch mới",
+     "subtitle": "api",
+     "field": "Tên branch:",
+     "value": "feature/login",
+     "focus": 0,
+     "lines": [
+      "Ví dụ: feature/login · Tạo local, giữ nguyên nhánh đang mở."
+     ]
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text bac…",
+     "row 1 background text background text background text background text bac…",
+     "row 2 background text background text background text background text bac…",
+     "row 3 background text background text background text background text bac…",
+     "row 4 background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────╮ac…",
+     "row│  ENTER DETAILS                                               ×   │ac…",
+     "row│  Thêm branch mới                                                 │ac…",
+     "row│  api                                                             │ac…",
+     "row│                                                                  │ac…",
+     "row│  Tên branch:                                                     │ba…",
+     "row│  ┌────────────────────────────────────────────────────────────┐  │ba…",
+     "row│  │ feature/login|                                             │  │ba…",
+     "row│  └────────────────────────────────────────────────────────────┘  │ba…",
+     "row│  Ví dụ: feature/login · Tạo local, giữ nguyên nhánh đang mở.     │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────  │ba…",
+     "row│                            Enter · Continue       Esc · Cancel   │ba…",
+     "row│  Tab switches focus · Enter continues · Esc / right-click canc…  │ba…",
+     "row╰──────────────────────────────────────────────────────────────────╯ba…",
+     "row 21 background text background text background text background text ba…",
+     "row 22 background text background text background text background text ba…",
+     "row 23 background text background text background text background text ba…",
+     "row 24 background text background text background text background text ba…",
+     "row 25 background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 5,
+    "width": 68,
+    "height": 16,
+    "visibleRows": 0,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "en",
+    90,
+    28,
+    {
+     "kind": "input",
+     "title": "Thêm branch mới",
+     "subtitle": "api",
+     "field": "Tên branch:",
+     "value": "feature/login",
+     "focus": 0,
+     "lines": [
+      "Ví dụ: feature/login · Tạo local, giữ nguyên nhánh đang mở."
+     ]
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text bac…",
+     "row 1 background text background text background text background text background text bac…",
+     "row 2 background text background text background text background text background text bac…",
+     "row 3 background text background text background text background text background text bac…",
+     "row 4 background text background text background text background text background text bac…",
+     "row 5 background text background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────────────────────╮ac…",
+     "row│  ENTER DETAILS                                                               ×   │ac…",
+     "row│  Thêm branch mới                                                                 │ac…",
+     "row│  api                                                                             │ac…",
+     "row│                                                                                  │ba…",
+     "row│  Tên branch:                                                                     │ba…",
+     "row│  ┌────────────────────────────────────────────────────────────────────────────┐  │ba…",
+     "row│  │ feature/login|                                                             │  │ba…",
+     "row│  └────────────────────────────────────────────────────────────────────────────┘  │ba…",
+     "row│  Ví dụ: feature/login · Tạo local, giữ nguyên nhánh đang mở.                     │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────────────────────  │ba…",
+     "row│                                            Enter · Continue       Esc · Cancel   │ba…",
+     "row│  Tab switches focus · Enter continues · Esc / right-click cancels                │ba…",
+     "row╰──────────────────────────────────────────────────────────────────────────────────╯ba…",
+     "row 22 background text background text background text background text background text ba…",
+     "row 23 background text background text background text background text background text ba…",
+     "row 24 background text background text background text background text background text ba…",
+     "row 25 background text background text background text background text background text ba…",
+     "row 26 background text background text background text background text background text ba…",
+     "row 27 background text background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 6,
+    "width": 84,
+    "height": 16,
+    "visibleRows": 0,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "en",
+    110,
+    36,
+    {
+     "kind": "input",
+     "title": "Thêm branch mới",
+     "field": "Tên branch:",
+     "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "cursor": 60,
+     "focus": 1,
+     "error": "Tên branch không hợp lệ: x"
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text background text backgro…",
+     "row 1 background text background text background text background text background text background text backgro…",
+     "row 2 background text background text background text background text background text background text backgro…",
+     "row 3 background text background text background text background text background text background text backgro…",
+     "row 4 background text background text background text background text background text background text backgro…",
+     "row 5 background text background text background text background text background text background text backgro…",
+     "row 6 background text background text background text background text background text background text backgro…",
+     "row 7 background text background text background text background text background text background text backgro…",
+     "row 8 background text background text background text background text background text background text backgro…",
+     "row 9 background text background text background text background text background text background text backgro…",
+     "row 10 backgr╭──────────────────────────────────────────────────────────────────────────────────╮ text backgr…",
+     "row 11 backgr│  ENTER DETAILS                                                               ×   │ text backgr…",
+     "row 12 backgr│  Thêm branch mới                                                                 │ text backgr…",
+     "row 13 backgr│  Kapybara Git                                                                    │ text backgr…",
+     "row 14 backgr│                                                                                  │ text backgr…",
+     "row 15 backgr│  Tên branch:                                                                     │ text backgr…",
+     "row 16 backgr│  ┌────────────────────────────────────────────────────────────────────────────┐  │ text backgr…",
+     "row 17 backgr│  │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…│  │ text backgr…",
+     "row 18 backgr│  └────────────────────────────────────────────────────────────────────────────┘  │ text backgr…",
+     "row 19 backgr│  ! Tên branch không hợp lệ: x                                                    │ text backgr…",
+     "row 20 backgr│                                                                                  │ text backgr…",
+     "row 21 backgr│                                                                                  │ text backgr…",
+     "row 22 backgr│  ──────────────────────────────────────────────────────────────────────────────  │ text backgr…",
+     "row 23 backgr│                                          › Enter · Continue       Esc · Cancel   │ text backgr…",
+     "row 24 backgr│  Tab switches focus · Enter continues · Esc / right-click cancels                │ text backgr…",
+     "row 25 backgr╰──────────────────────────────────────────────────────────────────────────────────╯ text backgr…",
+     "row 26 background text background text background text background text background text background text backgr…",
+     "row 27 background text background text background text background text background text background text backgr…",
+     "row 28 background text background text background text background text background text background text backgr…",
+     "row 29 background text background text background text background text background text background text backgr…",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              "
+    ],
+    "x": 13,
+    "y": 10,
+    "width": 84,
+    "height": 16,
+    "visibleRows": 0,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "en",
+    74,
+    26,
+    {
+     "kind": "input",
+     "title": "Thêm branch mới",
+     "field": "Tên branch:",
+     "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "cursor": 60,
+     "focus": 1,
+     "error": "Tên branch không hợp lệ: x"
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text bac…",
+     "row 1 background text background text background text background text bac…",
+     "row 2 background text background text background text background text bac…",
+     "row 3 background text background text background text background text bac…",
+     "row 4 background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────╮ac…",
+     "row│  ENTER DETAILS                                               ×   │ac…",
+     "row│  Thêm branch mới                                                 │ac…",
+     "row│  Kapybara Git                                                    │ac…",
+     "row│                                                                  │ac…",
+     "row│  Tên branch:                                                     │ba…",
+     "row│  ┌────────────────────────────────────────────────────────────┐  │ba…",
+     "row│  │‹xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…│  │ba…",
+     "row│  └────────────────────────────────────────────────────────────┘  │ba…",
+     "row│  ! Tên branch không hợp lệ: x                                    │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────  │ba…",
+     "row│                          › Enter · Continue       Esc · Cancel   │ba…",
+     "row│  Tab switches focus · Enter continues · Esc / right-click canc…  │ba…",
+     "row╰──────────────────────────────────────────────────────────────────╯ba…",
+     "row 21 background text background text background text background text ba…",
+     "row 22 background text background text background text background text ba…",
+     "row 23 background text background text background text background text ba…",
+     "row 24 background text background text background text background text ba…",
+     "row 25 background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 5,
+    "width": 68,
+    "height": 16,
+    "visibleRows": 0,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "en",
+    90,
+    28,
+    {
+     "kind": "input",
+     "title": "Thêm branch mới",
+     "field": "Tên branch:",
+     "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "cursor": 60,
+     "focus": 1,
+     "error": "Tên branch không hợp lệ: x"
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text bac…",
+     "row 1 background text background text background text background text background text bac…",
+     "row 2 background text background text background text background text background text bac…",
+     "row 3 background text background text background text background text background text bac…",
+     "row 4 background text background text background text background text background text bac…",
+     "row 5 background text background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────────────────────╮ac…",
+     "row│  ENTER DETAILS                                                               ×   │ac…",
+     "row│  Thêm branch mới                                                                 │ac…",
+     "row│  Kapybara Git                                                                    │ac…",
+     "row│                                                                                  │ba…",
+     "row│  Tên branch:                                                                     │ba…",
+     "row│  ┌────────────────────────────────────────────────────────────────────────────┐  │ba…",
+     "row│  │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…│  │ba…",
+     "row│  └────────────────────────────────────────────────────────────────────────────┘  │ba…",
+     "row│  ! Tên branch không hợp lệ: x                                                    │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────────────────────  │ba…",
+     "row│                                          › Enter · Continue       Esc · Cancel   │ba…",
+     "row│  Tab switches focus · Enter continues · Esc / right-click cancels                │ba…",
+     "row╰──────────────────────────────────────────────────────────────────────────────────╯ba…",
+     "row 22 background text background text background text background text background text ba…",
+     "row 23 background text background text background text background text background text ba…",
+     "row 24 background text background text background text background text background text ba…",
+     "row 25 background text background text background text background text background text ba…",
+     "row 26 background text background text background text background text background text ba…",
+     "row 27 background text background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 6,
+    "width": 84,
+    "height": 16,
+    "visibleRows": 0,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "en",
+    110,
+    36,
+    {
+     "kind": "confirm",
+     "title": "MERGE 1 REPO → dev",
+     "lines": [
+      "Đã fetch và đồng bộ local.",
+      "",
+      "api → dev",
+      "/tmp/api",
+      "  → feature/a  · 2 commit chưa có trong dev",
+      "line 0",
+      "line 1",
+      "line 2",
+      "line 3",
+      "line 4",
+      "line 5",
+      "line 6",
+      "line 7",
+      "line 8",
+      "line 9",
+      "line 10",
+      "line 11",
+      "line 12",
+      "line 13",
+      "line 14",
+      "line 15",
+      "line 16",
+      "line 17",
+      "line 18",
+      "line 19"
+     ],
+     "focus": 1,
+     "primary": "Merge",
+     "offset": 3
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text background text backgro…",
+     "row 1 background text background text background text background text background text background text backgro…",
+     "row 2 background text background text background text background text background text background text backgro…",
+     "row 3 background text background text background text background text background text background text backgro…",
+     "row 4 background text background text background text background text background text background text backgro…",
+     "row 5 backgro╭──────────────────────────────────────────────────────────────────────────────────╮text backgro…",
+     "row 6 backgro│  CONFIRM ACTION                                                              ×   │text backgro…",
+     "row 7 backgro│  MERGE 1 REPO → dev                                                              │text backgro…",
+     "row 8 backgro│  Kapybara Git                                                                    │text backgro…",
+     "row 9 backgro│                                                                                  │text backgro…",
+     "row 10 backgr│  /tmp/api                                                                        │ text backgr…",
+     "row 11 backgr│    → feature/a  · 2 commit chưa có trong dev                                     │ text backgr…",
+     "row 12 backgr│  line 0                                                                          │ text backgr…",
+     "row 13 backgr│  line 1                                                                          │ text backgr…",
+     "row 14 backgr│  line 2                                                                          │ text backgr…",
+     "row 15 backgr│  line 3                                                                          │ text backgr…",
+     "row 16 backgr│  line 4                                                                          │ text backgr…",
+     "row 17 backgr│  line 5                                                                          │ text backgr…",
+     "row 18 backgr│  line 6                                                                          │ text backgr…",
+     "row 19 backgr│  line 7                                                                          │ text backgr…",
+     "row 20 backgr│  line 8                                                                          │ text backgr…",
+     "row 21 backgr│  line 9                                                                          │ text backgr…",
+     "row 22 backgr│  line 10                                                                         │ text backgr…",
+     "row 23 backgr│  line 11                                                                         │ text backgr…",
+     "row 24 backgr│  ↑↓ scroll · 4–17/25 lines                                                       │ text backgr…",
+     "row 25 backgr│                                                                                  │ text backgr…",
+     "row 26 backgr│  ──────────────────────────────────────────────────────────────────────────────  │ text backgr…",
+     "row 27 backgr│                                                 › y · Merge       Esc · Cancel   │ text backgr…",
+     "row 28 backgr│  y confirms · Tab / ←→ choose a button · Esc / right-click cancels               │ text backgr…",
+     "row 29 backgr╰──────────────────────────────────────────────────────────────────────────────────╯ text backgr…",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              "
+    ],
+    "x": 13,
+    "y": 5,
+    "width": 84,
+    "height": 25,
+    "visibleRows": 14,
+    "offset": 3
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "en",
+    74,
+    26,
+    {
+     "kind": "confirm",
+     "title": "MERGE 1 REPO → dev",
+     "lines": [
+      "Đã fetch và đồng bộ local.",
+      "",
+      "api → dev",
+      "/tmp/api",
+      "  → feature/a  · 2 commit chưa có trong dev",
+      "line 0",
+      "line 1",
+      "line 2",
+      "line 3",
+      "line 4",
+      "line 5",
+      "line 6",
+      "line 7",
+      "line 8",
+      "line 9",
+      "line 10",
+      "line 11",
+      "line 12",
+      "line 13",
+      "line 14",
+      "line 15",
+      "line 16",
+      "line 17",
+      "line 18",
+      "line 19"
+     ],
+     "focus": 1,
+     "primary": "Merge",
+     "offset": 3
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────╮ac…",
+     "row│  CONFIRM ACTION                                              ×   │ac…",
+     "row│  MERGE 1 REPO → dev                                              │ac…",
+     "row│  Kapybara Git                                                    │ac…",
+     "row│                                                                  │ac…",
+     "row│  /tmp/api                                                        │ac…",
+     "row│    → feature/a  · 2 commit chưa có trong dev                     │ac…",
+     "row│  line 0                                                          │ac…",
+     "row│  line 1                                                          │ac…",
+     "row│  line 2                                                          │ba…",
+     "row│  line 3                                                          │ba…",
+     "row│  line 4                                                          │ba…",
+     "row│  line 5                                                          │ba…",
+     "row│  line 6                                                          │ba…",
+     "row│  line 7                                                          │ba…",
+     "row│  line 8                                                          │ba…",
+     "row│  line 9                                                          │ba…",
+     "row│  ↑↓ scroll · 4–15/25 lines                                       │ba…",
+     "row│                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────  │ba…",
+     "row│                                 › y · Merge       Esc · Cancel   │ba…",
+     "row│  y confirms · Tab / ←→ choose a button · Esc / right-click can…  │ba…",
+     "row╰──────────────────────────────────────────────────────────────────╯ba…",
+     "row 24 background text background text background text background text ba…",
+     "row 25 background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 1,
+    "width": 68,
+    "height": 23,
+    "visibleRows": 12,
+    "offset": 3
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "en",
+    90,
+    28,
+    {
+     "kind": "confirm",
+     "title": "MERGE 1 REPO → dev",
+     "lines": [
+      "Đã fetch và đồng bộ local.",
+      "",
+      "api → dev",
+      "/tmp/api",
+      "  → feature/a  · 2 commit chưa có trong dev",
+      "line 0",
+      "line 1",
+      "line 2",
+      "line 3",
+      "line 4",
+      "line 5",
+      "line 6",
+      "line 7",
+      "line 8",
+      "line 9",
+      "line 10",
+      "line 11",
+      "line 12",
+      "line 13",
+      "line 14",
+      "line 15",
+      "line 16",
+      "line 17",
+      "line 18",
+      "line 19"
+     ],
+     "focus": 1,
+     "primary": "Merge",
+     "offset": 3
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────────────────────╮ac…",
+     "row│  CONFIRM ACTION                                                              ×   │ac…",
+     "row│  MERGE 1 REPO → dev                                                              │ac…",
+     "row│  Kapybara Git                                                                    │ac…",
+     "row│                                                                                  │ac…",
+     "row│  /tmp/api                                                                        │ac…",
+     "row│    → feature/a  · 2 commit chưa có trong dev                                     │ac…",
+     "row│  line 0                                                                          │ac…",
+     "row│  line 1                                                                          │ac…",
+     "row│  line 2                                                                          │ba…",
+     "row│  line 3                                                                          │ba…",
+     "row│  line 4                                                                          │ba…",
+     "row│  line 5                                                                          │ba…",
+     "row│  line 6                                                                          │ba…",
+     "row│  line 7                                                                          │ba…",
+     "row│  line 8                                                                          │ba…",
+     "row│  line 9                                                                          │ba…",
+     "row│  line 10                                                                         │ba…",
+     "row│  line 11                                                                         │ba…",
+     "row│  ↑↓ scroll · 4–17/25 lines                                                       │ba…",
+     "row│                                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────────────────────  │ba…",
+     "row│                                                 › y · Merge       Esc · Cancel   │ba…",
+     "row│  y confirms · Tab / ←→ choose a button · Esc / right-click cancels               │ba…",
+     "row╰──────────────────────────────────────────────────────────────────────────────────╯ba…",
+     "row 26 background text background text background text background text background text ba…",
+     "row 27 background text background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 1,
+    "width": 84,
+    "height": 25,
+    "visibleRows": 14,
+    "offset": 3
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "en",
+    110,
+    36,
+    {
+     "kind": "confirm",
+     "title": "Xóa branch",
+     "lines": [
+      "Branch: feature/x"
+     ],
+     "focus": 2,
+     "primary": "Xóa",
+     "danger": true
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text background text backgro…",
+     "row 1 background text background text background text background text background text background text backgro…",
+     "row 2 background text background text background text background text background text background text backgro…",
+     "row 3 background text background text background text background text background text background text backgro…",
+     "row 4 background text background text background text background text background text background text backgro…",
+     "row 5 background text background text background text background text background text background text backgro…",
+     "row 6 background text background text background text background text background text background text backgro…",
+     "row 7 background text background text background text background text background text background text backgro…",
+     "row 8 background text background text background text background text background text background text backgro…",
+     "row 9 background text background text background text background text background text background text backgro…",
+     "row 10 background text background text background text background text background text background text backgr…",
+     "row 11 background text background text background text background text background text background text backgr…",
+     "row 12 backgr╭──────────────────────────────────────────────────────────────────────────────────╮ text backgr…",
+     "row 13 backgr│  CONFIRM ACTION                                                              ×   │ text backgr…",
+     "row 14 backgr│  Xóa branch                                                                      │ text backgr…",
+     "row 15 backgr│  Kapybara Git                                                                    │ text backgr…",
+     "row 16 backgr│                                                                                  │ text backgr…",
+     "row 17 backgr│  Branch: feature/x                                                               │ text backgr…",
+     "row 18 backgr│                                                                                  │ text backgr…",
+     "row 19 backgr│  ──────────────────────────────────────────────────────────────────────────────  │ text backgr…",
+     "row 20 backgr│                                                     y · Xóa     › Esc · Cancel   │ text backgr…",
+     "row 21 backgr│  y confirms · Tab / ←→ choose a button · Esc / right-click cancels               │ text backgr…",
+     "row 22 backgr╰──────────────────────────────────────────────────────────────────────────────────╯ text backgr…",
+     "row 23 background text background text background text background text background text background text backgr…",
+     "row 24 background text background text background text background text background text background text backgr…",
+     "row 25 background text background text background text background text background text background text backgr…",
+     "row 26 background text background text background text background text background text background text backgr…",
+     "row 27 background text background text background text background text background text background text backgr…",
+     "row 28 background text background text background text background text background text background text backgr…",
+     "row 29 background text background text background text background text background text background text backgr…",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              "
+    ],
+    "x": 13,
+    "y": 12,
+    "width": 84,
+    "height": 11,
+    "visibleRows": 14,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "en",
+    74,
+    26,
+    {
+     "kind": "confirm",
+     "title": "Xóa branch",
+     "lines": [
+      "Branch: feature/x"
+     ],
+     "focus": 2,
+     "primary": "Xóa",
+     "danger": true
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text bac…",
+     "row 1 background text background text background text background text bac…",
+     "row 2 background text background text background text background text bac…",
+     "row 3 background text background text background text background text bac…",
+     "row 4 background text background text background text background text bac…",
+     "row 5 background text background text background text background text bac…",
+     "row 6 background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────╮ac…",
+     "row│  CONFIRM ACTION                                              ×   │ac…",
+     "row│  Xóa branch                                                      │ac…",
+     "row│  Kapybara Git                                                    │ba…",
+     "row│                                                                  │ba…",
+     "row│  Branch: feature/x                                               │ba…",
+     "row│                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────  │ba…",
+     "row│                                     y · Xóa     › Esc · Cancel   │ba…",
+     "row│  y confirms · Tab / ←→ choose a button · Esc / right-click can…  │ba…",
+     "row╰──────────────────────────────────────────────────────────────────╯ba…",
+     "row 18 background text background text background text background text ba…",
+     "row 19 background text background text background text background text ba…",
+     "row 20 background text background text background text background text ba…",
+     "row 21 background text background text background text background text ba…",
+     "row 22 background text background text background text background text ba…",
+     "row 23 background text background text background text background text ba…",
+     "row 24 background text background text background text background text ba…",
+     "row 25 background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 7,
+    "width": 68,
+    "height": 11,
+    "visibleRows": 12,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "en",
+    90,
+    28,
+    {
+     "kind": "confirm",
+     "title": "Xóa branch",
+     "lines": [
+      "Branch: feature/x"
+     ],
+     "focus": 2,
+     "primary": "Xóa",
+     "danger": true
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text bac…",
+     "row 1 background text background text background text background text background text bac…",
+     "row 2 background text background text background text background text background text bac…",
+     "row 3 background text background text background text background text background text bac…",
+     "row 4 background text background text background text background text background text bac…",
+     "row 5 background text background text background text background text background text bac…",
+     "row 6 background text background text background text background text background text bac…",
+     "row 7 background text background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────────────────────╮ac…",
+     "row│  CONFIRM ACTION                                                              ×   │ac…",
+     "row│  Xóa branch                                                                      │ba…",
+     "row│  Kapybara Git                                                                    │ba…",
+     "row│                                                                                  │ba…",
+     "row│  Branch: feature/x                                                               │ba…",
+     "row│                                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────────────────────  │ba…",
+     "row│                                                     y · Xóa     › Esc · Cancel   │ba…",
+     "row│  y confirms · Tab / ←→ choose a button · Esc / right-click cancels               │ba…",
+     "row╰──────────────────────────────────────────────────────────────────────────────────╯ba…",
+     "row 19 background text background text background text background text background text ba…",
+     "row 20 background text background text background text background text background text ba…",
+     "row 21 background text background text background text background text background text ba…",
+     "row 22 background text background text background text background text background text ba…",
+     "row 23 background text background text background text background text background text ba…",
+     "row 24 background text background text background text background text background text ba…",
+     "row 25 background text background text background text background text background text ba…",
+     "row 26 background text background text background text background text background text ba…",
+     "row 27 background text background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 8,
+    "width": 84,
+    "height": 11,
+    "visibleRows": 14,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "en",
+    110,
+    36,
+    {
+     "kind": "menu",
+     "title": "CHỌN REPO",
+     "items": [
+      {
+       "label": "Repo 0 · ~/projects/r0"
+      },
+      {
+       "label": "Repo 1 · ~/projects/r1"
+      },
+      {
+       "label": "Repo 2 · ~/projects/r2"
+      },
+      {
+       "label": "Repo 3 · ~/projects/r3"
+      },
+      {
+       "label": "Repo 4 · ~/projects/r4"
+      },
+      {
+       "label": "Repo 5 · ~/projects/r5"
+      },
+      {
+       "label": "Repo 6 · ~/projects/r6"
+      },
+      {
+       "label": "Repo 7 · ~/projects/r7"
+      },
+      {
+       "label": "Repo 8 · ~/projects/r8"
+      },
+      {
+       "label": "Repo 9 · ~/projects/r9"
+      },
+      {
+       "label": "Repo 10 · ~/projects/r10"
+      },
+      {
+       "label": "Repo 11 · ~/projects/r11"
+      },
+      {
+       "label": "Repo 12 · ~/projects/r12"
+      },
+      {
+       "label": "Repo 13 · ~/projects/r13"
+      },
+      {
+       "label": "Repo 14 · ~/projects/r14"
+      }
+     ],
+     "selected": 12,
+     "focus": 0,
+     "query": "rep"
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text background text backgro…",
+     "row 1 background text background text background text background text background text background text backgro…",
+     "row 2 background text background text background text background text background text background text backgro…",
+     "row 3 background text background text background text background text background text background text backgro…",
+     "row 4 background text background text background text background text background text background text backgro…",
+     "row 5 background text background text background text background text background text background text backgro…",
+     "row 6 background text background text background text background text background text background text backgro…",
+     "row 7 background text background text background text background text background text background text backgro…",
+     "row 8 backgro╭──────────────────────────────────────────────────────────────────────────────────╮text backgro…",
+     "row 9 backgro│  CHOOSE ACTION                                                               ×   │text backgro…",
+     "row 10 backgr│  CHỌN REPO                                                                       │ text backgr…",
+     "row 11 backgr│  Kapybara Git                                                                    │ text backgr…",
+     "row 12 backgr│   / rep|                                                                         │ text backgr…",
+     "row 13 backgr│     Repo 3 · ~/projects/r3                                                       │ text backgr…",
+     "row 14 backgr│     Repo 4 · ~/projects/r4                                                       │ text backgr…",
+     "row 15 backgr│     Repo 5 · ~/projects/r5                                                       │ text backgr…",
+     "row 16 backgr│     Repo 6 · ~/projects/r6                                                       │ text backgr…",
+     "row 17 backgr│     Repo 7 · ~/projects/r7                                                       │ text backgr…",
+     "row 18 backgr│     Repo 8 · ~/projects/r8                                                       │ text backgr…",
+     "row 19 backgr│     Repo 9 · ~/projects/r9                                                       │ text backgr…",
+     "row 20 backgr│     Repo 10 · ~/projects/r10                                                     │ text backgr…",
+     "row 21 backgr│     Repo 11 · ~/projects/r11                                                     │ text backgr…",
+     "row 22 backgr│   › Repo 12 · ~/projects/r12                                                     │ text backgr…",
+     "row 23 backgr│  13/15 items                                                                     │ text backgr…",
+     "row 24 backgr│                                                                                  │ text backgr…",
+     "row 25 backgr│  ──────────────────────────────────────────────────────────────────────────────  │ text backgr…",
+     "row 26 backgr│                                              Enter · Choose       Esc · Cancel   │ text backgr…",
+     "row 27 backgr╰──────────────────────────────────────────────────────────────────────────────────╯ text backgr…",
+     "row 28 background text background text background text background text background text background text backgr…",
+     "row 29 background text background text background text background text background text background text backgr…",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              "
+    ],
+    "x": 13,
+    "y": 8,
+    "width": 84,
+    "height": 20,
+    "visibleRows": 10,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "en",
+    74,
+    26,
+    {
+     "kind": "menu",
+     "title": "CHỌN REPO",
+     "items": [
+      {
+       "label": "Repo 0 · ~/projects/r0"
+      },
+      {
+       "label": "Repo 1 · ~/projects/r1"
+      },
+      {
+       "label": "Repo 2 · ~/projects/r2"
+      },
+      {
+       "label": "Repo 3 · ~/projects/r3"
+      },
+      {
+       "label": "Repo 4 · ~/projects/r4"
+      },
+      {
+       "label": "Repo 5 · ~/projects/r5"
+      },
+      {
+       "label": "Repo 6 · ~/projects/r6"
+      },
+      {
+       "label": "Repo 7 · ~/projects/r7"
+      },
+      {
+       "label": "Repo 8 · ~/projects/r8"
+      },
+      {
+       "label": "Repo 9 · ~/projects/r9"
+      },
+      {
+       "label": "Repo 10 · ~/projects/r10"
+      },
+      {
+       "label": "Repo 11 · ~/projects/r11"
+      },
+      {
+       "label": "Repo 12 · ~/projects/r12"
+      },
+      {
+       "label": "Repo 13 · ~/projects/r13"
+      },
+      {
+       "label": "Repo 14 · ~/projects/r14"
+      }
+     ],
+     "selected": 12,
+     "focus": 0,
+     "query": "rep"
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text bac…",
+     "row 1 background text background text background text background text bac…",
+     "row 2 background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────╮ac…",
+     "row│  CHOOSE ACTION                                               ×   │ac…",
+     "row│  CHỌN REPO                                                       │ac…",
+     "row│  Kapybara Git                                                    │ac…",
+     "row│   / rep|                                                         │ac…",
+     "row│     Repo 3 · ~/projects/r3                                       │ac…",
+     "row│     Repo 4 · ~/projects/r4                                       │ac…",
+     "row│     Repo 5 · ~/projects/r5                                       │ba…",
+     "row│     Repo 6 · ~/projects/r6                                       │ba…",
+     "row│     Repo 7 · ~/projects/r7                                       │ba…",
+     "row│     Repo 8 · ~/projects/r8                                       │ba…",
+     "row│     Repo 9 · ~/projects/r9                                       │ba…",
+     "row│     Repo 10 · ~/projects/r10                                     │ba…",
+     "row│     Repo 11 · ~/projects/r11                                     │ba…",
+     "row│   › Repo 12 · ~/projects/r12                                     │ba…",
+     "row│  13/15 items                                                     │ba…",
+     "row│                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────  │ba…",
+     "row│                              Enter · Choose       Esc · Cancel   │ba…",
+     "row╰──────────────────────────────────────────────────────────────────╯ba…",
+     "row 23 background text background text background text background text ba…",
+     "row 24 background text background text background text background text ba…",
+     "row 25 background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 3,
+    "width": 68,
+    "height": 20,
+    "visibleRows": 10,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "en",
+    90,
+    28,
+    {
+     "kind": "menu",
+     "title": "CHỌN REPO",
+     "items": [
+      {
+       "label": "Repo 0 · ~/projects/r0"
+      },
+      {
+       "label": "Repo 1 · ~/projects/r1"
+      },
+      {
+       "label": "Repo 2 · ~/projects/r2"
+      },
+      {
+       "label": "Repo 3 · ~/projects/r3"
+      },
+      {
+       "label": "Repo 4 · ~/projects/r4"
+      },
+      {
+       "label": "Repo 5 · ~/projects/r5"
+      },
+      {
+       "label": "Repo 6 · ~/projects/r6"
+      },
+      {
+       "label": "Repo 7 · ~/projects/r7"
+      },
+      {
+       "label": "Repo 8 · ~/projects/r8"
+      },
+      {
+       "label": "Repo 9 · ~/projects/r9"
+      },
+      {
+       "label": "Repo 10 · ~/projects/r10"
+      },
+      {
+       "label": "Repo 11 · ~/projects/r11"
+      },
+      {
+       "label": "Repo 12 · ~/projects/r12"
+      },
+      {
+       "label": "Repo 13 · ~/projects/r13"
+      },
+      {
+       "label": "Repo 14 · ~/projects/r14"
+      }
+     ],
+     "selected": 12,
+     "focus": 0,
+     "query": "rep"
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text bac…",
+     "row 1 background text background text background text background text background text bac…",
+     "row 2 background text background text background text background text background text bac…",
+     "row 3 background text background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────────────────────╮ac…",
+     "row│  CHOOSE ACTION                                                               ×   │ac…",
+     "row│  CHỌN REPO                                                                       │ac…",
+     "row│  Kapybara Git                                                                    │ac…",
+     "row│   / rep|                                                                         │ac…",
+     "row│     Repo 3 · ~/projects/r3                                                       │ac…",
+     "row│     Repo 4 · ~/projects/r4                                                       │ba…",
+     "row│     Repo 5 · ~/projects/r5                                                       │ba…",
+     "row│     Repo 6 · ~/projects/r6                                                       │ba…",
+     "row│     Repo 7 · ~/projects/r7                                                       │ba…",
+     "row│     Repo 8 · ~/projects/r8                                                       │ba…",
+     "row│     Repo 9 · ~/projects/r9                                                       │ba…",
+     "row│     Repo 10 · ~/projects/r10                                                     │ba…",
+     "row│     Repo 11 · ~/projects/r11                                                     │ba…",
+     "row│   › Repo 12 · ~/projects/r12                                                     │ba…",
+     "row│  13/15 items                                                                     │ba…",
+     "row│                                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────────────────────  │ba…",
+     "row│                                              Enter · Choose       Esc · Cancel   │ba…",
+     "row╰──────────────────────────────────────────────────────────────────────────────────╯ba…",
+     "row 24 background text background text background text background text background text ba…",
+     "row 25 background text background text background text background text background text ba…",
+     "row 26 background text background text background text background text background text ba…",
+     "row 27 background text background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 4,
+    "width": 84,
+    "height": 20,
+    "visibleRows": 10,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "en",
+    110,
+    36,
+    {
+     "kind": "menu",
+     "title": "ACTIONS · api",
+     "items": [
+      {
+       "label": "c        Kiểm tra kết nối repo"
+      },
+      {
+       "label": "m        Merge repo"
+      }
+     ],
+     "selected": 1,
+     "focus": 0
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text background text backgro…",
+     "row 1 background text background text background text background text background text background text backgro…",
+     "row 2 background text background text background text background text background text background text backgro…",
+     "row 3 background text background text background text background text background text background text backgro…",
+     "row 4 background text background text background text background text background text background text backgro…",
+     "row 5 background text background text background text background text background text background text backgro…",
+     "row 6 background text background text background text background text background text background text backgro…",
+     "row 7 background text background text background text background text background text background text backgro…",
+     "row 8 backgro╭──────────────────────────────────────────────────────────────────────────────────╮text backgro…",
+     "row 9 backgro│  CHOOSE ACTION                                                               ×   │text backgro…",
+     "row 10 backgr│  ACTIONS · api                                                                   │ text backgr…",
+     "row 11 backgr│  Kapybara Git                                                                    │ text backgr…",
+     "row 12 backgr│  ↑↓ choose · Enter run                                                           │ text backgr…",
+     "row 13 backgr│     c        Kiểm tra kết nối repo                                               │ text backgr…",
+     "row 14 backgr│   › m        Merge repo                                                          │ text backgr…",
+     "row 15 backgr│                                                                                  │ text backgr…",
+     "row 16 backgr│                                                                                  │ text backgr…",
+     "row 17 backgr│                                                                                  │ text backgr…",
+     "row 18 backgr│                                                                                  │ text backgr…",
+     "row 19 backgr│                                                                                  │ text backgr…",
+     "row 20 backgr│                                                                                  │ text backgr…",
+     "row 21 backgr│                                                                                  │ text backgr…",
+     "row 22 backgr│                                                                                  │ text backgr…",
+     "row 23 backgr│  2/2 items                                                                       │ text backgr…",
+     "row 24 backgr│                                                                                  │ text backgr…",
+     "row 25 backgr│  ──────────────────────────────────────────────────────────────────────────────  │ text backgr…",
+     "row 26 backgr│                                              Enter · Choose       Esc · Cancel   │ text backgr…",
+     "row 27 backgr╰──────────────────────────────────────────────────────────────────────────────────╯ text backgr…",
+     "row 28 background text background text background text background text background text background text backgr…",
+     "row 29 background text background text background text background text background text background text backgr…",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              "
+    ],
+    "x": 13,
+    "y": 8,
+    "width": 84,
+    "height": 20,
+    "visibleRows": 10,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "en",
+    74,
+    26,
+    {
+     "kind": "menu",
+     "title": "ACTIONS · api",
+     "items": [
+      {
+       "label": "c        Kiểm tra kết nối repo"
+      },
+      {
+       "label": "m        Merge repo"
+      }
+     ],
+     "selected": 1,
+     "focus": 0
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text bac…",
+     "row 1 background text background text background text background text bac…",
+     "row 2 background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────╮ac…",
+     "row│  CHOOSE ACTION                                               ×   │ac…",
+     "row│  ACTIONS · api                                                   │ac…",
+     "row│  Kapybara Git                                                    │ac…",
+     "row│  ↑↓ choose · Enter run                                           │ac…",
+     "row│     c        Kiểm tra kết nối repo                               │ac…",
+     "row│   › m        Merge repo                                          │ac…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│  2/2 items                                                       │ba…",
+     "row│                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────  │ba…",
+     "row│                              Enter · Choose       Esc · Cancel   │ba…",
+     "row╰──────────────────────────────────────────────────────────────────╯ba…",
+     "row 23 background text background text background text background text ba…",
+     "row 24 background text background text background text background text ba…",
+     "row 25 background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 3,
+    "width": 68,
+    "height": 20,
+    "visibleRows": 10,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "en",
+    90,
+    28,
+    {
+     "kind": "menu",
+     "title": "ACTIONS · api",
+     "items": [
+      {
+       "label": "c        Kiểm tra kết nối repo"
+      },
+      {
+       "label": "m        Merge repo"
+      }
+     ],
+     "selected": 1,
+     "focus": 0
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text bac…",
+     "row 1 background text background text background text background text background text bac…",
+     "row 2 background text background text background text background text background text bac…",
+     "row 3 background text background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────────────────────╮ac…",
+     "row│  CHOOSE ACTION                                                               ×   │ac…",
+     "row│  ACTIONS · api                                                                   │ac…",
+     "row│  Kapybara Git                                                                    │ac…",
+     "row│  ↑↓ choose · Enter run                                                           │ac…",
+     "row│     c        Kiểm tra kết nối repo                                               │ac…",
+     "row│   › m        Merge repo                                                          │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│  2/2 items                                                                       │ba…",
+     "row│                                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────────────────────  │ba…",
+     "row│                                              Enter · Choose       Esc · Cancel   │ba…",
+     "row╰──────────────────────────────────────────────────────────────────────────────────╯ba…",
+     "row 24 background text background text background text background text background text ba…",
+     "row 25 background text background text background text background text background text ba…",
+     "row 26 background text background text background text background text background text ba…",
+     "row 27 background text background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 4,
+    "width": 84,
+    "height": 20,
+    "visibleRows": 10,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "en",
+    110,
+    36,
+    {
+     "kind": "menu",
+     "title": "Empty",
+     "items": [],
+     "selected": 0,
+     "focus": 0,
+     "query": ""
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text background text backgro…",
+     "row 1 background text background text background text background text background text background text backgro…",
+     "row 2 background text background text background text background text background text background text backgro…",
+     "row 3 background text background text background text background text background text background text backgro…",
+     "row 4 background text background text background text background text background text background text backgro…",
+     "row 5 background text background text background text background text background text background text backgro…",
+     "row 6 background text background text background text background text background text background text backgro…",
+     "row 7 background text background text background text background text background text background text backgro…",
+     "row 8 backgro╭──────────────────────────────────────────────────────────────────────────────────╮text backgro…",
+     "row 9 backgro│  CHOOSE ACTION                                                               ×   │text backgro…",
+     "row 10 backgr│  Empty                                                                           │ text backgr…",
+     "row 11 backgr│  Kapybara Git                                                                    │ text backgr…",
+     "row 12 backgr│   / |                                                                            │ text backgr…",
+     "row 13 backgr│  No matching items.                                                              │ text backgr…",
+     "row 14 backgr│                                                                                  │ text backgr…",
+     "row 15 backgr│                                                                                  │ text backgr…",
+     "row 16 backgr│                                                                                  │ text backgr…",
+     "row 17 backgr│                                                                                  │ text backgr…",
+     "row 18 backgr│                                                                                  │ text backgr…",
+     "row 19 backgr│                                                                                  │ text backgr…",
+     "row 20 backgr│                                                                                  │ text backgr…",
+     "row 21 backgr│                                                                                  │ text backgr…",
+     "row 22 backgr│                                                                                  │ text backgr…",
+     "row 23 backgr│  0/0 items                                                                       │ text backgr…",
+     "row 24 backgr│                                                                                  │ text backgr…",
+     "row 25 backgr│  ──────────────────────────────────────────────────────────────────────────────  │ text backgr…",
+     "row 26 backgr│                                              Enter · Choose       Esc · Cancel   │ text backgr…",
+     "row 27 backgr╰──────────────────────────────────────────────────────────────────────────────────╯ text backgr…",
+     "row 28 background text background text background text background text background text background text backgr…",
+     "row 29 background text background text background text background text background text background text backgr…",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              "
+    ],
+    "x": 13,
+    "y": 8,
+    "width": 84,
+    "height": 20,
+    "visibleRows": 10,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "en",
+    74,
+    26,
+    {
+     "kind": "menu",
+     "title": "Empty",
+     "items": [],
+     "selected": 0,
+     "focus": 0,
+     "query": ""
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text bac…",
+     "row 1 background text background text background text background text bac…",
+     "row 2 background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────╮ac…",
+     "row│  CHOOSE ACTION                                               ×   │ac…",
+     "row│  Empty                                                           │ac…",
+     "row│  Kapybara Git                                                    │ac…",
+     "row│   / |                                                            │ac…",
+     "row│  No matching items.                                              │ac…",
+     "row│                                                                  │ac…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│                                                                  │ba…",
+     "row│  0/0 items                                                       │ba…",
+     "row│                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────  │ba…",
+     "row│                              Enter · Choose       Esc · Cancel   │ba…",
+     "row╰──────────────────────────────────────────────────────────────────╯ba…",
+     "row 23 background text background text background text background text ba…",
+     "row 24 background text background text background text background text ba…",
+     "row 25 background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 3,
+    "width": 68,
+    "height": 20,
+    "visibleRows": 10,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "en",
+    90,
+    28,
+    {
+     "kind": "menu",
+     "title": "Empty",
+     "items": [],
+     "selected": 0,
+     "focus": 0,
+     "query": ""
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text bac…",
+     "row 1 background text background text background text background text background text bac…",
+     "row 2 background text background text background text background text background text bac…",
+     "row 3 background text background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────────────────────╮ac…",
+     "row│  CHOOSE ACTION                                                               ×   │ac…",
+     "row│  Empty                                                                           │ac…",
+     "row│  Kapybara Git                                                                    │ac…",
+     "row│   / |                                                                            │ac…",
+     "row│  No matching items.                                                              │ac…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│                                                                                  │ba…",
+     "row│  0/0 items                                                                       │ba…",
+     "row│                                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────────────────────  │ba…",
+     "row│                                              Enter · Choose       Esc · Cancel   │ba…",
+     "row╰──────────────────────────────────────────────────────────────────────────────────╯ba…",
+     "row 24 background text background text background text background text background text ba…",
+     "row 25 background text background text background text background text background text ba…",
+     "row 26 background text background text background text background text background text ba…",
+     "row 27 background text background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 4,
+    "width": 84,
+    "height": 20,
+    "visibleRows": 10,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "en",
+    110,
+    36,
+    {
+     "kind": "message",
+     "title": "REPO · api",
+     "lines": [
+      "Tên: api",
+      "Đường dẫn: /home/me/projects/api\nsecond line",
+      "Nhánh đích: dev"
+     ],
+     "focus": 1
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text background text backgro…",
+     "row 1 background text background text background text background text background text background text backgro…",
+     "row 2 background text background text background text background text background text background text backgro…",
+     "row 3 background text background text background text background text background text background text backgro…",
+     "row 4 background text background text background text background text background text background text backgro…",
+     "row 5 background text background text background text background text background text background text backgro…",
+     "row 6 background text background text background text background text background text background text backgro…",
+     "row 7 background text background text background text background text background text background text backgro…",
+     "row 8 background text background text background text background text background text background text backgro…",
+     "row 9 background text background text background text background text background text background text backgro…",
+     "row 10 background text background text background text background text background text background text backgr…",
+     "row 11 backgr╭──────────────────────────────────────────────────────────────────────────────────╮ text backgr…",
+     "row 12 backgr│  NOTICE                                                                      ×   │ text backgr…",
+     "row 13 backgr│  REPO · api                                                                      │ text backgr…",
+     "row 14 backgr│  Kapybara Git                                                                    │ text backgr…",
+     "row 15 backgr│                                                                                  │ text backgr…",
+     "row 16 backgr│  Tên: api                                                                        │ text backgr…",
+     "row 17 backgr│  Đường dẫn: /home/me/projects/api                                                │ text backgr…",
+     "row 18 backgr│  second line                                                                     │ text backgr…",
+     "row 19 backgr│  Nhánh đích: dev                                                                 │ text backgr…",
+     "row 20 backgr│                                                                                  │ text backgr…",
+     "row 21 backgr│  ──────────────────────────────────────────────────────────────────────────────  │ text backgr…",
+     "row 22 backgr│                                                                › Enter · Close   │ text backgr…",
+     "row 23 backgr│  Esc / right-click to go back                                                    │ text backgr…",
+     "row 24 backgr╰──────────────────────────────────────────────────────────────────────────────────╯ text backgr…",
+     "row 25 background text background text background text background text background text background text backgr…",
+     "row 26 background text background text background text background text background text background text backgr…",
+     "row 27 background text background text background text background text background text background text backgr…",
+     "row 28 background text background text background text background text background text background text backgr…",
+     "row 29 background text background text background text background text background text background text backgr…",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              ",
+     "                                                                                                              "
+    ],
+    "x": 13,
+    "y": 11,
+    "width": 84,
+    "height": 14,
+    "visibleRows": 14,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "en",
+    74,
+    26,
+    {
+     "kind": "message",
+     "title": "REPO · api",
+     "lines": [
+      "Tên: api",
+      "Đường dẫn: /home/me/projects/api\nsecond line",
+      "Nhánh đích: dev"
+     ],
+     "focus": 1
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text bac…",
+     "row 1 background text background text background text background text bac…",
+     "row 2 background text background text background text background text bac…",
+     "row 3 background text background text background text background text bac…",
+     "row 4 background text background text background text background text bac…",
+     "row 5 background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────╮ac…",
+     "row│  NOTICE                                                      ×   │ac…",
+     "row│  REPO · api                                                      │ac…",
+     "row│  Kapybara Git                                                    │ac…",
+     "row│                                                                  │ba…",
+     "row│  Tên: api                                                        │ba…",
+     "row│  Đường dẫn: /home/me/projects/api                                │ba…",
+     "row│  second line                                                     │ba…",
+     "row│  Nhánh đích: dev                                                 │ba…",
+     "row│                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────  │ba…",
+     "row│                                                › Enter · Close   │ba…",
+     "row│  Esc / right-click to go back                                    │ba…",
+     "row╰──────────────────────────────────────────────────────────────────╯ba…",
+     "row 20 background text background text background text background text ba…",
+     "row 21 background text background text background text background text ba…",
+     "row 22 background text background text background text background text ba…",
+     "row 23 background text background text background text background text ba…",
+     "row 24 background text background text background text background text ba…",
+     "row 25 background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 6,
+    "width": 68,
+    "height": 14,
+    "visibleRows": 12,
+    "offset": 0
+   }
+  },
+  {
+   "fn": "renderDialog",
+   "args": [
+    "en",
+    90,
+    28,
+    {
+     "kind": "message",
+     "title": "REPO · api",
+     "lines": [
+      "Tên: api",
+      "Đường dẫn: /home/me/projects/api\nsecond line",
+      "Nhánh đích: dev"
+     ],
+     "focus": 1
+    }
+   ],
+   "out": {
+    "lines": [
+     "row 0 background text background text background text background text background text bac…",
+     "row 1 background text background text background text background text background text bac…",
+     "row 2 background text background text background text background text background text bac…",
+     "row 3 background text background text background text background text background text bac…",
+     "row 4 background text background text background text background text background text bac…",
+     "row 5 background text background text background text background text background text bac…",
+     "row 6 background text background text background text background text background text bac…",
+     "row╭──────────────────────────────────────────────────────────────────────────────────╮ac…",
+     "row│  NOTICE                                                                      ×   │ac…",
+     "row│  REPO · api                                                                      │ac…",
+     "row│  Kapybara Git                                                                    │ba…",
+     "row│                                                                                  │ba…",
+     "row│  Tên: api                                                                        │ba…",
+     "row│  Đường dẫn: /home/me/projects/api                                                │ba…",
+     "row│  second line                                                                     │ba…",
+     "row│  Nhánh đích: dev                                                                 │ba…",
+     "row│                                                                                  │ba…",
+     "row│  ──────────────────────────────────────────────────────────────────────────────  │ba…",
+     "row│                                                                › Enter · Close   │ba…",
+     "row│  Esc / right-click to go back                                                    │ba…",
+     "row╰──────────────────────────────────────────────────────────────────────────────────╯ba…",
+     "row 21 background text background text background text background text background text ba…",
+     "row 22 background text background text background text background text background text ba…",
+     "row 23 background text background text background text background text background text ba…",
+     "row 24 background text background text background text background text background text ba…",
+     "row 25 background text background text background text background text background text ba…",
+     "row 26 background text background text background text background text background text ba…",
+     "row 27 background text background text background text background text background text ba…"
+    ],
+    "x": 3,
+    "y": 7,
+    "width": 84,
+    "height": 14,
+    "visibleRows": 14,
+    "offset": 0
+   }
+  }
+ ]
+}

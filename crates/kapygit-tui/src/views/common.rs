@@ -1,0 +1,477 @@
+//! Shared page chrome and list rows, ported from `src/views.ts`.
+
+use crate::mouse::{Areas, Hit};
+use crate::render::screen::{align, color as c, fit, format_time, join_columns, keycap, panel, surface, width};
+use kapygit_core::actions::{Context, action_buttons, context_actions};
+use kapygit_core::git::{Branch, RepoStatus, is_protected_branch};
+use kapygit_core::jobs::{Job, JobStatus, WorkerState, WorkerStatus};
+use kapygit_core::journal::{Level, LogEntry};
+use kapygit_core::t;
+use kapygit_core::text::safe;
+use kapygit_core::time::{now_millis, parse_iso};
+use std::sync::OnceLock;
+
+static VERSION: OnceLock<String> = OnceLock::new();
+/// The version shown in the header (`kapygit --version`).
+pub fn set_app_version(version: &str) {
+    let _ = VERSION.set(version.to_string());
+}
+pub fn app_version() -> &'static str {
+    VERSION.get().map(String::as_str).unwrap_or(env!("CARGO_PKG_VERSION"))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    Workspace,
+    Logs,
+    Workers,
+    Graph,
+    Settings,
+}
+impl Page {
+    pub fn name(self) -> &'static str {
+        match self {
+            Page::Workspace => "workspace",
+            Page::Logs => "logs",
+            Page::Workers => "workers",
+            Page::Graph => "graph",
+            Page::Settings => "settings",
+        }
+    }
+}
+
+/// "vừa xong", "5p trước"… for an ISO time, or "chưa chạy".
+pub fn ago(value: Option<&str>) -> String {
+    let Some(millis) = value.and_then(parse_iso) else { return t!("chưa chạy") };
+    let seconds = ((now_millis() - millis) / 1000).max(0);
+    if seconds < 60 {
+        t!("vừa xong")
+    } else if seconds < 3600 {
+        t!("{0}p trước", seconds / 60)
+    } else if seconds < 86400 {
+        t!("{0}g trước", seconds / 3600)
+    } else {
+        t!("{0} ngày trước", seconds / 86400)
+    }
+}
+
+/// A button: key and label.
+pub type Button = (String, String);
+pub fn button(key: &str, label: &str) -> Button {
+    (key.to_string(), label.to_string())
+}
+
+/// Keycaps in one row, spaced to fill `size` when given; each registers a click for its key.
+pub fn buttons(items: &[Button], mouse: Option<&mut dyn Areas>, size: Option<usize>) -> String {
+    let parts: Vec<String> = items.iter().map(|(key, label)| keycap(key, label)).collect();
+    let gaps = parts.len().saturating_sub(1);
+    let content: usize = parts.iter().map(|text| width(text)).sum();
+    let gap = match size {
+        Some(size) if gaps > 0 => ((size as isize - content as isize) / gaps as isize).clamp(2, 4) as usize,
+        _ => 2,
+    };
+    let spare = size.unwrap_or(0).saturating_sub(content + gap * gaps);
+    let padding = spare / 2;
+    let mut x = padding;
+    let mut out = " ".repeat(padding);
+    let mut mouse = mouse;
+    for (index, text) in parts.iter().enumerate() {
+        if let Some(mouse) = mouse.as_deref_mut() {
+            mouse.add_area(x, 0, width(text), 1, Some(Hit::Key(items[index].0.clone())), None);
+        }
+        out.push_str(text);
+        if index + 1 < parts.len() {
+            x += width(text) + gap;
+            out.push_str(&" ".repeat(gap));
+        }
+    }
+    out.push_str(&" ".repeat(spare - padding));
+    out
+}
+
+/// Keycaps flowing left to right, wrapping to new rows within `size`.
+pub fn flow_buttons(items: &[Button], size: usize, mouse: Option<&mut dyn Areas>) -> Vec<String> {
+    if size == 0 || items.is_empty() {
+        return Vec::new();
+    }
+    let mut rows = vec![String::new()];
+    let (mut x, mut y) = (0usize, 0usize);
+    let mut mouse = mouse;
+    for (key, label) in items {
+        let raw = keycap(key, label);
+        let text = fit(&raw, size.min(width(&raw)));
+        if x > 0 && x + 2 + width(&text) > size {
+            rows.push(String::new());
+            y += 1;
+            x = 0;
+        }
+        if x > 0 {
+            rows[y].push_str("  ");
+            x += 2;
+        }
+        if let Some(mouse) = mouse.as_deref_mut() {
+            mouse.add_area(x, y, width(&text), 1, Some(Hit::Key(key.clone())), None);
+        }
+        rows[y].push_str(&text);
+        x += width(&text);
+    }
+    rows
+}
+
+/// Footer keys: the screen's own actions, then back/workspace actions, then the global keys.
+pub fn footer_actions(in_modal: bool, graph: bool, focus: Option<usize>) -> Vec<Button> {
+    let mut items: Vec<Button> = Vec::new();
+    if graph {
+        match focus {
+            None => items.extend(
+                context_actions(Context::Graph, "")
+                    .into_iter()
+                    .filter(|action| ["branch.create", "branch.delete", "tag.create", "tag.delete", "tag.push", "tag.info"].contains(&action.id))
+                    .map(|action| button(action.key, action.label())),
+            ),
+            Some(focus) => items.extend(action_buttons(Context::Graph, focus).into_iter().map(|(key, label)| (key.to_string(), label))),
+        }
+    }
+    if in_modal {
+        items.push(button("Esc", &t!("quay lại")));
+    } else {
+        items.extend(action_buttons(Context::Workspace, 0).into_iter().map(|(key, label)| (key.to_string(), label)));
+    }
+    for (key, label) in [("Ctrl+P", t!("lệnh")), ("Tab", t!("cột")), ("Space", t!("chọn")), ("?", "help".to_string()), ("q", t!("thoát"))] {
+        items.push(button(key, &label));
+    }
+    items
+}
+
+pub fn selection_indicator(checked: bool) -> String {
+    surface(&if checked { c::bold(&c::green(" ● ")) } else { c::muted(" ○ ") }, if checked { 22 } else { 238 })
+}
+
+/// The dot color and change count of a repository row.
+pub fn repository_state(snapshot: Option<&RepoStatus>, error: bool, cached: bool) -> (c::Paint, String) {
+    let pending = snapshot.map(|s| s.dirty > 0 || s.branches.iter().any(|b| b.ahead > 0 || b.behind > 0)).unwrap_or(false);
+    let tint: c::Paint = if error {
+        c::red
+    } else if cached {
+        c::muted
+    } else {
+        match snapshot {
+            Some(s) if !s.operation.is_empty() => c::red,
+            None => c::muted,
+            Some(_) if pending => c::yellow,
+            Some(_) => c::green,
+        }
+    };
+    (tint, snapshot.map(|s| s.dirty.to_string()).unwrap_or_else(|| "—".into()))
+}
+
+/// Connection label and its color, as shown under a repo.
+pub struct ConnectionLabel {
+    pub text: String,
+    pub color: c::Paint,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn repository_rows(
+    name: &str,
+    checked: bool,
+    cursor: bool,
+    active: bool,
+    snapshot: Option<&RepoStatus>,
+    error: bool,
+    connection: &ConnectionLabel,
+    size: usize,
+    expanded: bool,
+    cached: bool,
+) -> Vec<String> {
+    let (tint, count) = repository_state(snapshot, error, cached);
+    let prefix = format!("{} {} {} ", if cursor { "›" } else { " " }, selection_indicator(checked), tint("●"));
+    let line = format!("{prefix}{}", align(&safe(name), &tint(&count), size.saturating_sub(width(&prefix))));
+    let mut result = vec![if active { surface(&line, 24) } else { line }];
+    if expanded {
+        let detail = if error {
+            t!("không đọc được repo")
+        } else {
+            match snapshot {
+                Some(s) if !s.operation.is_empty() => s.operation.clone(),
+                None => t!("đang đọc trạng thái"),
+                Some(s) if s.dirty > 0 => t!("{0} thay đổi", s.dirty),
+                Some(s) => s.branch.clone(),
+            }
+        };
+        result.push(fit(&format!("      {} {} {}", (connection.color)(&connection.text), c::dim("·"), c::muted(&safe(&detail))), size));
+    }
+    result
+}
+
+pub fn branch_label(name: &str, branch: &Branch, dirty: u32, protected_branch: bool, tint: c::Paint, different: bool) -> String {
+    let changed = different || branch.ahead > 0 || branch.behind > 0 || (branch.current && dirty > 0);
+    let paint: c::Paint = if protected_branch {
+        c::yellow
+    } else if changed {
+        c::red
+    } else {
+        tint
+    };
+    let text = paint(&safe(name));
+    if changed { c::bold(&text) } else { text }
+}
+pub fn plain_tint(text: &str) -> String {
+    text.to_string()
+}
+
+pub fn branch_row(branch: &Branch, checked: bool, cursor: bool, active: bool, size: usize, protected: &[String], dirty: u32) -> String {
+    let protected_branch = is_protected_branch(&branch.name, protected);
+    let indicator = if protected_branch { surface(&c::yellow(" ○ "), 238) } else { selection_indicator(checked) };
+    let prefix = format!("{} {indicator} {} ", if cursor { "›" } else { " " }, if branch.current { c::cyan("*") } else { " ".into() });
+    let status = if branch.upstream.is_empty() {
+        c::dim("local")
+    } else {
+        format!("{} {}", c::green(&format!("↑{}", branch.ahead)), c::yellow(&format!("↓{}", branch.behind)))
+    };
+    let row = format!(
+        "{prefix}{}",
+        align(&branch_label(&branch.name, branch, dirty, protected_branch, plain_tint, false), &status, size.saturating_sub(width(&prefix)))
+    );
+    if active { surface(&row, 24) } else { row }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct HeaderState {
+    pub page: Option<Page>,
+    pub repos: usize,
+    pub clean: usize,
+    pub online: usize,
+    pub checked: usize,
+    pub target: String,
+    pub workers: usize,
+    pub active: usize,
+    pub queued: usize,
+    pub crumbs: Vec<String>,
+}
+
+pub fn header(size: usize, compact: bool, state: &HeaderState, mouse: Option<&mut dyn Areas>) -> Vec<String> {
+    let name = c::bold(&format!("{}{}{}{} {}", c::cyan("Ka"), c::blue("py"), c::violet("ba"), c::red("ra"), c::yellow("Git")));
+    // Breadcrumb: where you are (page › repo › item), the same shape on every screen.
+    let crumbs = if state.crumbs.is_empty() {
+        c::muted("GIT WORKSPACE")
+    } else {
+        state
+            .crumbs
+            .iter()
+            .enumerate()
+            .map(|(index, crumb)| if index + 1 == state.crumbs.len() { c::bold(&safe(crumb)) } else { c::muted(&safe(crumb)) })
+            .collect::<Vec<_>>()
+            .join(&c::dim(" › "))
+    };
+    let brand = format!(" {name} {}  {}  {crumbs}", c::dim(&format!("v{}", app_version())), c::dim("/"));
+    let line = align(&brand, &format!("{}  {} {}", c::violet(&format!("↳ {}", safe(&state.target))), c::green("●"), c::muted("LOCAL")), size);
+    let tabs = [
+        (Page::Workspace, "1", "Workspace"),
+        (Page::Graph, "2", "Branch"),
+        (Page::Logs, "3", "Logs"),
+        (Page::Workers, "4", "Workers"),
+        (Page::Settings, "5", "Settings"),
+    ];
+    let mut tab_x = 0;
+    let mut mouse = mouse;
+    let nav = tabs
+        .iter()
+        .map(|(page, key, text)| {
+            let label = format!(" {key} {text} ");
+            if let Some(mouse) = mouse.as_deref_mut() {
+                mouse.add_area(tab_x, 1, width(&label), 1, Some(Hit::Key(key.to_string())), None);
+            }
+            tab_x += width(&label) + 2;
+            if state.page == Some(*page) { surface(&label, 24) } else { format!(" {} {} ", c::dim(key), c::muted(text)) }
+        })
+        .collect::<Vec<_>>()
+        .join("  ");
+    if compact {
+        // Stats share the tab row when it fits, so compact pages spend two rows on chrome instead of four.
+        let dot = c::dim(" · ");
+        let busy: c::Paint = if state.active > 0 || state.queued > 0 { c::yellow } else { c::muted };
+        let stats = format!(
+            "{}{dot}{}{dot}{}{dot}{}",
+            c::cyan(&format!("{} repo", state.repos)),
+            c::green(&format!("{} online", state.online)),
+            c::muted(&t!("{0} chọn", state.checked)),
+            busy(&t!("{0} chạy/{1} chờ", state.active, state.queued))
+        );
+        return if width(&nav) + 2 + width(&stats) <= size {
+            vec![line, format!("{nav}{}{stats}", " ".repeat(size - width(&nav) - width(&stats)))]
+        } else {
+            vec![line, nav, stats]
+        };
+    }
+    let widths: Vec<usize> = (0..4).map(|i| (size.saturating_sub(3)) / 4 + usize::from(i < (size.saturating_sub(3)) % 4)).collect();
+    let pad2 = |n: usize| format!("{n:02}");
+    let cards = vec![
+        panel(
+            "WORKSPACE",
+            &[c::bold(&c::cyan(&format!("{} repositories", pad2(state.repos)))), c::muted(&t!("{0} đã chọn · {1} sạch", state.checked, state.clean))],
+            widths[0],
+            5,
+            false,
+        ),
+        panel(
+            "GIT CONNECTION",
+            &[c::bold(&c::green(&format!("{} / {} online", pad2(state.online), pad2(state.repos)))), c::muted(&t!("c repo · C tất cả"))],
+            widths[1],
+            5,
+            false,
+        ),
+        panel("MERGE TARGET", &[c::bold(&c::violet(&format!("↳ {}", safe(&state.target)))), c::muted(&t!("m từng repo · B tất cả"))], widths[2], 5, false),
+        panel(
+            "SESSION WORKERS",
+            &[c::bold(&c::blue(&t!("{0} worker hoạt động", state.workers))), c::muted(&t!("{0} đang chạy · {1} chờ", state.active, state.queued))],
+            widths[3],
+            5,
+            false,
+        ),
+    ];
+    let mut out = vec![line, nav];
+    out.extend(join_columns(&cards, " "));
+    out.push(String::new());
+    out
+}
+
+pub fn activity(entries: &[LogEntry], size: usize, height: usize, label: &dyn Fn(&str) -> String, error: &str) -> Vec<String> {
+    let start = entries.len().saturating_sub(height.saturating_sub(3));
+    let mut rows: Vec<String> = entries[start..]
+        .iter()
+        .map(|entry| {
+            let time = parse_iso(&entry.timestamp).map(format_time).unwrap_or_default();
+            let (severity, icon): (c::Paint, &str) = match entry.level {
+                Level::Error => (c::red, "!"),
+                Level::Success => (c::green, "✓"),
+                Level::Info => (c::blue, "·"),
+            };
+            let repo = entry.repo.as_deref().map(label).unwrap_or_else(|| "system".into());
+            format!("{}  {} {} {}", c::dim(&time), severity(icon), c::muted(&fit(&repo, 16.min(size / 5))), safe(&entry.message))
+        })
+        .collect();
+    if rows.is_empty() {
+        rows.push(c::muted(&t!("Chưa có tác vụ. Nhấn a để thêm repo đầu tiên.")));
+    }
+    panel(&if error.is_empty() { "ACTIVITY".to_string() } else { t!("ACTIVITY · LỖI GHI LOG") }, &rows, size, height, false)
+}
+
+/// `Number.prototype.toFixed`: halves round away from zero (Rust's `{:.1}` rounds to even).
+pub fn to_fixed(value: f64, digits: i32) -> String {
+    let scale = 10f64.powi(digits);
+    format!("{:.*}", digits as usize, (value * scale).round() / scale)
+}
+
+fn status_name(status: JobStatus) -> &'static str {
+    match status {
+        JobStatus::Queued => "QUEUED",
+        JobStatus::Running => "RUNNING",
+        JobStatus::Success => "SUCCESS",
+        JobStatus::Failed => "FAILED",
+    }
+}
+fn worker_name(status: WorkerState) -> &'static str {
+    match status {
+        WorkerState::Starting => "STARTING",
+        WorkerState::Idle => "IDLE",
+        WorkerState::Busy => "BUSY",
+        WorkerState::Stopped => "STOPPED",
+        WorkerState::Failed => "FAILED",
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn worker_view(
+    workers: &[WorkerStatus],
+    jobs: &[Job],
+    size: usize,
+    height: usize,
+    offset: usize,
+    label: &dyn Fn(&str) -> String,
+    mouse: Option<&mut dyn Areas>,
+    cursor: usize,
+    now: i64,
+) -> Vec<String> {
+    let summary_height = if height >= 15 && !workers.is_empty() { 6 } else { 0 };
+    let mut out: Vec<String> = Vec::new();
+    if summary_height > 0 {
+        let available = size.saturating_sub(workers.len() - 1);
+        let cards: Vec<Vec<String>> = workers
+            .iter()
+            .enumerate()
+            .map(|(i, w)| {
+                let length = available / workers.len() + usize::from(i < available % workers.len());
+                let tint: c::Paint = match w.status {
+                    WorkerState::Failed => c::red,
+                    WorkerState::Busy => c::yellow,
+                    _ => c::green,
+                };
+                let age = if w.heartbeat > 0 { format!("{}s", (now - w.heartbeat).max(0) / 1000) } else { "—".into() };
+                panel(
+                    &format!("WORKER {} · T{}", w.number, w.thread_id),
+                    &[
+                        tint(&c::bold(&format!("● {}", worker_name(w.status)))),
+                        c::muted(&if w.retiring { t!("Đang dừng sau job") } else { t!("heartbeat {0} · {1} hoàn tất", age, w.completed) }),
+                        c::muted(&match &w.job {
+                            Some(job) => format!("Job {}", job.chars().take(8).collect::<String>()),
+                            None => t!("Sẵn sàng nhận tác vụ"),
+                        }),
+                    ],
+                    length,
+                    summary_height,
+                    w.status == WorkerState::Busy,
+                )
+            })
+            .collect();
+        out.extend(join_columns(&cards, " "));
+    }
+    let list: Vec<&Job> = jobs.iter().rev().collect();
+    let table_height = height - summary_height;
+    let count = table_height.saturating_sub(4).max(1);
+    let mut mouse = mouse;
+    let mut rows: Vec<String> = list
+        .iter()
+        .enumerate()
+        .skip(offset)
+        .take(count)
+        .map(|(index, job)| {
+            let row = index - offset;
+            if let Some(mouse) = mouse.as_deref_mut() {
+                mouse.add_area(2, summary_height + 3 + row, size.saturating_sub(4), 1, Some(Hit::Row { list: "workers", index }), None);
+            }
+            let tint: c::Paint = match job.status {
+                JobStatus::Failed => c::red,
+                JobStatus::Success => c::green,
+                JobStatus::Running => c::yellow,
+                JobStatus::Queued => c::muted,
+            };
+            let seconds = (job.ended_at.unwrap_or(now) - job.started_at.unwrap_or(job.created_at)) as f64 / 1000.0;
+            let roots = job.roots.iter().map(|root| label(root)).collect::<Vec<_>>().join(", ");
+            let worker = job.worker.map(|n| format!("W{n}")).unwrap_or_else(|| "—".into());
+            let text = format!(
+                "{} {} {} {} {}  {}",
+                if index == cursor { "›" } else { " " },
+                tint(&fit(status_name(job.status), 8)),
+                c::blue(&fit(job.kind, 9)),
+                fit(&roots, 10.max(size / 5)),
+                c::dim(&format!("{worker} {}s", to_fixed(seconds, 1))),
+                safe(&job.message)
+            );
+            if index == cursor { c::selected(&fit(&text, size.saturating_sub(4))) } else { text }
+        })
+        .collect();
+    if rows.is_empty() {
+        rows.push(String::new());
+        rows.push(c::muted(&t!("  Hàng đợi trống. m để merge một repo, B để merge tất cả.")));
+    }
+    while rows.len() < count {
+        rows.push(String::new());
+    }
+    let running = jobs.iter().filter(|job| job.status == JobStatus::Running).count();
+    let queued = jobs.iter().filter(|job| job.status == JobStatus::Queued).count();
+    let mut lines = vec![c::muted(&t!("{0} đang chạy · {1} đang chờ · worker trong phiên TUI", running, queued))];
+    lines.extend(rows);
+    out.extend(panel("JOB QUEUE", &lines, size, table_height, true));
+    out
+}

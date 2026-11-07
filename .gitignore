@@ -1,4 +1,13 @@
-node_modules/
-*.log
+# Rust build output
+/target/
+
+# Editors and OS
 .DS_Store
-coverage/
+*.swp
+.idea/
+.vscode/
+
+# Claude Code
+CLAUDE.md
+CLAUDE.local.md
+.claude/
