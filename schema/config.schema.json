@@ -43,6 +43,10 @@
       "type": "boolean",
       "default": false
     },
+    "returnAfterMerge": {
+      "type": "boolean",
+      "default": true
+    },
     "autoSelectNewBranches": {
       "type": "boolean",
       "default": false
@@ -728,6 +732,9 @@
           "addedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "mergeAll": {
+            "const": false
           },
           "target": {
             "type": "string",

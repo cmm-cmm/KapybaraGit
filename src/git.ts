@@ -392,12 +392,14 @@ export async function validatePlan(plan: MergePlan, protectedBranches: readonly 
   if (location && !(await samePath(location, plan.path))) throw new Error(t`${plan.target} đang mở tại worktree ${location}`);
 }
 
-export async function executePlans(plans: MergePlan[], log: Log = () => {}, onComplete?: (plan: MergePlan) => Promise<void>, protectedBranches: readonly string[] = []): Promise<void> {
+/** With `returnToBranch`, each repo goes back to the branch it had checked out once its merges succeed. */
+export async function executePlans(plans: MergePlan[], log: Log = () => {}, onComplete?: (plan: MergePlan) => Promise<void>, protectedBranches: readonly string[] = [], returnToBranch = false): Promise<void> {
   // Revalidate the whole batch before the first checkout/merge.
   for (const plan of plans) await validatePlan(plan, protectedBranches);
   for (const plan of plans) {
     await validatePlan(plan, protectedBranches);
     const {path: cwd, target} = plan;
+    const original = await git(cwd, ['branch', '--show-current']);
     await git(cwd, ['switch', target]);
     let expectedTarget = plan.targetSha;
     for (const source of plan.sources) {
@@ -416,6 +418,12 @@ export async function executePlans(plans: MergePlan[], log: Log = () => {}, onCo
       }
       expectedTarget = await git(cwd, ['rev-parse', 'HEAD']);
       log(`✓ ${source.name} → ${target}`, cwd);
+    }
+    // A conflict stops above and leaves the target checked out for resolving; only a clean finish returns.
+    if (returnToBranch && original && original !== target) {
+      await assertClean(cwd);
+      await git(cwd, ['switch', original]);
+      log(t`↩ ${path.basename(cwd)} · quay lại ${original}`, cwd);
     }
     await onComplete?.(plan);
   }

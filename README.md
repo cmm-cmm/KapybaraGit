@@ -89,7 +89,7 @@ Khi sửa văn bản giao diện: bọc chuỗi bằng `t('…')` hoặc `` t`�
 | `F` | Fetch tất cả remote của mọi repo, giữ nguyên nhánh local và working tree |
 | `m` | Tự sync repo hiện tại, sau đó mở preview merge |
 | `b` | Tự sync các repo đã tích, sau đó mở preview merge hàng loạt |
-| `B` | Tự sync và preview merge **toàn bộ danh sách**, bao gồm repo không được tích |
+| `B` | Tự sync và preview merge **toàn bộ danh sách**, bao gồm repo không được tích — trừ repo được thêm tự động khi mở trong thư mục Git, cho tới khi bạn tích nó một lần (preview ghi rõ repo bị bỏ qua) |
 | `c`, `C` | Kiểm tra kết nối remote của repo hiện tại / toàn bộ danh sách |
 | `i` | Chi tiết repo, trạng thái Git, upstream, kết nối và mốc thời gian |
 | `e` | Sửa tên hiển thị và ghi chú; `Ctrl+U` xóa ô nhập |
@@ -368,6 +368,8 @@ Fast-forward các nhánh không đang checkout dùng `git update-ref` kèm kiể
 **Sync thực sự cập nhật các nhánh local trước khi mở preview.** Đóng preview không hoàn tác bước sync. Batch chạy tuần tự; khi một repo lỗi, các repo đã đồng bộ/merge thành công trước đó được giữ nguyên.
 
 Sau khi merge, repo ở lại nhánh đích. Luồng sync/merge không tự push, stash, rebase hoặc force-reset. Không chạy thao tác Git ghi dữ liệu từ ứng dụng khác vào cùng repo khi tác vụ đang chạy. Git hooks của repo vẫn chạy bình thường. Git dùng credential helper/SSH agent hiện có; terminal prompt bị tắt để tránh treo TUI. Chỉ thêm repo mà bạn tin cậy.
+
+**Về nhánh cũ sau merge** (Settings, `returnAfterMerge`, mặc định BẬT): merge xong, mỗi repo quay lại nhánh bạn đang làm trước khi merge (cây làm việc phải sạch). Nếu merge dừng vì xung đột, repo ở lại nhánh đích để xử lý hoặc `A` để abort. Tắt tùy chọn để giữ cách cũ: ở lại nhánh đích sau merge.
 
 Nếu bật **ask push merge all** (`askPushAfterMergeAll: true`), sau khi toàn bộ Merge all (`B`) thành công, chương trình mở dialog hỏi push **nhánh đích riêng của từng repo vừa merge**, kể cả repo không được tích. Preview ghi rõ repo, branch, SHA, remote, đích và URL push; mặc định chọn Hủy, nhấn `y` hoặc chọn nút Push để chấp nhận. Esc/chuột phải bỏ qua push và giữ merge ở local. Merge đơn (`m`), batch được tích (`b`) hoặc merge lỗi không mở dialog này.
 

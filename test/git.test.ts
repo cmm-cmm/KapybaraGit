@@ -270,6 +270,25 @@ test('merge conflict stops entire batch, preserves state, and supports abort', a
   assert.equal(await git(first.local, ['rev-parse', 'dev']), before);
 });
 
+test('returnToBranch goes back to the branch that was checked out after a clean merge, and stays on the target after a conflict', async t => {
+  const clean = await fixture(t), conflict = await fixture(t);
+  await git(clean.local, ['switch', '-c', 'feature/a']); await commit(clean.local, 'a.txt', 'a\n');
+  await git(clean.local, ['switch', '-c', 'work']);
+  await executePlans([await planMerge(clean.local, 'dev', new Set(['feature/a']))], () => {}, undefined, [], true);
+  assert.equal(await git(clean.local, ['branch', '--show-current']), 'work');
+  assert.equal(await git(clean.local, ['rev-parse', 'dev']), await git(clean.local, ['rev-parse', 'feature/a']));
+  // Without the option the repo stays on the target as before.
+  await git(clean.local, ['switch', '-c', 'feature/b']); await commit(clean.local, 'b.txt', 'b\n');
+  await executePlans([await planMerge(clean.local, 'dev', new Set(['feature/b']))]);
+  assert.equal(await git(clean.local, ['branch', '--show-current']), 'dev');
+  await git(conflict.local, ['switch', '-c', 'feature']); await commit(conflict.local, 'base.txt', 'feature\n');
+  await git(conflict.local, ['switch', 'dev']); await commit(conflict.local, 'base.txt', 'dev\n');
+  await git(conflict.local, ['switch', 'feature']);
+  await assert.rejects(executePlans([await planMerge(conflict.local, 'dev')], () => {}, undefined, [], true), /Xung đột/);
+  assert.equal(await git(conflict.local, ['branch', '--show-current']), 'dev');
+  assert.equal((await status(conflict.local)).operation, 'MERGE_HEAD');
+});
+
 test('whole batch is revalidated before the first merge', async t => {
   const first = await fixture(t), second = await fixture(t);
   await git(first.local, ['switch', '-c', 'feature']); await commit(first.local, 'feature.txt', 'first\n');

@@ -61,7 +61,7 @@ test('cached dialogs refresh fields and confirmations without losing Branch cont
   await app.send('w', frame => frame.prompt === 'worker-count' && frame.page === 'settings');
   await app.send('\x1b[<2;6;6M', frame => frame.view === 'settings' && !frame.prompt);
 });
-interface Launch {cwd?: (directory: string, roots: string[]) => string; args?: string[]; paths?: boolean; view?: string; config?: (roots: string[]) => object}
+interface Launch {cwd?: (directory: string, roots: string[]) => string; args?: string[]; paths?: boolean; view?: string; config?: (roots: string[]) => object; setup?: (roots: string[]) => Promise<void>}
 async function driver(t: TestContext, cols = 110, rows = 36, env: NodeJS.ProcessEnv = {}, keybindings?: Record<string, string>, repoCount = 1, options: {askPushAfterMergeAll?: boolean; autoSelectNewBranches?: boolean} = {}, launch: Launch = {}) {
   const directory = await mkdtemp(path.join(tmpdir(), 'kapygit tui-'));
   const root = path.join(directory, 'repo with spaces'), config = path.join(directory, 'config.json');
@@ -77,6 +77,7 @@ async function driver(t: TestContext, cols = 110, rows = 36, env: NodeJS.Process
     await git(second, ['-c', 'user.name=TUI Test', '-c', 'user.email=tui@example.test', '-c', 'commit.gpgsign=false', 'commit', '-m', 'Second repository history']);
     await git(second, ['branch', 'topic/second']);
   }
+  await launch.setup?.(roots);
   if (launch.config) await writeFile(config, JSON.stringify(launch.config(roots)));
   else if (keybindings || repoCount > 1 || Object.keys(options).length) await writeFile(config, JSON.stringify({version: 1, repos: roots, activeRepo: root, target: 'dev', keybindings, metadata: repoCount > 1 ? {[roots[1]!]: {name: 'Second App', notes: 'Second repo', addedAt: new Date().toISOString(), context: {checked: false, selected: [], known: []}}} : undefined, ...options}));
   const entry = process.env.KAPYGIT_TEST_ENTRY || fileURLToPath(new URL('../src/cli.ts', import.meta.url));
@@ -379,6 +380,28 @@ test('two sessions sharing a configuration keep the repo the other session added
   await app.send('V', frame => frame.lines.some(line => line.includes('/2 repo đã chọn')));
   app.quit(); assert.equal(await app.exit, 0);
   assert.equal(JSON.parse(await readFile(app.config, 'utf8')).repos.length, 2);
+});
+
+test('Merge all skips a repo added by starting in its folder until it is checked, and the preview says the repo returns to its branch', async t => {
+  const setup = async (roots: string[]) => {
+    await git(roots[0]!, ['add', '.']); await git(roots[0]!, ['commit', '-m', 'Base change']);
+    await git(roots[0]!, ['switch', '-c', 'feature/x']); await writeFile(path.join(roots[0]!, 'x.txt'), 'x\n');
+    await git(roots[0]!, ['add', '.']); await git(roots[0]!, ['commit', '-m', 'Feature x']); await git(roots[0]!, ['switch', 'dev']);
+  };
+  const app = await driver(t, 110, 36, {}, undefined, 2, {}, {setup, cwd: (_, roots) => roots[1]!, view: 'graph', config: roots => ({version: 1, repos: [roots[0]], activeRepo: roots[0], target: 'dev'})});
+  await app.send('1', frame => frame.view === 'workspace');
+  const preview = await app.send('B', frame => frame.view === 'dialog' && frame.lines.some(line => line.includes('Bỏ qua 1 repo mới thêm')));
+  assert(preview.lines.some(line => line.includes('MERGE 1 REPO')));
+  assert(preview.lines.some(line => line.includes('quay lại nhánh đang làm')));
+  await app.send('\x1b', frame => frame.view === 'workspace');
+  let saved = JSON.parse(await readFile(app.config, 'utf8'));
+  const added = saved.repos[1];
+  assert.equal(saved.metadata[added].mergeAll, false);
+  await app.send('\x1b[B', frame => frame.selection.repo === 1);
+  await app.send(' ', frame => frame.lines.some(line => line.includes('2/2 repo đã chọn')));
+  for (let tries = 0; saved.metadata[added].mergeAll === false && tries < 100; tries++) { await new Promise(resolve => setTimeout(resolve, 50)); saved = JSON.parse(await readFile(app.config, 'utf8')); }
+  assert.equal(saved.metadata[added].mergeAll, undefined);
+  app.quit(); assert.equal(await app.exit, 0);
 });
 
 test('E renames the display name from Workspace and Branch and an empty name restores the folder name', async t => {

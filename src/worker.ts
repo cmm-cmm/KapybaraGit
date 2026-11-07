@@ -84,7 +84,7 @@ async function execute(request: Request): Promise<unknown> {
       await executePlans(request.payload.plans, (message, repo) => log(message, {repo, action: 'merge'}), async plan => {
         metadata(plan.path, {lastMergeAt: new Date().toISOString()});
         log(t`Merge hoàn tất → ${plan.target}`, {repo: plan.path, action: 'merge.complete', level: 'success'});
-      }, request.payload.protectedBranches);
+      }, request.payload.protectedBranches, request.payload.returnToBranch === true);
       return;
     case 'graph': return readGraph(request.payload.root, request.payload.ref, request.payload.limit, request.payload.filePath);
     case 'compare': return compareRefs(request.payload.root, request.payload.from, request.payload.to);

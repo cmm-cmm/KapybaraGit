@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 import {assertMergeTarget, git, isProtectedBranch, protectedBranchNames, repository, samePath, status} from './git.ts';
 import type {RepoStatus} from './git.ts';
 import {configFile, configStamp, loadConfig, recentLimit, mergeTarget, parseConfig, repoInfo, scanRepos, updateConfigFile, updateRepoInfo, updateRepoInfos, updateWorkspaceContext} from './store.ts';
-import type {ConfigStamp} from './store.ts';
+import type {ConfigStamp, RepoInfo} from './store.ts';
 import type {Config} from './store.ts';
 import {align, canvas, color as c, fit, formatTime, keycap, locale, shortPath, ListViewport, panel, panelWidth, plain, safe, setRendering, stackPanels, surface, width} from './screen.ts';
 import {activity, ago, branchLabel, branchRow, flowButtons, footerActions, header, repositoryRows, workerView} from './views.ts';
@@ -719,7 +719,7 @@ function identityButtons(scope: IdentityScope): {key: string; label: string}[] {
 }
 /** Mirrors the saved application settings into the Settings page. */
 function configureSettings() {
-  settingsBrowser?.configure({workerCount: config.workerCount, target: config.target, repoTarget: current() ? config.metadata?.[current()!]?.target : undefined, cacheEnabled: config.cacheEnabled, mouseEnabled: config.mouseEnabled, askPushAfterMergeAll: config.askPushAfterMergeAll, autoSelectNewBranches: config.autoSelectNewBranches, importRemoteBranches: config.importRemoteBranches, protectedBranches: config.protectedBranches, language: language()});
+  settingsBrowser?.configure({workerCount: config.workerCount, target: config.target, repoTarget: current() ? config.metadata?.[current()!]?.target : undefined, cacheEnabled: config.cacheEnabled, mouseEnabled: config.mouseEnabled, askPushAfterMergeAll: config.askPushAfterMergeAll, returnAfterMerge: config.returnAfterMerge, autoSelectNewBranches: config.autoSelectNewBranches, importRemoteBranches: config.importRemoteBranches, protectedBranches: config.protectedBranches, language: language()});
 }
 async function openSettings() {
   const revision = viewRevision;
@@ -769,6 +769,7 @@ const toggleNotices = (): Record<ToggleKey, string> => ({
   askPushAfterMergeAll: t('Chỉ hỏi push sau Merge all thành công; luôn cần xác nhận trước khi push.'),
   autoSelectNewBranches: t('Nhánh mới có upstream remote (thường do sync import) chỉ được tự chọn để merge khi BẬT; nhánh tạo local vẫn được chọn.'),
   importRemoteBranches: t('Khi TẮT, sync chỉ fast-forward nhánh local đã có, không tạo nhánh local cho nhánh chỉ có trên remote.'),
+  returnAfterMerge: t('Khi BẬT, merge xong mỗi repo quay lại nhánh đang làm; khi xung đột vẫn ở nhánh đích để xử lý.'),
 });
 function toggleValue(source: Config, key: ToggleKey): boolean { return offByDefault.has(key) ? source[key] === true : source[key] !== false; }
 async function setToggle(key: ToggleKey, enabled?: boolean) {
@@ -853,7 +854,7 @@ async function fetchAllRepos() {
 async function addRepos(inputs: string[], check = true) {
   const roots = await Promise.all(inputs.map(input => repository(expanded(input))));
   // An unchecked repo saves its context now: without one, the next start would treat it as checked.
-  const changes = check ? {} : {context: {checked: false, selected: [], known: []}};
+  const changes: Partial<RepoInfo> = check ? {} : {mergeAll: false, context: {checked: false, selected: [], known: []}};
   await persist(current => {
     return updateRepoInfos({...current, repos: [...new Set([...current.repos, ...roots])]}, roots.map(root => ({root, changes: current.repos.includes(root) ? {} : changes})));
   });
@@ -961,7 +962,7 @@ async function offerPushMergedTargets(merged: Payloads['merge']['plans'], revisi
       }
     }};
 }
-async function prepare(roots: string[], mergeAll = false) {
+async function prepare(roots: string[], mergeAll = false, skipped: readonly string[] = []) {
   const revision = viewRevision;
   if (!roots.length) throw new Error(t('Chưa chọn repo. Dùng Space trong cột REPOSITORIES.'));
   const picks: Record<string, string[]> = {};
@@ -987,13 +988,15 @@ async function prepare(roots: string[], mergeAll = false) {
     ...plans.flatMap(plan => [`${path.basename(plan.path)} → ${plan.target}`, plan.path,
       ...plan.sources.map(b => t`  ${b.commits ? '→' : '✓'} ${b.name}  · ${b.commits} commit chưa có trong ${plan.target}`), '']),
     t('Thứ tự: tên nhánh tăng dần. Số commit có thể chồng lặp giữa các nhánh.'),
-    t('Mỗi repo sẽ chuyển sang nhánh đích hiển thị ở trên và giữ tại đó.'),
+    config.returnAfterMerge === false ? t('Mỗi repo sẽ chuyển sang nhánh đích hiển thị ở trên và giữ tại đó.')
+      : t('Mỗi repo chuyển sang nhánh đích để merge rồi quay lại nhánh đang làm; nếu xung đột thì dừng ở nhánh đích.'),
+    ...(skipped.length ? [t`Bỏ qua ${skipped.length} repo mới thêm, chưa tham gia Merge tất cả: ${skipped.map(root => label(root)).join(', ')} (Space ở Workspace để thêm).`] : []),
     t('Xung đột sẽ dừng cả batch. Các merge đã thành công vẫn được giữ.'),
     t('Không push.')];
   modal = {title: `MERGE ${plans.length} REPO → ${[...new Set(plans.map(plan => plan.target))].join(', ')}`, lines, offset: 0, confirm: true, primary: 'Merge',
     action: async () => {
       const revision = viewRevision;
-      await work('merge', {plans, protectedBranches: config.protectedBranches}); await metadataQueue;
+      await work('merge', {plans, protectedBranches: config.protectedBranches, returnToBranch: config.returnAfterMerge !== false}); await metadataQueue;
       log(t`Hoàn tất merge ${plans.length} repo`, {action: 'merge.batch', level: 'success'});
       if (revision === viewRevision && mergeAll && config.askPushAfterMergeAll === true) { await offerPushMergedTargets(plans, revision); return; }
       if (revision === viewRevision) message(t('Merge hoàn tất'), t`Đã merge vào nhánh đích của từng repo.\n${plans.map(plan => `${path.basename(plan.path)} → ${plan.target}`).join('\n')}\nCác thay đổi hiện ở local. Có thể kiểm tra và push bằng Git khi cần.`);
@@ -1971,7 +1974,13 @@ async function input(str: string | undefined, key: Key, canonical = false, fromD
     else stepRepo(delta);
   }
   else if (key.name === 'space' && root) {
-    if (pane === 0) { if (checked.has(root)) checked.delete(root); else checked.add(root); }
+    if (pane === 0) {
+      if (checked.has(root)) checked.delete(root);
+      else {
+        checked.add(root);
+        if (config.metadata?.[root]?.mergeAll === false) void persist(current => current.repos.includes(root) ? updateRepoInfo(current, root, {mergeAll: undefined}) : current).catch(error => log(String(error), {level: 'error', action: 'storage'}));
+      }
+    }
     else if (pane === 1) {
       const name = branches()[branchCursor]?.name;
       const picks = selected.get(root);
@@ -2001,7 +2010,11 @@ async function input(str: string | undefined, key: Key, canonical = false, fromD
   else if (str === 'f' && root) await run(t('Worker đang fetch + fast-forward…'), async () => { await work('sync', {roots: [root], importRemoteBranches: config.importRemoteBranches !== false}); await metadataQueue; });
   else if (str === 'm' && root) await run(t('Đồng bộ + lập kế hoạch merge…'), () => prepare([root]));
   else if (str === 'b') await run(t('Đồng bộ batch + lập kế hoạch…'), () => prepare(config.repos.filter(r => checked.has(r))));
-  else if (str === 'B') await run(t('Đồng bộ toàn bộ danh sách + lập kế hoạch…'), () => prepare([...config.repos], true));
+  else if (str === 'B') {
+    // Repos added by starting inside their folder stay out of Merge all until they are checked once.
+    const skipped = config.repos.filter(root => config.metadata?.[root]?.mergeAll === false);
+    await run(t('Đồng bộ toàn bộ danh sách + lập kế hoạch…'), () => prepare(config.repos.filter(root => !skipped.includes(root)), true, skipped));
+  }
   else if (str === 'x' && root) modal = {title: t('BỎ REPO KHỎI DANH SÁCH'), lines: [root, '', t('Chỉ sửa cấu hình; thư mục repo giữ nguyên.')], offset: 0, confirm: true, primary: t('Bỏ khỏi danh sách'), danger: true, done: t`Đã bỏ ${label(root)} khỏi danh sách`,
     action: async () => {
       await persist(current => { const metadata = {...current.metadata}; delete metadata[root]; return {...current, repos: current.repos.filter(r => r !== root), metadata}; });

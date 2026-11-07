@@ -22,7 +22,7 @@ export interface Payloads {
   sync: {roots: string[]; importRemoteBranches?: boolean};
   fetch: {roots: string[]};
   prepare: {roots: string[]; target: string; targets?: Record<string, string>; protectedBranches?: string[]; selected: Record<string, string[]>; known: Record<string, string[]>; autoSelectNewBranches?: boolean; importRemoteBranches?: boolean};
-  merge: {plans: MergePlan[]; protectedBranches?: string[]};
+  merge: {plans: MergePlan[]; protectedBranches?: string[]; returnToBranch?: boolean};
   graph: {root: string; ref?: string; limit?: number; filePath?: string};
   compare: {root: string; from: string; to: string};
   compareDiff: {root: string; comparison: Comparison; file: number; word?: boolean};

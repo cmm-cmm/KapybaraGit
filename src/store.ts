@@ -11,8 +11,8 @@ import {parseLanguage, t} from './i18n.ts';
 import type {Language} from './i18n.ts';
 
 export interface RepoContext {checked: boolean; selected: string[]; known: string[]}
-export interface RepoInfo {name: string; notes: string; addedAt: string; lastSyncAt?: string; lastMergeAt?: string; connection?: Connection; target?: string; context?: RepoContext}
-export interface Config {version: 1; repos: string[]; target: string; workerCount?: number; cacheEnabled?: boolean; mouseEnabled?: boolean; askPushAfterMergeAll?: boolean; autoSelectNewBranches?: boolean; importRemoteBranches?: boolean; protectedBranches?: string[]; activeRepo?: string; metadata?: Record<string, RepoInfo>; refreshSeconds?: number; autoFetchSeconds?: number; keybindings?: Record<string, string>; customCommands?: CustomCommand[]; theme?: 'dark' | 'light' | 'contrast'; sidePanelPercent?: number; wrapDiff?: boolean; language?: Language; recentCommands?: string[]; repoFilter?: 'all' | 'attention' | 'changes' | 'errors'}
+export interface RepoInfo {name: string; notes: string; addedAt: string; mergeAll?: false; lastSyncAt?: string; lastMergeAt?: string; connection?: Connection; target?: string; context?: RepoContext}
+export interface Config {version: 1; repos: string[]; target: string; workerCount?: number; cacheEnabled?: boolean; mouseEnabled?: boolean; askPushAfterMergeAll?: boolean; returnAfterMerge?: boolean; autoSelectNewBranches?: boolean; importRemoteBranches?: boolean; protectedBranches?: string[]; activeRepo?: string; metadata?: Record<string, RepoInfo>; refreshSeconds?: number; autoFetchSeconds?: number; keybindings?: Record<string, string>; customCommands?: CustomCommand[]; theme?: 'dark' | 'light' | 'contrast'; sidePanelPercent?: number; wrapDiff?: boolean; language?: Language; recentCommands?: string[]; repoFilter?: 'all' | 'attention' | 'changes' | 'errors'}
 /** Ctrl+P keeps this many recently run commands at the top. */
 export const recentLimit = 5;
 const configHome = process.env.XDG_CONFIG_HOME || path.join(homedir(), '.config');
@@ -47,6 +47,10 @@ export function parseConfig(data: unknown): Config {
     if (typeof data.askPushAfterMergeAll !== 'boolean') throw new Error(t('Thiết lập hỏi push sau Merge all không hợp lệ.'));
     result.askPushAfterMergeAll = data.askPushAfterMergeAll;
   }
+  if ('returnAfterMerge' in data) {
+    if (typeof data.returnAfterMerge !== 'boolean') throw new Error(t('Thiết lập quay lại nhánh sau merge không hợp lệ.'));
+    result.returnAfterMerge = data.returnAfterMerge;
+  }
   if ('autoSelectNewBranches' in data) {
     if (typeof data.autoSelectNewBranches !== 'boolean') throw new Error(t('Thiết lập tự chọn nhánh mới không hợp lệ.'));
     result.autoSelectNewBranches = data.autoSelectNewBranches;
@@ -69,6 +73,10 @@ export function parseConfig(data: unknown): Config {
       if ('target' in info) {
         if (typeof info.target !== 'string' || !info.target.trim()) throw new Error(t('Nhánh đích của repo không hợp lệ.'));
         saved.target = info.target;
+      }
+      if ('mergeAll' in info) {
+        if (info.mergeAll !== false) throw new Error(t('mergeAll của repo chỉ nhận false.'));
+        saved.mergeAll = false;
       }
       if ('context' in info) {
         const context = info.context as RepoContext;

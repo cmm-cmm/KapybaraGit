@@ -6,12 +6,12 @@ import type {MouseMap} from './mouse.ts';
 import {languageNames, languages, t} from './i18n.ts';
 import type {Language} from './i18n.ts';
 
-export interface AppSettings {workerCount?: number; target?: string; repoTarget?: string; cacheEnabled?: boolean; mouseEnabled?: boolean; askPushAfterMergeAll?: boolean; autoSelectNewBranches?: boolean; importRemoteBranches?: boolean; protectedBranches?: string[]; language?: Language}
-export type ToggleKey = 'cacheEnabled' | 'mouseEnabled' | 'askPushAfterMergeAll' | 'autoSelectNewBranches' | 'importRemoteBranches';
+export interface AppSettings {workerCount?: number; target?: string; repoTarget?: string; cacheEnabled?: boolean; mouseEnabled?: boolean; askPushAfterMergeAll?: boolean; returnAfterMerge?: boolean; autoSelectNewBranches?: boolean; importRemoteBranches?: boolean; protectedBranches?: string[]; language?: Language}
+export type ToggleKey = 'cacheEnabled' | 'mouseEnabled' | 'askPushAfterMergeAll' | 'autoSelectNewBranches' | 'importRemoteBranches' | 'returnAfterMerge';
 export type SettingsChange = {key: 'workerCount'; value: number} | {key: ToggleKey; value: boolean} | {key: 'language'; value: Language};
 /** Row index of each on/off setting in the Settings · app list. */
-export const toggleRows: Partial<Record<number, ToggleKey>> = {3: 'cacheEnabled', 4: 'mouseEnabled', 6: 'askPushAfterMergeAll', 7: 'autoSelectNewBranches', 8: 'importRemoteBranches'};
-export const languageRow = 9;
+export const toggleRows: Partial<Record<number, ToggleKey>> = {3: 'cacheEnabled', 4: 'mouseEnabled', 6: 'askPushAfterMergeAll', 7: 'autoSelectNewBranches', 8: 'importRemoteBranches', 9: 'returnAfterMerge'};
+export const languageRow = 10;
 export const lastAppRow = languageRow;
 
 export class SettingsBrowser {
@@ -26,6 +26,7 @@ export class SettingsBrowser {
   cacheEnabled = true;
   mouseEnabled = true;
   askPushAfterMergeAll = false;
+  returnAfterMerge = true;
   autoSelectNewBranches = false;
   importRemoteBranches = true;
   protectedBranches = protectedBranchNames();
@@ -35,7 +36,7 @@ export class SettingsBrowser {
   configure(settings: AppSettings) {
     this.workerCount = settings.workerCount ?? 2; this.target = settings.target || 'dev';
     this.repoTarget = settings.repoTarget; this.cacheEnabled = settings.cacheEnabled !== false; this.mouseEnabled = settings.mouseEnabled !== false;
-    this.askPushAfterMergeAll = settings.askPushAfterMergeAll === true;
+    this.askPushAfterMergeAll = settings.askPushAfterMergeAll === true; this.returnAfterMerge = settings.returnAfterMerge !== false;
     this.autoSelectNewBranches = settings.autoSelectNewBranches === true; this.importRemoteBranches = settings.importRemoteBranches !== false;
     this.protectedBranches = protectedBranchNames(settings.protectedBranches);
     this.language = settings.language || 'vi';
@@ -67,12 +68,12 @@ export function renderSettings(browser: SettingsBrowser, size: number, height: n
     const count = Math.max(1, height - (height >= 11 ? 5 : 4));
     mouse?.add(0, 3, size, count, undefined, delta => { browser.appCursor = Math.max(0, Math.min(lastAppRow, browser.appCursor + delta)); });
     const rows = [tabs];
-    const labels = [t('Số worker'), t('Đích merge mặc định'), t('Đích merge của repo'), t('Cache trạng thái Git'), t('Chuột trong TUI'), t('Nhánh bảo vệ'), t('Hỏi push sau Merge'), t('Tự chọn nhánh mới'), t('Tạo nhánh từ remote'), t('Ngôn ngữ')];
+    const labels = [t('Số worker'), t('Đích merge mặc định'), t('Đích merge của repo'), t('Cache trạng thái Git'), t('Chuột trong TUI'), t('Nhánh bảo vệ'), t('Hỏi push sau Merge'), t('Tự chọn nhánh mới'), t('Tạo nhánh từ remote'), t('Về nhánh cũ sau merge'), t('Ngôn ngữ')];
     const onOff = (value: boolean) => value ? c.green(t('BẬT')) : c.muted(t('TẮT'));
     const values = [c.bold(c.cyan(String(browser.workerCount))), c.violet(safe(browser.target)),
       browser.data.root ? c.violet(safe(browser.repoTarget || t`${browser.target} (kế thừa)`)) : c.muted(t('(chưa chọn repo)')),
       browser.cacheEnabled ? c.green(t('BẬT')) : c.muted(t('TẮT')), browser.mouseEnabled ? c.green(t('BẬT')) : c.muted(t('TẮT')), c.yellow(safe(browser.protectedBranches.join(', '))), onOff(browser.askPushAfterMergeAll),
-      onOff(browser.autoSelectNewBranches), onOff(browser.importRemoteBranches), c.cyan(languageNames[browser.language])];
+      onOff(browser.autoSelectNewBranches), onOff(browser.importRemoteBranches), onOff(browser.returnAfterMerge), c.cyan(languageNames[browser.language])];
     for (const {index} of viewport(labels, browser.appCursor, count)) {
       const y = rows.length + 2;
       mouse?.add(2, y, size - 4, 1, async event => {
