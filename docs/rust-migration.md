@@ -61,6 +61,18 @@ Các module giao diện (`screen`, `views`, `*-view`) được port sát từng 
 4. Các module Git còn lại: graph, branches, transfer, tags, operations, inspect, identity, runtime, tools; job tương ứng.
 5. Binary `kapygit`: vòng lặp sự kiện, trạng thái app (port `cli.ts` theo từng hàm `*Keys`), chế độ test driver JSON frame; chạy `test/tui.test.ts` với `KAPYGIT_TEST_ENTRY`.
 
+## Hiệu năng: thay đổi cách xử lý bên trong (giao diện giữ nguyên)
+
+Số đo hiện tại (bản TS, 501 branch): đọc trạng thái 1 repo 10,9 ms = 4 tiến trình `git` (~2,6 ms mỗi tiến trình tạo); 40 repo × 4 = 160 tiến trình mỗi lần làm mới; làm mới tự động mỗi 15 s cho mọi repo dù không có gì đổi. Bản Rust đổi cách xử lý theo thứ tự rủi ro tăng dần:
+
+1. **Bớt tiến trình khi đọc (làm cùng lúc port).** Đọc `remote.*`, thư mục Git chung và dấu hiệu operation (`MERGE_HEAD`, `rebase-merge`…) trực tiếp từ file trong `.git` thay vì `git remote` và `git rev-parse`; status còn 2 tiến trình (`status --porcelain=v2` và `for-each-ref`).
+2. **Theo dõi file thay cho làm mới định kỳ.** Crate `notify` (inotify / FSEvents / ReadDirectoryChangesW) theo dõi `HEAD`, `index`, `refs/`, `packed-refs`, `FETCH_HEAD` của từng repo; chỉ đọc lại repo vừa đổi, gộp sự kiện trong ~100 ms. Khi không có thay đổi, CPU gần như 0; vẫn giữ lần làm mới định kỳ thưa (dự phòng khi hệ thống không hỗ trợ theo dõi, ví dụ ổ mạng).
+3. **Đọc Git ngay trong tiến trình cho các lệnh chỉ đọc nóng** (status, danh sách ref, ahead/behind, log cho graph) bằng `gix` (gitoxide), sau cờ bật/tắt. Mọi thao tác ghi (sync `update-ref`, merge, push, fetch, stash, rebase…) vẫn chạy bằng `git` để giữ đúng hook, credential helper, `includeIf` và các lớp bảo vệ. Test so sánh kết quả `gix` với `git` trên các fixture (rename, conflict, worktree, submodule, sparse, ignore) trước khi bật mặc định; khác biệt → tự quay về `git`.
+4. **Luồng đọc theo số nhân CPU, luồng ghi riêng.** Đọc chạy song song tối đa bằng số nhân; ghi vẫn tuần tự theo repo/thư mục Git chung như hiện tại.
+5. **Kiểm tra kết nối theo máy chủ.** Gộp `ls-remote` cho các remote cùng host trong một lần kiểm tra; kết quả được cache theo phiên.
+
+Ước tính (sẽ đo lại bằng benchmark khi xong từng bước): status 1 repo ~11 ms → 3–5 ms (bước 1) → dưới 2 ms (bước 3); làm mới 40 repo chỉ khi có thay đổi thay vì 160 tiến trình mỗi 15 s; khởi động ~90 ms → dưới 10 ms; bộ nhớ ~110 MB → 15–30 MB.
+
 ## Khác biệt có chủ đích
 
 (chưa có)
