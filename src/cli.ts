@@ -1765,7 +1765,11 @@ async function input(str: string | undefined, key: Key, canonical = false, fromD
         }, 'graph', false);
       }
       else if (str === 'F') prompt = {kind: 'history-path', label: t('Lọc lịch sử theo file (trống = tất cả):'), value: data.filePath || ''};
-      else if (str === 'y') await run(t('Sao chép…'), async () => { await copyText(browser.focus === 0 ? browser.selectedBranch.name : browser.selectedCommit?.sha || ''); browser.notice = t('Đã sao chép vào clipboard.'); }, 'graph', false);
+      else if (str === 'y') {
+        const value = browser.focus === 0 ? browser.selectedBranch.ref && browser.selectedBranch.name : browser.selectedCommit?.sha;
+        if (!value) browser.notice = browser.focus === 0 ? t('Chọn một branch để sao chép tên.') : t('Chưa có commit để sao chép SHA.');
+        else await run(t('Sao chép…'), async () => { await copyText(value); browser.notice = t`Đã sao chép ${value} vào clipboard.`; }, 'graph', false);
+      }
       else if (str === 'P') {
         const branch = browser.selectedBranch.branch;
         if (!branch || branch.kind !== 'local') browser.notice = t('Chọn branch local để mở trang tạo PR.');

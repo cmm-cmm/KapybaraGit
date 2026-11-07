@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import type {TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {chmod, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -328,6 +328,27 @@ test('Linux CLI opens a shell in the repo and restores the TUI after exit', asyn
   await app.waitText('shell-pwd:' + app.root);
   await app.send('2', frame => frame.view === 'graph');
   assert.equal(await readFile(path.join(app.root, 'a.txt'), 'utf8'), 'changed\n');
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
+test('Branch y copies the selected branch or commit and refuses the All branches row without calling the clipboard', async t => {
+  if (process.platform !== 'linux') { t.skip('fake xclip on PATH'); return; }
+  const tools = await mkdtemp(path.join(tmpdir(), 'kapygit clipboard-')), bin = path.join(tools, 'bin'), log = path.join(tools, 'clipboard.log');
+  t.after(() => rm(tools, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
+  await mkdir(bin); await writeFile(path.join(bin, 'xclip'), `#!/bin/sh\ncat >> '${log}'\necho >> '${log}'\n`); await chmod(path.join(bin, 'xclip'), 0o755);
+  const app = await driver(t, 110, 36, {PATH: `${bin}${path.delimiter}${process.env.PATH}`, WAYLAND_DISPLAY: ''});
+  await app.send('2', frame => frame.view === 'graph');
+  const all = await app.send('\x1b[H', frame => frame.view === 'graph' && frame.selection.graphBranch === 0);
+  assert(all.lines.some(line => line.includes('Tất cả branch')));
+  await app.send('y', frame => frame.lines.some(line => line.includes('Chọn một branch để sao chép tên.')));
+  await app.send('\x1b[B', frame => frame.selection.graphBranch === 1);
+  const copied = await app.send('y', frame => !frame.busy && frame.lines.some(line => line.includes('vào clipboard')));
+  const name = /Đã sao chép (\S+) vào clipboard/.exec(copied.lines.join('\n'))?.[1];
+  assert(name && ['dev', 'main'].includes(name));
+  await app.send('\t', frame => frame.selection.graphFocus === 1);
+  await app.send('y', frame => !frame.busy && frame.lines.some(line => /Đã sao chép [0-9a-f]{40} vào clipboard/.test(line)));
+  const sha = await git(app.root, ['rev-parse', 'HEAD']);
+  assert.equal(await readFile(log, 'utf8'), `${name}\n${sha}\n`);
   app.quit(); assert.equal(await app.exit, 0);
 });
 

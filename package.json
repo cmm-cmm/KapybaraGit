@@ -1,6 +1,6 @@
 {
   "name": "kapybara-git",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "private": true,
   "description": "Terminal dashboard to synchronize Git repositories and merge branches into dev",
   "type": "module",
@@ -33,6 +33,7 @@
     "build": "tsc -p tsconfig.build.json && node scripts/copy-runtime.ts",
     "prepack": "npm run typecheck && npm run generate && npm run build",
     "package:smoke": "node scripts/package-smoke.ts",
+    "acceptance": "node scripts/acceptance.ts",
     "check": "npm run typecheck && npm test"
   },
   "devDependencies": {

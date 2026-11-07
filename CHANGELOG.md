@@ -1,7 +1,9 @@
 # Changelog
 
-## Chưa phát hành
+## 1.0.9 · bản cài thử
 
+- Branch: `y` trên dòng “Tất cả branch” không còn sao chép chính nhãn đó vào clipboard; báo cần chọn branch. Thông báo sao chép nêu rõ giá trị đã sao chép (tên branch hoặc SHA).
+- `npm run acceptance`: nghiệm thu gói đã đóng (cài/gỡ trong prefix có khoảng trắng, TUI trong tmux, công cụ ngoài qua executable giả lập, đổi ngôn ngữ và lưu cấu hình). Bản 1.0.9 đạt 15/15 trên Linux; package smoke 53/53, `npm run check` 228/228.
 - Ctrl+P tìm cả repository: gõ tên/đường dẫn/ghi chú, chọn dòng `repo` để nhảy tới repo đó (ở Branch thì chuyển graph sang repo đó). Bộ lọc `V` được nhớ cho lần mở sau (`repoFilter`).
 - Các hộp xác nhận còn lại (Pull/Push branch, Git workflow, áp dụng workspace, xóa/push tag trong Inspector) dùng cùng dạng tiêu đề và nút chính rõ nghĩa (`y · Pull`, `y · Cherry-pick`, `y · Áp dụng`…).
 - **Giao diện và luồng xử lý đồng nhất.**
