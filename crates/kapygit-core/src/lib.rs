@@ -6,6 +6,7 @@ pub mod config;
 pub mod error;
 pub mod git;
 pub mod i18n;
+pub mod jobs;
 pub mod journal;
 pub mod search;
 pub mod text;

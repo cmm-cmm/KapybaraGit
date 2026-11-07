@@ -18,7 +18,7 @@ Các module giao diện (`screen`, `views`, `*-view`) được port sát từng 
 | `store.ts` | `core::config` | ✅ đã port (cache, profiles ⏳) |
 | `cache.ts`, `profiles.ts` | `core::config::{cache,profiles}` | ⏳ |
 | `journal.ts` | `core::journal`, `core::text` (redact/plain/safe) | ✅ |
-| `pool.ts`, `worker.ts`, `work.ts` | `core::jobs` | ⏳ |
+| `pool.ts`, `worker.ts`, `work.ts` | `core::jobs::{pool, mod}` | ✅ pool + status/clean/check/fetch/sync/prepare/merge/abort (các job còn lại theo từng module Git) |
 | `git-graph.ts`, `git-branches.ts`, `git-branch-transfer.ts`, `git-tags.ts` | `core::git::{graph,branches,transfer,tags}` | ⏳ |
 | `custom-commands.ts` | `core::git::custom` | ✅ |
 | `git-operations.ts`, `git-inspect.ts`, `git-identity.ts`, `git-runtime.ts` | `core::git::{operations,inspect,identity,runtime}` | ⏳ |

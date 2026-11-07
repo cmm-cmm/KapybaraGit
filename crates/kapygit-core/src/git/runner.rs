@@ -40,6 +40,17 @@ impl Default for GitOptions {
 /// Upper bound for machine-readable output (refs, porcelain, worktrees, rev-lists).
 pub const PARSE_LIMIT: usize = 64 * 1024 * 1024;
 
+thread_local! {
+    /// Commands, failures and wall time run on this thread since the last [`take_thread_metrics`].
+    static LOCAL: std::cell::Cell<(u64, u64, u64)> = const { std::cell::Cell::new((0, 0, 0)) };
+}
+
+/// Per-job metrics: what this thread ran since the previous call, as (commands, failed, ms).
+pub fn take_thread_metrics() -> (u64, u64, f64) {
+    let (count, failed, micros) = LOCAL.with(|local| local.replace((0, 0, 0)));
+    (count, failed, micros as f64 / 1000.0)
+}
+
 static COUNT: AtomicU64 = AtomicU64::new(0);
 static FAILED: AtomicU64 = AtomicU64::new(0);
 static TOTAL_MICROS: AtomicU64 = AtomicU64::new(0);
@@ -108,12 +119,17 @@ pub fn run(cwd: &Path, args: &[&str], options: &GitOptions) -> Result<String> {
     };
     let out = out_thread.join().unwrap_or_default();
     let err = err_thread.join().unwrap_or_default();
-    TOTAL_MICROS.fetch_add(started.elapsed().as_micros() as u64, Ordering::Relaxed);
+    let micros = started.elapsed().as_micros() as u64;
+    TOTAL_MICROS.fetch_add(micros, Ordering::Relaxed);
     let code = status.and_then(|status| status.code());
     let success = status.map(|status| status.success()).unwrap_or(false);
     if !success {
         FAILED.fetch_add(1, Ordering::Relaxed);
     }
+    LOCAL.with(|local| {
+        let (count, failed, total) = local.get();
+        local.set((count + 1, failed + u64::from(!success), total + micros));
+    });
     if too_large.load(Ordering::Relaxed) {
         return Err(Error::Git {
             args: owned, output: t!("Nội dung vượt giới hạn hiển thị. Chọn phạm vi nhỏ hơn hoặc xem file bằng Git."), code

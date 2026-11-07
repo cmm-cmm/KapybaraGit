@@ -1,0 +1,221 @@
+//! Background jobs: the [`pool`] that runs them and the job kinds the application submits.
+//! Each constructor returns a [`Task`]; results arrive as [`PoolEvent::Finished`] and are
+//! read back with [`downcast`].
+
+pub mod pool;
+
+pub use pool::{Job, JobContext, JobResult, JobStatus, Output, PoolEvent, Task, WorkerPool, WorkerState, WorkerStatus};
+
+use crate::git::{self, Connection, MergePlan, RepoStatus};
+use crate::journal::{Level, LogContext};
+use crate::t;
+use crate::time::now_iso;
+use serde_json::json;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+/// The typed value of a finished job.
+pub fn downcast<T: Clone + 'static>(output: &Output) -> Option<T> {
+    output.downcast_ref::<T>().cloned()
+}
+
+fn task(kind: &'static str, roots: Vec<String>, read: bool, read_key: String, work: pool::Work) -> Task {
+    Task { kind, roots, read, read_key, changes_status: true, priority: 0, work }
+}
+fn done<T: Send + Sync + 'static>(value: T) -> crate::Result<Output> {
+    Ok(Arc::new(value))
+}
+fn log(context: &JobContext, root: &str, action: &str, level: Option<Level>, message: &str) {
+    context.log(message, LogContext { repo: Some(root.to_string()), action: Some(action.to_string()), level });
+}
+
+pub fn status(root: &str) -> Task {
+    let path = PathBuf::from(root);
+    task("status", vec![root.to_string()], true, root.to_string(), Box::new(move |_| done::<RepoStatus>(git::status(&path)?)))
+}
+
+pub fn clean(root: &str) -> Task {
+    let path = PathBuf::from(root);
+    task("clean", vec![root.to_string()], true, root.to_string(), Box::new(move |_| done(git::assert_clean(&path)?)))
+}
+
+/// Remote reachability of each repo; also stores it in the repo metadata.
+pub fn check(roots: Vec<String>) -> Task {
+    let key = roots.join("\u{0}");
+    let work_roots = roots.clone();
+    let mut check = task(
+        "check",
+        roots,
+        true,
+        key,
+        Box::new(move |context| {
+            let mut results: BTreeMap<String, Connection> = BTreeMap::new();
+            for root in &work_roots {
+                let connection = git::check_connection(&PathBuf::from(root))?;
+                context.metadata(root, json!({"connection": connection}));
+                let message = if connection.remotes.is_empty() {
+                    t!("Repo local, chưa cấu hình remote")
+                } else {
+                    connection
+                        .remotes
+                        .iter()
+                        .map(|remote| {
+                            let error = remote.error.as_ref().map(|error| format!(" · {error}")).unwrap_or_default();
+                            format!("{}: {} ({}ms){error}", remote.name, if remote.online { "online" } else { "offline" }, remote.latency_ms)
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" | ")
+                };
+                let level = if connection.remotes.iter().any(|remote| !remote.online) { Level::Error } else { Level::Success };
+                log(context, root, "connection", Some(level), &message);
+                results.insert(root.clone(), connection);
+            }
+            done(results)
+        }),
+    );
+    // Network checks yield to status reads so the list appears before slow remotes answer.
+    check.priority = -1;
+    check
+}
+
+pub fn fetch(roots: Vec<String>) -> Task {
+    let work_roots = roots.clone();
+    task(
+        "fetch",
+        roots,
+        false,
+        String::new(),
+        Box::new(move |context| {
+            for root in &work_roots {
+                git::fetch_remotes(&PathBuf::from(root), &|message| log(context, root, "fetch", None, message))?;
+                log(context, root, "fetch.complete", Some(Level::Success), &t!("Fetch hoàn tất"));
+            }
+            done(())
+        }),
+    )
+}
+
+fn sync_one(context: &JobContext, root: &str, import_remote: bool) -> crate::Result<()> {
+    git::synchronize(&PathBuf::from(root), &|message| log(context, root, "sync", None, message), import_remote)?;
+    context.metadata(root, json!({"lastSyncAt": now_iso()}));
+    log(context, root, "sync.complete", Some(Level::Success), &t!("Đồng bộ hoàn tất"));
+    Ok(())
+}
+
+/// Every repo is checked clean before any is synchronized.
+pub fn sync(roots: Vec<String>, import_remote: bool) -> Task {
+    let work_roots = roots.clone();
+    task(
+        "sync",
+        roots,
+        false,
+        String::new(),
+        Box::new(move |context| {
+            for root in &work_roots {
+                git::assert_clean(&PathBuf::from(root))?;
+            }
+            for root in &work_roots {
+                sync_one(context, root, import_remote)?;
+            }
+            done(())
+        }),
+    )
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct PrepareRequest {
+    pub roots: Vec<String>,
+    pub target: String,
+    pub targets: HashMap<String, String>,
+    pub protected: Vec<String>,
+    pub selected: HashMap<String, Vec<String>>,
+    pub known: HashMap<String, Vec<String>>,
+    pub auto_select_new_branches: bool,
+    pub import_remote_branches: bool,
+}
+
+/// Sync, then plan the merge of each repo. Branches first seen during this sync that track a
+/// remote branch (someone else's work) join only with `auto_select_new_branches`.
+pub fn prepare(request: PrepareRequest) -> Task {
+    let roots = request.roots.clone();
+    task(
+        "prepare",
+        roots,
+        false,
+        String::new(),
+        Box::new(move |context| {
+            let target_of = |root: &str| request.targets.get(root).cloned().unwrap_or_else(|| request.target.clone());
+            for root in &request.roots {
+                git::assert_merge_target(&target_of(root), &request.protected)?;
+            }
+            for root in &request.roots {
+                git::assert_clean(&PathBuf::from(root))?;
+            }
+            for root in &request.roots {
+                sync_one(context, root, request.import_remote_branches)?;
+            }
+            let mut plans: Vec<MergePlan> = Vec::new();
+            for root in &request.roots {
+                let path = PathBuf::from(root);
+                let mut chosen: Option<HashSet<String>> = request.selected.get(root).map(|names| names.iter().cloned().collect());
+                let all = git::plan_merge(&path, &target_of(root), None, &request.protected)?;
+                if let (Some(chosen), Some(known)) = (chosen.as_mut(), request.known.get(root)) {
+                    let upstreams: HashMap<String, String> = git::status(&path)?.branches.into_iter().map(|branch| (branch.name, branch.upstream)).collect();
+                    for source in &all.sources {
+                        if known.contains(&source.name) {
+                            continue;
+                        }
+                        if upstreams.get(&source.name).map(String::is_empty).unwrap_or(true) || request.auto_select_new_branches {
+                            chosen.insert(source.name.clone());
+                        }
+                    }
+                }
+                let mut plan = all;
+                if let Some(chosen) = &chosen {
+                    plan.sources.retain(|source| chosen.contains(&source.name));
+                }
+                if !plan.sources.is_empty() {
+                    plans.push(plan);
+                }
+            }
+            done(plans)
+        }),
+    )
+}
+
+pub fn merge(plans: Vec<MergePlan>, protected: Vec<String>, return_to_branch: bool) -> Task {
+    let roots = plans.iter().map(|plan| plan.path.to_string_lossy().to_string()).collect();
+    task(
+        "merge",
+        roots,
+        false,
+        String::new(),
+        Box::new(move |context| {
+            let on_log = |message: &str, path: &std::path::Path| log(context, &path.to_string_lossy(), "merge", None, message);
+            let mut on_complete = |plan: &MergePlan| {
+                let root = plan.path.to_string_lossy().to_string();
+                context.metadata(&root, json!({"lastMergeAt": now_iso()}));
+                log(context, &root, "merge.complete", Some(Level::Success), &t!("Merge hoàn tất → {0}", plan.target));
+            };
+            git::execute_plans(&plans, &on_log, &mut on_complete, &protected, return_to_branch)?;
+            done(())
+        }),
+    )
+}
+
+pub fn abort(root: &str) -> Task {
+    let path = PathBuf::from(root);
+    let owned = root.to_string();
+    task(
+        "abort",
+        vec![root.to_string()],
+        false,
+        String::new(),
+        Box::new(move |context| {
+            git::abort_merge(&path)?;
+            log(context, &owned, "merge.abort", Some(Level::Success), &t!("Đã hủy merge đang chờ"));
+            done(())
+        }),
+    )
+}
