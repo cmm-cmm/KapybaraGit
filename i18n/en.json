@@ -254,6 +254,7 @@
  "Hủy workflow": "Abort the workflow",
  "Hủy: giữ các merge ở local và bỏ qua push.": "Cancel: keep the merges local and skip the push.",
  "KEYBINDINGS · chọn action": "KEYBINDINGS · choose action",
+ "Kapybara Git cần terminal tương tác (TTY). Chạy kapygit trong terminal; --help để xem hướng dẫn.": "Kapybara Git needs an interactive terminal (TTY). Run kapygit in a terminal; use --help for usage.",
  "Kapybara Git cần terminal tương tác (TTY). Chạy npm start trong terminal; --help để xem hướng dẫn.": "Kapybara Git needs an interactive terminal (TTY). Run npm start in a terminal; use --help for usage.",
  "Kapybara Git · Git chưa sẵn sàng\n\n{0}": "Kapybara Git · Git is not ready\n\n{0}",
  "Keybindings phải là object action ID → phím.": "Keybindings must be an object of action ID → key.",

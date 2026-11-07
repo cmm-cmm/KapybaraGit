@@ -16,3 +16,8 @@ kapygit-tui = { path = "../kapygit-tui" }
 serde.workspace = true
 serde_json.workspace = true
 crossterm = "0.28"
+futures = { version = "0.3", default-features = false, features = ["executor", "std", "async-await"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

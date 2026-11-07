@@ -1,0 +1,881 @@
+//! Building one frame (`renderNow` in TypeScript): header, page body, activity, status line,
+//! footer buttons and the open dialog; terminal output or a test-driver JSON frame.
+
+use super::keys::{interaction_dialog, sync_dialog};
+use super::*;
+use kapygit_core::actions::{Context, action_buttons, context_actions};
+use kapygit_core::config::repo_info;
+use kapygit_core::git::identity::IdentityScope;
+use kapygit_core::journal::Level;
+use kapygit_core::text::plain;
+use kapygit_core::time::parse_iso;
+use kapygit_tui::mouse::{Areas, Hit};
+use kapygit_tui::render::screen::{align, canvas, fit, format_time, keycap, panel, panel_width, short_path, stack_panels, surface};
+use kapygit_tui::views::commit::render_commit;
+use kapygit_tui::views::common::{
+    Button, HeaderState, Page, activity, ago, app_version, branch_label, branch_row, button, flow_buttons, footer_actions, header, repository_rows, worker_view,
+};
+use kapygit_tui::views::dialog::{DialogKind, DialogModel, render_dialog};
+use kapygit_tui::views::graph::{render_graph, render_repo_switcher};
+use kapygit_tui::views::inspect::{inspect_buttons, inspect_title, multi_select, render_inspect};
+use kapygit_tui::views::logs::render_logs;
+use kapygit_tui::views::settings::{Section, render_settings};
+use serde_json::json;
+
+/// The page shown behind dialogs: walks up menus and messages to their page.
+pub fn background_modal(value: Option<ModalRef>) -> Option<ModalRef> {
+    let mut value = value;
+    while let Some(current) = value.clone() {
+        let (kind, parent) = {
+            let m = current.borrow();
+            (m.kind, m.parent.clone())
+        };
+        if !matches!(kind, None | Some(ModalKind::Menu)) {
+            return Some(current);
+        }
+        match parent {
+            Some(parent) => value = Some(parent),
+            None => return back_target(&current),
+        }
+    }
+    None
+}
+
+pub fn main_page_for(value: Option<ModalRef>) -> Page {
+    let mut value = value;
+    while let Some(parent) = value.as_ref().and_then(|m| m.borrow().parent.clone()) {
+        value = Some(parent);
+    }
+    match kind_of(&background_modal(value)) {
+        Some(ModalKind::Graph | ModalKind::Commit) => Page::Graph,
+        Some(ModalKind::Logs) => Page::Logs,
+        Some(ModalKind::Workers) => Page::Workers,
+        Some(ModalKind::Settings) => Page::Settings,
+        _ => Page::Workspace,
+    }
+}
+
+fn page_name(page: Page) -> &'static str {
+    match page {
+        Page::Workspace => "Workspace",
+        Page::Graph => "Branch",
+        Page::Logs => "Logs",
+        Page::Workers => "Workers",
+        Page::Settings => "Settings",
+    }
+}
+
+/// Page › repo › item.
+fn breadcrumb(app: &Shared, view: &Option<ModalRef>, page: Page) -> Vec<String> {
+    let mut crumbs = vec![page_name(page).to_string()];
+    let repos = app.config().repos;
+    let mut repo = |root: Option<String>, crumbs: &mut Vec<String>| {
+        if let Some(root) = root.filter(|r| repos.contains(r)) {
+            crumbs.push(app.label(&root));
+        }
+    };
+    match kind_of(view) {
+        None => {
+            repo(app.current(), &mut crumbs);
+            let filter = app.s.borrow().repo_filter.clone();
+            if filter != RepoFilter::All {
+                crumbs.push(filter.label());
+            }
+        }
+        Some(ModalKind::Graph) => {
+            if let Some(browser) = app.graph() {
+                let b = browser.borrow();
+                repo(Some(b.data.root.to_string_lossy().into_owned()), &mut crumbs);
+                if let Some(reference) = &b.data.reference {
+                    crumbs.push(b.data.branches.iter().find(|br| &br.reference == reference).map(|br| br.name.clone()).unwrap_or_else(|| reference.clone()));
+                }
+                if let Some(path) = &b.data.file_path {
+                    crumbs.push(path.clone());
+                }
+            }
+        }
+        Some(ModalKind::Commit) => {
+            if let Some(browser) = app.commit_browser() {
+                let b = browser.borrow();
+                repo(Some(b.data.root.to_string_lossy().into_owned()), &mut crumbs);
+                crumbs.push(if app.s.borrow().comparison.is_some() { t!("so sánh A → B") } else { b.data.short_sha.clone() });
+            }
+        }
+        Some(ModalKind::Inspect) => {
+            if let Some(browser) = app.inspect() {
+                let b = browser.borrow();
+                repo(Some(b.data.root.to_string_lossy().into_owned()), &mut crumbs);
+                crumbs.push(inspect_title(b.data.kind).into());
+            }
+        }
+        Some(ModalKind::Logs) => {
+            let filter = app.s.borrow().log_browser.filter.repo.clone();
+            crumbs.push(filter.map(|r| app.label(&r)).unwrap_or_else(|| t!("tất cả repo")));
+        }
+        Some(ModalKind::Settings) => {
+            if let Some(browser) = app.settings() {
+                crumbs.push(if browser.borrow().section == Section::App { t!("Ứng dụng") } else { "Git identity".into() });
+            }
+        }
+        _ => {}
+    }
+    crumbs
+}
+
+fn identity_buttons(scope: IdentityScope) -> Vec<Button> {
+    let mut items = vec![button("g", "Global"), button("l", "Local"), button("n", "user.name"), button("e", "user.email")];
+    if scope == IdentityScope::Local {
+        items.push(button("u", &t!("Dùng kế thừa")));
+    }
+    items.extend([button("i", &t!("Nguồn cấu hình")), button("r", &t!("Tải lại")), button("o", &t!("Ứng dụng"))]);
+    items
+}
+
+fn dialog_model(app: &Shared) -> DialogModel {
+    sync_dialog(app);
+    let modal_root = app.modal().and_then(|m| m.borrow().browser.as_ref().map(|b| b.borrow().data.root.to_string_lossy().into_owned()));
+    let prompt = app.prompt();
+    let root = prompt.as_ref().and_then(|p| p.borrow().root.clone()).or(modal_root).or_else(|| app.current());
+    let subtitle = Some(root.map(|r| app.label(&r)).unwrap_or_else(|| "Kapybara Git".into()));
+    let (focus, offset) = {
+        let s = app.s.borrow();
+        (s.dialog_focus, s.dialog_offset)
+    };
+    if let Some(prompt) = prompt {
+        let p = prompt.borrow();
+        let title = match p.kind {
+            "branch-name" => t!("Thêm branch mới"),
+            "branch-rename" => t!("Đổi tên branch"),
+            "tag-name" => t!("Tạo tag · Tên tag"),
+            "tag-message" => t!("Tạo tag · Chú thích"),
+            "add" => t!("Thêm repository"),
+            "scan" => t!("Quét thư mục repository"),
+            "target" => t!("Nhánh merge mặc định"),
+            "repo-target" => t!("Nhánh merge của repo"),
+            "identity" => t!("Danh tính Git"),
+            "worker-count" => t!("Số lượng worker"),
+            "name" => t!("Tên hiển thị repository"),
+            "notes" => t!("Ghi chú repository"),
+            "group" => t!("Nhóm repository"),
+            "protected-branches" => t!("Nhánh được bảo vệ"),
+            _ => p.label.strip_suffix(':').unwrap_or(&p.label).to_string(),
+        };
+        let lines = if p.kind == "repo-search" {
+            vec![
+                if p.value.trim().is_empty() {
+                    t!("Gõ tên, đường dẫn hoặc ghi chú; không phân biệt dấu.")
+                } else {
+                    t!("{0} repo khớp · ↑↓ chuyển kết quả", app.repo_matches(&p.value).len())
+                },
+                t!("Enter giữ vị trí · Esc quay về repo ban đầu"),
+            ]
+        } else if let Some(sha) = &p.sha {
+            vec![
+                t!("Commit gốc: {0}", &sha[..12.min(sha.len())]),
+                if p.kind == "branch-name" {
+                    t!("Ví dụ: feature/login · Tạo local, giữ nguyên nhánh đang mở.")
+                } else if let Some(draft) = &p.draft_name {
+                    t!("Tên: {0}", draft)
+                } else {
+                    String::new()
+                },
+            ]
+        } else {
+            vec![if p.kind == "add" {
+                t!("Nhập đường dẫn repository Git, ví dụ D:\\projects\\api.")
+            } else {
+                t!("Ctrl+U xóa ô nhập · ←→ di chuyển con trỏ")
+            }]
+        };
+        return DialogModel {
+            subtitle,
+            field: Some(p.label.clone()),
+            value: p.value.clone(),
+            cursor: p.cursor,
+            error: p.error.clone(),
+            focus,
+            lines,
+            ..DialogModel::new(DialogKind::Input, &title)
+        };
+    }
+    let value = app.modal().expect("dialog modal");
+    let mut m = value.borrow_mut();
+    if m.kind == Some(ModalKind::Menu) {
+        m.offset = m.offset.clamp(0, (m.menu.len().max(1) - 1) as isize);
+    }
+    let kind = if m.kind == Some(ModalKind::Menu) {
+        DialogKind::Menu
+    } else if m.confirm {
+        DialogKind::Confirm
+    } else {
+        DialogKind::Message
+    };
+    let danger_title = {
+        let lower = m.title.to_lowercase();
+        ["xóa", "drop", "hủy workflow", "abort", "delete", "remove", "cancel workflow"].iter().any(|word| lower.contains(word))
+    };
+    DialogModel {
+        subtitle,
+        lines: m.lines.clone(),
+        items: m.menu.iter().map(|item| item.label.clone()).collect(),
+        selected: m.offset.max(0) as usize,
+        offset,
+        query: if m.command_context.is_some() || m.repo_picker { Some(m.query.clone().unwrap_or_default()) } else { None },
+        focus,
+        primary: if m.confirm { m.primary.clone().or_else(|| flows::inferred_primary(&m.title)) } else { None },
+        danger: m.danger.unwrap_or(danger_title),
+        ..DialogModel::new(kind, &m.title)
+    }
+}
+
+struct Body<'a> {
+    map: &'a mut MouseMap,
+    y: usize,
+}
+impl Areas for Body<'_> {
+    fn add_area(&mut self, x: usize, y: usize, width: usize, height: usize, click: Option<Hit>, scroll: Option<Hit>) {
+        self.map.add(x, self.y + y, width, height, click, scroll);
+    }
+}
+
+fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_height: usize, running: &HashSet<String>) -> Vec<String> {
+    let left_size = panel_width(size, 0.37, 28, None);
+    let right_size = size - left_size - 1;
+    let show_details = content_height >= 15;
+    let branch_height = content_height - if show_details { 6 } else { 0 };
+    let double_rows = content_height >= 14;
+    let pane = app.s.borrow().pane;
+    mouse.add_area(0, 0, left_size, content_height, Some(Hit::Target { name: "ws-pane", index: 0 }), Some(Hit::Scroll { list: "ws-repos" }));
+    if show_details || pane != 2 {
+        mouse.add_area(
+            left_size + 1,
+            if show_details { 6 } else { 0 },
+            right_size,
+            branch_height,
+            Some(Hit::Target { name: "ws-pane", index: 1 }),
+            Some(Hit::Scroll { list: "ws-branches" }),
+        );
+    }
+    if show_details || pane == 2 {
+        mouse.add_area(left_size + 1, 0, right_size, if show_details { 6 } else { content_height }, Some(Hit::Target { name: "ws-overview", index: 0 }), None);
+    }
+    let config = app.config();
+    let current = app.current();
+    let shown = app.visible_repos();
+    let (repo_cursor, branch_cursor) = {
+        let s = app.s.borrow();
+        (s.repo_cursor, s.branch_cursor)
+    };
+    let per_row = if double_rows { 2 } else { 1 };
+    let count = (content_height.saturating_sub(4) / per_row).max(1);
+    let position = shown.iter().position(|&i| i == repo_cursor).unwrap_or(0);
+    let range = app.s.borrow_mut().repo_viewport.show(shown.len(), position, count);
+    let mut repo_lines: Vec<String> = Vec::new();
+    for (row, position) in range.enumerate() {
+        let index = shown[position];
+        let root = &config.repos[index];
+        let y = 2 + row * per_row;
+        mouse.add_area(2, y, left_size.saturating_sub(4), per_row, Some(Hit::Row { list: "ws-repos", index }), None);
+        mouse.add_area(4, y, 3, 1, Some(Hit::Target { name: "ws-repo-check", index }), None);
+        let (text, color) = app.connection(root, Some(running));
+        let s = app.s.borrow();
+        let label = kapygit_tui::views::common::ConnectionLabel { text, color };
+        repo_lines.extend(repository_rows(
+            &app.label(root),
+            s.checked.contains(root),
+            index == repo_cursor,
+            pane == 0 && index == repo_cursor,
+            s.snapshots.get(root),
+            s.errors.contains_key(root),
+            &label,
+            left_size.saturating_sub(4),
+            double_rows,
+            s.cached_roots.contains(root),
+        ));
+    }
+    if config.repos.is_empty() {
+        repo_lines.extend([
+            c::cyan(&c::bold(&t!("Workspace của bạn"))),
+            c::muted(&t!("Thêm repo để bắt đầu.")),
+            String::new(),
+            keycap("a", &t!("Thêm repository")),
+            keycap("s", &t!("Quét thư mục")),
+        ]);
+        mouse.add_area(2, 5, left_size.saturating_sub(4), 1, Some(Hit::Key("a".into())), None);
+        mouse.add_area(2, 6, left_size.saturating_sub(4), 1, Some(Hit::Key("s".into())), None);
+    }
+    while repo_lines.len() < content_height.saturating_sub(4) {
+        repo_lines.push(String::new());
+    }
+    if !config.repos.is_empty() && shown.is_empty() {
+        repo_lines = vec![c::green(&t!("Không có repo khớp bộ lọc.")), c::muted(&t!("Nhấn V để đổi bộ lọc."))];
+        repo_lines.extend(std::iter::repeat_n(String::new(), content_height.saturating_sub(6)));
+    }
+    let checked_count = app.s.borrow().checked.len();
+    repo_lines.push(c::muted(&t!(" {0}/{1} repo đã chọn · Space · V lọc", checked_count, config.repos.len())));
+    let snapshot = current.as_ref().and_then(|r| app.s.borrow().snapshots.get(r).cloned());
+    let protected = config.protected();
+    let target = app.target_for(None);
+    let mut branch_lines = vec![
+        match &snapshot {
+            Some(s) => {
+                let current_branch = s.branches.iter().find(|b| b.current);
+                let name = match current_branch {
+                    Some(b) => branch_label(&s.branch, b, s.dirty, is_protected_branch(&s.branch, &protected), c::blue, false),
+                    None => c::blue(&safe(&s.branch)),
+                };
+                let state = if !s.operation.is_empty() {
+                    s.operation.clone()
+                } else if s.dirty > 0 {
+                    t!("{0} thay đổi", s.dirty)
+                } else {
+                    t!("working tree sạch")
+                };
+                let paint: c::Paint = if !s.operation.is_empty() || s.dirty > 0 { c::yellow } else { c::green };
+                t!("{0}{1}  {2}", c::blue("● "), name, paint(&state))
+            }
+            None => c::muted(&t!("Chọn repo để xem nhánh")),
+        },
+        c::dim(&t!("   CHỌN  NHÁNH NGUỒN")),
+    ];
+    let list = app.branches();
+    let range = app.s.borrow_mut().branch_viewport.show(list.len(), branch_cursor, branch_height.saturating_sub(7).max(1));
+    let picks = current.as_ref().and_then(|r| app.s.borrow().selected.get(r).cloned());
+    for (row, index) in range.enumerate() {
+        let branch = &list[index];
+        branch_lines.push(branch_row(
+            branch,
+            picks.as_ref().is_some_and(|p| p.contains(&branch.name)),
+            index == branch_cursor,
+            pane == 1 && index == branch_cursor,
+            right_size.saturating_sub(4),
+            &protected,
+            snapshot.as_ref().map(|s| s.dirty).unwrap_or(0),
+        ));
+        if show_details || pane != 2 {
+            let x = left_size + 1;
+            let y = if show_details { 6 } else { 0 } + 4 + row;
+            mouse.add_area(x + 2, y, right_size.saturating_sub(4), 1, Some(Hit::Row { list: "ws-branches", index }), None);
+            mouse.add_area(x + 4, y, 3, 1, Some(Hit::Target { name: "ws-branch-check", index }), None);
+        }
+    }
+    if let Some(error) = current.as_ref().and_then(|r| app.s.borrow().errors.get(r).cloned()) {
+        branch_lines.push(c::red(&safe(&error)));
+    }
+    if snapshot.is_some() && list.is_empty() {
+        branch_lines.push(c::muted(&t!("Chưa có nhánh nguồn. Nhấn f để đồng bộ remote.")));
+    }
+    while branch_lines.len() < branch_height.saturating_sub(4) {
+        branch_lines.push(String::new());
+    }
+    let selected_count = picks.map(|p| p.len()).unwrap_or(0);
+    branch_lines.push(t!(
+        "{0}   {1}  {2}",
+        c::violet(&format!("↳ {}", safe(&target))),
+        c::muted(&t!("{0}/{1} nhánh được chọn", selected_count, list.len())),
+        c::cyan("m merge")
+    ));
+    if current.is_none() {
+        branch_lines = vec![
+            c::cyan(&c::bold(&t!("  Git gọn gàng. Tất cả ở một nơi."))),
+            String::new(),
+            c::muted(&t!("  01  Thêm repository của bạn")),
+            c::muted(&t!("  02  Chọn nhánh cần tích hợp")),
+            c::muted(&t!("  03  Xem preview và merge vào dev")),
+            String::new(),
+            keycap("a", &t!("Thêm repo đầu tiên")),
+        ];
+    }
+    let filter = app.s.borrow().repo_filter.clone();
+    let title = if filter == RepoFilter::All {
+        "REPOSITORIES".to_string()
+    } else {
+        format!("REPOSITORIES · {} {}/{}", filter.label(), shown.len(), config.repos.len())
+    };
+    let left = panel(&title, &repo_lines, left_size, content_height, pane == 0);
+    let mut right = panel(&format!("BRANCHES → {}", safe(&target)), &branch_lines, right_size, branch_height, pane == 1);
+    if show_details || pane == 2 {
+        let info_lines = match &current {
+            Some(root) => {
+                let info = repo_info(&config, root);
+                let (text, color) = app.connection(root, Some(running));
+                let detail = [info.group.as_ref().map(|g| t!("nhóm {0}", g)), Some(info.notes.clone()).filter(|n| !n.is_empty())]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                vec![
+                    align(&c::bold(&app.label(root)), &color(&format!("● {text}")), right_size.saturating_sub(4)),
+                    c::dim(&short_path(root, right_size.saturating_sub(4), &flows::home())),
+                    safe(&if detail.is_empty() { t!("e: thêm tên, ghi chú và nhóm cho repo") } else { detail }),
+                    format!("{} {}   {} {}", c::muted("Sync"), ago(info.last_sync_at.as_deref()), c::muted("Merge"), ago(info.last_merge_at.as_deref())),
+                ]
+            }
+            None => vec![t!("Thêm repo để bắt đầu"), t!("Danh sách và log được tự động lưu."), String::new(), t!("a thêm repo · s quét thư mục")],
+        };
+        let overview = panel("REPO OVERVIEW", &info_lines, right_size, if show_details { 7 } else { content_height }, pane == 2);
+        right = if show_details { stack_panels(&[overview, right], pane != 0) } else { overview };
+    }
+    left.iter().enumerate().map(|(i, line)| format!("{line} {}", right.get(i).cloned().unwrap_or_default())).collect()
+}
+
+fn footer_buttons(app: &Shared, view: &Option<ModalRef>) -> Vec<Button> {
+    let kind = kind_of(view);
+    let pane = app.s.borrow().pane;
+    let graph_focus = app.graph().map(|g| g.borrow().focus);
+    let commit_focus = app.commit_browser().map(|c| c.borrow().focus);
+    let inspect = app.inspect();
+    let inspect_kind = inspect.as_ref().map(|b| b.borrow().data.kind);
+    let inspect_focus = inspect.as_ref().map(|b| b.borrow().focus);
+    let settings = app.settings();
+    let section = settings.as_ref().map(|b| b.borrow().section);
+    let to_buttons = |items: Vec<(&'static str, String)>| items.into_iter().map(|(k, l)| (k.to_string(), l)).collect::<Vec<Button>>();
+    let mut actions: Vec<Button> = Vec::new();
+    if kind == Some(ModalKind::Inspect)
+        && let Some(kind) = inspect_kind
+    {
+        actions.extend(inspect_buttons(kind));
+    }
+    if kind == Some(ModalKind::Workers) {
+        actions.extend(to_buttons(action_buttons(Context::Workers, 0)));
+    }
+    if kind == Some(ModalKind::Logs) {
+        actions.extend(to_buttons(action_buttons(Context::Logs, 0)));
+    }
+    if kind == Some(ModalKind::Commit)
+        && let Some(focus) = commit_focus
+    {
+        actions.extend(to_buttons(action_buttons(Context::Commit, focus)));
+    }
+    if kind == Some(ModalKind::Settings) && section == Some(Section::App) {
+        actions.extend(to_buttons(action_buttons(Context::Settings, 0)));
+    }
+    if kind == Some(ModalKind::Settings)
+        && section == Some(Section::Git)
+        && let Some(settings) = &settings
+    {
+        actions.extend(identity_buttons(settings.borrow().scope));
+    }
+    actions.extend(footer_actions(view.is_some(), kind == Some(ModalKind::Graph), graph_focus));
+    if view.is_none() && pane != 0 {
+        actions.push(button("Esc", &t!("danh sách repo")));
+    }
+    let state = app.action_state(None);
+    let available = state.context.map(|c| context_actions(c, "")).unwrap_or_default();
+    actions
+        .into_iter()
+        .filter(|(key, _)| key != "Space" || (view.is_none() && pane != 2) || (kind == Some(ModalKind::Inspect) && inspect_kind.is_some_and(multi_select)))
+        .filter(|(key, _)| {
+            key != "Tab"
+                || view.is_none()
+                || matches!(kind, Some(ModalKind::Graph | ModalKind::Commit | ModalKind::Inspect))
+                || (kind == Some(ModalKind::Settings) && section == Some(Section::Git))
+        })
+        .filter(|(key, _)| {
+            key != "Esc"
+                || (view.is_none() && pane != 0)
+                || matches!(kind, Some(ModalKind::Commit | ModalKind::Inspect))
+                || (kind == Some(ModalKind::Graph) && graph_focus == Some(1))
+        })
+        .map(|(key, label)| {
+            if key != "Esc" {
+                return (key, label);
+            }
+            if kind == Some(ModalKind::Graph) {
+                (key, t!("danh sách branch"))
+            } else if kind == Some(ModalKind::Commit) && commit_focus == Some(1) {
+                (key, t!("danh sách file"))
+            } else if kind == Some(ModalKind::Inspect) && inspect_focus == Some(1) {
+                (key, t!("danh sách"))
+            } else {
+                (key, label)
+            }
+        })
+        .map(|(key, label)| {
+            if view.is_none() && key == "Enter" && pane != 0 {
+                (key, if pane == 2 { t!("chi tiết repo") } else { t!("chi tiết branch") })
+            } else {
+                (key, label)
+            }
+        })
+        .map(|(key, label)| match available.iter().find(|a| a.key == key) {
+            Some(action) => (app.effective_key(action), label),
+            None => (key, label),
+        })
+        .collect()
+}
+
+pub fn status_line(app: &Shared, view: &Option<ModalRef>, activity_rows: usize, mouse: &mut MouseMap, footer_y: usize, size: usize) -> String {
+    let s = app.s.borrow();
+    let shown_notice = if !s.notice.is_empty() { s.notice.clone() } else { String::new() };
+    let level = if !s.notice.is_empty() { s.notice_level } else { NoticeLevel::Info };
+    let busy = s.busy.clone();
+    let (shutting_down, quit_pending, ignored, frame) = (s.shutting_down, s.quit_pending, s.ignored_key.clone(), s.frame);
+    drop(s);
+    let shown_notice = if shown_notice.is_empty() { app.view_notice(view) } else { shown_notice };
+    let kind = kind_of(view);
+    let status_root = if view.is_none() {
+        app.current()
+    } else if matches!(kind, Some(ModalKind::Graph | ModalKind::Commit)) && app.graph().is_some() {
+        app.graph().map(|g| g.borrow().data.root.to_string_lossy().into_owned())
+    } else {
+        app.current()
+    };
+    let snapshot = status_root.as_ref().and_then(|r| app.s.borrow().snapshots.get(r).cloned());
+    let latest = if activity_rows > 0 || kind == Some(ModalKind::Logs) { None } else { app.journal.borrow().entries.last().cloned() };
+    mouse.add(0, footer_y, size, if latest.is_some() { 1 } else { 0 }, Some(Hit::Key("3".into())), None);
+    if !busy.is_empty() || shutting_down {
+        let spinner = ["◐", "◓", "◑", "◒"][(frame % 4) as usize];
+        let text = if busy.is_empty() { t!("Đang dừng worker và lưu log…") } else { busy };
+        let pending = if quit_pending { t!(" · sẽ thoát sau tác vụ") } else { String::new() };
+        let ignored = if ignored.is_empty() { String::new() } else { t!(" · đang bận, chưa nhận phím {0}", ignored) };
+        return c::yellow(&t!("{0} {1}{2}{3}", spinner, text, pending, ignored));
+    }
+    if !shown_notice.is_empty() {
+        let (paint, mark): (c::Paint, &str) = match level {
+            NoticeLevel::Success => (c::green, "✓"),
+            NoticeLevel::Error => (c::red, "!"),
+            NoticeLevel::Info => (c::cyan, "›"),
+        };
+        return paint(&format!("{mark} {}", safe(&shown_notice)));
+    }
+    let repo = match &status_root {
+        Some(root) => format!("{}{}", c::bold(&app.label(root)), snapshot.map(|s| c::muted(&format!(" · {}", safe(&s.branch)))).unwrap_or_default()),
+        None => c::muted(&t!("Nhấn a để thêm repo đầu tiên")),
+    };
+    let latest = match latest {
+        Some(entry) => {
+            let paint: c::Paint = match entry.level {
+                Level::Error => c::red,
+                Level::Success => c::green,
+                Level::Info => c::muted,
+            };
+            let time = parse_iso(&entry.timestamp).map(format_time).unwrap_or_default();
+            let repo = entry.repo.as_ref().map(|r| format!("{}: ", app.label(r))).unwrap_or_default();
+            format!("  {} {}", c::dim("│"), paint(&format!("{time} {repo}{}", safe(&entry.message))))
+        }
+        None => String::new(),
+    };
+    t!("{0}  {1}{2}", c::green(kapygit_core::actions::text("ready")), repo, latest)
+}
+
+/// Builds and outputs the current frame.
+pub fn render_now(app: &Shared) {
+    let view = background_modal(app.modal());
+    if let Some(browser) = view.as_ref().and_then(|v| v.borrow().browser.clone()) {
+        app.s.borrow_mut().inspect = Some(browser);
+    }
+    {
+        let s = app.s.borrow();
+        if s.exiting || s.external_active {
+            return;
+        }
+    }
+    let (cols, rows) = app.size.get();
+    if cols < 74 || rows < 26 {
+        app.terminal.borrow_mut().reset();
+        {
+            let mut s = app.s.borrow_mut();
+            s.previous_screen.clear();
+            s.dialog_backdrop = None;
+        }
+        let busy = app.s.borrow().busy.clone();
+        let text = t!(
+            "\x1b[H\x1b[2J{0} {1}\r\nCần terminal ít nhất 74 × 26 (hiện {2} × {3}).\r\n{4}\r\n",
+            c::cyan("Kapybara Git"),
+            c::dim(&format!("v{}", app_version())),
+            cols,
+            rows,
+            safe(&if busy.is_empty() { t!("Phóng to cửa sổ hoặc nhấn q để thoát.") } else { busy })
+        );
+        if !app.test_driver {
+            crate::terminal::write_plain(&text);
+        }
+        return;
+    }
+    let size = cols - 2;
+    let page = main_page_for(app.modal());
+    let owner = interaction_dialog(app);
+    let config = app.config();
+    let backdrop_key = {
+        let s = app.s.borrow();
+        format!("{cols}:{rows}:{}:{:?}:{:?}:{}:{}", canvas(), config.side_panel_percent, config.wrap_diff, s.busy, s.shutting_down)
+    };
+    let cached = {
+        let s = app.s.borrow();
+        match (&owner, &s.dialog_backdrop) {
+            (Some(owner), Some((backdrop_owner, key, lines))) if owner.same(backdrop_owner) && *key == backdrop_key => Some(lines.clone()),
+            _ => None,
+        }
+    };
+    let mut map = MouseMap::new();
+    let mut output: Vec<String> = match cached {
+        Some(lines) => lines,
+        None => {
+            let mut context_modal = view.clone();
+            while let Some(parent) =
+                context_modal.as_ref().filter(|m| matches!(m.borrow().kind, None | Some(ModalKind::Menu))).and_then(|m| m.borrow().parent.clone())
+            {
+                context_modal = Some(parent);
+            }
+            let inspecting = matches!(kind_of(&context_modal), Some(ModalKind::Graph | ModalKind::Commit | ModalKind::Settings | ModalKind::Inspect))
+                || view.as_ref().is_some_and(|v| {
+                    let v = v.borrow();
+                    v.back_to_graph || v.back_to_commit || v.back_to_settings
+                });
+            let compact = inspecting || view.is_some() || rows < 40 || cols < 90;
+            let activity_height = if view.is_none() && rows >= 30 { if rows >= 40 { 8 } else { 6 } } else { 0 };
+            let actions = footer_buttons(app, &view);
+            let pane = app.s.borrow().pane;
+            let menu_height = {
+                let mut measured = actions.clone();
+                if view.is_none() && pane == 0 {
+                    measured.push(button("Esc", &t!("danh sách repo")));
+                }
+                flow_buttons(&measured, size, None).len()
+            };
+            let snapshots: Vec<RepoStatus> = app.s.borrow().snapshots.values().cloned().collect();
+            let healthy = snapshots.iter().filter(|r| r.dirty == 0 && r.operation.is_empty()).count();
+            let jobs = app.pool.jobs();
+            let running: HashSet<String> =
+                jobs.iter().filter(|j| j.kind == "check" && matches!(j.status, JobStatus::Queued | JobStatus::Running)).flat_map(|j| j.roots.clone()).collect();
+            let online = config.repos.iter().filter(|r| app.connection(r, Some(&running)).0 == "online").count();
+            let active = jobs.iter().filter(|j| j.status == JobStatus::Running).count();
+            let queued = jobs.iter().filter(|j| j.status == JobStatus::Queued).count();
+            let workers = app
+                .pool
+                .workers()
+                .iter()
+                .filter(|w| !matches!(w.status, kapygit_core::jobs::WorkerState::Failed | kapygit_core::jobs::WorkerState::Stopped))
+                .count();
+            let state = HeaderState {
+                page: Some(page),
+                repos: config.repos.len(),
+                clean: healthy,
+                online,
+                checked: app.s.borrow().checked.len(),
+                target: app.target_for(None),
+                workers,
+                active,
+                queued,
+                crumbs: breadcrumb(app, &view, page),
+            };
+            let head = header(size, compact, &state, Some(&mut map));
+            let content_height = rows.saturating_sub(activity_height + head.len() + menu_height + 2);
+            let mut body_mouse = Body { map: &mut map, y: head.len() };
+            let label = |root: &str| app.label(root);
+            let body: Vec<String> = match kind_of(&view) {
+                None => render_workspace(app, &mut body_mouse, size, content_height, &running),
+                Some(ModalKind::Logs) => {
+                    app.s.borrow_mut().visible_log_rows = content_height.saturating_sub(6).max(1);
+                    let config = app.config();
+                    let label = |root: &str| safe(&repo_info(&config, root).name);
+                    let journal = app.journal.borrow();
+                    let mut s = app.s.borrow_mut();
+                    render_logs(&mut s.log_browser, &journal, size, content_height, &label, Some(&mut body_mouse))
+                }
+                Some(ModalKind::Workers) => {
+                    let view_ref = view.clone().unwrap();
+                    let count = content_height.saturating_sub(if content_height >= 15 { 6 } else { 0 }).saturating_sub(4).max(1);
+                    let reversed: Vec<_> = jobs.iter().rev().collect();
+                    let (cursor, offset) = {
+                        let mut v = view_ref.borrow_mut();
+                        let index = match &v.job_id {
+                            Some(id) => reversed.iter().position(|j| &j.id == id).map(|i| i as isize).unwrap_or(-1),
+                            None => v.cursor.unwrap_or(0) as isize,
+                        };
+                        let cursor = index.clamp(0, reversed.len() as isize - 1).max(0) as usize;
+                        v.cursor = Some(cursor);
+                        v.job_id = reversed.get(cursor).map(|j| j.id.clone());
+                        let mut offset = v.offset.max(0) as usize;
+                        if cursor < offset {
+                            offset = cursor;
+                        }
+                        if cursor >= offset + count {
+                            offset = cursor + 1 - count;
+                        }
+                        offset = offset.min(jobs.len().saturating_sub(count));
+                        v.offset = offset as isize;
+                        (cursor, offset)
+                    };
+                    let lines = worker_view(
+                        &app.pool.workers(),
+                        &jobs,
+                        size,
+                        content_height,
+                        offset,
+                        &label,
+                        Some(&mut body_mouse),
+                        cursor,
+                        kapygit_core::time::now_millis(),
+                    );
+                    body_mouse.add_area(0, 0, size, content_height, None, Some(Hit::Scroll { list: "workers" }));
+                    lines
+                }
+                Some(ModalKind::Graph) => match app.graph() {
+                    Some(browser) => {
+                        let root = browser.borrow().data.root.to_string_lossy().into_owned();
+                        let index = config.repos.iter().position(|r| *r == root).map(|i| i as isize).unwrap_or(-1);
+                        let snapshot = app.s.borrow().snapshots.get(&root).cloned();
+                        let dirty = browser.borrow().data.dirty;
+                        // The switcher shows the graph's dirty count with the last status read's operation.
+                        let indicator = RepoStatus {
+                            path: root.clone(),
+                            branch: String::new(),
+                            dirty,
+                            operation: snapshot.map(|s| s.operation).unwrap_or_default(),
+                            common_dir: None,
+                            branches: browser
+                                .borrow()
+                                .data
+                                .branches
+                                .iter()
+                                .map(|b| kapygit_core::git::status::Branch {
+                                    name: b.name.clone(),
+                                    sha: b.sha.clone(),
+                                    upstream: b.upstream.clone(),
+                                    ahead: b.ahead,
+                                    behind: b.behind,
+                                    current: b.current,
+                                })
+                                .collect(),
+                            remotes: Vec::new(),
+                            read_at: None,
+                        };
+                        let mut lines = vec![render_repo_switcher(
+                            &app.label(&root),
+                            index,
+                            config.repos.len(),
+                            size,
+                            Some(&mut body_mouse),
+                            (Some(&indicator), false, false),
+                        )];
+                        let mut graph_mouse = Body { map: body_mouse.map, y: body_mouse.y + 1 };
+                        lines.extend(render_graph(
+                            &mut browser.borrow_mut(),
+                            size,
+                            content_height.saturating_sub(1),
+                            &app.label(&root),
+                            Some(&mut graph_mouse),
+                            &config.protected(),
+                        ));
+                        lines
+                    }
+                    None => Vec::new(),
+                },
+                Some(ModalKind::Commit) => {
+                    app.commit_browser().map(|b| render_commit(&mut b.borrow_mut(), size, content_height, Some(&mut body_mouse))).unwrap_or_default()
+                }
+                Some(ModalKind::Settings) => app
+                    .settings()
+                    .map(|b| render_settings(&mut b.borrow_mut(), size, content_height, &app.git_version, Some(&mut body_mouse)))
+                    .unwrap_or_default(),
+                Some(ModalKind::Inspect) => {
+                    app.inspect().map(|b| render_inspect(&mut b.borrow_mut(), size, content_height, Some(&mut body_mouse))).unwrap_or_default()
+                }
+                Some(ModalKind::Menu) => Vec::new(),
+            };
+            let activity_rows = if activity_height > 0 {
+                let journal = app.journal.borrow();
+                activity(&journal.entries, size, activity_height, &label, &journal.error())
+            } else {
+                Vec::new()
+            };
+            map.add(0, head.len() + body.len(), size, activity_rows.len(), Some(Hit::Key("3".into())), None);
+            let footer_y = head.len() + body.len() + activity_rows.len();
+            let status = status_line(app, &view, activity_rows.len(), &mut map, footer_y, size);
+            let mut footer_mouse = Body { map: &mut map, y: footer_y + 1 };
+            let mut buttons = flow_buttons(&actions, size, Some(&mut footer_mouse));
+            while buttons.len() < menu_height {
+                buttons.push(String::new());
+            }
+            let mut output = head;
+            output.extend(body);
+            output.extend(activity_rows);
+            output.push(surface(&fit(&format!(" {status}"), size), 236));
+            output.extend(buttons);
+            // Keep the dimmed page still while editing; closing/resize/busy changes rebuild it.
+            app.s.borrow_mut().dialog_backdrop = owner.clone().map(|owner| (owner, backdrop_key.clone(), output.clone()));
+            output
+        }
+    };
+    let mut dialog = None;
+    if interaction_dialog(app).is_some() {
+        map = MouseMap::new();
+        let model = dialog_model(app);
+        let layout = {
+            let mut s = app.s.borrow_mut();
+            render_dialog(&output, size, rows - 1, &model, Some(&mut map), &mut s.dialog_cache)
+        };
+        output = layout.lines.clone();
+        let is_text = app.prompt().is_none() && kind_of(&app.modal()) != Some(ModalKind::Menu);
+        if is_text {
+            app.s.borrow_mut().dialog_offset = layout.offset;
+        }
+        dialog = Some((layout, model.kind));
+    }
+    *app.mouse.borrow_mut() = map;
+    let lines: Vec<String> = output.iter().take(rows - 1).map(|line| fit(line, size)).collect();
+    let screen = format!("{cols}:{rows}:{}\n{}", canvas(), lines.join("\n"));
+    let driver_busy = app.busy() || app.pool.has_work() || app.activity.get() > 0 || app.s.borrow().metadata_pending > 0;
+    let (changed, input_changed, busy_changed) = {
+        let s = app.s.borrow();
+        (screen != s.previous_screen, Some(s.driver_input_revision) != s.previous_driver_input_revision, Some(driver_busy) != s.previous_driver_busy)
+    };
+    if changed || (app.test_driver && (busy_changed || input_changed)) {
+        if app.test_driver {
+            let s = app.s.borrow();
+            let modal = s.modal.clone();
+            let graph = s.graph.clone();
+            let commit = s.commit.clone();
+            let settings = s.settings.clone();
+            let inspect = s.inspect.clone();
+            let workers_view = view.as_ref().filter(|v| v.borrow().kind == Some(ModalKind::Workers)).cloned();
+            let frame = json!({
+                "type": "frame",
+                "busy": driver_busy,
+                "view": modal.as_ref().map(|m| m.borrow().kind.map(|k| k.name()).unwrap_or("dialog")).unwrap_or("workspace"),
+                "page": page.name(),
+                "confirm": modal.as_ref().is_some_and(|m| m.borrow().confirm),
+                "dialog": dialog.as_ref().map(|(d, kind)| json!({"x": d.x, "y": d.y, "width": d.width, "height": d.height, "kind": match kind {
+                    DialogKind::Input => "input", DialogKind::Confirm => "confirm", DialogKind::Menu => "menu", DialogKind::Message => "message" }, "focus": s.dialog_focus})),
+                "prompt": s.prompt.as_ref().map(|p| p.borrow().kind),
+                "lines": output.iter().map(|l| plain(l)).collect::<Vec<_>>(),
+                "revision": s.view_revision,
+                "statusReads": s.status_reads,
+                "selection": {
+                    "repo": s.repo_cursor,
+                    "branch": s.branch_cursor,
+                    "pane": s.pane,
+                    "worker": workers_view.as_ref().and_then(|v| v.borrow().cursor),
+                    "workerJob": workers_view.as_ref().and_then(|v| v.borrow().job_id.clone()),
+                    "graphBranch": graph.as_ref().map(|g| g.borrow().branch_cursor),
+                    "graphFocus": graph.as_ref().map(|g| g.borrow().focus),
+                    "horizontal": graph.as_ref().map(|g| g.borrow().horizontal),
+                    "commitFocus": commit.as_ref().map(|c| c.borrow().focus),
+                    "commitFile": commit.as_ref().map(|c| c.borrow().file_cursor),
+                    "log": s.log_browser.cursor,
+                    "settings": settings.as_ref().map(|b| b.borrow().app_cursor),
+                    "identity": settings.as_ref().map(|b| b.borrow().cursor),
+                    "scope": settings.as_ref().map(|b| b.borrow().scope.as_str()),
+                    "inspectFocus": inspect.as_ref().map(|b| b.borrow().focus),
+                    "inspectOffset": inspect.as_ref().map(|b| b.borrow().offset),
+                    "menu": modal.as_ref().filter(|m| m.borrow().kind == Some(ModalKind::Menu)).map(|m| m.borrow().offset),
+                }
+            });
+            drop(s);
+            crate::terminal::write_line(&frame.to_string());
+        } else {
+            let first = app.s.borrow().previous_screen.is_empty();
+            if first {
+                app.terminal.borrow_mut().reset();
+            }
+            let painted = app.terminal.borrow_mut().paint(&lines, cols, rows, &canvas());
+            crate::terminal::write_plain(&painted);
+        }
+        let mut s = app.s.borrow_mut();
+        s.previous_screen = screen;
+        s.previous_driver_busy = Some(driver_busy);
+        s.previous_driver_input_revision = Some(s.driver_input_revision);
+    }
+}
