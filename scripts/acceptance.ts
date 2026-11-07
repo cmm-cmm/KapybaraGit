@@ -1,8 +1,9 @@
 // Acceptance run of a packed release on Linux/macOS: installs the .tgz into a prefix with a space, drives the
 // installed TUI in a real terminal (tmux) and checks the external tools through fake executables that log their calls.
-// Usage: node scripts/acceptance.ts [--package release/kapybara-git-<version>.tgz]
+// Usage: node scripts/acceptance.ts [--package kapybara-git-<version>.tgz] (default: release/…, packed first if missing)
 import {execFileSync} from 'node:child_process';
 import {access, chmod, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {existsSync, mkdirSync} from 'node:fs';
 import path from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
@@ -13,6 +14,11 @@ if (process.platform === 'win32') throw new Error('scripts/acceptance.ts cần t
 const args = process.argv.slice(2);
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const archive = path.resolve(args.includes('--package') ? args[args.indexOf('--package') + 1]! : path.join(repoRoot, 'release', `kapybara-git-${appVersion}.tgz`));
+if (!args.includes('--package') && !existsSync(archive)) {
+  console.log(`Đóng gói ${path.relative(repoRoot, archive)}…`);
+  mkdirSync(path.dirname(archive), {recursive: true});
+  execFileSync('npm', ['pack', '--pack-destination', path.dirname(archive)], {cwd: repoRoot, stdio: 'ignore', shell: process.platform === 'win32'});
+}
 const base = await mkdtemp(path.join(tmpdir(), 'kapygit acceptance-'));
 try {
 const home = path.join(base, 'home'), bin = path.join(base, 'fake bin'), prefix = path.join(base, 'prefix with space'), logs = path.join(base, 'tool-logs');

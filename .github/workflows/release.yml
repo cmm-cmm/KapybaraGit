@@ -1,0 +1,41 @@
+name: Release
+# Pushing a tag such as v1.0.10 (matching package.json) checks, packs and publishes a GitHub
+# Release with the installable .tgz. Run it by hand with a tag to publish an existing version.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to publish, for example v1.0.9
+        required: true
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Tag matches package.json
+        run: test "v$(node -p "require('./package.json').version")" = "$TAG"
+      - run: npm run check
+      - run: npm run package:smoke
+      - run: npm pack
+      - name: Release notes from CHANGELOG.md
+        run: |
+          version="${TAG#v}"
+          awk -v head="## $version" 'index($0, head) == 1 { found = 1; next } /^## / { if (found) exit } found' CHANGELOG.md > notes.md
+          test -s notes.md || echo "Kapybara Git $TAG" > notes.md
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$TAG" kapybara-git-*.tgz --title "Kapybara Git $TAG" --notes-file notes.md --verify-tag

@@ -10,3 +10,7 @@ dist/
 CLAUDE.md
 CLAUDE.local.md
 .claude/
+
+# Packed releases are published as GitHub Release assets (.github/workflows/release.yml)
+release/
+*.tgz

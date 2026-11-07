@@ -2,6 +2,8 @@
 
 ## Chưa phát hành
 
+- Phát hành qua **GitHub Releases**: push tag `v<phiên bản>` (khớp `package.json`) chạy workflow Release — kiểm tra, `package:smoke`, `npm pack` và đăng release kèm ghi chú từ CHANGELOG. Gói `.tgz` không còn được commit vào `release/`.
+- CI: không chạy lặp cho pull request từ nhánh của chính repo (push đã kiểm tra cùng commit), tự hủy run cũ khi có push mới, quyền token chỉ đọc, cache bản build Git 2.38.2 và thêm job macOS (Node 24).
 - Các worktree liên kết của cùng một repo (chung refs/objects) không còn chạy thao tác Git song song: worker xếp hàng theo thư mục Git chung, lấy miễn phí từ lần đọc status (`--git-common-dir` gộp vào lệnh `rev-parse` sẵn có).
 - Merge xong, mỗi repo **quay lại nhánh đang làm** thay vì ở lại nhánh đích (Settings → Về nhánh cũ sau merge, mặc định BẬT; khi xung đột vẫn dừng ở nhánh đích). Preview ghi rõ hành vi đang dùng.
 - `B` (Merge tất cả) bỏ qua repo được thêm tự động khi mở trong thư mục Git, cho tới khi repo đó được tích một lần; preview liệt kê repo bị bỏ qua.
