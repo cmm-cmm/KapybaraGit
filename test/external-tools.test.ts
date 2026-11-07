@@ -5,7 +5,7 @@ import path from 'node:path';
 import {tmpdir} from 'node:os';
 import {folderOpener, launchFolder, openFolder} from '../src/external-tools.ts';
 import type {FolderRequest} from '../src/external-tools.ts';
-import {git} from '../src/git.ts';
+import {git, samePath} from '../src/git.ts';
 import {actionButtons, contextActions, disabledReason, validateBindings} from '../src/actions.ts';
 
 test('folder opening uses native managers and preserves spaces, Unicode and shell characters as one argument', () => {
@@ -72,8 +72,9 @@ test('folder launcher waits for acknowledgment and reports command failures inst
   const marker = path.join(root, 'marker.txt');
   const request: FolderRequest = {command: process.execPath, args: ['-e', 'require("node:fs").writeFileSync(process.argv[1], process.cwd()+"\\n"+process.env.TEST_FOLDER_VALUE)', marker], env: {TEST_FOLDER_VALUE: 'literal ; $()'}, cwd: root, interactive: false};
   await launchFolder(request);
-  // The child reports its working directory resolved (/var is /private/var on macOS).
-  assert.equal(await readFile(marker, 'utf8'), await realpath(root) + '\nliteral ; $()');
+  // The child reports its working directory in its own form: /private/var on macOS, an 8.3 name on Windows.
+  const [cwd, value] = (await readFile(marker, 'utf8')).split('\n');
+  assert(await samePath(cwd!, root), `${cwd} is ${root}`); assert.equal(value, 'literal ; $()');
   await assert.rejects(launchFolder({...request, args: ['-e', 'process.stderr.write("not allowed");process.exit(9)']}), /không mở được thư mục/);
   await launchFolder({...request, args: ['-e', 'process.exit(7)'], interactive: true});
 });
