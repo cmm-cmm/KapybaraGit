@@ -27,10 +27,12 @@ Các module giao diện (`screen`, `views`, `*-view`) được port sát từng 
 | `repo-state.ts`, `merge-preview.ts` | `core::workspace` | ⏳ |
 | `screen.ts` | `tui::render::screen` (golden: 163 trường hợp khớp bản TS) | ✅ |
 | `terminal-render.ts` | `tui::render::terminal` | ⏳ |
-| `terminal-keys.ts`, `mouse.ts` | `tui::input` | ⏳ |
+| `mouse.ts` (MouseMap) | `tui::mouse` (vùng click trả về `Hit`) | ✅ |
+| `terminal-keys.ts`, `mouse.ts` (TerminalInput) | `tui::input` | ⏳ |
 | `actions.ts`, `ui-text.ts` | `core::actions` (bảng sinh bằng `scripts/rust-tables.ts`) | ✅ |
 | `navigation.ts`, `help-text.ts` | `tui::{navigation,help}` | ⏳ |
-| `views.ts`, `graph-view.ts`, `commit-view.ts`, `log-view.ts`, `inspect-view.ts`, `inspect-controller.ts`, `settings-view.ts`, `dialog-view.ts` | `tui::views::*` | ⏳ |
+| `views.ts` | `tui::views::common` (golden: 142 trường hợp, vi + en) | ✅ |
+| `graph-view.ts`, `commit-view.ts`, `log-view.ts`, `inspect-view.ts`, `inspect-controller.ts`, `settings-view.ts`, `dialog-view.ts` | `tui::views::*` | ⏳ |
 | `cli.ts`, `cli-args.ts`, `startup.ts`, `version.ts`, `bin/kapygit.js` | `kapygit` (bin) | ⏳ |
 | `test/*.test.ts` (unit, tích hợp Git) | `#[test]` trong từng crate | ⏳ theo từng module |
 | `test/tui.test.ts` (E2E) | giữ nguyên, chạy với binary Rust | ⏳ |
@@ -44,6 +46,18 @@ Các module giao diện (`screen`, `views`, `*-view`) được port sát từng 
 - [ ] `npm run acceptance` và ảnh `docs/` tạo lại từ binary Rust giống bản TS.
 - [ ] Release đính kèm binary Linux/macOS/Windows; README cập nhật cách cài đặt.
 - [ ] Xóa mã TS, `package.json` chỉ còn cho bộ E2E (hoặc chuyển E2E sang Rust).
+
+## Cách kiểm tra từng module giao diện
+
+`node scripts/render-golden.ts --no-color` chạy hàm vẽ của bản TS trên một bộ dữ liệu mẫu và ghi kết quả vào `crates/kapygit-tui/tests/golden/*.json`; `cargo test -p kapygit-tui` so từng ký tự với bản Rust. Mỗi module port xong thêm trường hợp vào script này trước khi đánh dấu ✅.
+
+## Bước tiếp theo
+
+1. `tui::input`: port `terminal-keys.ts` và phần `TerminalInput` của `mouse.ts` (đọc phím, chuột SGR, paste, Esc timeout) với test từ `test/terminal-input.test.ts`, `test/mouse.test.ts`.
+2. `tui::render::terminal`: port `terminal-render.ts` (chỉ ghi dòng thay đổi, vá theo ô).
+3. Các view còn lại: `dialog-view.ts`, `settings-view.ts`, `log-view.ts`, `graph-view.ts`, `commit-view.ts`, `inspect-view.ts` (+ golden).
+4. Các module Git còn lại: graph, branches, transfer, tags, operations, inspect, identity, runtime, tools; job tương ứng.
+5. Binary `kapygit`: vòng lặp sự kiện, trạng thái app (port `cli.ts` theo từng hàm `*Keys`), chế độ test driver JSON frame; chạy `test/tui.test.ts` với `KAPYGIT_TEST_ENTRY`.
 
 ## Khác biệt có chủ đích
 

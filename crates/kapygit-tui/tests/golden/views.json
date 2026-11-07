@@ -1,0 +1,4851 @@
+[
+ {
+  "fn": "buttons",
+  "args": [
+   "vi",
+   [
+    {
+     "key": "Enter",
+     "label": "Overview"
+    },
+    {
+     "key": "o",
+     "label": "Menu"
+    },
+    {
+     "key": "p",
+     "label": "Pull"
+    }
+   ],
+   null
+  ],
+  "out": " Enter  Overview   o  Menu   p  Pull"
+ },
+ {
+  "fn": "buttons",
+  "args": [
+   "vi",
+   [
+    {
+     "key": "Enter",
+     "label": "Overview"
+    },
+    {
+     "key": "o",
+     "label": "Menu"
+    },
+    {
+     "key": "p",
+     "label": "Pull"
+    }
+   ],
+   20
+  ],
+  "out": " Enter  Overview   o  Menu   p  Pull"
+ },
+ {
+  "fn": "buttons",
+  "args": [
+   "vi",
+   [
+    {
+     "key": "Enter",
+     "label": "Overview"
+    },
+    {
+     "key": "o",
+     "label": "Menu"
+    },
+    {
+     "key": "p",
+     "label": "Pull"
+    }
+   ],
+   40
+  ],
+  "out": " Enter  Overview     o  Menu     p  Pull"
+ },
+ {
+  "fn": "buttons",
+  "args": [
+   "vi",
+   [
+    {
+     "key": "Enter",
+     "label": "Overview"
+    },
+    {
+     "key": "o",
+     "label": "Menu"
+    },
+    {
+     "key": "p",
+     "label": "Pull"
+    }
+   ],
+   80
+  ],
+  "out": "                     Enter  Overview     o  Menu     p  Pull                    "
+ },
+ {
+  "fn": "flowButtons",
+  "args": [
+   "vi",
+   [
+    {
+     "key": "Enter",
+     "label": "Overview"
+    },
+    {
+     "key": "o",
+     "label": "Menu"
+    },
+    {
+     "key": "p",
+     "label": "Pull"
+    }
+   ],
+   0
+  ],
+  "out": []
+ },
+ {
+  "fn": "flowButtons",
+  "args": [
+   "vi",
+   [
+    {
+     "key": "Enter",
+     "label": "Overview"
+    },
+    {
+     "key": "o",
+     "label": "Menu"
+    },
+    {
+     "key": "p",
+     "label": "Pull"
+    }
+   ],
+   10
+  ],
+  "out": [
+   " Enter  O…",
+   " o  Menu",
+   " p  Pull"
+  ]
+ },
+ {
+  "fn": "flowButtons",
+  "args": [
+   "vi",
+   [
+    {
+     "key": "Enter",
+     "label": "Overview"
+    },
+    {
+     "key": "o",
+     "label": "Menu"
+    },
+    {
+     "key": "p",
+     "label": "Pull"
+    }
+   ],
+   30
+  ],
+  "out": [
+   " Enter  Overview   o  Menu",
+   " p  Pull"
+  ]
+ },
+ {
+  "fn": "flowButtons",
+  "args": [
+   "vi",
+   [
+    {
+     "key": "Enter",
+     "label": "Overview"
+    },
+    {
+     "key": "o",
+     "label": "Menu"
+    },
+    {
+     "key": "p",
+     "label": "Pull"
+    }
+   ],
+   60
+  ],
+  "out": [
+   " Enter  Overview   o  Menu   p  Pull"
+  ]
+ },
+ {
+  "fn": "footerActions",
+  "args": [
+   "vi",
+   false,
+   false,
+   null
+  ],
+  "out": [
+   {
+    "key": "Enter",
+    "label": "Overview"
+   },
+   {
+    "key": "o",
+    "label": "Menu"
+   },
+   {
+    "key": "p",
+    "label": "Pull"
+   },
+   {
+    "key": "P",
+    "label": "Push"
+   },
+   {
+    "key": "m",
+    "label": "Merge"
+   },
+   {
+    "key": "B",
+    "label": "Merge tất cả"
+   },
+   {
+    "key": "F",
+    "label": "Fetch all"
+   },
+   {
+    "key": "f",
+    "label": "Fetch repo"
+   },
+   {
+    "key": "O",
+    "label": "Thư mục"
+   },
+   {
+    "key": "a",
+    "label": "Thêm repo"
+   },
+   {
+    "key": "Ctrl+P",
+    "label": "lệnh"
+   },
+   {
+    "key": "Tab",
+    "label": "cột"
+   },
+   {
+    "key": "Space",
+    "label": "chọn"
+   },
+   {
+    "key": "?",
+    "label": "help"
+   },
+   {
+    "key": "q",
+    "label": "thoát"
+   }
+  ]
+ },
+ {
+  "fn": "footerActions",
+  "args": [
+   "vi",
+   true,
+   false,
+   null
+  ],
+  "out": [
+   {
+    "key": "Esc",
+    "label": "quay lại"
+   },
+   {
+    "key": "Ctrl+P",
+    "label": "lệnh"
+   },
+   {
+    "key": "Tab",
+    "label": "cột"
+   },
+   {
+    "key": "Space",
+    "label": "chọn"
+   },
+   {
+    "key": "?",
+    "label": "help"
+   },
+   {
+    "key": "q",
+    "label": "thoát"
+   }
+  ]
+ },
+ {
+  "fn": "footerActions",
+  "args": [
+   "vi",
+   true,
+   true,
+   0
+  ],
+  "out": [
+   {
+    "key": "C",
+    "label": "Commit / Stage HEAD"
+   },
+   {
+    "key": "f",
+    "label": "Pull branch"
+   },
+   {
+    "key": "I",
+    "label": "Push branch"
+   },
+   {
+    "key": "b",
+    "label": "Thêm branch local"
+   },
+   {
+    "key": "x",
+    "label": "Xóa branch local"
+   },
+   {
+    "key": "i",
+    "label": "Upstream / worktree"
+   },
+   {
+    "key": "O",
+    "label": "Thư mục"
+   },
+   {
+    "key": "Esc",
+    "label": "quay lại"
+   },
+   {
+    "key": "Ctrl+P",
+    "label": "lệnh"
+   },
+   {
+    "key": "Tab",
+    "label": "cột"
+   },
+   {
+    "key": "Space",
+    "label": "chọn"
+   },
+   {
+    "key": "?",
+    "label": "help"
+   },
+   {
+    "key": "q",
+    "label": "thoát"
+   }
+  ]
+ },
+ {
+  "fn": "footerActions",
+  "args": [
+   "vi",
+   true,
+   true,
+   1
+  ],
+  "out": [
+   {
+    "key": "C",
+    "label": "Commit / Stage HEAD"
+   },
+   {
+    "key": "c",
+    "label": "Tạo tag"
+   },
+   {
+    "key": "d",
+    "label": "Xóa tag local"
+   },
+   {
+    "key": "p",
+    "label": "Push tag"
+   },
+   {
+    "key": "t",
+    "label": "Chi tiết tag"
+   },
+   {
+    "key": "u",
+    "label": "Đánh dấu ref A"
+   },
+   {
+    "key": "o",
+    "label": "So sánh A → B"
+   },
+   {
+    "key": "M",
+    "label": "Git workflow (local)"
+   },
+   {
+    "key": "Esc",
+    "label": "quay lại"
+   },
+   {
+    "key": "Ctrl+P",
+    "label": "lệnh"
+   },
+   {
+    "key": "Tab",
+    "label": "cột"
+   },
+   {
+    "key": "Space",
+    "label": "chọn"
+   },
+   {
+    "key": "?",
+    "label": "help"
+   },
+   {
+    "key": "q",
+    "label": "thoát"
+   }
+  ]
+ },
+ {
+  "fn": "footerActions",
+  "args": [
+   "vi",
+   true,
+   true,
+   null
+  ],
+  "out": [
+   {
+    "key": "b",
+    "label": "Thêm branch local"
+   },
+   {
+    "key": "x",
+    "label": "Xóa branch local"
+   },
+   {
+    "key": "c",
+    "label": "Tạo tag"
+   },
+   {
+    "key": "d",
+    "label": "Xóa tag local"
+   },
+   {
+    "key": "p",
+    "label": "Push tag"
+   },
+   {
+    "key": "t",
+    "label": "Chi tiết tag"
+   },
+   {
+    "key": "Esc",
+    "label": "quay lại"
+   },
+   {
+    "key": "Ctrl+P",
+    "label": "lệnh"
+   },
+   {
+    "key": "Tab",
+    "label": "cột"
+   },
+   {
+    "key": "Space",
+    "label": "chọn"
+   },
+   {
+    "key": "?",
+    "label": "help"
+   },
+   {
+    "key": "q",
+    "label": "thoát"
+   }
+  ]
+ },
+ {
+  "fn": "selectionIndicator",
+  "args": [
+   "vi",
+   true
+  ],
+  "out": " ● "
+ },
+ {
+  "fn": "selectionIndicator",
+  "args": [
+   "vi",
+   false
+  ],
+  "out": " ○ "
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   null,
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               —",
+   "      online · đang đọc trạng thái      "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   null,
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               —"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   null,
+   true,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               —",
+   "      online · không đọc được repo      "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   null,
+   true,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               —"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   null,
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   true
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               —",
+   "      online · đang đọc trạng thái      "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   null,
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   true
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               —"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0",
+   "      online · dev                      "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   true,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0",
+   "      online · không đọc được repo      "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   true,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   true
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0",
+   "      online · dev                      "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   true
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 3,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               3",
+   "      online · 3 thay đổi               "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 3,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               3"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 3,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   true,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               3",
+   "      online · không đọc được repo      "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 3,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   true,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               3"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 3,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   true
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               3",
+   "      online · 3 thay đổi               "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 3,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   true
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               3"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "MERGE_HEAD",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0",
+   "      online · MERGE_HEAD               "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "MERGE_HEAD",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "MERGE_HEAD",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   true,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0",
+   "      online · không đọc được repo      "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "MERGE_HEAD",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   true,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "MERGE_HEAD",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   true
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0",
+   "      online · MERGE_HEAD               "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "MERGE_HEAD",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   true
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "origin/dev",
+      "ahead": 2,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0",
+   "      online · dev                      "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "origin/dev",
+      "ahead": 2,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "origin/dev",
+      "ahead": 2,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   true,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0",
+   "      online · không đọc được repo      "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "origin/dev",
+      "ahead": 2,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   true,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "origin/dev",
+      "ahead": 2,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   true
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0",
+   "      online · dev                      "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "vi",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "origin/dev",
+      "ahead": 2,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   true
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0"
+  ]
+ },
+ {
+  "fn": "branchLabel",
+  "args": [
+   "vi",
+   "feature/x",
+   {
+    "name": "feature/x",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "upstream": "",
+    "ahead": 0,
+    "behind": 0,
+    "current": false
+   },
+   0,
+   false
+  ],
+  "out": "feature/x"
+ },
+ {
+  "fn": "branchRow",
+  "args": [
+   "vi",
+   {
+    "name": "feature/x",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "upstream": "",
+    "ahead": 0,
+    "behind": 0,
+    "current": false
+   },
+   true,
+   true,
+   false,
+   20,
+   [],
+   0
+  ],
+  "out": "›  ●    featu… local"
+ },
+ {
+  "fn": "branchRow",
+  "args": [
+   "vi",
+   {
+    "name": "feature/x",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "upstream": "",
+    "ahead": 0,
+    "behind": 0,
+    "current": false
+   },
+   true,
+   true,
+   false,
+   36,
+   [],
+   0
+  ],
+  "out": "›  ●    feature/x              local"
+ },
+ {
+  "fn": "branchLabel",
+  "args": [
+   "vi",
+   "main",
+   {
+    "name": "main",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "upstream": "",
+    "ahead": 0,
+    "behind": 0,
+    "current": false
+   },
+   0,
+   true
+  ],
+  "out": "main"
+ },
+ {
+  "fn": "branchRow",
+  "args": [
+   "vi",
+   {
+    "name": "main",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "upstream": "",
+    "ahead": 0,
+    "behind": 0,
+    "current": false
+   },
+   true,
+   true,
+   false,
+   20,
+   [],
+   0
+  ],
+  "out": "›  ○    main   local"
+ },
+ {
+  "fn": "branchRow",
+  "args": [
+   "vi",
+   {
+    "name": "main",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "upstream": "",
+    "ahead": 0,
+    "behind": 0,
+    "current": false
+   },
+   true,
+   true,
+   false,
+   36,
+   [],
+   0
+  ],
+  "out": "›  ○    main                   local"
+ },
+ {
+  "fn": "branchLabel",
+  "args": [
+   "vi",
+   "dev",
+   {
+    "name": "dev",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "upstream": "",
+    "ahead": 0,
+    "behind": 0,
+    "current": true
+   },
+   2,
+   false
+  ],
+  "out": "dev"
+ },
+ {
+  "fn": "branchRow",
+  "args": [
+   "vi",
+   {
+    "name": "dev",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "upstream": "",
+    "ahead": 0,
+    "behind": 0,
+    "current": true
+   },
+   true,
+   true,
+   false,
+   20,
+   [],
+   2
+  ],
+  "out": "›  ●  * dev    local"
+ },
+ {
+  "fn": "branchRow",
+  "args": [
+   "vi",
+   {
+    "name": "dev",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "upstream": "",
+    "ahead": 0,
+    "behind": 0,
+    "current": true
+   },
+   true,
+   true,
+   false,
+   36,
+   [],
+   2
+  ],
+  "out": "›  ●  * dev                    local"
+ },
+ {
+  "fn": "branchLabel",
+  "args": [
+   "vi",
+   "fix",
+   {
+    "name": "fix",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "upstream": "origin/fix",
+    "ahead": 1,
+    "behind": 0,
+    "current": false
+   },
+   0,
+   false
+  ],
+  "out": "fix"
+ },
+ {
+  "fn": "branchRow",
+  "args": [
+   "vi",
+   {
+    "name": "fix",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "upstream": "origin/fix",
+    "ahead": 1,
+    "behind": 0,
+    "current": false
+   },
+   true,
+   true,
+   false,
+   20,
+   [],
+   0
+  ],
+  "out": "›  ●    fix    ↑1 ↓0"
+ },
+ {
+  "fn": "branchRow",
+  "args": [
+   "vi",
+   {
+    "name": "fix",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "upstream": "origin/fix",
+    "ahead": 1,
+    "behind": 0,
+    "current": false
+   },
+   true,
+   true,
+   false,
+   36,
+   [],
+   0
+  ],
+  "out": "›  ●    fix                    ↑1 ↓0"
+ },
+ {
+  "fn": "header",
+  "args": [
+   "vi",
+   110,
+   true,
+   {
+    "page": "graph",
+    "repos": 4,
+    "clean": 2,
+    "online": 3,
+    "checked": 4,
+    "target": "dev",
+    "workers": 2,
+    "active": 1,
+    "queued": 0,
+    "crumbs": [
+     "Branch",
+     "api",
+     "d393460"
+    ]
+   }
+  ],
+  "out": [
+   " Kapybara Git v1.0.9  /  Branch › api › d393460                                                 ↳ dev  ● LOCAL",
+   " 1 Workspace    2 Branch    3 Logs    4 Workers    5 Settings        4 repo · 3 online · 4 chọn · 1 chạy/0 chờ"
+  ]
+ },
+ {
+  "fn": "header",
+  "args": [
+   "vi",
+   74,
+   true,
+   {
+    "page": "graph",
+    "repos": 4,
+    "clean": 2,
+    "online": 3,
+    "checked": 4,
+    "target": "dev",
+    "workers": 2,
+    "active": 1,
+    "queued": 0,
+    "crumbs": [
+     "Branch",
+     "api",
+     "d393460"
+    ]
+   }
+  ],
+  "out": [
+   " Kapybara Git v1.0.9  /  Branch › api › d393460             ↳ dev  ● LOCAL",
+   " 1 Workspace    2 Branch    3 Logs    4 Workers    5 Settings ",
+   "4 repo · 3 online · 4 chọn · 1 chạy/0 chờ"
+  ]
+ },
+ {
+  "fn": "header",
+  "args": [
+   "vi",
+   60,
+   true,
+   {
+    "page": "graph",
+    "repos": 4,
+    "clean": 2,
+    "online": 3,
+    "checked": 4,
+    "target": "dev",
+    "workers": 2,
+    "active": 1,
+    "queued": 0,
+    "crumbs": [
+     "Branch",
+     "api",
+     "d393460"
+    ]
+   }
+  ],
+  "out": [
+   " Kapybara Git v1.0.9  /  Branch › api › d393… ↳ dev  ● LOCAL",
+   " 1 Workspace    2 Branch    3 Logs    4 Workers    5 Settings ",
+   "4 repo · 3 online · 4 chọn · 1 chạy/0 chờ"
+  ]
+ },
+ {
+  "fn": "header",
+  "args": [
+   "vi",
+   110,
+   false,
+   {
+    "page": "graph",
+    "repos": 4,
+    "clean": 2,
+    "online": 3,
+    "checked": 4,
+    "target": "dev",
+    "workers": 2,
+    "active": 1,
+    "queued": 0,
+    "crumbs": [
+     "Branch",
+     "api",
+     "d393460"
+    ]
+   }
+  ],
+  "out": [
+   " Kapybara Git v1.0.9  /  Branch › api › d393460                                                 ↳ dev  ● LOCAL",
+   " 1 Workspace    2 Branch    3 Logs    4 Workers    5 Settings ",
+   "┌─────────────────────────┐ ┌─────────────────────────┐ ┌─────────────────────────┐ ┌────────────────────────┐",
+   "│ WORKSPACE               │ │ GIT CONNECTION          │ │ MERGE TARGET            │ │ SESSION WORKERS        │",
+   "│ 04 repositories         │ │ 03 / 04 online          │ │ ↳ dev                   │ │ 2 worker hoạt động     │",
+   "│ 4 đã chọn · 2 sạch      │ │ c repo · C tất cả       │ │ m từng repo · B tất cả  │ │ 1 đang chạy · 0 chờ    │",
+   "└─────────────────────────┘ └─────────────────────────┘ └─────────────────────────┘ └────────────────────────┘",
+   ""
+  ]
+ },
+ {
+  "fn": "header",
+  "args": [
+   "vi",
+   120,
+   false,
+   {
+    "page": "graph",
+    "repos": 4,
+    "clean": 2,
+    "online": 3,
+    "checked": 4,
+    "target": "dev",
+    "workers": 2,
+    "active": 1,
+    "queued": 0,
+    "crumbs": [
+     "Branch",
+     "api",
+     "d393460"
+    ]
+   }
+  ],
+  "out": [
+   " Kapybara Git v1.0.9  /  Branch › api › d393460                                                           ↳ dev  ● LOCAL",
+   " 1 Workspace    2 Branch    3 Logs    4 Workers    5 Settings ",
+   "┌────────────────────────────┐ ┌───────────────────────────┐ ┌───────────────────────────┐ ┌───────────────────────────┐",
+   "│ WORKSPACE                  │ │ GIT CONNECTION            │ │ MERGE TARGET              │ │ SESSION WORKERS           │",
+   "│ 04 repositories            │ │ 03 / 04 online            │ │ ↳ dev                     │ │ 2 worker hoạt động        │",
+   "│ 4 đã chọn · 2 sạch         │ │ c repo · C tất cả         │ │ m từng repo · B tất cả    │ │ 1 đang chạy · 0 chờ       │",
+   "└────────────────────────────┘ └───────────────────────────┘ └───────────────────────────┘ └───────────────────────────┘",
+   ""
+  ]
+ },
+ {
+  "fn": "header",
+  "args": [
+   "vi",
+   90,
+   true,
+   {
+    "page": "graph",
+    "repos": 4,
+    "clean": 2,
+    "online": 3,
+    "checked": 4,
+    "target": "dev",
+    "workers": 2,
+    "active": 1,
+    "queued": 0,
+    "crumbs": []
+   }
+  ],
+  "out": [
+   " Kapybara Git v1.0.9  /  GIT WORKSPACE                                      ↳ dev  ● LOCAL",
+   " 1 Workspace    2 Branch    3 Logs    4 Workers    5 Settings ",
+   "4 repo · 3 online · 4 chọn · 1 chạy/0 chờ"
+  ]
+ },
+ {
+  "fn": "activity",
+  "args": [
+   "vi",
+   [
+    {
+     "id": "1",
+     "session": "s",
+     "timestamp": "2026-11-07T14:25:09.123Z",
+     "level": "success",
+     "action": "repo.add",
+     "repo": "/r/api",
+     "message": "Đã thêm repo"
+    },
+    {
+     "id": "2",
+     "session": "s",
+     "timestamp": "2026-11-07T14:26:00.000Z",
+     "level": "error",
+     "action": "x",
+     "message": "Lỗi\tvới tab"
+    },
+    {
+     "id": "3",
+     "session": "s",
+     "timestamp": "2026-11-07T14:27:00.000Z",
+     "level": "info",
+     "action": "x",
+     "repo": "/r/web",
+     "message": "info"
+    }
+   ],
+   110,
+   6,
+   ""
+  ],
+  "out": [
+   "┌────────────────────────────────────────────────────────────────────────────────────────────────────────────┐",
+   "│ ACTIVITY                                                                                                   │",
+   "│ 14:25:09  ✓ api              Đã thêm repo                                                                  │",
+   "│ 14:26:00  ! system           Lỗivới tab                                                                    │",
+   "│ 14:27:00  · web              info                                                                          │",
+   "└────────────────────────────────────────────────────────────────────────────────────────────────────────────┘"
+  ]
+ },
+ {
+  "fn": "activity",
+  "args": [
+   "vi",
+   [
+    {
+     "id": "1",
+     "session": "s",
+     "timestamp": "2026-11-07T14:25:09.123Z",
+     "level": "success",
+     "action": "repo.add",
+     "repo": "/r/api",
+     "message": "Đã thêm repo"
+    },
+    {
+     "id": "2",
+     "session": "s",
+     "timestamp": "2026-11-07T14:26:00.000Z",
+     "level": "error",
+     "action": "x",
+     "message": "Lỗi\tvới tab"
+    },
+    {
+     "id": "3",
+     "session": "s",
+     "timestamp": "2026-11-07T14:27:00.000Z",
+     "level": "info",
+     "action": "x",
+     "repo": "/r/web",
+     "message": "info"
+    }
+   ],
+   74,
+   8,
+   "disk full"
+  ],
+  "out": [
+   "┌────────────────────────────────────────────────────────────────────────┐",
+   "│ ACTIVITY · LỖI GHI LOG                                                 │",
+   "│ 14:25:09  ✓ api            Đã thêm repo                                │",
+   "│ 14:26:00  ! system         Lỗivới tab                                  │",
+   "│ 14:27:00  · web            info                                        │",
+   "│                                                                        │",
+   "│                                                                        │",
+   "└────────────────────────────────────────────────────────────────────────┘"
+  ]
+ },
+ {
+  "fn": "activity",
+  "args": [
+   "vi",
+   [
+    {
+     "id": "1",
+     "session": "s",
+     "timestamp": "2026-11-07T14:25:09.123Z",
+     "level": "success",
+     "action": "repo.add",
+     "repo": "/r/api",
+     "message": "Đã thêm repo"
+    },
+    {
+     "id": "2",
+     "session": "s",
+     "timestamp": "2026-11-07T14:26:00.000Z",
+     "level": "error",
+     "action": "x",
+     "message": "Lỗi\tvới tab"
+    },
+    {
+     "id": "3",
+     "session": "s",
+     "timestamp": "2026-11-07T14:27:00.000Z",
+     "level": "info",
+     "action": "x",
+     "repo": "/r/web",
+     "message": "info"
+    }
+   ],
+   60,
+   3,
+   ""
+  ],
+  "out": [
+   "┌──────────────────────────────────────────────────────────┐",
+   "│ ACTIVITY                                                 │",
+   "└──────────────────────────────────────────────────────────┘"
+  ]
+ },
+ {
+  "fn": "activity",
+  "args": [
+   "vi",
+   [],
+   80,
+   6,
+   ""
+  ],
+  "out": [
+   "┌──────────────────────────────────────────────────────────────────────────────┐",
+   "│ ACTIVITY                                                                     │",
+   "│ Chưa có tác vụ. Nhấn a để thêm repo đầu tiên.                                │",
+   "│                                                                              │",
+   "│                                                                              │",
+   "└──────────────────────────────────────────────────────────────────────────────┘"
+  ]
+ },
+ {
+  "fn": "workerView",
+  "args": [
+   "vi",
+   [
+    {
+     "number": 1,
+     "threadId": 3,
+     "status": "busy",
+     "heartbeat": 0,
+     "job": "job-1-abcdef",
+     "completed": 4
+    },
+    {
+     "number": 2,
+     "threadId": 4,
+     "status": "idle",
+     "heartbeat": 0,
+     "completed": 0,
+     "retiring": true
+    }
+   ],
+   [
+    {
+     "id": "a",
+     "kind": "status",
+     "roots": [
+      "/r/api"
+     ],
+     "status": "success",
+     "createdAt": 1000,
+     "startedAt": 1500,
+     "endedAt": 2750,
+     "worker": 1,
+     "message": "Hoàn tất"
+    },
+    {
+     "id": "b",
+     "kind": "merge",
+     "roots": [
+      "/r/api",
+      "/r/web"
+     ],
+     "status": "failed",
+     "createdAt": 1000,
+     "endedAt": 9000,
+     "worker": 2,
+     "message": "Xung đột: a.txt"
+    }
+   ],
+   110,
+   20,
+   0,
+   0
+  ],
+  "out": [
+   "┌─────────────────────────────────────────────────────┐ ┌────────────────────────────────────────────────────┐",
+   "│ WORKER 1 · T3                                       │ │ WORKER 2 · T4                                      │",
+   "│ ● BUSY                                              │ │ ● IDLE                                             │",
+   "│ heartbeat — · 4 hoàn tất                            │ │ Đang dừng sau job                                  │",
+   "│ Job job-1-ab                                        │ │ Sẵn sàng nhận tác vụ                               │",
+   "└─────────────────────────────────────────────────────┘ └────────────────────────────────────────────────────┘",
+   "┌────────────────────────────────────────────────────────────────────────────────────────────────────────────┐",
+   "│ JOB QUEUE                                                                                                  │",
+   "│ 0 đang chạy · 0 đang chờ · worker trong phiên TUI                                                          │",
+   "│ › FAILED   merge     api, web               W2 8.0s  Xung đột: a.txt                                       │",
+   "│   SUCCESS  status    api                    W1 1.3s  Hoàn tất                                              │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "└────────────────────────────────────────────────────────────────────────────────────────────────────────────┘"
+  ]
+ },
+ {
+  "fn": "workerView",
+  "args": [
+   "vi",
+   [
+    {
+     "number": 1,
+     "threadId": 3,
+     "status": "busy",
+     "heartbeat": 0,
+     "job": "job-1-abcdef",
+     "completed": 4
+    },
+    {
+     "number": 2,
+     "threadId": 4,
+     "status": "idle",
+     "heartbeat": 0,
+     "completed": 0,
+     "retiring": true
+    }
+   ],
+   [
+    {
+     "id": "a",
+     "kind": "status",
+     "roots": [
+      "/r/api"
+     ],
+     "status": "success",
+     "createdAt": 1000,
+     "startedAt": 1500,
+     "endedAt": 2750,
+     "worker": 1,
+     "message": "Hoàn tất"
+    },
+    {
+     "id": "b",
+     "kind": "merge",
+     "roots": [
+      "/r/api",
+      "/r/web"
+     ],
+     "status": "failed",
+     "createdAt": 1000,
+     "endedAt": 9000,
+     "worker": 2,
+     "message": "Xung đột: a.txt"
+    }
+   ],
+   80,
+   12,
+   0,
+   1
+  ],
+  "out": [
+   "┌──────────────────────────────────────────────────────────────────────────────┐",
+   "│ JOB QUEUE                                                                    │",
+   "│ 0 đang chạy · 0 đang chờ · worker trong phiên TUI                            │",
+   "│   FAILED   merge     api, web         W2 8.0s  Xung đột: a.txt               │",
+   "│ › SUCCESS  status    api              W1 1.3s  Hoàn tất                      │",
+   "│                                                                              │",
+   "│                                                                              │",
+   "│                                                                              │",
+   "│                                                                              │",
+   "│                                                                              │",
+   "│                                                                              │",
+   "└──────────────────────────────────────────────────────────────────────────────┘"
+  ]
+ },
+ {
+  "fn": "workerView",
+  "args": [
+   "vi",
+   [
+    {
+     "number": 1,
+     "threadId": 3,
+     "status": "busy",
+     "heartbeat": 0,
+     "job": "job-1-abcdef",
+     "completed": 4
+    },
+    {
+     "number": 2,
+     "threadId": 4,
+     "status": "idle",
+     "heartbeat": 0,
+     "completed": 0,
+     "retiring": true
+    }
+   ],
+   [
+    {
+     "id": "a",
+     "kind": "status",
+     "roots": [
+      "/r/api"
+     ],
+     "status": "success",
+     "createdAt": 1000,
+     "startedAt": 1500,
+     "endedAt": 2750,
+     "worker": 1,
+     "message": "Hoàn tất"
+    },
+    {
+     "id": "b",
+     "kind": "merge",
+     "roots": [
+      "/r/api",
+      "/r/web"
+     ],
+     "status": "failed",
+     "createdAt": 1000,
+     "endedAt": 9000,
+     "worker": 2,
+     "message": "Xung đột: a.txt"
+    }
+   ],
+   110,
+   20,
+   1,
+   1
+  ],
+  "out": [
+   "┌─────────────────────────────────────────────────────┐ ┌────────────────────────────────────────────────────┐",
+   "│ WORKER 1 · T3                                       │ │ WORKER 2 · T4                                      │",
+   "│ ● BUSY                                              │ │ ● IDLE                                             │",
+   "│ heartbeat — · 4 hoàn tất                            │ │ Đang dừng sau job                                  │",
+   "│ Job job-1-ab                                        │ │ Sẵn sàng nhận tác vụ                               │",
+   "└─────────────────────────────────────────────────────┘ └────────────────────────────────────────────────────┘",
+   "┌────────────────────────────────────────────────────────────────────────────────────────────────────────────┐",
+   "│ JOB QUEUE                                                                                                  │",
+   "│ 0 đang chạy · 0 đang chờ · worker trong phiên TUI                                                          │",
+   "│ › SUCCESS  status    api                    W1 1.3s  Hoàn tất                                              │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "└────────────────────────────────────────────────────────────────────────────────────────────────────────────┘"
+  ]
+ },
+ {
+  "fn": "workerView",
+  "args": [
+   "vi",
+   [],
+   [],
+   80,
+   10,
+   0,
+   0
+  ],
+  "out": [
+   "┌──────────────────────────────────────────────────────────────────────────────┐",
+   "│ JOB QUEUE                                                                    │",
+   "│ 0 đang chạy · 0 đang chờ · worker trong phiên TUI                            │",
+   "│                                                                              │",
+   "│   Hàng đợi trống. m để merge một repo, B để merge tất cả.                    │",
+   "│                                                                              │",
+   "│                                                                              │",
+   "│                                                                              │",
+   "│                                                                              │",
+   "└──────────────────────────────────────────────────────────────────────────────┘"
+  ]
+ },
+ {
+  "fn": "buttons",
+  "args": [
+   "en",
+   [
+    {
+     "key": "Enter",
+     "label": "Overview"
+    },
+    {
+     "key": "o",
+     "label": "Menu"
+    },
+    {
+     "key": "p",
+     "label": "Pull"
+    }
+   ],
+   null
+  ],
+  "out": " Enter  Overview   o  Menu   p  Pull"
+ },
+ {
+  "fn": "buttons",
+  "args": [
+   "en",
+   [
+    {
+     "key": "Enter",
+     "label": "Overview"
+    },
+    {
+     "key": "o",
+     "label": "Menu"
+    },
+    {
+     "key": "p",
+     "label": "Pull"
+    }
+   ],
+   20
+  ],
+  "out": " Enter  Overview   o  Menu   p  Pull"
+ },
+ {
+  "fn": "buttons",
+  "args": [
+   "en",
+   [
+    {
+     "key": "Enter",
+     "label": "Overview"
+    },
+    {
+     "key": "o",
+     "label": "Menu"
+    },
+    {
+     "key": "p",
+     "label": "Pull"
+    }
+   ],
+   40
+  ],
+  "out": " Enter  Overview     o  Menu     p  Pull"
+ },
+ {
+  "fn": "buttons",
+  "args": [
+   "en",
+   [
+    {
+     "key": "Enter",
+     "label": "Overview"
+    },
+    {
+     "key": "o",
+     "label": "Menu"
+    },
+    {
+     "key": "p",
+     "label": "Pull"
+    }
+   ],
+   80
+  ],
+  "out": "                     Enter  Overview     o  Menu     p  Pull                    "
+ },
+ {
+  "fn": "flowButtons",
+  "args": [
+   "en",
+   [
+    {
+     "key": "Enter",
+     "label": "Overview"
+    },
+    {
+     "key": "o",
+     "label": "Menu"
+    },
+    {
+     "key": "p",
+     "label": "Pull"
+    }
+   ],
+   0
+  ],
+  "out": []
+ },
+ {
+  "fn": "flowButtons",
+  "args": [
+   "en",
+   [
+    {
+     "key": "Enter",
+     "label": "Overview"
+    },
+    {
+     "key": "o",
+     "label": "Menu"
+    },
+    {
+     "key": "p",
+     "label": "Pull"
+    }
+   ],
+   10
+  ],
+  "out": [
+   " Enter  O…",
+   " o  Menu",
+   " p  Pull"
+  ]
+ },
+ {
+  "fn": "flowButtons",
+  "args": [
+   "en",
+   [
+    {
+     "key": "Enter",
+     "label": "Overview"
+    },
+    {
+     "key": "o",
+     "label": "Menu"
+    },
+    {
+     "key": "p",
+     "label": "Pull"
+    }
+   ],
+   30
+  ],
+  "out": [
+   " Enter  Overview   o  Menu",
+   " p  Pull"
+  ]
+ },
+ {
+  "fn": "flowButtons",
+  "args": [
+   "en",
+   [
+    {
+     "key": "Enter",
+     "label": "Overview"
+    },
+    {
+     "key": "o",
+     "label": "Menu"
+    },
+    {
+     "key": "p",
+     "label": "Pull"
+    }
+   ],
+   60
+  ],
+  "out": [
+   " Enter  Overview   o  Menu   p  Pull"
+  ]
+ },
+ {
+  "fn": "footerActions",
+  "args": [
+   "en",
+   false,
+   false,
+   null
+  ],
+  "out": [
+   {
+    "key": "Enter",
+    "label": "Overview"
+   },
+   {
+    "key": "o",
+    "label": "Menu"
+   },
+   {
+    "key": "p",
+    "label": "Pull"
+   },
+   {
+    "key": "P",
+    "label": "Push"
+   },
+   {
+    "key": "m",
+    "label": "Merge"
+   },
+   {
+    "key": "B",
+    "label": "Merge all"
+   },
+   {
+    "key": "F",
+    "label": "Fetch all"
+   },
+   {
+    "key": "f",
+    "label": "Fetch repo"
+   },
+   {
+    "key": "O",
+    "label": "Folder"
+   },
+   {
+    "key": "a",
+    "label": "Add repo"
+   },
+   {
+    "key": "Ctrl+P",
+    "label": "commands"
+   },
+   {
+    "key": "Tab",
+    "label": "column"
+   },
+   {
+    "key": "Space",
+    "label": "select"
+   },
+   {
+    "key": "?",
+    "label": "help"
+   },
+   {
+    "key": "q",
+    "label": "quit"
+   }
+  ]
+ },
+ {
+  "fn": "footerActions",
+  "args": [
+   "en",
+   true,
+   false,
+   null
+  ],
+  "out": [
+   {
+    "key": "Esc",
+    "label": "back"
+   },
+   {
+    "key": "Ctrl+P",
+    "label": "commands"
+   },
+   {
+    "key": "Tab",
+    "label": "column"
+   },
+   {
+    "key": "Space",
+    "label": "select"
+   },
+   {
+    "key": "?",
+    "label": "help"
+   },
+   {
+    "key": "q",
+    "label": "quit"
+   }
+  ]
+ },
+ {
+  "fn": "footerActions",
+  "args": [
+   "en",
+   true,
+   true,
+   0
+  ],
+  "out": [
+   {
+    "key": "C",
+    "label": "Commit / Stage HEAD"
+   },
+   {
+    "key": "f",
+    "label": "Pull branch"
+   },
+   {
+    "key": "I",
+    "label": "Push branch"
+   },
+   {
+    "key": "b",
+    "label": "New local branch"
+   },
+   {
+    "key": "x",
+    "label": "Delete local branch"
+   },
+   {
+    "key": "i",
+    "label": "Upstream / worktree"
+   },
+   {
+    "key": "O",
+    "label": "Folder"
+   },
+   {
+    "key": "Esc",
+    "label": "back"
+   },
+   {
+    "key": "Ctrl+P",
+    "label": "commands"
+   },
+   {
+    "key": "Tab",
+    "label": "column"
+   },
+   {
+    "key": "Space",
+    "label": "select"
+   },
+   {
+    "key": "?",
+    "label": "help"
+   },
+   {
+    "key": "q",
+    "label": "quit"
+   }
+  ]
+ },
+ {
+  "fn": "footerActions",
+  "args": [
+   "en",
+   true,
+   true,
+   1
+  ],
+  "out": [
+   {
+    "key": "C",
+    "label": "Commit / Stage HEAD"
+   },
+   {
+    "key": "c",
+    "label": "Create tag"
+   },
+   {
+    "key": "d",
+    "label": "Delete local tag"
+   },
+   {
+    "key": "p",
+    "label": "Push tag"
+   },
+   {
+    "key": "t",
+    "label": "Tag details"
+   },
+   {
+    "key": "u",
+    "label": "Mark ref A"
+   },
+   {
+    "key": "o",
+    "label": "Compare A → B"
+   },
+   {
+    "key": "M",
+    "label": "Git workflow (local)"
+   },
+   {
+    "key": "Esc",
+    "label": "back"
+   },
+   {
+    "key": "Ctrl+P",
+    "label": "commands"
+   },
+   {
+    "key": "Tab",
+    "label": "column"
+   },
+   {
+    "key": "Space",
+    "label": "select"
+   },
+   {
+    "key": "?",
+    "label": "help"
+   },
+   {
+    "key": "q",
+    "label": "quit"
+   }
+  ]
+ },
+ {
+  "fn": "footerActions",
+  "args": [
+   "en",
+   true,
+   true,
+   null
+  ],
+  "out": [
+   {
+    "key": "b",
+    "label": "New local branch"
+   },
+   {
+    "key": "x",
+    "label": "Delete local branch"
+   },
+   {
+    "key": "c",
+    "label": "Create tag"
+   },
+   {
+    "key": "d",
+    "label": "Delete local tag"
+   },
+   {
+    "key": "p",
+    "label": "Push tag"
+   },
+   {
+    "key": "t",
+    "label": "Tag details"
+   },
+   {
+    "key": "Esc",
+    "label": "back"
+   },
+   {
+    "key": "Ctrl+P",
+    "label": "commands"
+   },
+   {
+    "key": "Tab",
+    "label": "column"
+   },
+   {
+    "key": "Space",
+    "label": "select"
+   },
+   {
+    "key": "?",
+    "label": "help"
+   },
+   {
+    "key": "q",
+    "label": "quit"
+   }
+  ]
+ },
+ {
+  "fn": "selectionIndicator",
+  "args": [
+   "en",
+   true
+  ],
+  "out": " ● "
+ },
+ {
+  "fn": "selectionIndicator",
+  "args": [
+   "en",
+   false
+  ],
+  "out": " ○ "
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   null,
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               —",
+   "      online · reading status           "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   null,
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               —"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   null,
+   true,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               —",
+   "      online · cannot read repo         "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   null,
+   true,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               —"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   null,
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   true
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               —",
+   "      online · reading status           "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   null,
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   true
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               —"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0",
+   "      online · dev                      "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   true,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0",
+   "      online · cannot read repo         "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   true,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   true
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0",
+   "      online · dev                      "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   true
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 3,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               3",
+   "      online · 3 changed                "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 3,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               3"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 3,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   true,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               3",
+   "      online · cannot read repo         "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 3,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   true,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               3"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 3,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   true
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               3",
+   "      online · 3 changed                "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 3,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   true
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               3"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "MERGE_HEAD",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0",
+   "      online · MERGE_HEAD               "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "MERGE_HEAD",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "MERGE_HEAD",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   true,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0",
+   "      online · cannot read repo         "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "MERGE_HEAD",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   true,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "MERGE_HEAD",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   true
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0",
+   "      online · MERGE_HEAD               "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "MERGE_HEAD",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "",
+      "ahead": 0,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   true
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "origin/dev",
+      "ahead": 2,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0",
+   "      online · dev                      "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "origin/dev",
+      "ahead": 2,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "origin/dev",
+      "ahead": 2,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   true,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0",
+   "      online · cannot read repo         "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "origin/dev",
+      "ahead": 2,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   true,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   false
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0"
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "origin/dev",
+      "ahead": 2,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   true,
+   true
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0",
+   "      online · dev                      "
+  ]
+ },
+ {
+  "fn": "repositoryRows",
+  "args": [
+   "en",
+   "repo with spaces",
+   true,
+   true,
+   false,
+   {
+    "path": "/r",
+    "branch": "dev",
+    "dirty": 0,
+    "operation": "",
+    "branches": [
+     {
+      "name": "dev",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "upstream": "origin/dev",
+      "ahead": 2,
+      "behind": 0,
+      "current": true
+     }
+    ],
+    "remotes": [
+     "origin"
+    ]
+   },
+   false,
+   {
+    "text": "online",
+    "color": "green"
+   },
+   40,
+   false,
+   true
+  ],
+  "out": [
+   "›  ●  ● repo with spaces               0"
+  ]
+ },
+ {
+  "fn": "branchLabel",
+  "args": [
+   "en",
+   "feature/x",
+   {
+    "name": "feature/x",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "upstream": "",
+    "ahead": 0,
+    "behind": 0,
+    "current": false
+   },
+   0,
+   false
+  ],
+  "out": "feature/x"
+ },
+ {
+  "fn": "branchRow",
+  "args": [
+   "en",
+   {
+    "name": "feature/x",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "upstream": "",
+    "ahead": 0,
+    "behind": 0,
+    "current": false
+   },
+   true,
+   true,
+   false,
+   20,
+   [],
+   0
+  ],
+  "out": "›  ●    featu… local"
+ },
+ {
+  "fn": "branchRow",
+  "args": [
+   "en",
+   {
+    "name": "feature/x",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "upstream": "",
+    "ahead": 0,
+    "behind": 0,
+    "current": false
+   },
+   true,
+   true,
+   false,
+   36,
+   [],
+   0
+  ],
+  "out": "›  ●    feature/x              local"
+ },
+ {
+  "fn": "branchLabel",
+  "args": [
+   "en",
+   "main",
+   {
+    "name": "main",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "upstream": "",
+    "ahead": 0,
+    "behind": 0,
+    "current": false
+   },
+   0,
+   true
+  ],
+  "out": "main"
+ },
+ {
+  "fn": "branchRow",
+  "args": [
+   "en",
+   {
+    "name": "main",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "upstream": "",
+    "ahead": 0,
+    "behind": 0,
+    "current": false
+   },
+   true,
+   true,
+   false,
+   20,
+   [],
+   0
+  ],
+  "out": "›  ○    main   local"
+ },
+ {
+  "fn": "branchRow",
+  "args": [
+   "en",
+   {
+    "name": "main",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "upstream": "",
+    "ahead": 0,
+    "behind": 0,
+    "current": false
+   },
+   true,
+   true,
+   false,
+   36,
+   [],
+   0
+  ],
+  "out": "›  ○    main                   local"
+ },
+ {
+  "fn": "branchLabel",
+  "args": [
+   "en",
+   "dev",
+   {
+    "name": "dev",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "upstream": "",
+    "ahead": 0,
+    "behind": 0,
+    "current": true
+   },
+   2,
+   false
+  ],
+  "out": "dev"
+ },
+ {
+  "fn": "branchRow",
+  "args": [
+   "en",
+   {
+    "name": "dev",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "upstream": "",
+    "ahead": 0,
+    "behind": 0,
+    "current": true
+   },
+   true,
+   true,
+   false,
+   20,
+   [],
+   2
+  ],
+  "out": "›  ●  * dev    local"
+ },
+ {
+  "fn": "branchRow",
+  "args": [
+   "en",
+   {
+    "name": "dev",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "upstream": "",
+    "ahead": 0,
+    "behind": 0,
+    "current": true
+   },
+   true,
+   true,
+   false,
+   36,
+   [],
+   2
+  ],
+  "out": "›  ●  * dev                    local"
+ },
+ {
+  "fn": "branchLabel",
+  "args": [
+   "en",
+   "fix",
+   {
+    "name": "fix",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "upstream": "origin/fix",
+    "ahead": 1,
+    "behind": 0,
+    "current": false
+   },
+   0,
+   false
+  ],
+  "out": "fix"
+ },
+ {
+  "fn": "branchRow",
+  "args": [
+   "en",
+   {
+    "name": "fix",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "upstream": "origin/fix",
+    "ahead": 1,
+    "behind": 0,
+    "current": false
+   },
+   true,
+   true,
+   false,
+   20,
+   [],
+   0
+  ],
+  "out": "›  ●    fix    ↑1 ↓0"
+ },
+ {
+  "fn": "branchRow",
+  "args": [
+   "en",
+   {
+    "name": "fix",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "upstream": "origin/fix",
+    "ahead": 1,
+    "behind": 0,
+    "current": false
+   },
+   true,
+   true,
+   false,
+   36,
+   [],
+   0
+  ],
+  "out": "›  ●    fix                    ↑1 ↓0"
+ },
+ {
+  "fn": "header",
+  "args": [
+   "en",
+   110,
+   true,
+   {
+    "page": "graph",
+    "repos": 4,
+    "clean": 2,
+    "online": 3,
+    "checked": 4,
+    "target": "dev",
+    "workers": 2,
+    "active": 1,
+    "queued": 0,
+    "crumbs": [
+     "Branch",
+     "api",
+     "d393460"
+    ]
+   }
+  ],
+  "out": [
+   " Kapybara Git v1.0.9  /  Branch › api › d393460                                                 ↳ dev  ● LOCAL",
+   " 1 Workspace    2 Branch    3 Logs    4 Workers    5 Settings ",
+   "4 repo · 3 online · 4 selected · 1 running/0 queued"
+  ]
+ },
+ {
+  "fn": "header",
+  "args": [
+   "en",
+   74,
+   true,
+   {
+    "page": "graph",
+    "repos": 4,
+    "clean": 2,
+    "online": 3,
+    "checked": 4,
+    "target": "dev",
+    "workers": 2,
+    "active": 1,
+    "queued": 0,
+    "crumbs": [
+     "Branch",
+     "api",
+     "d393460"
+    ]
+   }
+  ],
+  "out": [
+   " Kapybara Git v1.0.9  /  Branch › api › d393460             ↳ dev  ● LOCAL",
+   " 1 Workspace    2 Branch    3 Logs    4 Workers    5 Settings ",
+   "4 repo · 3 online · 4 selected · 1 running/0 queued"
+  ]
+ },
+ {
+  "fn": "header",
+  "args": [
+   "en",
+   60,
+   true,
+   {
+    "page": "graph",
+    "repos": 4,
+    "clean": 2,
+    "online": 3,
+    "checked": 4,
+    "target": "dev",
+    "workers": 2,
+    "active": 1,
+    "queued": 0,
+    "crumbs": [
+     "Branch",
+     "api",
+     "d393460"
+    ]
+   }
+  ],
+  "out": [
+   " Kapybara Git v1.0.9  /  Branch › api › d393… ↳ dev  ● LOCAL",
+   " 1 Workspace    2 Branch    3 Logs    4 Workers    5 Settings ",
+   "4 repo · 3 online · 4 selected · 1 running/0 queued"
+  ]
+ },
+ {
+  "fn": "header",
+  "args": [
+   "en",
+   110,
+   false,
+   {
+    "page": "graph",
+    "repos": 4,
+    "clean": 2,
+    "online": 3,
+    "checked": 4,
+    "target": "dev",
+    "workers": 2,
+    "active": 1,
+    "queued": 0,
+    "crumbs": [
+     "Branch",
+     "api",
+     "d393460"
+    ]
+   }
+  ],
+  "out": [
+   " Kapybara Git v1.0.9  /  Branch › api › d393460                                                 ↳ dev  ● LOCAL",
+   " 1 Workspace    2 Branch    3 Logs    4 Workers    5 Settings ",
+   "┌─────────────────────────┐ ┌─────────────────────────┐ ┌─────────────────────────┐ ┌────────────────────────┐",
+   "│ WORKSPACE               │ │ GIT CONNECTION          │ │ MERGE TARGET            │ │ SESSION WORKERS        │",
+   "│ 04 repositories         │ │ 03 / 04 online          │ │ ↳ dev                   │ │ 2 workers active       │",
+   "│ 4 selected · 2 clean    │ │ c repo · C all          │ │ m per repo · B all      │ │ 1 running · 0 queued   │",
+   "└─────────────────────────┘ └─────────────────────────┘ └─────────────────────────┘ └────────────────────────┘",
+   ""
+  ]
+ },
+ {
+  "fn": "header",
+  "args": [
+   "en",
+   120,
+   false,
+   {
+    "page": "graph",
+    "repos": 4,
+    "clean": 2,
+    "online": 3,
+    "checked": 4,
+    "target": "dev",
+    "workers": 2,
+    "active": 1,
+    "queued": 0,
+    "crumbs": [
+     "Branch",
+     "api",
+     "d393460"
+    ]
+   }
+  ],
+  "out": [
+   " Kapybara Git v1.0.9  /  Branch › api › d393460                                                           ↳ dev  ● LOCAL",
+   " 1 Workspace    2 Branch    3 Logs    4 Workers    5 Settings ",
+   "┌────────────────────────────┐ ┌───────────────────────────┐ ┌───────────────────────────┐ ┌───────────────────────────┐",
+   "│ WORKSPACE                  │ │ GIT CONNECTION            │ │ MERGE TARGET              │ │ SESSION WORKERS           │",
+   "│ 04 repositories            │ │ 03 / 04 online            │ │ ↳ dev                     │ │ 2 workers active          │",
+   "│ 4 selected · 2 clean       │ │ c repo · C all            │ │ m per repo · B all        │ │ 1 running · 0 queued      │",
+   "└────────────────────────────┘ └───────────────────────────┘ └───────────────────────────┘ └───────────────────────────┘",
+   ""
+  ]
+ },
+ {
+  "fn": "header",
+  "args": [
+   "en",
+   90,
+   true,
+   {
+    "page": "graph",
+    "repos": 4,
+    "clean": 2,
+    "online": 3,
+    "checked": 4,
+    "target": "dev",
+    "workers": 2,
+    "active": 1,
+    "queued": 0,
+    "crumbs": []
+   }
+  ],
+  "out": [
+   " Kapybara Git v1.0.9  /  GIT WORKSPACE                                      ↳ dev  ● LOCAL",
+   " 1 Workspace    2 Branch    3 Logs    4 Workers    5 Settings ",
+   "4 repo · 3 online · 4 selected · 1 running/0 queued"
+  ]
+ },
+ {
+  "fn": "activity",
+  "args": [
+   "en",
+   [
+    {
+     "id": "1",
+     "session": "s",
+     "timestamp": "2026-11-07T14:25:09.123Z",
+     "level": "success",
+     "action": "repo.add",
+     "repo": "/r/api",
+     "message": "Đã thêm repo"
+    },
+    {
+     "id": "2",
+     "session": "s",
+     "timestamp": "2026-11-07T14:26:00.000Z",
+     "level": "error",
+     "action": "x",
+     "message": "Lỗi\tvới tab"
+    },
+    {
+     "id": "3",
+     "session": "s",
+     "timestamp": "2026-11-07T14:27:00.000Z",
+     "level": "info",
+     "action": "x",
+     "repo": "/r/web",
+     "message": "info"
+    }
+   ],
+   110,
+   6,
+   ""
+  ],
+  "out": [
+   "┌────────────────────────────────────────────────────────────────────────────────────────────────────────────┐",
+   "│ ACTIVITY                                                                                                   │",
+   "│ 14:25:09  ✓ api              Đã thêm repo                                                                  │",
+   "│ 14:26:00  ! system           Lỗivới tab                                                                    │",
+   "│ 14:27:00  · web              info                                                                          │",
+   "└────────────────────────────────────────────────────────────────────────────────────────────────────────────┘"
+  ]
+ },
+ {
+  "fn": "activity",
+  "args": [
+   "en",
+   [
+    {
+     "id": "1",
+     "session": "s",
+     "timestamp": "2026-11-07T14:25:09.123Z",
+     "level": "success",
+     "action": "repo.add",
+     "repo": "/r/api",
+     "message": "Đã thêm repo"
+    },
+    {
+     "id": "2",
+     "session": "s",
+     "timestamp": "2026-11-07T14:26:00.000Z",
+     "level": "error",
+     "action": "x",
+     "message": "Lỗi\tvới tab"
+    },
+    {
+     "id": "3",
+     "session": "s",
+     "timestamp": "2026-11-07T14:27:00.000Z",
+     "level": "info",
+     "action": "x",
+     "repo": "/r/web",
+     "message": "info"
+    }
+   ],
+   74,
+   8,
+   "disk full"
+  ],
+  "out": [
+   "┌────────────────────────────────────────────────────────────────────────┐",
+   "│ ACTIVITY · LOG WRITE ERROR                                             │",
+   "│ 14:25:09  ✓ api            Đã thêm repo                                │",
+   "│ 14:26:00  ! system         Lỗivới tab                                  │",
+   "│ 14:27:00  · web            info                                        │",
+   "│                                                                        │",
+   "│                                                                        │",
+   "└────────────────────────────────────────────────────────────────────────┘"
+  ]
+ },
+ {
+  "fn": "activity",
+  "args": [
+   "en",
+   [
+    {
+     "id": "1",
+     "session": "s",
+     "timestamp": "2026-11-07T14:25:09.123Z",
+     "level": "success",
+     "action": "repo.add",
+     "repo": "/r/api",
+     "message": "Đã thêm repo"
+    },
+    {
+     "id": "2",
+     "session": "s",
+     "timestamp": "2026-11-07T14:26:00.000Z",
+     "level": "error",
+     "action": "x",
+     "message": "Lỗi\tvới tab"
+    },
+    {
+     "id": "3",
+     "session": "s",
+     "timestamp": "2026-11-07T14:27:00.000Z",
+     "level": "info",
+     "action": "x",
+     "repo": "/r/web",
+     "message": "info"
+    }
+   ],
+   60,
+   3,
+   ""
+  ],
+  "out": [
+   "┌──────────────────────────────────────────────────────────┐",
+   "│ ACTIVITY                                                 │",
+   "└──────────────────────────────────────────────────────────┘"
+  ]
+ },
+ {
+  "fn": "activity",
+  "args": [
+   "en",
+   [],
+   80,
+   6,
+   ""
+  ],
+  "out": [
+   "┌──────────────────────────────────────────────────────────────────────────────┐",
+   "│ ACTIVITY                                                                     │",
+   "│ No tasks yet. Press a to add the first repo.                                 │",
+   "│                                                                              │",
+   "│                                                                              │",
+   "└──────────────────────────────────────────────────────────────────────────────┘"
+  ]
+ },
+ {
+  "fn": "workerView",
+  "args": [
+   "en",
+   [
+    {
+     "number": 1,
+     "threadId": 3,
+     "status": "busy",
+     "heartbeat": 0,
+     "job": "job-1-abcdef",
+     "completed": 4
+    },
+    {
+     "number": 2,
+     "threadId": 4,
+     "status": "idle",
+     "heartbeat": 0,
+     "completed": 0,
+     "retiring": true
+    }
+   ],
+   [
+    {
+     "id": "a",
+     "kind": "status",
+     "roots": [
+      "/r/api"
+     ],
+     "status": "success",
+     "createdAt": 1000,
+     "startedAt": 1500,
+     "endedAt": 2750,
+     "worker": 1,
+     "message": "Hoàn tất"
+    },
+    {
+     "id": "b",
+     "kind": "merge",
+     "roots": [
+      "/r/api",
+      "/r/web"
+     ],
+     "status": "failed",
+     "createdAt": 1000,
+     "endedAt": 9000,
+     "worker": 2,
+     "message": "Xung đột: a.txt"
+    }
+   ],
+   110,
+   20,
+   0,
+   0
+  ],
+  "out": [
+   "┌─────────────────────────────────────────────────────┐ ┌────────────────────────────────────────────────────┐",
+   "│ WORKER 1 · T3                                       │ │ WORKER 2 · T4                                      │",
+   "│ ● BUSY                                              │ │ ● IDLE                                             │",
+   "│ heartbeat — · 4 done                                │ │ Stopping after the job                             │",
+   "│ Job job-1-ab                                        │ │ Ready for tasks                                    │",
+   "└─────────────────────────────────────────────────────┘ └────────────────────────────────────────────────────┘",
+   "┌────────────────────────────────────────────────────────────────────────────────────────────────────────────┐",
+   "│ JOB QUEUE                                                                                                  │",
+   "│ 0 running · 0 queued · workers live in this TUI session                                                    │",
+   "│ › FAILED   merge     api, web               W2 8.0s  Xung đột: a.txt                                       │",
+   "│   SUCCESS  status    api                    W1 1.3s  Hoàn tất                                              │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "└────────────────────────────────────────────────────────────────────────────────────────────────────────────┘"
+  ]
+ },
+ {
+  "fn": "workerView",
+  "args": [
+   "en",
+   [
+    {
+     "number": 1,
+     "threadId": 3,
+     "status": "busy",
+     "heartbeat": 0,
+     "job": "job-1-abcdef",
+     "completed": 4
+    },
+    {
+     "number": 2,
+     "threadId": 4,
+     "status": "idle",
+     "heartbeat": 0,
+     "completed": 0,
+     "retiring": true
+    }
+   ],
+   [
+    {
+     "id": "a",
+     "kind": "status",
+     "roots": [
+      "/r/api"
+     ],
+     "status": "success",
+     "createdAt": 1000,
+     "startedAt": 1500,
+     "endedAt": 2750,
+     "worker": 1,
+     "message": "Hoàn tất"
+    },
+    {
+     "id": "b",
+     "kind": "merge",
+     "roots": [
+      "/r/api",
+      "/r/web"
+     ],
+     "status": "failed",
+     "createdAt": 1000,
+     "endedAt": 9000,
+     "worker": 2,
+     "message": "Xung đột: a.txt"
+    }
+   ],
+   80,
+   12,
+   0,
+   1
+  ],
+  "out": [
+   "┌──────────────────────────────────────────────────────────────────────────────┐",
+   "│ JOB QUEUE                                                                    │",
+   "│ 0 running · 0 queued · workers live in this TUI session                      │",
+   "│   FAILED   merge     api, web         W2 8.0s  Xung đột: a.txt               │",
+   "│ › SUCCESS  status    api              W1 1.3s  Hoàn tất                      │",
+   "│                                                                              │",
+   "│                                                                              │",
+   "│                                                                              │",
+   "│                                                                              │",
+   "│                                                                              │",
+   "│                                                                              │",
+   "└──────────────────────────────────────────────────────────────────────────────┘"
+  ]
+ },
+ {
+  "fn": "workerView",
+  "args": [
+   "en",
+   [
+    {
+     "number": 1,
+     "threadId": 3,
+     "status": "busy",
+     "heartbeat": 0,
+     "job": "job-1-abcdef",
+     "completed": 4
+    },
+    {
+     "number": 2,
+     "threadId": 4,
+     "status": "idle",
+     "heartbeat": 0,
+     "completed": 0,
+     "retiring": true
+    }
+   ],
+   [
+    {
+     "id": "a",
+     "kind": "status",
+     "roots": [
+      "/r/api"
+     ],
+     "status": "success",
+     "createdAt": 1000,
+     "startedAt": 1500,
+     "endedAt": 2750,
+     "worker": 1,
+     "message": "Hoàn tất"
+    },
+    {
+     "id": "b",
+     "kind": "merge",
+     "roots": [
+      "/r/api",
+      "/r/web"
+     ],
+     "status": "failed",
+     "createdAt": 1000,
+     "endedAt": 9000,
+     "worker": 2,
+     "message": "Xung đột: a.txt"
+    }
+   ],
+   110,
+   20,
+   1,
+   1
+  ],
+  "out": [
+   "┌─────────────────────────────────────────────────────┐ ┌────────────────────────────────────────────────────┐",
+   "│ WORKER 1 · T3                                       │ │ WORKER 2 · T4                                      │",
+   "│ ● BUSY                                              │ │ ● IDLE                                             │",
+   "│ heartbeat — · 4 done                                │ │ Stopping after the job                             │",
+   "│ Job job-1-ab                                        │ │ Ready for tasks                                    │",
+   "└─────────────────────────────────────────────────────┘ └────────────────────────────────────────────────────┘",
+   "┌────────────────────────────────────────────────────────────────────────────────────────────────────────────┐",
+   "│ JOB QUEUE                                                                                                  │",
+   "│ 0 running · 0 queued · workers live in this TUI session                                                    │",
+   "│ › SUCCESS  status    api                    W1 1.3s  Hoàn tất                                              │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "│                                                                                                            │",
+   "└────────────────────────────────────────────────────────────────────────────────────────────────────────────┘"
+  ]
+ },
+ {
+  "fn": "workerView",
+  "args": [
+   "en",
+   [],
+   [],
+   80,
+   10,
+   0,
+   0
+  ],
+  "out": [
+   "┌──────────────────────────────────────────────────────────────────────────────┐",
+   "│ JOB QUEUE                                                                    │",
+   "│ 0 running · 0 queued · workers live in this TUI session                      │",
+   "│                                                                              │",
+   "│   The queue is empty. m merges a repo, B merges all.                         │",
+   "│                                                                              │",
+   "│                                                                              │",
+   "│                                                                              │",
+   "│                                                                              │",
+   "└──────────────────────────────────────────────────────────────────────────────┘"
+  ]
+ }
+]
