@@ -310,7 +310,8 @@ test('paths with spaces, config persistence, bounded directory scan and terminal
   assert.deepEqual(await loadConfig(file), {version: 1, repos: [], target: 'dev'});
   await saveConfig({version: 1, repos: [clone], target: 'develop'}, file);
   assert.equal((await loadConfig(file)).target, 'develop');
-  assert.deepEqual(await scanRepos(group), [clone]);
+  const scanned = await scanRepos(group);
+  assert.equal(scanned.length, 1); assert(await samePath(scanned[0]!, clone));
   await writeFile(file, 'broken'); await assert.rejects(loadConfig(file), /Không đọc được/);
   assert.equal(width('tiếng Việt'), 10);
   assert.equal(width(fit('\x1b[96mabcdef\x1b[0m', 4)), 4);
