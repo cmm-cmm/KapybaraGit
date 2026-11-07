@@ -6,7 +6,9 @@ pub mod config;
 pub mod error;
 pub mod git;
 pub mod i18n;
+pub mod journal;
 pub mod search;
+pub mod text;
 pub mod time;
 
 pub use error::{Error, Result};
