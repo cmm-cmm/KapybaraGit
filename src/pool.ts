@@ -27,6 +27,7 @@ export class WorkerPool {
   private stopping = new Set<Promise<number>>();
   private reads = new Map<string, {id: string; promise: Promise<unknown>}>();
   private epochs = new Map<string, number>();
+  private changes = new Map<string, number>();
   private idleWaiters: (() => void)[] = [];
 
   constructor(options: PoolOptions = {}) {
@@ -38,6 +39,8 @@ export class WorkerPool {
   get size(): number { return this.count; }
   get workers(): WorkerStatus[] { return this.slots.map(s => ({...s.state})); }
   get hasWork(): boolean { return !!this.queue.length || this.slots.some(s => s.pending); }
+  /** Increments when a job that may change a repository's status is submitted. */
+  changeEpoch(root: string): number { return this.changes.get(root) || 0; }
   whenIdle(): Promise<void> { return this.hasWork ? new Promise(resolve => this.idleWaiters.push(resolve)) : Promise.resolve(); }
 
   private validateSize(size: number) {
@@ -70,11 +73,13 @@ export class WorkerPool {
     if (this.slots.every(s => s.state.status === 'failed' || s.state.status === 'stopped')) throw new Error('Không còn worker hoạt động. Mở lại TUI để khởi động worker mới.');
     const request = {kind, payload} as Request;
     const roots = affected(request);
-    const read = roots.length > 0 && ['customRead', 'status', 'graph', 'commit', 'diff', 'compare', 'compareDiff', 'inspect', 'inspectDiff', 'worktreeInfo', 'tagRemotes', 'identity', 'check', 'hunks', 'operationPlan'].includes(kind);
+    const read = roots.length > 0 && ['customRead', 'status', 'clean', 'graph', 'commit', 'diff', 'compare', 'compareDiff', 'inspect', 'inspectDiff', 'worktreeInfo', 'tagRemotes', 'identity', 'check', 'hunks', 'operationPlan'].includes(kind);
     const readKey = read ? JSON.stringify([kind, payload, roots.map(root => this.epochs.get(root) || 0)]) : '';
     const duplicate = this.reads.get(readKey);
     if (read && duplicate) { const queued = this.queue.find(task => task.job.id === duplicate.id); if (queued) queued.job.priority = Math.max(queued.job.priority || 0, priority); return duplicate as {id: string; promise: Promise<Results[K]>}; }
     if (!read) roots.forEach(root => this.epochs.set(root, (this.epochs.get(root) || 0) + 1));
+    // Git identity writes never change branch/working-tree status.
+    if (!read && kind !== 'configSet' && kind !== 'configInherit') roots.forEach(root => this.changes.set(root, (this.changes.get(root) || 0) + 1));
     const job: Job = {id: randomUUID(), kind, roots: affected(request), status: 'queued', createdAt: Date.now(), message: 'Đang chờ worker', priority};
     this.jobs.push(job);
     // Trim finished history while preserving all active jobs.

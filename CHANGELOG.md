@@ -1,5 +1,15 @@
 # Changelog
 
+## Chưa phát hành
+
+- Sau mỗi thao tác chỉ đọc lại status của repo vừa bị ghi (theo epoch thay đổi của worker), thay cho đọc lại toàn bộ workspace. Mở Branch, commit, diff từng file và Settings không còn quét mọi repo; `r` không còn đọc hai lần; preview merge/push không refresh lặp. Branch đọc status của repo đang xem song song với graph.
+- Kiểm tra kết nối remote nhường ưu tiên cho đọc status, nên Workspace hiện trạng thái trước khi các lệnh mạng chậm hoàn tất.
+- Merge batch (`b`/`B`): kiểm tra cây sạch cho mọi repo trước khi sync bất kỳ repo nào, rồi sync + lập kế hoạch từng repo trên worker riêng (song song). Lỗi liệt kê đủ các repo hỏng thay vì chỉ repo đầu tiên. Fixture 40 repo × 60 branch: preview Merge all **16,1 s → 3,1 s**, `r` **616 → 348 ms**, mở Branch **353 → 42 ms**.
+- Bố cục: Activity chỉ ở Workspace, các màn hình khác dùng dòng trạng thái (repo · nhánh · log mới nhất); header gọn hai dòng; footer bỏ các nút 1–5 trùng với tab header và giữ chiều cao cố định khi đổi cột. Ở 80 × 26, Branch hiện đủ danh sách branch và lịch sử thay vì 1 branch/2 commit.
+- Phím bị bỏ qua khi đang bận được báo trên dòng trạng thái. Menu repo (`o`), Ctrl+P và trợ giúp `?` sinh từ cùng action registry: phím căn cột, theo phím tùy chỉnh, kèm lý do bị chặn; lệnh của màn hình hiện tại đứng trước lệnh chung. Bỏ khối trợ giúp Workspace không bao giờ được hiển thị.
+- Gộp luồng Pull/Push của Workspace và Branch, helper màn hình/quay lại và đồng bộ Settings thay cho các đoạn lặp.
+- `npm test` chạy được trên Node 22.18+ (tự chọn `--experimental-test-isolation`/`--test-isolation`); test mở thư mục không còn phụ thuộc biến DISPLAY.
+
 ## 1.0.8 · bản cài thử
 
 - Ghi log theo lô có giới hạn, giữ thứ tự/rotation và chờ flush khi thoát; khởi động chỉ đọc phần lịch sử gần nhất cần hiển thị.

@@ -34,6 +34,7 @@ async function execute(request: Request): Promise<unknown> {
       return;
     }
     case 'status': return status(request.payload.root);
+    case 'clean': return assertClean(request.payload.root);
     case 'customRead': return customRead(request.payload.root, request.payload.command, request.payload.values);
     case 'check': {
       const results: Record<string, Awaited<ReturnType<typeof checkConnection>>> = {};

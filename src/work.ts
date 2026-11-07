@@ -17,6 +17,7 @@ export interface Payloads {
   branchTransferApply: {root: string; plan: BranchTransferPlan; protectedBranches?: string[]};
   check: {roots: string[]};
   status: {root: string};
+  clean: {root: string};
   customRead: {root: string; command: CustomCommand; values: CommandValues};
   sync: {roots: string[]; importRemoteBranches?: boolean};
   fetch: {roots: string[]};
@@ -45,7 +46,7 @@ export interface Payloads {
   configSet: {root?: string; scope: IdentityScope; key: IdentityKey; value: string; roots: string[]};
   configInherit: {root: string};
 }
-export interface Results {customRead: string; status: RepoStatus; check: Record<string, Connection>; sync: void; fetch: void; prepare: MergePlan[]; merge: void; graph: GraphData; compare: Comparison; compareDiff: FileDiff; inspect: InspectData; inspectDiff: string; worktreeInfo: WorktreeInfo[]; operationPlan: OperationPlan; operationApply: void; hunks: {header: string; hunks: string[]}; branchRename: void; branchCreate: void; branchDelete: void; tagRemotes: TagRemote[]; tagCreate: void; tagDelete: void; tagPush: void; commit: CommitData; diff: FileDiff; abort: void; identity: GitIdentity; configSet: GitIdentity; configInherit: GitIdentity}
+export interface Results {customRead: string; status: RepoStatus; clean: void; check: Record<string, Connection>; sync: void; fetch: void; prepare: MergePlan[]; merge: void; graph: GraphData; compare: Comparison; compareDiff: FileDiff; inspect: InspectData; inspectDiff: string; worktreeInfo: WorktreeInfo[]; operationPlan: OperationPlan; operationApply: void; hunks: {header: string; hunks: string[]}; branchRename: void; branchCreate: void; branchDelete: void; tagRemotes: TagRemote[]; tagCreate: void; tagDelete: void; tagPush: void; commit: CommitData; diff: FileDiff; abort: void; identity: GitIdentity; configSet: GitIdentity; configInherit: GitIdentity}
 export type Kind = keyof Payloads;
 export type Request = {[K in Kind]: {kind: K; payload: Payloads[K]}}[Kind];
 export type WorkerEvent =
@@ -58,7 +59,7 @@ export function affected(request: Request): string[] {
   switch (request.kind) {
     case 'branchTransferPlan': case 'branchTransferApply': return [request.payload.root];
     case 'merge': return request.payload.plans.map(p => p.path);
-    case 'customRead': case 'status': case 'graph': case 'compare': case 'compareDiff': case 'inspect': case 'inspectDiff': case 'worktreeInfo': case 'operationPlan': case 'operationApply': case 'hunks': case 'branchRename': case 'branchCreate': case 'branchDelete': case 'tagRemotes': case 'tagCreate': case 'tagDelete': case 'tagPush': case 'commit': case 'diff': case 'abort': case 'configInherit': return [request.payload.root];
+    case 'customRead': case 'status': case 'clean': case 'graph': case 'compare': case 'compareDiff': case 'inspect': case 'inspectDiff': case 'worktreeInfo': case 'operationPlan': case 'operationApply': case 'hunks': case 'branchRename': case 'branchCreate': case 'branchDelete': case 'tagRemotes': case 'tagCreate': case 'tagDelete': case 'tagPush': case 'commit': case 'diff': case 'abort': case 'configInherit': return [request.payload.root];
     case 'identity': return request.payload.root ? [request.payload.root] : [];
     case 'configSet': return request.payload.scope === 'global' ? request.payload.roots : request.payload.root ? [request.payload.root] : [];
     default: return request.payload.roots;

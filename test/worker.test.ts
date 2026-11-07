@@ -176,3 +176,21 @@ test('prepare leaves branches first seen during sync unselected unless auto-sele
   assert.deepEqual((await request(noImport, {autoSelectNewBranches: true, importRemoteBranches: false}))[0]?.sources.map(s => s.name), ['feature/old']);
   assert.equal(await git(noImport, ['branch', '--list', 'feature/new']), '');
 });
+
+test('status change epochs advance for repository writes but not for reads or Git identity edits', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'kapygit-epoch-'));
+  t.after(() => rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}));
+  await git(root, ['init', '--initial-branch=dev']);
+  await git(root, ['-c', 'user.name=Test', '-c', 'user.email=test@example.test', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-m', 'Base']);
+  const pool = new WorkerPool({size: 1});
+  t.after(() => pool.close());
+  await pool.submit('status', {root}).promise;
+  await pool.submit('clean', {root}).promise;
+  assert.equal(pool.changeEpoch(root), 0);
+  await pool.submit('configSet', {root, scope: 'local', key: 'user.name', value: 'Epoch Test', roots: [root]}).promise;
+  assert.equal(pool.changeEpoch(root), 0);
+  await pool.submit('branchCreate', {root, name: 'feature/epoch', sha: await git(root, ['rev-parse', 'HEAD'])}).promise;
+  assert.equal(pool.changeEpoch(root), 1);
+  await writeFile(path.join(root, 'dirty.txt'), 'dirty\n');
+  await assert.rejects(pool.submit('clean', {root}).promise, /working tree/);
+});

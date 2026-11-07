@@ -42,7 +42,9 @@ test('opening a protected and dirty repo resolves its real root without changing
   await assert.rejects(openFolder(root, async () => { launched = true; }));
   await assert.rejects(openFolder(path.join(root, 'missing'), async () => { launched = true; }));
   assert(!launched);
-  await assert.rejects(openFolder(repo, async () => { throw Object.assign(new Error('missing opener'), {code: 'ENOENT'}); }), /Không tìm thấy trình mở thư mục/);
+  // Linux terminals without a desktop open a shell instead, so the expected wording follows the opener.
+  const missing = folderOpener(await realpath(repo)).interactive ? /Không tìm thấy shell/ : /Không tìm thấy trình mở thư mục/;
+  await assert.rejects(openFolder(repo, async () => { throw Object.assign(new Error('missing opener'), {code: 'ENOENT'}); }), missing);
 });
 
 test('Linux CLI and SSH use an interactive shell in the repo, with explicit desktop/shell overrides', () => {

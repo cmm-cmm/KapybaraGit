@@ -8,7 +8,7 @@ import {tmpdir} from 'node:os';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {git} from '../src/git.ts';
 
-interface Frame {type: string; busy: boolean; view: string; page: string; prompt?: string; confirm?: boolean; lines: string[]; dialog?: {kind: string; x: number; y: number; width: number; height: number; focus: number}; selection: {repo: number; branch: number; pane: number; worker?: number; workerJob?: string; graphBranch?: number; graphFocus?: number; horizontal?: number; commitFocus?: number; commitFile?: number; log: number; settings?: number; identity?: number; scope?: string; inspectFocus?: number; inspectOffset?: number; menu?: number}}
+interface Frame {type: string; busy: boolean; statusReads?: number; view: string; page: string; prompt?: string; confirm?: boolean; lines: string[]; dialog?: {kind: string; x: number; y: number; width: number; height: number; focus: number}; selection: {repo: number; branch: number; pane: number; worker?: number; workerJob?: string; graphBranch?: number; graphFocus?: number; horizontal?: number; commitFocus?: number; commitFile?: number; log: number; settings?: number; identity?: number; scope?: string; inspectFocus?: number; inspectOffset?: number; menu?: number}}
 function click(frame: Frame, text: string): string {
   const row = frame.lines.findIndex(line => line.includes(text));
   assert(row >= 0, `Missing button ${text}`);
@@ -143,7 +143,10 @@ test('switching to Logs while a Graph read is running drops stale navigation and
   assert(logs.lines.length <= 25);
   const graph = await app.send('2', frame => frame.view === 'graph');
   assert(graph.lines.length <= 25);
-  assert(graph.lines.some(line => line.includes('ACTIVITY')));
+  // Detail pages give the activity rows to the graph; the status line carries the newest entry.
+  assert(!graph.lines.some(line => line.includes('ACTIVITY')));
+  assert(graph.lines.some(line => line.includes('Sẵn sàng') && line.includes('│')));
+  assert(!graph.lines.some(line => /\b1\s+workspace\b/.test(line)));
   const worker = await app.send('4', frame => frame.view === 'workers');
   assert(worker.lines.length <= 25);
   app.quit(); assert.equal(await app.exit, 0);
@@ -833,5 +836,49 @@ if (isMainThread) {
   await app.send('b', frame => frame.prompt === 'branch-name');
   await app.send('\x1b[<2;6;6M', frame => frame.view === 'graph' && !frame.prompt);
   await app.send('1', frame => frame.view === 'workspace');
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
+test('read-only screens reuse Workspace status and r reads every repository exactly once', async t => {
+  const app = await driver(t, 110, 36, {}, undefined, 2);
+  const start = app.frames.at(-1)!.statusReads!;
+  await app.send('2', frame => frame.view === 'graph');
+  await app.send('\t\r', frame => frame.view === 'commit');
+  await app.send('\x1b[27u\x1b[27u', frame => frame.view === 'graph');
+  const back = await app.send('1', frame => frame.view === 'workspace');
+  // Only the repo shown in the Branch bar is read again; the other repo keeps its snapshot.
+  assert.equal(back.statusReads! - start, 1);
+  const refreshed = await app.send('r', frame => frame.view === 'workspace');
+  assert.equal(refreshed.statusReads! - back.statusReads!, 2);
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
+test('Workspace keeps its activity feed and footer position while focus moves between panes', async t => {
+  const app = await driver(t, 110, 36);
+  const list = app.frames.at(-1)!, statusRow = (frame: Frame) => frame.lines.findIndex(line => line.includes('Sẵn sàng'));
+  assert(list.lines.some(line => line.includes('ACTIVITY')));
+  assert(!list.lines.some(line => /\b1\s+workspace\b/.test(line)));
+  const branches = await app.send('\x1b[C', frame => frame.selection.pane === 1);
+  assert.equal(statusRow(branches), statusRow(list));
+  assert(branches.lines.some(line => line.includes('Esc') && line.includes('danh sách repo')));
+  const overview = await app.send('\t', frame => frame.selection.pane === 0);
+  assert.equal(statusRow(overview), statusRow(list));
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
+test('Merge all checks every repo before syncing any, then prepares the clean batch in parallel', async t => {
+  const app = await driver(t, 110, 36, {}, undefined, 2), [first, second] = app.roots as [string, string];
+  await git(first, ['branch', 'topic/remote-new']);
+  const blocked = await app.send('B', frame => frame.view === 'dialog' && frame.lines.some(line => line.includes('Chưa sync repo nào')));
+  assert(blocked.lines.some(line => line.includes('repo with spaces')));
+  await assert.rejects(git(second, ['rev-parse', '--verify', 'refs/remotes/origin/topic/remote-new']));
+  await app.send('\x1b[27u', frame => frame.view === 'workspace');
+  await git(first, ['checkout', '--', 'a.txt']);
+  const preview = await app.send('B', frame => !!frame.confirm && frame.lines.some(line => line.includes('topic/second')));
+  assert(preview.lines.some(line => line.includes('MERGE')));
+  assert.match(await git(second, ['rev-parse', '--verify', 'refs/remotes/origin/topic/remote-new']), /^[a-f0-9]{40}/);
+  const head = await git(second, ['rev-parse', 'HEAD']);
+  await app.send('\x1b[27u', frame => frame.view === 'workspace' && !frame.confirm);
+  assert.equal(await git(second, ['rev-parse', 'HEAD']), head);
   app.quit(); assert.equal(await app.exit, 0);
 });

@@ -23,7 +23,7 @@
     "logs": "node bin/kapygit.js --logs",
     "settings": "node bin/kapygit.js --settings",
     "dev": "node --watch src/cli.ts",
-    "test": "node --test --test-isolation=none test/*.test.ts",
+    "test": "node scripts/test.ts",
     "typecheck": "tsc --noEmit",
     "generate": "node scripts/generate.ts",
     "benchmark": "node scripts/benchmark.ts",

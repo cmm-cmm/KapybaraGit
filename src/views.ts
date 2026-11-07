@@ -46,8 +46,8 @@ export function flowButtons(items: {key: string; label: string}[], size: number,
 export function footerActions(inModal: boolean, graph = false, focus?: number): {key: string; label: string}[] {
   return [
     ...(graph ? focus === undefined ? contextActions('graph').filter(action => ['branch.create', 'branch.delete', 'tag.create', 'tag.delete', 'tag.push', 'tag.info'].includes(action.id)).map(action => ({key: action.key, label: action.label})) : actionButtons('graph', focus) : []),
-    ...(inModal ? [{key: '1', label: 'workspace'}, {key: '2', label: 'Branch'}, {key: '3', label: 'Logs'}, {key: '4', label: 'Workers'}, {key: '5', label: 'Settings'}, {key: 'Esc', label: 'quay lại'}]
-      : actionButtons('workspace')),
+    // Pages 1–5 are clickable tabs in the header; repeating them here only cost a footer row.
+    ...(inModal ? [{key: 'Esc', label: 'quay lại'}] : actionButtons('workspace')),
     {key: 'Ctrl+P', label: 'lệnh'}, {key: 'Tab', label: 'cột'}, {key: 'Space', label: 'chọn'}, {key: '?', label: 'help'}, {key: 'q', label: 'thoát'},
   ];
 }
@@ -101,8 +101,12 @@ export function header(size: number, compact: boolean, state: {page: Page; repos
     tabX += width(label) + 2;
     return state.page === page ? surface(label, 24) : ` ${c.dim(key)} ${c.muted(text)} `;
   }).join('  ');
-  if (compact) return [line, nav,
-    `${c.cyan(`${state.repos} repos`)}  ${c.green(`${state.online} online`)}  ${c.muted(`${state.checked} chọn`)}  ${c.violet(`${state.workers} workers`)}  ${c.yellow(`${state.active} chạy / ${state.queued} chờ`)}`, ''];
+  if (compact) {
+    // Stats share the tab row when it fits, so compact pages spend two rows on chrome instead of four.
+    const dot = c.dim(' · ');
+    const stats = `${c.cyan(`${state.repos} repo`)}${dot}${c.green(`${state.online} online`)}${dot}${c.muted(`${state.checked} chọn`)}${dot}${(state.active || state.queued ? c.yellow : c.muted)(`${state.active} chạy/${state.queued} chờ`)}`;
+    return width(nav) + 2 + width(stats) <= size ? [line, nav + ' '.repeat(size - width(nav) - width(stats)) + stats] : [line, nav, stats];
+  }
   const widths = Array.from({length: 4}, (_, i) => Math.floor((size - 3) / 4) + (i < (size - 3) % 4 ? 1 : 0));
   const cards = [
     panel('WORKSPACE', [c.bold(c.cyan(`${String(state.repos).padStart(2, '0')} repositories`)), c.muted(`${state.checked} đã chọn · ${state.clean} sạch`)], widths[0]!, 5),
