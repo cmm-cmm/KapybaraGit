@@ -2,6 +2,9 @@
 //! Files are written whole (temp file + rename, owner-only) and every save applies its change
 //! to the newest file, so several sessions sharing one configuration keep each other's edits.
 
+pub mod cache;
+pub mod profiles;
+
 use crate::actions::{self, validate_bindings};
 use crate::error::{Error, Result};
 use crate::git::connection::Connection;
@@ -319,11 +322,16 @@ pub fn load_config(file: &Path) -> Result<Config> {
 
 /// Writes the whole file through a temporary file and a rename, readable by the owner only.
 pub fn save_config(config: &Config, file: &Path) -> Result<()> {
+    let text = serde_json::to_string_pretty(config).map_err(|error| Error::Io(error.to_string()))? + "\n";
+    write_private(file, &text)
+}
+
+/// Replaces `file` atomically (temporary file + rename); the owner alone can read it.
+pub fn write_private(file: &Path, text: &str) -> Result<()> {
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir)?;
     }
     let temp = file.with_file_name(format!("{}.{}.tmp", file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), std::process::id()));
-    let text = serde_json::to_string_pretty(config).map_err(|error| Error::Io(error.to_string()))? + "\n";
     {
         use std::io::Write;
         let mut options = std::fs::OpenOptions::new();

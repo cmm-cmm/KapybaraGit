@@ -2,6 +2,7 @@
 //! Each constructor returns a [`Task`]; results arrive as [`PoolEvent::Finished`] and are
 //! read back with [`downcast`].
 
+pub mod editing;
 pub mod pool;
 
 pub use pool::{Job, JobContext, JobResult, JobStatus, Output, PoolEvent, Task, WorkerPool, WorkerState, WorkerStatus};
