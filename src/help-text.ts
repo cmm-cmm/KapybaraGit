@@ -12,11 +12,11 @@ Node >=22.18 + Git >=2.38.2 required. Runtime has no third-party dependencies.
   Enter  Repository overview   o  Repo action menu / a  Add repo / s  Scan directory
   1–5    Workspace / Branch / Logs / Workers / Settings    Ctrl+P  Command menu
   /      Live repo search      n / N  Next / previous repo needing attention
-  V      Filter repos: all / attention / changes / errors
+  V      Filter repos: all / attention / changes / errors / each group
   m  Merge current repo         b  Merge checked repos / B  Merge all repos
   f  Fetch + sync / F Fetch all  c  Check Git connection / C  Check all
   p / P  Workspace pull / push selected branch (preview required)
-  i  Repo information           e  Edit name and notes / E  Rename (also in Branch)
+  i  Repo information           e  Edit name, notes, group / E  Rename (also in Branch)
   g  Branch                     w  Session workers and job queue
   C  Commit / Stage HEAD in either Branch pane
   O  Open repository folder
@@ -49,11 +49,11 @@ Cần Node >=22.18 + Git >=2.38.2. Runtime không có dependency bên thứ ba.
   Enter  Repo overview          o  Menu repo / a  Thêm repo / s  Quét thư mục
   1–5    Workspace / Branch / Logs / Workers / Settings    Ctrl+P  Tìm lệnh
   /      Tìm repo trực tiếp     n / N  Repo cần chú ý kế tiếp / trước đó
-  V      Lọc repo: tất cả / cần chú ý / có thay đổi / lỗi
+  V      Lọc repo: tất cả / cần chú ý / có thay đổi / lỗi / từng nhóm
   m  Merge repo hiện tại        b  Merge các repo đã tích / B  Merge tất cả
   f  Fetch + sync / F Fetch all  c  Kiểm tra kết nối / C  Kiểm tra tất cả
   p / P  Pull / push branch đang chọn ở Workspace (cần preview)
-  i  Thông tin repo             e  Sửa tên và ghi chú / E  Đổi tên (cả ở Branch)
+  i  Thông tin repo             e  Sửa tên, ghi chú, nhóm / E  Đổi tên (cả ở Branch)
   g  Branch                     w  Worker và hàng đợi trong phiên
   C  Commit / Stage HEAD ở cả hai cột Branch
   O  Mở thư mục repo

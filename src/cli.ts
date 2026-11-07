@@ -15,7 +15,7 @@ import {activity, ago, branchLabel, branchRow, flowButtons, footerActions, heade
 import {appVersion} from './version.ts';
 import {helpText} from './help-text.ts';
 import {parseArguments} from './cli-args.ts';
-import {displayName, matchesFilter, needsAttention as attention, repoFilterLabel as filterLabel, repoFilters} from './repo-state.ts';
+import {displayName, filterCycle, groupName, matchesFilter, needsAttention as attention, repoFilterLabel as filterLabel} from './repo-state.ts';
 import type {RepoFilter, RepoSignals} from './repo-state.ts';
 import {startRepository} from './startup.ts';
 import {mergePreview} from './merge-preview.ts';
@@ -95,7 +95,7 @@ delete process.env.KAPYGIT_START_DIR;
 
 type MenuItem = {label: string; key?: string; action?: () => void | Promise<void>};
 type Modal = {title: string; lines: string[]; offset: number; cursor?: number; jobId?: string; action?: () => Promise<void>; confirm?: boolean; kind?: 'logs' | 'workers' | 'graph' | 'commit' | 'settings' | 'menu' | 'inspect'; browser?: InspectBrowser; menu?: MenuItem[]; parent?: Modal; query?: string; repoPicker?: boolean; commandContext?: ActionContext; backToLogs?: boolean; primary?: string; danger?: boolean; done?: string; backToGraph?: boolean; backToCommit?: boolean; backToSettings?: boolean};
-type Prompt = {kind: 'add' | 'scan' | 'target' | 'repo-target' | 'worker-count' | 'protected-branches' | 'name' | 'notes' | 'repo-name' | 'search' | 'graph-search' | 'diff-search' | 'identity' | 'tag-name' | 'tag-message' | 'branch-name' | 'branch-rename' | 'history-path' | 'inspect-search' | 'repo-search' | 'tool-value'; label: string; value: string; cursor?: number; error?: string; root?: string; sha?: string; draftName?: string; scope?: IdentityScope; identityKey?: IdentityKey; origin?: number; accept?: (value: string) => void | Promise<void>};
+type Prompt = {kind: 'add' | 'scan' | 'target' | 'repo-target' | 'worker-count' | 'protected-branches' | 'name' | 'notes' | 'group' | 'repo-name' | 'search' | 'graph-search' | 'diff-search' | 'identity' | 'tag-name' | 'tag-message' | 'branch-name' | 'branch-rename' | 'history-path' | 'inspect-search' | 'repo-search' | 'tool-value'; label: string; value: string; cursor?: number; error?: string; root?: string; sha?: string; draftName?: string; scope?: IdentityScope; identityKey?: IdentityKey; origin?: number; accept?: (value: string) => void | Promise<void>};
 let config: Config;
 let savedStamp: ConfigStamp | undefined = await configStamp(file);
 try { config = await loadConfig(file); }
@@ -241,9 +241,9 @@ function logDetails(entry: LogEntry) {
 /** Repos whose name, path or notes match, ignoring case and Vietnamese diacritics. */
 function repoMatches(query: string): number[] {
   const matches = queryMatcher(query);
-  return config.repos.flatMap((root, index) => matches(`${label(root)} ${root} ${repoInfo(config, root).notes}`) ? [index] : []);
+  return config.repos.flatMap((root, index) => matches(`${label(root)} ${root} ${repoInfo(config, root).notes} ${repoInfo(config, root).group || ''}`) ? [index] : []);
 }
-const signals = (root: string): RepoSignals => ({snapshot: snapshots.get(root), failed: errors.has(root), offline: connection(root).text === 'offline'});
+const signals = (root: string): RepoSignals => ({snapshot: snapshots.get(root), failed: errors.has(root), offline: connection(root).text === 'offline', group: config.metadata?.[root]?.group});
 const repoFilterLabel = (filter = repoFilter) => filterLabel(filter);
 const repoVisible = (root: string, filter = repoFilter) => matchesFilter(filter, signals(root));
 function visibleRepos(): number[] {
@@ -264,7 +264,8 @@ function setRepoFilter(next: RepoFilter) {
   void persist(current => (current.repoFilter || 'all') === next ? current : {...current, repoFilter: next}).catch(error => log(String(error), {level: 'error', action: 'storage'}));
 }
 function cycleRepoFilter() {
-  setRepoFilter(repoFilters[(repoFilters.indexOf(repoFilter) + 1) % repoFilters.length]!);
+  const cycle = filterCycle(config.repos.map(root => config.metadata?.[root]?.group));
+  setRepoFilter(cycle[(cycle.indexOf(repoFilter) + 1) % cycle.length]!);
   const shown = visibleRepos();
   if (shown.length && !shown.includes(repoCursor)) { repoCursor = shown[0]!; branchCursor = 0; }
   notify(t`Bộ lọc repo: ${repoFilterLabel()} · ${shown.length}/${config.repos.length} repo`);
@@ -314,7 +315,7 @@ function details(root: string) {
   const info = repoInfo(config, root), s = snapshots.get(root);
   const branch = s?.branches.find(b => b.current);
   message(`REPO · ${label(root)}`, [
-    t`Tên: ${info.name}`, t`Đường dẫn: ${root}`, t`Ghi chú: ${info.notes || t('Chưa có')}`, '',
+    t`Tên: ${info.name}`, t`Đường dẫn: ${root}`, t`Nhóm: ${info.group || t('Chưa có')}`, t`Ghi chú: ${info.notes || t('Chưa có')}`, '',
     t`Nhánh hiện tại: ${s?.branch || t('Không đọc được')}`, t`Nhánh đích: ${targetFor(root)}`,
     t`Upstream: ${branch?.upstream || t('Chưa có')} · ahead ${branch?.ahead ?? 0} / behind ${branch?.behind ?? 0}`,
     t`Working tree: ${s?.operation || (s ? s.dirty ? t`${s.dirty} thay đổi` : t('sạch') : errors.get(root))}`,
@@ -356,7 +357,7 @@ async function switchGraphRepo(root: string) {
 }
 function repoPickerItems(query: string, parent: Modal): MenuItem[] {
   const matches = queryMatcher(query);
-  return config.repos.filter(root => matches(`${label(root)} ${root} ${repoInfo(config, root).notes}`)).map(root => ({
+  return config.repos.filter(root => matches(`${label(root)} ${root} ${repoInfo(config, root).notes} ${repoInfo(config, root).group || ''}`)).map(root => ({
     label: `${root === graphBrowser?.data.root ? '●' : '○'} ${label(root)} · ${root}`,
     action: async () => { modal = parent; await switchGraphRepo(root); },
   }));
@@ -1008,7 +1009,7 @@ function dialogModel(): DialogModel {
   const root = prompt?.root || modal?.browser?.data.root || current();
   const subtitle = root ? label(root) : 'Kapybara Git';
   if (prompt) {
-    const titles: Partial<Record<Prompt['kind'], string>> = {'branch-name': t('Thêm branch mới'), 'branch-rename': t('Đổi tên branch'), 'tag-name': t('Tạo tag · Tên tag'), 'tag-message': t('Tạo tag · Chú thích'), add: t('Thêm repository'), scan: t('Quét thư mục repository'), target: t('Nhánh merge mặc định'), 'repo-target': t('Nhánh merge của repo'), identity: t('Danh tính Git'), 'worker-count': t('Số lượng worker'), name: t('Tên hiển thị repository'), notes: t('Ghi chú repository'), 'protected-branches': t('Nhánh được bảo vệ')};
+    const titles: Partial<Record<Prompt['kind'], string>> = {'branch-name': t('Thêm branch mới'), 'branch-rename': t('Đổi tên branch'), 'tag-name': t('Tạo tag · Tên tag'), 'tag-message': t('Tạo tag · Chú thích'), add: t('Thêm repository'), scan: t('Quét thư mục repository'), target: t('Nhánh merge mặc định'), 'repo-target': t('Nhánh merge của repo'), identity: t('Danh tính Git'), 'worker-count': t('Số lượng worker'), name: t('Tên hiển thị repository'), notes: t('Ghi chú repository'), group: t('Nhóm repository'), 'protected-branches': t('Nhánh được bảo vệ')};
     return {kind: 'input', title: titles[prompt.kind] || prompt.label.replace(/:$/, ''), subtitle, field: prompt.label, value: prompt.value, cursor: prompt.cursor, error: prompt.error, focus: dialogFocus,
       lines: prompt.kind === 'repo-search' ? [prompt.value.trim() ? t`${repoMatches(prompt.value).length} repo khớp · ↑↓ chuyển kết quả` : t('Gõ tên, đường dẫn hoặc ghi chú; không phân biệt dấu.'), t('Enter giữ vị trí · Esc quay về repo ban đầu')] : prompt.sha ? [t`Commit gốc: ${prompt.sha.slice(0, 12)}`, prompt.kind === 'branch-name' ? t('Ví dụ: feature/login · Tạo local, giữ nguyên nhánh đang mở.') : prompt.draftName ? t`Tên: ${prompt.draftName}` : ''] : [prompt.kind === 'add' ? t('Nhập đường dẫn repository Git, ví dụ D:\\projects\\api.') : t('Ctrl+U xóa ô nhập · ←→ di chuyển con trỏ')]};
   }
@@ -1168,7 +1169,7 @@ function renderNow() {
       if (showDetails || pane === 2) {
         const root = current(), info = root ? repoInfo(config, root) : undefined;
         const link = info ? connection(root!, runningChecks) : undefined;
-        const infoLines = info ? [align(c.bold(label(root!)), link!.color('● ' + link!.text), rightSize - 4), c.dim(shortPath(root!, rightSize - 4)), safe(info.notes || t('e: thêm tên và ghi chú cho repo')),
+        const infoLines = info ? [align(c.bold(label(root!)), link!.color('● ' + link!.text), rightSize - 4), c.dim(shortPath(root!, rightSize - 4)), safe([info.group && t`nhóm ${info.group}`, info.notes].filter(Boolean).join(' · ') || t('e: thêm tên, ghi chú và nhóm cho repo')),
           `${c.muted('Sync')} ${ago(info.lastSyncAt)}   ${c.muted('Merge')} ${ago(info.lastMergeAt)}`] : [t('Thêm repo để bắt đầu'), t('Danh sách và log được tự động lưu.'), '', t('a thêm repo · s quét thư mục')];
         const overview = panel('REPO OVERVIEW', infoLines, rightSize, showDetails ? 7 : contentHeight, pane === 2);
         right = showDetails ? stackPanels([overview, right], pane !== 0) : overview;
@@ -1670,6 +1671,16 @@ async function promptKeys(str: string | undefined, key: Key) {
           prompt = {kind: 'notes', label: t('Ghi chú:'), value: repoInfo(config, p.root!).notes, root: p.root, draftName: displayName(p.root!, p.value)};
           render(); return;
         }
+        if (p.kind === 'notes') {
+          // Name and notes are saved here; the group step that follows can be left as it is.
+          const root = p.root!, name = p.draftName!, notes = p.value.trim().slice(0, 1000);
+          await run(t('Lưu cấu hình…'), async () => {
+            await persist(current => updateRepoInfo(current, root, {name, notes}));
+            log(t('Đã lưu tên hiển thị và ghi chú'), {repo: root, action: 'repo.edit', level: 'success'});
+          }, undefined, false);
+          if (config.repos.includes(root)) prompt = {kind: 'group', label: t('Nhóm (trống = không nhóm; V lọc theo nhóm):'), value: repoInfo(config, root).group || '', root};
+          render(); return;
+        }
         if (p.kind === 'search') {
           logBrowser.search(p.value.trim()); modal = screen('logs'); render(); return;
         }
@@ -1726,9 +1737,11 @@ async function promptKeys(str: string | undefined, key: Key) {
               settingsBrowser.notice = t('Đã lưu nhánh merge đích.');
             }
           }
-          if (p.kind === 'notes') {
-            await persist(current => updateRepoInfo(current, p.root!, {name: p.draftName!, notes: p.value.trim().slice(0, 1000)}));
-            log(t('Đã lưu tên hiển thị và ghi chú'), {repo: p.root, action: 'repo.edit', level: 'success'});
+          if (p.kind === 'group') {
+            const group = groupName(p.value);
+            await persist(current => updateRepoInfo(current, p.root!, {group}));
+            if (!group && repoFilter.startsWith('group:') && !config.repos.some(root => config.metadata?.[root]?.group === repoFilter.slice(6))) setRepoFilter('all');
+            log(group ? t`Đã đặt nhóm ${group}` : t('Đã bỏ nhóm của repo'), {repo: p.root, action: 'repo.group', level: 'success'});
           }
         }, modal?.kind === 'settings' ? 'settings' : undefined, p.kind === 'add' || p.kind === 'scan');
       } catch (error) {

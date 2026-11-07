@@ -4,7 +4,8 @@ import {mkdir, mkdtemp, rm} from 'node:fs/promises';
 import path from 'node:path';
 import {tmpdir} from 'node:os';
 import {parseArguments} from '../src/cli-args.ts';
-import {displayName, matchesFilter, needsAttention, repoFilterLabel, repoFilters} from '../src/repo-state.ts';
+import {displayName, filterCycle, groupName, matchesFilter, needsAttention, repoFilterLabel, repoFilters} from '../src/repo-state.ts';
+import {parseConfig} from '../src/store.ts';
 import {mergePreview} from '../src/merge-preview.ts';
 import {startRepository} from '../src/startup.ts';
 import {git, repository} from '../src/git.ts';
@@ -33,6 +34,18 @@ test('repo signals decide attention and each filter; display names are one trimm
   assert.equal(displayName('/x/api', '  Kho\napi\t '), 'Kho api');
   assert.equal(displayName('/x/api', '   '), 'api');
   assert.equal(displayName('/x/api', 'a'.repeat(200)).length, 120);
+});
+
+test('groups add one V filter each in name order and are validated in the configuration', () => {
+  assert.deepEqual(filterCycle(['web', undefined, 'api', 'web']), [...repoFilters, 'group:api', 'group:web']);
+  assert.equal(matchesFilter('group:api', {failed: false, offline: false, group: 'api'}), true);
+  assert.equal(matchesFilter('group:api', {failed: false, offline: false}), false);
+  assert.match(repoFilterLabel('group:api'), /api/);
+  assert.equal(groupName('  back\nend '), 'back end'); assert.equal(groupName('   '), undefined); assert.equal(groupName('x'.repeat(60))!.length, 40);
+  const config = parseConfig({version: 1, repos: ['/a'], target: 'dev', repoFilter: 'group:api', metadata: {'/a': {name: 'a', notes: '', addedAt: new Date(0).toISOString(), group: 'api'}}});
+  assert.equal(config.metadata!['/a']!.group, 'api'); assert.equal(config.repoFilter, 'group:api');
+  assert.throws(() => parseConfig({version: 1, repos: ['/a'], target: 'dev', metadata: {'/a': {name: 'a', notes: '', addedAt: new Date(0).toISOString(), group: 'a\nb'}}}), /Nhóm/);
+  assert.throws(() => parseConfig({version: 1, repos: [], target: 'dev', repoFilter: 'group:'}), /Bộ lọc/);
 });
 
 test('merge preview lists each plan, says whether repos return to their branch and names skipped repos', () => {

@@ -404,6 +404,24 @@ test('Merge all skips a repo added by starting in its folder until it is checked
   app.quit(); assert.equal(await app.exit, 0);
 });
 
+test('e sets a group after the name and notes, and V then filters the list to that group', async t => {
+  const app = await driver(t, 110, 36, {}, undefined, 2);
+  await app.send('e', frame => frame.prompt !== undefined && frame.lines.some(line => line.includes('Tên hiển thị')));
+  await app.send('\r', frame => frame.lines.some(line => line.includes('Ghi chú')));
+  await app.send('\r', frame => frame.lines.some(line => line.includes('Nhóm (trống')));
+  await app.send('backend\r', frame => frame.view === 'workspace' && !frame.prompt && frame.lines.some(line => line.includes('nhóm backend')));
+  let saved = JSON.parse(await readFile(app.config, 'utf8'));
+  assert.equal(saved.metadata[saved.repos[0]].group, 'backend');
+  // all → attention → changes → errors → group backend
+  let frame = await app.send('V', item => item.lines.some(line => line.includes('cần chú ý')));
+  for (const filter of ['có thay đổi', 'lỗi / offline', 'nhóm backend']) frame = await app.send('V', item => item.lines.some(line => line.includes(`REPOSITORIES · ${filter}`)));
+  assert(frame.lines.some(line => line.includes('nhóm backend 1/2')));
+  for (let tries = 0; saved.repoFilter !== 'group:backend' && tries < 100; tries++) { await new Promise(resolve => setTimeout(resolve, 50)); saved = JSON.parse(await readFile(app.config, 'utf8')); }
+  assert.equal(saved.repoFilter, 'group:backend');
+  await app.send('V', item => item.lines.some(line => line.includes('REPOSITORIES') && !line.includes('REPOSITORIES ·')));
+  app.quit(); assert.equal(await app.exit, 0);
+});
+
 test('E renames the display name from Workspace and Branch and an empty name restores the folder name', async t => {
   const app = await driver(t);
   const prompt = await app.send('E', frame => frame.prompt !== undefined && frame.lines.some(line => line.includes('Tên hiển thị (trống = repo with spaces)')));

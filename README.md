@@ -72,7 +72,7 @@ Khi sửa văn bản giao diện: bọc chuỗi bằng `t('…')` hoặc `` t`�
 | `,` | Mở Settings |
 | `/` | Tìm repo trực tiếp: con trỏ nhảy theo từng ký tự (không phân biệt dấu, tìm cả đường dẫn/ghi chú), ↑↓ chuyển kết quả, Enter giữ, Esc quay về repo ban đầu |
 | `n`, `N` | Nhảy tới repo cần chú ý kế tiếp / trước đó: có thay đổi, ahead/behind, đang merge/rebase, lỗi đọc hoặc remote offline |
-| `V` | Lọc danh sách repo: tất cả → cần chú ý → có thay đổi → lỗi/offline; điều hướng chỉ đi trong danh sách đã lọc; bộ lọc được nhớ cho lần mở sau |
+| `V` | Lọc danh sách repo: tất cả → cần chú ý → có thay đổi → lỗi/offline → từng **nhóm** (theo tên); điều hướng chỉ đi trong danh sách đã lọc; bộ lọc được nhớ cho lần mở sau |
 | `Ctrl+P` (lần sau) | Tối đa 5 lệnh vừa chạy hiện đầu danh sách với dấu `↺` |
 | `Ctrl+P` + gõ tên repo | Dòng `repo` ở cuối danh sách nhảy tới repo đó (Workspace) hoặc chuyển Branch sang repo đó |
 | `Ctrl+P` | Tìm lệnh theo ngữ cảnh; gõ tên, dùng ↑↓ và Enter; hiển thị lý do thao tác bị chặn |
@@ -92,7 +92,7 @@ Khi sửa văn bản giao diện: bọc chuỗi bằng `t('…')` hoặc `` t`�
 | `B` | Tự sync và preview merge **toàn bộ danh sách**, bao gồm repo không được tích — trừ repo được thêm tự động khi mở trong thư mục Git, cho tới khi bạn tích nó một lần (preview ghi rõ repo bị bỏ qua) |
 | `c`, `C` | Kiểm tra kết nối remote của repo hiện tại / toàn bộ danh sách |
 | `i` | Chi tiết repo, trạng thái Git, upstream, kết nối và mốc thời gian |
-| `e` | Sửa tên hiển thị và ghi chú; `Ctrl+U` xóa ô nhập |
+| `e` | Sửa tên hiển thị, ghi chú và **nhóm** (bước thứ ba; trống = không nhóm); `Ctrl+U` xóa ô nhập |
 | `E` (Shift+E) | Chỉ đổi tên hiển thị của repo (tối đa 120 ký tự; để trống = tên thư mục). Dùng được trong Workspace, Branch, menu `o` và Ctrl+P; không đổi tên thư mục hay remote |
 | `g` | Git graph với danh sách branch local/remote; chọn commit để xem file và diff |
 | `O` (Shift+O) | Mở thư mục repo đang chọn bằng trình quản lý tệp của hệ điều hành; dùng được trong Workspace và Branch |

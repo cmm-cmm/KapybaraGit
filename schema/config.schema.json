@@ -127,11 +127,19 @@
       "maxItems": 5
     },
     "repoFilter": {
-      "enum": [
-        "all",
-        "attention",
-        "changes",
-        "errors"
+      "anyOf": [
+        {
+          "enum": [
+            "all",
+            "attention",
+            "changes",
+            "errors"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^group:.{1,40}$"
+        }
       ],
       "default": "all"
     },
@@ -732,6 +740,11 @@
           "addedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "group": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
           },
           "mergeAll": {
             "const": false
