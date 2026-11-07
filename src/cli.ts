@@ -5,8 +5,7 @@ import {PassThrough} from 'node:stream';
 import path from 'node:path';
 import {homedir} from 'node:os';
 import {writeSync} from 'node:fs';
-import {fileURLToPath} from 'node:url';
-import {assertMergeTarget, git, isProtectedBranch, protectedBranchNames, repository, samePath, status} from './git.ts';
+import {assertMergeTarget, git, isProtectedBranch, protectedBranchNames, repository} from './git.ts';
 import type {RepoStatus} from './git.ts';
 import {configFile, configStamp, loadConfig, recentLimit, mergeTarget, parseConfig, repoInfo, scanRepos, updateConfigFile, updateRepoInfo, updateRepoInfos, updateWorkspaceContext} from './store.ts';
 import type {ConfigStamp, RepoInfo} from './store.ts';
@@ -15,6 +14,12 @@ import {align, canvas, color as c, fit, formatTime, keycap, locale, shortPath, L
 import {activity, ago, branchLabel, branchRow, flowButtons, footerActions, header, repositoryRows, workerView} from './views.ts';
 import {appVersion} from './version.ts';
 import {helpText} from './help-text.ts';
+import {parseArguments} from './cli-args.ts';
+import {displayName, matchesFilter, needsAttention as attention, repoFilterLabel as filterLabel, repoFilters} from './repo-state.ts';
+import type {RepoFilter, RepoSignals} from './repo-state.ts';
+import {startRepository} from './startup.ts';
+import {mergePreview} from './merge-preview.ts';
+import type {CliArguments} from './cli-args.ts';
 import {MouseMap, TerminalInput, mouseOn, mouseOff, pasteOn, pasteOff} from './mouse.ts';
 import type {MouseEvent} from './mouse.ts';
 import {RenderQueue, TerminalFrame} from './terminal-render.ts';
@@ -46,7 +51,7 @@ import {text as uiText} from './ui-text.ts';
 import {DialogCache, renderDialog} from './dialog-view.ts';
 import type {DialogModel} from './dialog-view.ts';
 import {queryMatcher} from './search.ts';
-import {language, languageNames, onLanguageChange, parseLanguage, setLanguage, startupLanguage, t} from './i18n.ts';
+import {language, languageNames, onLanguageChange, setLanguage, startupLanguage, t} from './i18n.ts';
 import type {Language} from './i18n.ts';
 
 const argv = process.argv.slice(2);
@@ -80,26 +85,13 @@ if ((!process.stdin.isTTY || !process.stdout.isTTY) && !testDriver) {
   startupError(t('Kapybara Git cần terminal tương tác (TTY). Chạy npm start trong terminal; --help để xem hướng dẫn.'));
 }
 
-let file = configFile;
-const startWithLogs = argv.includes('--logs');
-const startWithSettings = argv.includes('--settings');
-const startWithWorkspace = argv.includes('--workspace');
+let parsed: CliArguments;
+try { parsed = parseArguments(argv); } catch (error) { startupError(error instanceof Error ? error.message : String(error)); }
+const file = parsed.config || configFile;
+const {logs: startWithLogs, settings: startWithSettings, workspace: startWithWorkspace, paths, scans} = parsed;
 // run.bat's caller folder; dropped at once so shells and tools opened from the TUI do not inherit it.
 const startDirectory = process.env.KAPYGIT_START_DIR || process.cwd();
 delete process.env.KAPYGIT_START_DIR;
-const paths: string[] = [], scans: string[] = [];
-for (let i = 0; i < argv.length; i++) {
-  const arg = argv[i]!;
-  if (['--logs', '--settings', '--workspace', '--color', '--no-color'].includes(arg)) continue;
-  if (arg === '--lang') {
-    if (!parseLanguage(argv[++i])) startupError(t('--lang cần vi hoặc en.'));
-  } else if (arg === '--config' || arg === '--scan') {
-    const value = argv[++i];
-    if (!value) startupError(t`${arg} cần một đường dẫn.`);
-    if (arg === '--config') file = path.resolve(value); else scans.push(value);
-  } else if (arg.startsWith('-')) startupError(t`Tùy chọn không hợp lệ: ${arg}`);
-  else paths.push(arg);
-}
 
 type MenuItem = {label: string; key?: string; action?: () => void | Promise<void>};
 type Modal = {title: string; lines: string[]; offset: number; cursor?: number; jobId?: string; action?: () => Promise<void>; confirm?: boolean; kind?: 'logs' | 'workers' | 'graph' | 'commit' | 'settings' | 'menu' | 'inspect'; browser?: InspectBrowser; menu?: MenuItem[]; parent?: Modal; query?: string; repoPicker?: boolean; commandContext?: ActionContext; backToLogs?: boolean; primary?: string; danger?: boolean; done?: string; backToGraph?: boolean; backToCommit?: boolean; backToSettings?: boolean};
@@ -145,8 +137,6 @@ let ignoredKey = '';
 type NoticeLevel = 'info' | 'success' | 'error';
 // One-shot status-line message, cleared by the next key. Every screen reports feedback here.
 let notice = '', noticeLevel: NoticeLevel = 'info';
-type RepoFilter = 'all' | 'attention' | 'changes' | 'errors';
-const repoFilters: readonly RepoFilter[] = ['all', 'attention', 'changes', 'errors'];
 let repoFilter: RepoFilter = config.repoFilter || 'all';
 // Change epoch of each repo when its status was last requested; a later write job makes it stale.
 const readEpochs = new Map<string, number>();
@@ -200,10 +190,6 @@ function log(text: string, context: LogContext = {}) {
 }
 const stamp = (value?: string) => value ? new Date(value).toLocaleString(locale(), {hour12: false}) : t('Chưa có');
 const label = (root: string) => safe(repoInfo(config, root).name);
-/** Display names are one line of at most 120 characters; an empty name goes back to the folder name. */
-function displayName(root: string, value: string): string {
-  return value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 120).trim() || path.basename(root);
-}
 function renameRepo(root: string) {
   prompt = {kind: 'repo-name', label: t`Tên hiển thị (trống = ${path.basename(root)}):`, value: repoInfo(config, root).name, root};
 }
@@ -257,17 +243,9 @@ function repoMatches(query: string): number[] {
   const matches = queryMatcher(query);
   return config.repos.flatMap((root, index) => matches(`${label(root)} ${root} ${repoInfo(config, root).notes}`) ? [index] : []);
 }
-function repoFilterLabel(filter = repoFilter): string {
-  return {all: t('tất cả'), attention: t('cần chú ý'), changes: t('có thay đổi'), errors: t('lỗi / offline')}[filter];
-}
-function repoVisible(root: string, filter = repoFilter): boolean {
-  const snapshot = snapshots.get(root);
-  if (filter === 'attention') return needsAttention(root);
-  if (filter === 'changes') return !!snapshot?.dirty;
-  if (filter === 'errors') return errors.has(root) || !!snapshot?.operation || connection(root).text === 'offline';
-  return true;
-}
-/** Config indices shown in the repo list under the active filter. */
+const signals = (root: string): RepoSignals => ({snapshot: snapshots.get(root), failed: errors.has(root), offline: connection(root).text === 'offline'});
+const repoFilterLabel = (filter = repoFilter) => filterLabel(filter);
+const repoVisible = (root: string, filter = repoFilter) => matchesFilter(filter, signals(root));
 function visibleRepos(): number[] {
   return repoFilter === 'all' ? config.repos.map((_, index) => index) : config.repos.flatMap((root, index) => repoVisible(root) ? [index] : []);
 }
@@ -323,10 +301,7 @@ function stepRepoMatch(delta: 1 | -1) {
   moveRepoCursor(found[(position < 0 ? 0 : position + delta + found.length) % found.length]!);
 }
 /** Repos that need a look: uncommitted changes, ahead/behind, a Git operation, a read error or an offline remote. */
-function needsAttention(root: string): boolean {
-  const snapshot = snapshots.get(root);
-  return errors.has(root) || !!snapshot?.dirty || !!snapshot?.operation || !!snapshot?.branches.some(branch => branch.ahead || branch.behind) || connection(root).text === 'offline';
-}
+const needsAttention = (root: string) => attention(signals(root));
 function jumpToAttention(delta: 1 | -1) {
   const count = config.repos.length;
   for (let step = 1; step <= count; step++) {
@@ -984,16 +959,8 @@ async function prepare(roots: string[], mergeAll = false, skipped: readonly stri
   await refreshStale();
   if (revision !== viewRevision) return;
   if (!plans.length) { message(t('Không có nhánh nguồn'), t('Dùng Space hoặc v trong cột BRANCHES để chọn nhánh.\nmain/master là PROTECTED (read only), không được dùng để merge.')); return; }
-  const lines = [t('Đã fetch và đồng bộ local. Nhánh đích theo từng repo:'), '',
-    ...plans.flatMap(plan => [`${path.basename(plan.path)} → ${plan.target}`, plan.path,
-      ...plan.sources.map(b => t`  ${b.commits ? '→' : '✓'} ${b.name}  · ${b.commits} commit chưa có trong ${plan.target}`), '']),
-    t('Thứ tự: tên nhánh tăng dần. Số commit có thể chồng lặp giữa các nhánh.'),
-    config.returnAfterMerge === false ? t('Mỗi repo sẽ chuyển sang nhánh đích hiển thị ở trên và giữ tại đó.')
-      : t('Mỗi repo chuyển sang nhánh đích để merge rồi quay lại nhánh đang làm; nếu xung đột thì dừng ở nhánh đích.'),
-    ...(skipped.length ? [t`Bỏ qua ${skipped.length} repo mới thêm, chưa tham gia Merge tất cả: ${skipped.map(root => label(root)).join(', ')} (Space ở Workspace để thêm).`] : []),
-    t('Xung đột sẽ dừng cả batch. Các merge đã thành công vẫn được giữ.'),
-    t('Không push.')];
-  modal = {title: `MERGE ${plans.length} REPO → ${[...new Set(plans.map(plan => plan.target))].join(', ')}`, lines, offset: 0, confirm: true, primary: 'Merge',
+  const {title, lines} = mergePreview(plans, {returnToBranch: config.returnAfterMerge !== false, skipped: skipped.map(root => label(root))});
+  modal = {title, lines, offset: 0, confirm: true, primary: 'Merge',
     action: async () => {
       const revision = viewRevision;
       await work('merge', {plans, protectedBranches: config.protectedBranches, returnToBranch: config.returnAfterMerge !== false}); await metadataQueue;
@@ -1387,7 +1354,232 @@ async function input(str: string | undefined, key: Key, canonical = false, fromD
     // Say why the key did nothing instead of silently dropping it.
     ignoredKey = str && str.trim() ? str : key.name || ''; render(); return;
   }
-  if (prompt) {
+  if (prompt) { await promptKeys(str, key); return; }
+  if (!busy && (!modal || modal.kind === 'graph')) {
+    if (str === 'O') {
+      const root = modal?.kind === 'graph' ? graphBrowser?.data.root : current();
+      const browser = modal?.kind === 'graph' ? graphBrowser : undefined, revision = viewRevision;
+      if (root) await run(t('Đang mở thư mục repo…'), async () => {
+        let shell = false;
+        await openFolder(root, async request => {
+          shell = request.interactive;
+          if (request.interactive) await withExternalTerminal(async () => {
+            process.stdout.write(t`\nKapybara Git · ${safe(request.cwd)}\nGõ exit hoặc Ctrl+D để quay lại TUI.\n\n`);
+            await launchFolder(request);
+          });
+          else await launchFolder(request);
+        });
+        if (shell) {
+          await refresh();
+          if (browser && revision === viewRevision && graphBrowser === browser) {
+            const data = await work('graph', {root, ref: browser.data.ref, limit: browser.data.limit, filePath: browser.data.filePath});
+            if (revision === viewRevision && graphBrowser === browser) browser.replace(data, true);
+          }
+        }
+        log(shell ? t('Đã quay lại TUI từ shell của repo') : t('Đã mở thư mục repo'), {repo: root, action: 'repo.openFolder', level: 'success'});
+      }, modal?.kind === 'graph' ? 'graph' : undefined, false);
+      else message(t('Mở thư mục repo'), t('Chọn hoặc thêm repository trước khi mở thư mục.'));
+      render(); return;
+    }
+    if (str === ':') {
+      const context = modal ? 'graph' : 'workspace', root = modal ? graphBrowser?.data.root : current();
+      const commands = (config.customCommands || []).filter(command => command.contexts.includes(context));
+      if (!commands.length) {
+        const parent = modal;
+        modal = {title: t('CUSTOM COMMAND · cấu hình JSON'), parent, offset: 0, lines: [t('Thêm customCommands vào cấu hình hoặc nhập workspace có cấu hình này.'), t('Chỉ nhận Git read-only; không chạy shell hoặc executable tùy ý.'), JSON.stringify({name: t('Lịch sử gọn'), executable: 'git', args: ['log', '--oneline', '--max-count=30'], contexts: ['workspace', 'graph']}, null, 2), t('{sha}, {branch}, {path} được thay vào từng đối số, không chèn vào shell.')]};
+      } else if (root) childMenu(t('CUSTOM COMMAND · chỉ đọc'), commands.map(command => ({label: command.name, action: async () => {
+        const parent = modal, revision = viewRevision;
+        await run(t('Đang đọc Git…'), async () => {
+          const output = await work('customRead', {root, command, values: {sha: graphBrowser?.selectedCommit?.sha || 'HEAD', branch: graphBrowser?.selectedBranch.ref || `refs/heads/${snapshots.get(root)?.branch || 'dev'}`, path: graphBrowser?.data.filePath || ''}});
+          if (revision === viewRevision) modal = {title: command.name, lines: redact(output).split('\n'), offset: 0, parent};
+        }, undefined, false);
+      }})));
+      render(); return;
+    }
+    const views: Record<string, InspectKind> = {T: 'tags', z: 'working', S: 'stash', G: 'reflog', W: 'worktrees', U: 'submodules'};
+    if (str && views[str]) { await openInspect(views[str]!, modal?.kind === 'graph' ? graphBrowser?.data.root : current()); render(); return; }
+    if (!modal && str === '/') { prompt = {kind: 'repo-search', label: t('Tìm repo:'), value: '', origin: repoCursor}; render(); return; }
+  }
+  if (modal) {
+    if (modal.kind === 'inspect' && inspectBrowser) {
+      const browser = inspectBrowser, parent = modal.parent, root = browser.data.root;
+      await inspectInput(browser, str, key, {
+        back: () => { viewRevision++; modal = parent; },
+        search: () => { prompt = {kind: 'inspect-search', label: t('Tìm trong danh sách:'), value: browser.query}; },
+        work, run: (label, action) => run(label, action, undefined, false), ask: askValue, menu: childMenu, confirm: confirmAction,
+        show: (title, lines) => { modal = {title, lines, offset: 0, parent: modal}; },
+        preview: operation => previewOperation(operation, root),
+        openCommit: sha => loadCommit(root, sha),
+        openRepo: async location => {
+          const revision = viewRevision;
+          let destination: string | undefined;
+          await run(t('Mở repository…'), async () => { await addRepos([location]); destination = await repository(location); });
+          if (destination && revision === viewRevision) { repoCursor = config.repos.indexOf(destination); branchCursor = 0; viewRevision++; modal = undefined; }
+        },
+        recovery: sha => { prompt = {kind: 'branch-name', label: t('Tên branch phục hồi:'), value: '', root, sha}; },
+        conflicts: () => openInspect('conflicts', root),
+        editor: async file => { await run(t('Đang mở editor…'), async () => {
+          await withExternalTerminal(() => openEditor(root, file, config.protectedBranches || []));
+          browser.replace(await work('inspect', {root, view: browser.data.kind}));
+        }, undefined, false); },
+      });
+      render(); return;
+    }
+    if (modal.kind === 'settings' && settingsBrowser) { await settingsKeys(str, key); return; }
+    if (modal.kind === 'commit' && commitBrowser) { await commitKeys(str, key); return; }
+    if (modal.kind === 'graph' && graphBrowser) { await graphKeys(str, key); return; }
+    if (modal.kind === 'menu') {
+      if (key.name === 'escape') modal = backTarget(modal);
+      else if (key.name === 'up') modal.offset--;
+      else if (key.name === 'down') modal.offset++;
+      else if (key.name === 'pageup') modal.offset -= 8;
+      else if (key.name === 'pagedown') modal.offset += 8;
+      else if (key.name === 'home') modal.offset = 0;
+      else if (key.name === 'end') modal.offset = Math.max(0, (modal.menu?.length || 1) - 1);
+      else if (key.name === 'return') {
+        const action = modal.menu?.[modal.offset];
+        if (action?.action) await action.action();
+        else if (action?.key) { modal = undefined; await input(action.key, {name: action.key}, true); }
+      }
+      else if ((modal.commandContext || modal.repoPicker) && (str || key.name === 'backspace') && !key.ctrl && !key.meta) {
+        modal.query = key.name === 'backspace' ? [...(modal.query || '')].slice(0, -1).join('') : ((modal.query || '') + safe(str || '')).slice(0, 1000);
+        modal.menu = modal.repoPicker ? repoPickerItems(modal.query, modal.parent!) : commandItems(modal.commandContext!, modal.query, modal.parent); modal.offset = 0;
+        modal.title = modal.repoPicker ? t('CHỌN REPO · danh sách Workspace') : t`TÌM LỆNH · ${modal.query || t('gõ để lọc')}`;
+      }
+      render(); return;
+    }
+    if (modal.kind === 'logs') {
+      const pageSize = visibleLogRows;
+      if (key.name === 'up' || str === 'k') logBrowser.move(-1);
+      else if (key.name === 'down' || str === 'j') logBrowser.move(1);
+      else if (key.name === 'pageup') logBrowser.move(-pageSize);
+      else if (key.name === 'pagedown') logBrowser.move(pageSize);
+      else if (key.name === 'home') logBrowser.jump(false);
+      else if (key.name === 'end') logBrowser.jump(true);
+      else if (key.name === 'return' && logBrowser.selected) logDetails(logBrowser.selected);
+      else if (str === 'r') logBrowser.cycleRepo(config.repos);
+      else if (str === 'v') logBrowser.cycleLevel();
+      else if (str === 'e') logBrowser.toggleErrors();
+      else if (str === 's') logBrowser.toggleSession();
+      else if (str === 'f') logBrowser.toggleLive();
+      else if (str === '0') logBrowser.resetFilters();
+      else if (str === '/') prompt = {kind: 'search', label: t('Tìm log:'), value: logBrowser.filter.query || ''};
+      else if (str === 'p') modal = {title: 'LOG STORAGE', offset: 0, backToLogs: true, lines: [
+        t`Tệp: ${journal.file}`, t`Định dạng: JSONL · UTF-8`, t`Xoay vòng: ${journal.maxBytes / 1024 / 1024} MiB/tệp · 3 tệp`,
+        t`TUI nạp tối đa: ${journal.maxEntries} bản ghi gần nhất`, t`Phiên hiện tại: ${journal.session}`,
+        journal.error || t('Log được ghi tự động; khi thoát, ứng dụng chờ ghi xong trước khi đóng.'),
+      ]};
+      render(); return;
+    }
+    if (modal.kind === 'workers') {
+      if (key.name === 'up' || str === 'k') selectWorkerJob((modal.cursor || 0) - 1);
+      else if (key.name === 'down' || str === 'j') selectWorkerJob((modal.cursor || 0) + 1);
+      else if (key.name === 'pageup') selectWorkerJob((modal.cursor || 0) - 8);
+      else if (key.name === 'pagedown') selectWorkerJob((modal.cursor || 0) + 8);
+      else if (key.name === 'home') selectWorkerJob(0);
+      else if (key.name === 'end') selectWorkerJob(pool.jobs.length - 1);
+      else if (key.name === 'return') workerDetails();
+      render(); return;
+    }
+    if (key.name === 'escape' || (!modal.confirm && key.name === 'return')) modal = backTarget(modal);
+    else if (key.name === 'up') modal.offset--;
+    else if (key.name === 'down') modal.offset++;
+    else if (key.name === 'pageup') modal.offset -= 8;
+    else if (key.name === 'pagedown') modal.offset += 8;
+    else if (str === 'y' && modal.action) {
+      const {action, backToGraph, parent, title, done} = modal;
+      let finished = false;
+      modal = parent;
+      await run(t('Đang thực thi…'), async () => { await action(); finished = true; }, backToGraph ? 'graph' : undefined);
+      // Same feedback for every confirmed write: a ✓ line, unless the action opened its own result dialog.
+      if (finished && !interactionDialog()) notify(done || t`Hoàn tất: ${title}`, 'success');
+    }
+    render(); return;
+  }
+  await workspaceKeys(str, key);
+}
+
+/** Keys on the Workspace page (repo list, branch list and overview). */
+async function workspaceKeys(str: string | undefined, key: Key) {
+  const root = current();
+  if ((str === 'p' || str === 'P') && root) { await transferWorkspaceBranch(str === 'p' ? 'pull' : 'push'); render(); return; }
+  if (str === 'o' && root) modal = {title: `ACTIONS · ${label(root)}`, lines: [], offset: 0, kind: 'menu',
+    menu: actionItems(repoMenu.map(id => actions.find(action => action.id === id)!), 'workspace')};
+  else if (key.name === 'return' && root) {
+    if (pane === 0) pane = 2;
+    else if (pane === 2) details(root);
+    else {
+      const branch = branches()[branchCursor];
+      if (branch) message(`BRANCH · ${branch.name}`, [`Repo: ${label(root)}`, `Branch: ${branch.name}`, t`Upstream: ${branch.upstream || t('Chưa có')}`, `Ahead: ${branch.ahead} · behind: ${branch.behind}`, isProtectedBranch(branch.name, config.protectedBranches) ? t('Nhánh được bảo vệ · chỉ xem/pull.') : t('Space để chọn/bỏ nhánh nguồn trong danh sách.')].join('\n'));
+    }
+  }
+  else if (key.name === 'tab') { const order = [0, 2, 1] as const; pane = order[(order.indexOf(pane) + (key.shift ? 2 : 1)) % 3]!; }
+  else if (key.name === 'left' || key.name === 'right') pane = key.name === 'left' ? 0 : 1;
+  else if (key.name === 'up' || str === 'k') { if (pane === 1) branchCursor = Math.max(0, branchCursor - 1); else if (pane === 0) stepRepo(-1); }
+  else if (key.name === 'down' || str === 'j') { if (pane === 1) branchCursor = Math.min(Math.max(0, branches().length - 1), branchCursor + 1); else if (pane === 0) stepRepo(1); }
+  else if (pane !== 2 && ['home', 'end', 'pageup', 'pagedown'].includes(key.name || '')) {
+    const delta = key.name === 'home' ? -Infinity : key.name === 'end' ? Infinity : key.name === 'pageup' ? -8 : 8;
+    if (pane === 1) { const count = branches().length; branchCursor = Math.max(0, Math.min(count - 1, Number.isFinite(delta) ? branchCursor + delta : delta < 0 ? 0 : count - 1)); }
+    else stepRepo(delta);
+  }
+  else if (key.name === 'space' && root) {
+    if (pane === 0) {
+      if (checked.has(root)) checked.delete(root);
+      else {
+        checked.add(root);
+        if (config.metadata?.[root]?.mergeAll === false) void persist(current => current.repos.includes(root) ? updateRepoInfo(current, root, {mergeAll: undefined}) : current).catch(error => log(String(error), {level: 'error', action: 'storage'}));
+      }
+    }
+    else if (pane === 1) {
+      const name = branches()[branchCursor]?.name;
+      const picks = selected.get(root);
+      if (name && picks && !isProtectedBranch(name, config.protectedBranches)) { if (picks.has(name)) picks.delete(name); else picks.add(name); }
+    }
+  } else if (str === 'v') {
+    if (pane === 0) { if (checked.size === config.repos.length) checked.clear(); else config.repos.forEach(r => checked.add(r)); }
+    else if (pane === 1 && root) {
+      const allowed = branches().filter(branch => !isProtectedBranch(branch.name, config.protectedBranches));
+      selected.set(root, selected.get(root)?.size === allowed.length ? new Set() : new Set(allowed.map(branch => branch.name)));
+    }
+  } else if ((str === 'n' || str === 'N') && config.repos.length) jumpToAttention(str === 'n' ? 1 : -1);
+  else if (str === 'V') cycleRepoFilter();
+  else if (str === 'a') prompt = {kind: 'add', label: t('Đường dẫn repo:'), value: ''};
+  else if (str === 's') prompt = {kind: 'scan', label: t('Thư mục quét:'), value: ''};
+  else if (str === 't') prompt = current() ? {kind: 'repo-target', label: t('Nhánh đích repo (trống = kế thừa):'), value: targetFor(), root: current()}
+    : {kind: 'target', label: t('Nhánh merge mặc định:'), value: config.target};
+  else if (str === 'r') await run(t('Đọc trạng thái Git…'), () => refresh(), undefined, false);
+  else if (str === 'e' && root) prompt = {kind: 'name', label: t('Tên hiển thị:'), value: repoInfo(config, root).name, root};
+  else if (str === 'E' && root) renameRepo(root);
+  else if (str === 'i' && root) details(root);
+  else if (str === 'g' && root) await loadGraph(root, undefined, 200, false, true);
+  else if (str === 'c' && root) checkRepos([root]);
+  else if (str === 'C') checkRepos(config.repos);
+  else if (str === 'w') modal = screen('workers');
+  else if (str === 'F') await run('Fetch all repositories…', fetchAllRepos);
+  else if (str === 'f' && root) await run(t('Worker đang fetch + fast-forward…'), async () => { await work('sync', {roots: [root], importRemoteBranches: config.importRemoteBranches !== false}); await metadataQueue; });
+  else if (str === 'm' && root) await run(t('Đồng bộ + lập kế hoạch merge…'), () => prepare([root]));
+  else if (str === 'b') await run(t('Đồng bộ batch + lập kế hoạch…'), () => prepare(config.repos.filter(r => checked.has(r))));
+  else if (str === 'B') {
+    // Repos added by starting inside their folder stay out of Merge all until they are checked once.
+    const skipped = config.repos.filter(root => config.metadata?.[root]?.mergeAll === false);
+    await run(t('Đồng bộ toàn bộ danh sách + lập kế hoạch…'), () => prepare(config.repos.filter(root => !skipped.includes(root)), true, skipped));
+  }
+  else if (str === 'x' && root) modal = {title: t('BỎ REPO KHỎI DANH SÁCH'), lines: [root, '', t('Chỉ sửa cấu hình; thư mục repo giữ nguyên.')], offset: 0, confirm: true, primary: t('Bỏ khỏi danh sách'), danger: true, done: t`Đã bỏ ${label(root)} khỏi danh sách`,
+    action: async () => {
+      await persist(current => { const metadata = {...current.metadata}; delete metadata[root]; return {...current, repos: current.repos.filter(r => r !== root), metadata}; });
+      checked.delete(root); snapshots.delete(root); selected.delete(root); known.delete(root); errors.delete(root); graphRepos.delete(root); readEpochs.delete(root);
+      log(t`Đã bỏ ${root} khỏi danh sách`, {repo: root, action: 'repo.remove'});
+    }};
+  else if (str === 'A' && root) modal = {title: t('HỦY MERGE ĐANG CHỜ'), primary: 'Abort', danger: true, done: t('Đã hủy merge đang chờ'), lines: [root, t('git merge --abort sẽ bỏ các chỉnh sửa xử lý xung đột của merge hiện tại.')], offset: 0, confirm: true, action: async () => { await work('abort', {root}); }};
+  else if (str === 'l') showLogs();
+  else if (str === 'L' && root) showLogs(root);
+  saveContextSoon(); render();
+}
+
+
+/** Keys while a prompt (dialog field or inline search) is open. */
+async function promptKeys(str: string | undefined, key: Key) {
+  if (!prompt) return;
     const chars = [...prompt.value], cursor = Math.max(0, Math.min(chars.length, prompt.cursor ?? chars.length));
     const before = prompt.value;
     if (key.name === 'escape') { if (prompt.kind === 'repo-search' && prompt.origin !== undefined) { repoCursor = prompt.origin; branchCursor = 0; } prompt = undefined; }
@@ -1550,481 +1742,278 @@ async function input(str: string | undefined, key: Key, canonical = false, fromD
     }
     if (prompt?.kind === 'repo-search' && prompt.value !== before) followRepoSearch();
     render(); return;
-  }
-  if (!busy && (!modal || modal.kind === 'graph')) {
-    if (str === 'O') {
-      const root = modal?.kind === 'graph' ? graphBrowser?.data.root : current();
-      const browser = modal?.kind === 'graph' ? graphBrowser : undefined, revision = viewRevision;
-      if (root) await run(t('Đang mở thư mục repo…'), async () => {
-        let shell = false;
-        await openFolder(root, async request => {
-          shell = request.interactive;
-          if (request.interactive) await withExternalTerminal(async () => {
-            process.stdout.write(t`\nKapybara Git · ${safe(request.cwd)}\nGõ exit hoặc Ctrl+D để quay lại TUI.\n\n`);
-            await launchFolder(request);
-          });
-          else await launchFolder(request);
-        });
-        if (shell) {
-          await refresh();
-          if (browser && revision === viewRevision && graphBrowser === browser) {
-            const data = await work('graph', {root, ref: browser.data.ref, limit: browser.data.limit, filePath: browser.data.filePath});
-            if (revision === viewRevision && graphBrowser === browser) browser.replace(data, true);
-          }
-        }
-        log(shell ? t('Đã quay lại TUI từ shell của repo') : t('Đã mở thư mục repo'), {repo: root, action: 'repo.openFolder', level: 'success'});
-      }, modal?.kind === 'graph' ? 'graph' : undefined, false);
-      else message(t('Mở thư mục repo'), t('Chọn hoặc thêm repository trước khi mở thư mục.'));
-      render(); return;
-    }
-    if (str === ':') {
-      const context = modal ? 'graph' : 'workspace', root = modal ? graphBrowser?.data.root : current();
-      const commands = (config.customCommands || []).filter(command => command.contexts.includes(context));
-      if (!commands.length) {
-        const parent = modal;
-        modal = {title: t('CUSTOM COMMAND · cấu hình JSON'), parent, offset: 0, lines: [t('Thêm customCommands vào cấu hình hoặc nhập workspace có cấu hình này.'), t('Chỉ nhận Git read-only; không chạy shell hoặc executable tùy ý.'), JSON.stringify({name: t('Lịch sử gọn'), executable: 'git', args: ['log', '--oneline', '--max-count=30'], contexts: ['workspace', 'graph']}, null, 2), t('{sha}, {branch}, {path} được thay vào từng đối số, không chèn vào shell.')]};
-      } else if (root) childMenu(t('CUSTOM COMMAND · chỉ đọc'), commands.map(command => ({label: command.name, action: async () => {
-        const parent = modal, revision = viewRevision;
-        await run(t('Đang đọc Git…'), async () => {
-          const output = await work('customRead', {root, command, values: {sha: graphBrowser?.selectedCommit?.sha || 'HEAD', branch: graphBrowser?.selectedBranch.ref || `refs/heads/${snapshots.get(root)?.branch || 'dev'}`, path: graphBrowser?.data.filePath || ''}});
-          if (revision === viewRevision) modal = {title: command.name, lines: redact(output).split('\n'), offset: 0, parent};
-        }, undefined, false);
-      }})));
-      render(); return;
-    }
-    const views: Record<string, InspectKind> = {T: 'tags', z: 'working', S: 'stash', G: 'reflog', W: 'worktrees', U: 'submodules'};
-    if (str && views[str]) { await openInspect(views[str]!, modal?.kind === 'graph' ? graphBrowser?.data.root : current()); render(); return; }
-    if (!modal && str === '/') { prompt = {kind: 'repo-search', label: t('Tìm repo:'), value: '', origin: repoCursor}; render(); return; }
-  }
-  if (modal) {
-    if (modal.kind === 'inspect' && inspectBrowser) {
-      const browser = inspectBrowser, parent = modal.parent, root = browser.data.root;
-      await inspectInput(browser, str, key, {
-        back: () => { viewRevision++; modal = parent; },
-        search: () => { prompt = {kind: 'inspect-search', label: t('Tìm trong danh sách:'), value: browser.query}; },
-        work, run: (label, action) => run(label, action, undefined, false), ask: askValue, menu: childMenu, confirm: confirmAction,
-        show: (title, lines) => { modal = {title, lines, offset: 0, parent: modal}; },
-        preview: operation => previewOperation(operation, root),
-        openCommit: sha => loadCommit(root, sha),
-        openRepo: async location => {
-          const revision = viewRevision;
-          let destination: string | undefined;
-          await run(t('Mở repository…'), async () => { await addRepos([location]); destination = await repository(location); });
-          if (destination && revision === viewRevision) { repoCursor = config.repos.indexOf(destination); branchCursor = 0; viewRevision++; modal = undefined; }
-        },
-        recovery: sha => { prompt = {kind: 'branch-name', label: t('Tên branch phục hồi:'), value: '', root, sha}; },
-        conflicts: () => openInspect('conflicts', root),
-        editor: async file => { await run(t('Đang mở editor…'), async () => {
-          await withExternalTerminal(() => openEditor(root, file, config.protectedBranches || []));
-          browser.replace(await work('inspect', {root, view: browser.data.kind}));
-        }, undefined, false); },
+}
+
+/** Keys on the Settings page (app settings and Git identity). */
+async function settingsKeys(str: string | undefined, key: Key) {
+  if (!modal || !settingsBrowser) return;
+    const browser = settingsBrowser;
+    if (str === 'o' || str === 'd') { browser.section = str === 'o' ? 'app' : 'git'; browser.notice = ''; render(); return; }
+    if (browser.section === 'app') {
+      if (str === 'x') askValue(t('Xuất workspace tới file JSON:'), file + '.export.json', value => {
+        if (path.resolve(value) === path.resolve(file)) throw new Error(t('Chọn file xuất khác cấu hình đang dùng.'));
+        confirmAction(t('XUẤT WORKSPACE'), [path.resolve(value), t('Gồm cấu hình app và context repo; không gồm danh tính Git hoặc cache kết nối.')], async () => { await persistContext(); await exportWorkspace(value, config); });
       });
+      else if (str === 'I') askValue(t('Nhập workspace từ file JSON:'), '', async value => { await useWorkspace(await importWorkspace(value)); });
+      else if (str === 's') askValue(t('Tên preset:'), '', async name => { await persistContext(); await savePreset(file, name, config); browser.notice = t`Đã lưu preset ${name}.`; });
+      else if (str === 'l') {
+        const revision = viewRevision;
+        const presets = await listPresets(file);
+        if (revision !== viewRevision) return;
+        childMenu(t('PRESETS · chọn bộ cấu hình'), Object.entries(presets).map(([name, value]) => ({label: name, action: () => useWorkspace(readBundle(value))})));
+      }
+      else if (str === 'K') {
+        childMenu(t('KEYBINDINGS · chọn action'), actions.filter(action => action.group !== 'navigate' && !['app.quit', 'app.commands'].includes(action.id)).map(action => ({label: `${action.id} · ${effectiveKey(action)}`, action: () => askValue(t`Phím cho ${action.id} (trống = mặc định):`, config.keybindings?.[action.id] || '', async value => {
+          const next = {...config.keybindings}; if (value) next[action.id] = value; else delete next[action.id];
+          validateBindings(next);
+          await persist(current => ({...current, keybindings: next})); browser.notice = t('Đã lưu phím; menu và footer dùng cùng action.');
+        })})));
+      }
+      else if (str === 'v') advancedSettings();
+      else if (key.name === 'up' || str === 'k') browser.appCursor = Math.max(0, browser.appCursor - 1);
+      else if (key.name === 'down' || str === 'j') browser.appCursor = Math.min(lastAppRow, browser.appCursor + 1);
+      else if (key.name === 'left' || key.name === 'right') {
+        const change = browser.adjustApp(key.name === 'left' ? -1 : 1);
+        if (change?.key === 'workerCount') await adjustWorkers(key.name === 'left' ? -1 : 1);
+        else if (change?.key === 'language') await chooseLanguage(change.value);
+        else if (change) await setToggle(change.key, change.value);
+      }
+      else if (str === '+' || str === '-' || str === '=') { browser.appCursor = 0; await adjustWorkers(str === '-' ? -1 : 1); }
+      else if (str === 'w') editAppSetting(0);
+      else if (str === 't') editAppSetting(1);
+      else if (str === 'b') editAppSetting(2);
+      else if (str === 'p') editAppSetting(5);
+      else if (str === 'c' || (key.name === 'return' && browser.appCursor === 3)) await setToggle('cacheEnabled');
+      else if (str === 'm' || (key.name === 'return' && browser.appCursor === 4)) await setToggle('mouseEnabled');
+      else if (str === 'a') { browser.appCursor = 6; await setToggle('askPushAfterMergeAll'); }
+      else if (str === 'n' || key.name === 'return' && browser.appCursor === languageRow) { browser.appCursor = languageRow; await chooseLanguage(nextLanguage(language())); }
+      else if (key.name === 'return' && toggleRows[browser.appCursor]) await setToggle(toggleRows[browser.appCursor]!);
+      else if (key.name === 'return') editAppSetting();
+      else if (str === 'u' && current()) {
+        assertMergeTarget(config.target, config.protectedBranches);
+        await persist(currentConfig => updateRepoInfo(currentConfig, current()!, {target: undefined}));
+        selected.get(current()!)?.delete(targetFor()); saveContextSoon();
+        browser.repoTarget = undefined; browser.notice = t`Repo dùng nhánh mặc định: ${config.target}`;
+      }
       render(); return;
     }
-    if (modal.kind === 'settings' && settingsBrowser) {
-      const browser = settingsBrowser;
-      if (str === 'o' || str === 'd') { browser.section = str === 'o' ? 'app' : 'git'; browser.notice = ''; render(); return; }
-      if (browser.section === 'app') {
-        if (str === 'x') askValue(t('Xuất workspace tới file JSON:'), file + '.export.json', value => {
-          if (path.resolve(value) === path.resolve(file)) throw new Error(t('Chọn file xuất khác cấu hình đang dùng.'));
-          confirmAction(t('XUẤT WORKSPACE'), [path.resolve(value), t('Gồm cấu hình app và context repo; không gồm danh tính Git hoặc cache kết nối.')], async () => { await persistContext(); await exportWorkspace(value, config); });
-        });
-        else if (str === 'I') askValue(t('Nhập workspace từ file JSON:'), '', async value => { await useWorkspace(await importWorkspace(value)); });
-        else if (str === 's') askValue(t('Tên preset:'), '', async name => { await persistContext(); await savePreset(file, name, config); browser.notice = t`Đã lưu preset ${name}.`; });
-        else if (str === 'l') {
+    if (key.name === 'up' || str === 'k') browser.cursor = 0;
+    else if (key.name === 'down' || str === 'j') browser.cursor = 1;
+    else if (key.name === 'tab') browser.choose(browser.scope === 'global' ? 'local' : 'global');
+    else if (key.name === 'left' || key.name === 'right') browser.choose(key.name === 'left' ? 'global' : 'local');
+    else if (str === 'g') browser.choose('global');
+    else if (str === 'l') browser.choose('local');
+    else if (key.name === 'return') editIdentity();
+    else if (str === 'n') editIdentity('user.name');
+    else if (str === 'e') editIdentity('user.email');
+    else if (str === 'r') await openSettings();
+    else if (str === 'u' && browser.scope === 'local' && browser.data.root) {
+      const root = browser.data.root;
+      modal = {title: t('DÙNG DANH TÍNH GIT KẾ THỪA'), lines: [root, '', t('Xóa user.name và user.email trực tiếp trong cấu hình local của repo.'),
+        t('Git sẽ dùng cấu hình còn lại (global/system/include).')], offset: 0, confirm: true, backToSettings: true, primary: t('Dùng kế thừa'),
+        action: async () => {
           const revision = viewRevision;
-          const presets = await listPresets(file);
-          if (revision !== viewRevision) return;
-          childMenu(t('PRESETS · chọn bộ cấu hình'), Object.entries(presets).map(([name, value]) => ({label: name, action: () => useWorkspace(readBundle(value))})));
-        }
-        else if (str === 'K') {
-          childMenu(t('KEYBINDINGS · chọn action'), actions.filter(action => action.group !== 'navigate' && !['app.quit', 'app.commands'].includes(action.id)).map(action => ({label: `${action.id} · ${effectiveKey(action)}`, action: () => askValue(t`Phím cho ${action.id} (trống = mặc định):`, config.keybindings?.[action.id] || '', async value => {
-            const next = {...config.keybindings}; if (value) next[action.id] = value; else delete next[action.id];
-            validateBindings(next);
-            await persist(current => ({...current, keybindings: next})); browser.notice = t('Đã lưu phím; menu và footer dùng cùng action.');
-          })})));
-        }
-        else if (str === 'v') advancedSettings();
-        else if (key.name === 'up' || str === 'k') browser.appCursor = Math.max(0, browser.appCursor - 1);
-        else if (key.name === 'down' || str === 'j') browser.appCursor = Math.min(lastAppRow, browser.appCursor + 1);
-        else if (key.name === 'left' || key.name === 'right') {
-          const change = browser.adjustApp(key.name === 'left' ? -1 : 1);
-          if (change?.key === 'workerCount') await adjustWorkers(key.name === 'left' ? -1 : 1);
-          else if (change?.key === 'language') await chooseLanguage(change.value);
-          else if (change) await setToggle(change.key, change.value);
-        }
-        else if (str === '+' || str === '-' || str === '=') { browser.appCursor = 0; await adjustWorkers(str === '-' ? -1 : 1); }
-        else if (str === 'w') editAppSetting(0);
-        else if (str === 't') editAppSetting(1);
-        else if (str === 'b') editAppSetting(2);
-        else if (str === 'p') editAppSetting(5);
-        else if (str === 'c' || (key.name === 'return' && browser.appCursor === 3)) await setToggle('cacheEnabled');
-        else if (str === 'm' || (key.name === 'return' && browser.appCursor === 4)) await setToggle('mouseEnabled');
-        else if (str === 'a') { browser.appCursor = 6; await setToggle('askPushAfterMergeAll'); }
-        else if (str === 'n' || key.name === 'return' && browser.appCursor === languageRow) { browser.appCursor = languageRow; await chooseLanguage(nextLanguage(language())); }
-        else if (key.name === 'return' && toggleRows[browser.appCursor]) await setToggle(toggleRows[browser.appCursor]!);
-        else if (key.name === 'return') editAppSetting();
-        else if (str === 'u' && current()) {
-          assertMergeTarget(config.target, config.protectedBranches);
-          await persist(currentConfig => updateRepoInfo(currentConfig, current()!, {target: undefined}));
-          selected.get(current()!)?.delete(targetFor()); saveContextSoon();
-          browser.repoTarget = undefined; browser.notice = t`Repo dùng nhánh mặc định: ${config.target}`;
-        }
-        render(); return;
-      }
-      if (key.name === 'up' || str === 'k') browser.cursor = 0;
-      else if (key.name === 'down' || str === 'j') browser.cursor = 1;
-      else if (key.name === 'tab') browser.choose(browser.scope === 'global' ? 'local' : 'global');
-      else if (key.name === 'left' || key.name === 'right') browser.choose(key.name === 'left' ? 'global' : 'local');
-      else if (str === 'g') browser.choose('global');
-      else if (str === 'l') browser.choose('local');
-      else if (key.name === 'return') editIdentity();
-      else if (str === 'n') editIdentity('user.name');
-      else if (str === 'e') editIdentity('user.email');
-      else if (str === 'r') await openSettings();
-      else if (str === 'u' && browser.scope === 'local' && browser.data.root) {
-        const root = browser.data.root;
-        modal = {title: t('DÙNG DANH TÍNH GIT KẾ THỪA'), lines: [root, '', t('Xóa user.name và user.email trực tiếp trong cấu hình local của repo.'),
-          t('Git sẽ dùng cấu hình còn lại (global/system/include).')], offset: 0, confirm: true, backToSettings: true, primary: t('Dùng kế thừa'),
-          action: async () => {
-            const revision = viewRevision;
-            browser.data = await work('configInherit', {root});
-            browser.notice = browser.data.local?.name.value || browser.data.local?.email.value ? t('Đã bỏ khóa trực tiếp; include vẫn còn. Nhấn i xem nguồn.') : t('Đã xóa khóa local; Git dùng cấu hình kế thừa.');
-            if (revision === viewRevision) modal = screen('settings');
-          }};
-      } else if (str === 'i' || str === '?') {
-        const {data} = browser;
-        modal = {title: t('SETTINGS · nguồn cấu hình Git'), offset: 0, parent: modal, backToSettings: true, lines: [
-          gitVersion, t`Repo: ${data.root || t('(chưa chọn)')}`, t`Phạm vi chỉnh sửa: ${browser.scope}`, '',
-          ...(['global', 'local', 'effective'] as const).flatMap(scope => {
-            const values = data[scope];
-            return values ? [scope.toUpperCase(), t`user.name: ${values.name.value || t('(trống)')}`, t`Nguồn: ${values.name.origin || t('(chưa có)')}`,
-              t`user.email: ${values.email.value || t('(trống)')}`, t`Nguồn: ${values.email.origin || t('(chưa có)')}`, ''] : [];
-          }),
-          data.localError || '', t('Enter/n/e: chỉnh và lưu từng trường. g/l/Tab: chọn global hoặc local.'),
-          t('Global là mặc định của người dùng hiện tại; cấu hình riêng có thể ghi đè.'),
-          t('u ở local: bỏ khóa riêng và dùng cấu hình kế thừa. Danh tính áp dụng cho commit mới.'),
-          t`Cấu hình ứng dụng: ${file}`, `Log: ${journal.file}`, t`Nhánh đích: ${config.target}`,
-        ]};
-      }
-      render(); return;
-    }
-    if (modal.kind === 'commit' && commitBrowser) {
-      const browser = commitBrowser, {data} = browser;
-      if (key.name === 'escape' || key.name === 'backspace') {
-        if (browser.focus === 1) browser.focus = 0;
-        else modal = modal.parent || (graphBrowser ? screen('graph') : undefined);
-      }
-      else if (key.name === 'tab') browser.focus = browser.focus ? 0 : 1;
-      else if (key.name === 'up' || str === 'k') browser.move(-1);
-      else if (key.name === 'down' || str === 'j') browser.move(1);
-      else if (key.name === 'pageup') browser.move(-10);
-      else if (key.name === 'pagedown') browser.move(10);
-      else if (key.name === 'home') browser.jump(false);
-      else if (key.name === 'end') browser.jump(true);
-      else if (key.name === 'left' || str === 'h') browser.horizontal = Math.max(0, browser.horizontal - 8);
-      else if (key.name === 'right' || str === 'l') browser.horizontal += 8;
-      else if (str === 'n') { browser.focus = 1; browser.nextMatch(1); }
-      else if (str === 'N') { browser.focus = 1; browser.nextMatch(-1); }
-      else if (str === '/') prompt = {kind: 'diff-search', label: browser.focus ? t('Tìm trong diff:') : t('Tìm file:'), value: browser.focus ? browser.diffQuery : browser.fileQuery};
-      else if (str === 'r' && browser.loadedIndex >= 0) await loadCommitFile(browser.loadedIndex);
-      else if (str === 'v' && browser.loadedIndex >= 0) { browser.word = !browser.word; await loadCommitFile(browser.loadedIndex); browser.notice = browser.word ? t('Word diff: [-xóa-] {+thêm+}') : 'Unified diff'; }
-      else if (str === 'E' && browser.selectedFile) {
-        const from = comparison?.fromSha || browser.data.parents[0], file = browser.selectedFile.file.path;
-        if (!from) browser.notice = t('Root commit không có ref gốc để mở difftool.');
-        else await run(t('Đang mở difftool…'), async () => {
-          await withExternalTerminal(() => externalDiff(browser.data.root, from, browser.data.sha, file));
-        }, 'commit', false);
-      }
-      else if (str === '0') { browser.fileQuery = ''; browser.diffQuery = ''; browser.fileCursor = 0; browser.notice = ''; }
-      else if (key.name === 'return' && browser.focus === 0 && browser.selectedFile) { const index = browser.selectedFile.index; browser.focus = 1; await loadCommitFile(index); }
-      else if (str === 'i') modal = {title: `COMMIT INFO · ${data.shortSha}`, offset: 0, parent: modal, backToCommit: true, lines: [
-        `SHA: ${data.sha}`, t`Tác giả: ${data.author} <${data.email}>`, t`Ngày: ${data.date}`,
-        `Parents: ${data.parents.join(', ') || '(root commit)'}`, data.parents.length > 1 ? t('Merge commit: diff so với parent đầu tiên.') : '',
-        '', 'MESSAGE', data.body, '', `FILES · ${data.files.length}`,
-        ...data.files.map(file => `${file.status} ${file.oldPath ? file.oldPath + ' → ' : ''}${file.path}`),
-      ].flatMap(line => line.split('\n'))};
-      else if (str === '?') modal = {title: t('COMMIT DIFF · phím tắt'), offset: 0, parent: modal, backToCommit: true, lines: [
-        t('Tab: chuyển danh sách file / nội dung diff. ↑↓, PgUp/PgDn, Home/End: di chuyển.'),
-        t('Enter ở danh sách file: mở diff. ←→ hoặc h/l: cuộn ngang phần code.'),
-        t('Xanh: dòng thêm (+), đỏ: dòng xóa (−). Hai cột số là dòng cũ / dòng mới.'),
-        t('A file mới, M chỉnh sửa, D xóa, R đổi tên. File binary hiển thị thông báo thay vì diff văn bản.'),
-        t('/: tìm file hoặc nội dung theo cột đang mở. n/N: kết quả diff tiếp/trước. 0: bỏ tìm kiếm.'),
-        t('i: message đầy đủ, tác giả, SHA, parents và danh sách file. r: đọc lại diff.'),
-        t('Merge commit được so với parent đầu tiên; root commit hiển thị các file mới.'),
-        t('Esc/Backspace: từ diff về danh sách file; ở danh sách quay lại màn hình đã mở commit.'),
+          browser.data = await work('configInherit', {root});
+          browser.notice = browser.data.local?.name.value || browser.data.local?.email.value ? t('Đã bỏ khóa trực tiếp; include vẫn còn. Nhấn i xem nguồn.') : t('Đã xóa khóa local; Git dùng cấu hình kế thừa.');
+          if (revision === viewRevision) modal = screen('settings');
+        }};
+    } else if (str === 'i' || str === '?') {
+      const {data} = browser;
+      modal = {title: t('SETTINGS · nguồn cấu hình Git'), offset: 0, parent: modal, backToSettings: true, lines: [
+        gitVersion, t`Repo: ${data.root || t('(chưa chọn)')}`, t`Phạm vi chỉnh sửa: ${browser.scope}`, '',
+        ...(['global', 'local', 'effective'] as const).flatMap(scope => {
+          const values = data[scope];
+          return values ? [scope.toUpperCase(), t`user.name: ${values.name.value || t('(trống)')}`, t`Nguồn: ${values.name.origin || t('(chưa có)')}`,
+            t`user.email: ${values.email.value || t('(trống)')}`, t`Nguồn: ${values.email.origin || t('(chưa có)')}`, ''] : [];
+        }),
+        data.localError || '', t('Enter/n/e: chỉnh và lưu từng trường. g/l/Tab: chọn global hoặc local.'),
+        t('Global là mặc định của người dùng hiện tại; cấu hình riêng có thể ghi đè.'),
+        t('u ở local: bỏ khóa riêng và dùng cấu hình kế thừa. Danh tính áp dụng cho commit mới.'),
+        t`Cấu hình ứng dụng: ${file}`, `Log: ${journal.file}`, t`Nhánh đích: ${config.target}`,
       ]};
-      render(); return;
-    }
-    if (modal.kind === 'graph' && graphBrowser) {
-      const browser = graphBrowser, {data} = browser;
-      if (str === 'e') chooseGraphRepo();
-      else if (str === 'E') renameRepo(data.root);
-      else if (str === '[' || str === ']') {
-        const index = config.repos.indexOf(data.root) + (str === '[' ? -1 : 1);
-        if (index >= 0 && index < config.repos.length) await switchGraphRepo(config.repos[index]!);
-      }
-      else if (key.name === 'tab') browser.focus = browser.focus ? 0 : 1;
-      else if (key.name === 'up' || str === 'k') browser.move(-1);
-      else if (key.name === 'down' || str === 'j') browser.move(1);
-      else if (key.name === 'pageup') browser.move(-8);
-      else if (key.name === 'pagedown') browser.move(8);
-      else if (key.name === 'home') browser.jump(false);
-      else if (key.name === 'end') browser.jump(true);
-      else if (key.name === 'left' || str === 'h') browser.horizontal = Math.max(0, browser.horizontal - 6);
-      else if (key.name === 'right' || str === 'l') browser.horizontal += 6;
-      else if (str === 'v') browser.cycleBranches();
-      else if (str === 'n') { browser.focus = 1; browser.nextMatch(1); }
-      else if (str === 'N') { browser.focus = 1; browser.nextMatch(-1); }
-      else if (str === '/') prompt = {kind: 'graph-search', label: browser.focus ? t('Tìm commit (SHA/message/tác giả):') : t('Tìm branch:'), value: browser.focus ? browser.commitQuery : browser.branchQuery};
-      else if (str === 'r') await loadGraph(data.root, data.ref, data.limit, true);
-      else if (str === 'C') await openInspect('working', data.root);
-      else if (str === 'f') await transferGraphBranch('pull');
-      else if (str === 'I') await transferGraphBranch('push');
-      else if (str === 'a') { browser.branchQuery = ''; browser.branchCursor = 0; await loadGraph(data.root, undefined, data.limit); }
-      else if (str === 't') {
-        const commit = browser.selectedCommit;
-        const tags = commit ? (data.tags || []).filter(tag => tag.sha === commit.sha) : [];
-        modal = {title: `TAGS${commit ? ' · ' + commit.shortSha : ''}`, lines: tags.length ? tags.flatMap(tag => [
-          `Tag: ${tag.name}`, `Ref: ${tag.ref}`, `Commit: ${tag.sha}`, t`Loại: ${tag.kind === 'annotated' ? t('Annotated (có chú thích)') : 'Lightweight'}`,
-          ...(tag.kind === 'annotated' ? [t`Người tạo: ${tag.tagger || '—'}`, t`Ngày: ${tag.date || '—'}`, t`Tóm tắt: ${tag.subject.replace(/\r?\n/g, ' ') || '—'}`] : []), '',
-        ]) : [t('Commit đang chọn không có tag.')], offset: 0, parent: modal, backToGraph: true};
-      }
-      else if (str === 'c') {
-        const commit = browser.selectedCommit;
-        if (commit) prompt = {kind: 'tag-name', label: t`Tên tag tại ${commit.shortSha}:`, value: '', root: data.root, sha: commit.sha};
-        else browser.notice = t('Repo chưa có commit để tạo tag.');
-      }
-      else if (str === 'd') chooseGraphTag('delete');
-      else if (str === 'p') chooseGraphTag('push');
-      else if (str === 'b') {
-        const sha = (browser.focus === 0 ? browser.selectedBranch.branch?.sha : undefined) || browser.selectedCommit?.sha;
-        if (sha) prompt = {kind: 'branch-name', label: t`Tên branch mới tại ${sha.slice(0, 8)}:`, value: '', root: data.root, sha};
-        else browser.notice = t('Repo chưa có commit để tạo branch.');
-      }
-      else if (str === 'x') deleteGraphBranch();
-      else if (str === 'R') {
-        const branch = browser.selectedBranch.branch, reason = disabledReason(actions.find(action => action.id === 'branch.rename')!, actionState('graph'));
-        if (reason) browser.notice = reason;
-        else if (branch) prompt = {kind: 'branch-rename', label: t('Tên branch mới:'), value: branch.name, draftName: branch.name, sha: branch.sha, root: data.root};
-      }
-      else if (str === 'i') {
-        const branch = browser.selectedBranch.branch, parent = modal, revision = viewRevision;
-        await run(t('Đọc upstream / worktree…'), async () => {
-          const trees = await work('worktreeInfo', {root: data.root});
-          if (revision === viewRevision) modal = {title: 'BRANCH · upstream / worktree', offset: 0, parent, lines: branch ? [`Branch: ${branch.name}`, `Ref: ${branch.ref}`, `SHA: ${branch.sha}`, t`Upstream: ${branch.upstream || t('Chưa đặt')}`, `Ahead: ${branch.ahead} · behind: ${branch.behind}`, ...trees.filter(tree => tree.branch === branch.name).map(tree => `Worktree: ${tree.path}`)] : trees.map(tree => `${tree.branch || '(detached)'} · ${tree.path}`)};
-        }, 'graph', false);
-      }
-      else if (str === 'F') prompt = {kind: 'history-path', label: t('Lọc lịch sử theo file (trống = tất cả):'), value: data.filePath || ''};
-      else if (str === 'y') {
-        const value = browser.focus === 0 ? browser.selectedBranch.ref && browser.selectedBranch.name : browser.selectedCommit?.sha;
-        if (!value) browser.notice = browser.focus === 0 ? t('Chọn một branch để sao chép tên.') : t('Chưa có commit để sao chép SHA.');
-        else await run(t('Sao chép…'), async () => { await copyText(value); browser.notice = t`Đã sao chép ${value} vào clipboard.`; }, 'graph', false);
-      }
-      else if (str === 'P') {
-        const branch = browser.selectedBranch.branch;
-        if (!branch || branch.kind !== 'local') browser.notice = t('Chọn branch local để mở trang tạo PR.');
-        else await run(t('Mở trang Pull Request…'), async () => openUrl(await pullRequestUrl(data.root, branch.name)), 'graph', false);
-      }
-      else if (str === 'M') {
-        const sha = browser.selectedCommit?.sha;
-        if (!sha) browser.notice = t('Chọn commit để mở Git workflow.');
-        else childMenu(t('GIT WORKFLOW · local, có preview'), [
-          ...(['cherryPick', 'revert', 'rebase', 'squash', 'fixup'] as const).map(kind => ({label: `${operationLabels[kind]} · ${sha.slice(0, 8)}`, action: () => previewOperation({kind, sha}, data.root)})),
-          {label: t('Bisect · mốc A là good, commit đang chọn là bad'), action: async () => { if (markedRef?.root !== data.root) throw new Error(t('Đánh dấu commit good bằng u trước.')); await previewOperation({kind: 'bisectStart', good: markedRef.sha, bad: sha}, data.root); }},
-          ...(['continue', 'skip', 'abort', 'bisectGood', 'bisectBad', 'bisectSkip', 'bisectReset'] as const).map(kind => ({label: operationLabels[kind], action: () => previewOperation({kind}, data.root)})),
-        ]);
-      }
-      else if (str === 'u' || str === 'o') {
-        const branch = browser.focus === 0 ? browser.selectedBranch.branch : undefined;
-        const sha = branch?.sha || browser.selectedCommit?.sha, name = branch?.ref || browser.selectedCommit?.shortSha || '';
-        if (sha && str === 'u') { markedRef = {root: data.root, sha, label: name}; browser.notice = t`Ref A: ${name}. Chọn B rồi nhấn o để so sánh.`; }
-        else if (sha && markedRef?.root === data.root) {
-          const parent = modal, revision = viewRevision, from = markedRef.sha;
-          await run(t('Đang so sánh hai ref…'), async () => {
-            const result = await work('compare', {root: data.root, from, to: sha});
-            if (revision !== viewRevision) return;
-            const commit = new CommitBrowser(result.data);
-            if (result.data.files.length) commit.load(0, await work('compareDiff', {root: data.root, comparison: result, file: 0}));
-            if (revision !== viewRevision) return;
-            comparison = result; commitBrowser = commit;
-            modal = {title: t('SO SÁNH HAI REF'), lines: [], offset: 0, kind: 'commit', parent};
-          }, 'graph', false);
-        } else browser.notice = t('Nhấn u để đánh dấu ref A trước khi so sánh.');
-      }
-      else if (str === '+' || str === '=') {
-        if (data.limited && data.limit < 1000) await loadGraph(data.root, data.ref, Math.min(1000, data.limit * 2), true);
-        else browser.notice = data.limited ? t('Đang hiển thị giới hạn 1.000 commit. Chọn branch để thu hẹp lịch sử.') : t('Đã hiển thị toàn bộ lịch sử trong phạm vi này.');
-      } else if (key.name === 'return') {
-        if (browser.focus === 0) { browser.focus = 1; browser.horizontal = 0; await loadGraph(data.root, browser.selectedBranch.ref, data.limit); }
-        else if (browser.selectedCommit) {
-          const commit = browser.selectedCommit;
-          await loadCommit(data.root, commit.sha);
-        }
-      } else if (str === '?') modal = {title: t('BRANCH · phím tắt'), offset: 0, parent: modal, backToGraph: true, lines: helpLines('graph', [
-        t('Tab: chuyển cột branch / lịch sử. ↑↓ hoặc j/k: chọn branch hoặc commit.'),
-        t('C: stage/unstage, xem diff và commit trên HEAD hiện tại; Esc quay lại Branch.'),
-        t('f: pull branch local đang chọn theo upstream, chỉ fast-forward. I: chọn remote và push branch.'),
-        t('Pull/push cần preview + xác nhận; main/master và nhánh bảo vệ chỉ được pull.'),
-        t('Enter ở branch: lọc lịch sử theo nhánh. Enter ở commit: xem tác giả, message đầy đủ và file thay đổi.'),
-        t('L luôn cyan, R luôn tím, kể cả dòng L/R đồng nhất. HEAD = hiện tại; ◆ = merge commit.'),
-        t('Tag màu vàng trên commit. t: tên, loại, commit và chú thích tag; / cũng tìm được tên tag.'),
-        t('c: tạo tag tại commit đang chọn; chú thích trống = lightweight, có nội dung = annotated.'),
-        t('d: chọn và xóa tag local. p: chọn tag và remote để push. Mỗi thao tác cần xác nhận y.'),
-        t('b: tạo branch local từ branch ở cột trái hoặc commit ở cột phải; không checkout.'),
-        t('x: xóa branch local đã chọn; ở dòng tất cả sẽ mở danh sách chọn. Cần xác nhận y.'),
-        t('Không xóa branch được bảo vệ, branch đang checkout/worktree hoặc branch chưa merge.'),
-        t('a: xem tất cả branch. v: đổi loại branch local / remote / tất cả.'),
-        t('/: tìm branch hoặc tìm commit theo cột đang mở. n/N: kết quả commit tiếp/trước.'),
-        t('←→ hoặc h/l: cuộn ngang. PgUp/PgDn, Home/End: di chuyển nhanh.'),
-        t('+: tải thêm lịch sử, từ 200 đến tối đa 1.000 commit. r: tải lại.'),
-        t('Duyệt branch/commit không checkout. Tạo/xóa branch chỉ tác động local sau xác nhận.'),
-        t('Esc: từ Git Graph về danh sách branch; ở danh sách giữ nguyên màn hình Branch.'),
-        t('Chọn 1–5 hoặc click tab để đổi màn hình chính. Chi tiết commit giữ nguyên vị trí khi quay lại.'),
-      ])};
-      render(); return;
-    }
-    if (modal.kind === 'menu') {
-      if (key.name === 'escape') modal = backTarget(modal);
-      else if (key.name === 'up') modal.offset--;
-      else if (key.name === 'down') modal.offset++;
-      else if (key.name === 'pageup') modal.offset -= 8;
-      else if (key.name === 'pagedown') modal.offset += 8;
-      else if (key.name === 'home') modal.offset = 0;
-      else if (key.name === 'end') modal.offset = Math.max(0, (modal.menu?.length || 1) - 1);
-      else if (key.name === 'return') {
-        const action = modal.menu?.[modal.offset];
-        if (action?.action) await action.action();
-        else if (action?.key) { modal = undefined; await input(action.key, {name: action.key}, true); }
-      }
-      else if ((modal.commandContext || modal.repoPicker) && (str || key.name === 'backspace') && !key.ctrl && !key.meta) {
-        modal.query = key.name === 'backspace' ? [...(modal.query || '')].slice(0, -1).join('') : ((modal.query || '') + safe(str || '')).slice(0, 1000);
-        modal.menu = modal.repoPicker ? repoPickerItems(modal.query, modal.parent!) : commandItems(modal.commandContext!, modal.query, modal.parent); modal.offset = 0;
-        modal.title = modal.repoPicker ? t('CHỌN REPO · danh sách Workspace') : t`TÌM LỆNH · ${modal.query || t('gõ để lọc')}`;
-      }
-      render(); return;
-    }
-    if (modal.kind === 'logs') {
-      const pageSize = visibleLogRows;
-      if (key.name === 'up' || str === 'k') logBrowser.move(-1);
-      else if (key.name === 'down' || str === 'j') logBrowser.move(1);
-      else if (key.name === 'pageup') logBrowser.move(-pageSize);
-      else if (key.name === 'pagedown') logBrowser.move(pageSize);
-      else if (key.name === 'home') logBrowser.jump(false);
-      else if (key.name === 'end') logBrowser.jump(true);
-      else if (key.name === 'return' && logBrowser.selected) logDetails(logBrowser.selected);
-      else if (str === 'r') logBrowser.cycleRepo(config.repos);
-      else if (str === 'v') logBrowser.cycleLevel();
-      else if (str === 'e') logBrowser.toggleErrors();
-      else if (str === 's') logBrowser.toggleSession();
-      else if (str === 'f') logBrowser.toggleLive();
-      else if (str === '0') logBrowser.resetFilters();
-      else if (str === '/') prompt = {kind: 'search', label: t('Tìm log:'), value: logBrowser.filter.query || ''};
-      else if (str === 'p') modal = {title: 'LOG STORAGE', offset: 0, backToLogs: true, lines: [
-        t`Tệp: ${journal.file}`, t`Định dạng: JSONL · UTF-8`, t`Xoay vòng: ${journal.maxBytes / 1024 / 1024} MiB/tệp · 3 tệp`,
-        t`TUI nạp tối đa: ${journal.maxEntries} bản ghi gần nhất`, t`Phiên hiện tại: ${journal.session}`,
-        journal.error || t('Log được ghi tự động; khi thoát, ứng dụng chờ ghi xong trước khi đóng.'),
-      ]};
-      render(); return;
-    }
-    if (modal.kind === 'workers') {
-      if (key.name === 'up' || str === 'k') selectWorkerJob((modal.cursor || 0) - 1);
-      else if (key.name === 'down' || str === 'j') selectWorkerJob((modal.cursor || 0) + 1);
-      else if (key.name === 'pageup') selectWorkerJob((modal.cursor || 0) - 8);
-      else if (key.name === 'pagedown') selectWorkerJob((modal.cursor || 0) + 8);
-      else if (key.name === 'home') selectWorkerJob(0);
-      else if (key.name === 'end') selectWorkerJob(pool.jobs.length - 1);
-      else if (key.name === 'return') workerDetails();
-      render(); return;
-    }
-    if (key.name === 'escape' || (!modal.confirm && key.name === 'return')) modal = backTarget(modal);
-    else if (key.name === 'up') modal.offset--;
-    else if (key.name === 'down') modal.offset++;
-    else if (key.name === 'pageup') modal.offset -= 8;
-    else if (key.name === 'pagedown') modal.offset += 8;
-    else if (str === 'y' && modal.action) {
-      const {action, backToGraph, parent, title, done} = modal;
-      let finished = false;
-      modal = parent;
-      await run(t('Đang thực thi…'), async () => { await action(); finished = true; }, backToGraph ? 'graph' : undefined);
-      // Same feedback for every confirmed write: a ✓ line, unless the action opened its own result dialog.
-      if (finished && !interactionDialog()) notify(done || t`Hoàn tất: ${title}`, 'success');
     }
     render(); return;
-  }
-  const root = current();
-  if ((str === 'p' || str === 'P') && root) { await transferWorkspaceBranch(str === 'p' ? 'pull' : 'push'); render(); return; }
-  if (str === 'o' && root) modal = {title: `ACTIONS · ${label(root)}`, lines: [], offset: 0, kind: 'menu',
-    menu: actionItems(repoMenu.map(id => actions.find(action => action.id === id)!), 'workspace')};
-  else if (key.name === 'return' && root) {
-    if (pane === 0) pane = 2;
-    else if (pane === 2) details(root);
-    else {
-      const branch = branches()[branchCursor];
-      if (branch) message(`BRANCH · ${branch.name}`, [`Repo: ${label(root)}`, `Branch: ${branch.name}`, t`Upstream: ${branch.upstream || t('Chưa có')}`, `Ahead: ${branch.ahead} · behind: ${branch.behind}`, isProtectedBranch(branch.name, config.protectedBranches) ? t('Nhánh được bảo vệ · chỉ xem/pull.') : t('Space để chọn/bỏ nhánh nguồn trong danh sách.')].join('\n'));
+}
+
+/** Keys in the commit / file diff viewer. */
+async function commitKeys(str: string | undefined, key: Key) {
+  if (!modal || !commitBrowser) return;
+    const browser = commitBrowser, {data} = browser;
+    if (key.name === 'escape' || key.name === 'backspace') {
+      if (browser.focus === 1) browser.focus = 0;
+      else modal = modal.parent || (graphBrowser ? screen('graph') : undefined);
     }
-  }
-  else if (key.name === 'tab') { const order = [0, 2, 1] as const; pane = order[(order.indexOf(pane) + (key.shift ? 2 : 1)) % 3]!; }
-  else if (key.name === 'left' || key.name === 'right') pane = key.name === 'left' ? 0 : 1;
-  else if (key.name === 'up' || str === 'k') { if (pane === 1) branchCursor = Math.max(0, branchCursor - 1); else if (pane === 0) stepRepo(-1); }
-  else if (key.name === 'down' || str === 'j') { if (pane === 1) branchCursor = Math.min(Math.max(0, branches().length - 1), branchCursor + 1); else if (pane === 0) stepRepo(1); }
-  else if (pane !== 2 && ['home', 'end', 'pageup', 'pagedown'].includes(key.name || '')) {
-    const delta = key.name === 'home' ? -Infinity : key.name === 'end' ? Infinity : key.name === 'pageup' ? -8 : 8;
-    if (pane === 1) { const count = branches().length; branchCursor = Math.max(0, Math.min(count - 1, Number.isFinite(delta) ? branchCursor + delta : delta < 0 ? 0 : count - 1)); }
-    else stepRepo(delta);
-  }
-  else if (key.name === 'space' && root) {
-    if (pane === 0) {
-      if (checked.has(root)) checked.delete(root);
-      else {
-        checked.add(root);
-        if (config.metadata?.[root]?.mergeAll === false) void persist(current => current.repos.includes(root) ? updateRepoInfo(current, root, {mergeAll: undefined}) : current).catch(error => log(String(error), {level: 'error', action: 'storage'}));
+    else if (key.name === 'tab') browser.focus = browser.focus ? 0 : 1;
+    else if (key.name === 'up' || str === 'k') browser.move(-1);
+    else if (key.name === 'down' || str === 'j') browser.move(1);
+    else if (key.name === 'pageup') browser.move(-10);
+    else if (key.name === 'pagedown') browser.move(10);
+    else if (key.name === 'home') browser.jump(false);
+    else if (key.name === 'end') browser.jump(true);
+    else if (key.name === 'left' || str === 'h') browser.horizontal = Math.max(0, browser.horizontal - 8);
+    else if (key.name === 'right' || str === 'l') browser.horizontal += 8;
+    else if (str === 'n') { browser.focus = 1; browser.nextMatch(1); }
+    else if (str === 'N') { browser.focus = 1; browser.nextMatch(-1); }
+    else if (str === '/') prompt = {kind: 'diff-search', label: browser.focus ? t('Tìm trong diff:') : t('Tìm file:'), value: browser.focus ? browser.diffQuery : browser.fileQuery};
+    else if (str === 'r' && browser.loadedIndex >= 0) await loadCommitFile(browser.loadedIndex);
+    else if (str === 'v' && browser.loadedIndex >= 0) { browser.word = !browser.word; await loadCommitFile(browser.loadedIndex); browser.notice = browser.word ? t('Word diff: [-xóa-] {+thêm+}') : 'Unified diff'; }
+    else if (str === 'E' && browser.selectedFile) {
+      const from = comparison?.fromSha || browser.data.parents[0], file = browser.selectedFile.file.path;
+      if (!from) browser.notice = t('Root commit không có ref gốc để mở difftool.');
+      else await run(t('Đang mở difftool…'), async () => {
+        await withExternalTerminal(() => externalDiff(browser.data.root, from, browser.data.sha, file));
+      }, 'commit', false);
+    }
+    else if (str === '0') { browser.fileQuery = ''; browser.diffQuery = ''; browser.fileCursor = 0; browser.notice = ''; }
+    else if (key.name === 'return' && browser.focus === 0 && browser.selectedFile) { const index = browser.selectedFile.index; browser.focus = 1; await loadCommitFile(index); }
+    else if (str === 'i') modal = {title: `COMMIT INFO · ${data.shortSha}`, offset: 0, parent: modal, backToCommit: true, lines: [
+      `SHA: ${data.sha}`, t`Tác giả: ${data.author} <${data.email}>`, t`Ngày: ${data.date}`,
+      `Parents: ${data.parents.join(', ') || '(root commit)'}`, data.parents.length > 1 ? t('Merge commit: diff so với parent đầu tiên.') : '',
+      '', 'MESSAGE', data.body, '', `FILES · ${data.files.length}`,
+      ...data.files.map(file => `${file.status} ${file.oldPath ? file.oldPath + ' → ' : ''}${file.path}`),
+    ].flatMap(line => line.split('\n'))};
+    else if (str === '?') modal = {title: t('COMMIT DIFF · phím tắt'), offset: 0, parent: modal, backToCommit: true, lines: [
+      t('Tab: chuyển danh sách file / nội dung diff. ↑↓, PgUp/PgDn, Home/End: di chuyển.'),
+      t('Enter ở danh sách file: mở diff. ←→ hoặc h/l: cuộn ngang phần code.'),
+      t('Xanh: dòng thêm (+), đỏ: dòng xóa (−). Hai cột số là dòng cũ / dòng mới.'),
+      t('A file mới, M chỉnh sửa, D xóa, R đổi tên. File binary hiển thị thông báo thay vì diff văn bản.'),
+      t('/: tìm file hoặc nội dung theo cột đang mở. n/N: kết quả diff tiếp/trước. 0: bỏ tìm kiếm.'),
+      t('i: message đầy đủ, tác giả, SHA, parents và danh sách file. r: đọc lại diff.'),
+      t('Merge commit được so với parent đầu tiên; root commit hiển thị các file mới.'),
+      t('Esc/Backspace: từ diff về danh sách file; ở danh sách quay lại màn hình đã mở commit.'),
+    ]};
+    render(); return;
+}
+
+/** Keys on the Branch page (branch list and Git graph). */
+async function graphKeys(str: string | undefined, key: Key) {
+  if (!modal || !graphBrowser) return;
+    const browser = graphBrowser, {data} = browser;
+    if (str === 'e') chooseGraphRepo();
+    else if (str === 'E') renameRepo(data.root);
+    else if (str === '[' || str === ']') {
+      const index = config.repos.indexOf(data.root) + (str === '[' ? -1 : 1);
+      if (index >= 0 && index < config.repos.length) await switchGraphRepo(config.repos[index]!);
+    }
+    else if (key.name === 'tab') browser.focus = browser.focus ? 0 : 1;
+    else if (key.name === 'up' || str === 'k') browser.move(-1);
+    else if (key.name === 'down' || str === 'j') browser.move(1);
+    else if (key.name === 'pageup') browser.move(-8);
+    else if (key.name === 'pagedown') browser.move(8);
+    else if (key.name === 'home') browser.jump(false);
+    else if (key.name === 'end') browser.jump(true);
+    else if (key.name === 'left' || str === 'h') browser.horizontal = Math.max(0, browser.horizontal - 6);
+    else if (key.name === 'right' || str === 'l') browser.horizontal += 6;
+    else if (str === 'v') browser.cycleBranches();
+    else if (str === 'n') { browser.focus = 1; browser.nextMatch(1); }
+    else if (str === 'N') { browser.focus = 1; browser.nextMatch(-1); }
+    else if (str === '/') prompt = {kind: 'graph-search', label: browser.focus ? t('Tìm commit (SHA/message/tác giả):') : t('Tìm branch:'), value: browser.focus ? browser.commitQuery : browser.branchQuery};
+    else if (str === 'r') await loadGraph(data.root, data.ref, data.limit, true);
+    else if (str === 'C') await openInspect('working', data.root);
+    else if (str === 'f') await transferGraphBranch('pull');
+    else if (str === 'I') await transferGraphBranch('push');
+    else if (str === 'a') { browser.branchQuery = ''; browser.branchCursor = 0; await loadGraph(data.root, undefined, data.limit); }
+    else if (str === 't') {
+      const commit = browser.selectedCommit;
+      const tags = commit ? (data.tags || []).filter(tag => tag.sha === commit.sha) : [];
+      modal = {title: `TAGS${commit ? ' · ' + commit.shortSha : ''}`, lines: tags.length ? tags.flatMap(tag => [
+        `Tag: ${tag.name}`, `Ref: ${tag.ref}`, `Commit: ${tag.sha}`, t`Loại: ${tag.kind === 'annotated' ? t('Annotated (có chú thích)') : 'Lightweight'}`,
+        ...(tag.kind === 'annotated' ? [t`Người tạo: ${tag.tagger || '—'}`, t`Ngày: ${tag.date || '—'}`, t`Tóm tắt: ${tag.subject.replace(/\r?\n/g, ' ') || '—'}`] : []), '',
+      ]) : [t('Commit đang chọn không có tag.')], offset: 0, parent: modal, backToGraph: true};
+    }
+    else if (str === 'c') {
+      const commit = browser.selectedCommit;
+      if (commit) prompt = {kind: 'tag-name', label: t`Tên tag tại ${commit.shortSha}:`, value: '', root: data.root, sha: commit.sha};
+      else browser.notice = t('Repo chưa có commit để tạo tag.');
+    }
+    else if (str === 'd') chooseGraphTag('delete');
+    else if (str === 'p') chooseGraphTag('push');
+    else if (str === 'b') {
+      const sha = (browser.focus === 0 ? browser.selectedBranch.branch?.sha : undefined) || browser.selectedCommit?.sha;
+      if (sha) prompt = {kind: 'branch-name', label: t`Tên branch mới tại ${sha.slice(0, 8)}:`, value: '', root: data.root, sha};
+      else browser.notice = t('Repo chưa có commit để tạo branch.');
+    }
+    else if (str === 'x') deleteGraphBranch();
+    else if (str === 'R') {
+      const branch = browser.selectedBranch.branch, reason = disabledReason(actions.find(action => action.id === 'branch.rename')!, actionState('graph'));
+      if (reason) browser.notice = reason;
+      else if (branch) prompt = {kind: 'branch-rename', label: t('Tên branch mới:'), value: branch.name, draftName: branch.name, sha: branch.sha, root: data.root};
+    }
+    else if (str === 'i') {
+      const branch = browser.selectedBranch.branch, parent = modal, revision = viewRevision;
+      await run(t('Đọc upstream / worktree…'), async () => {
+        const trees = await work('worktreeInfo', {root: data.root});
+        if (revision === viewRevision) modal = {title: 'BRANCH · upstream / worktree', offset: 0, parent, lines: branch ? [`Branch: ${branch.name}`, `Ref: ${branch.ref}`, `SHA: ${branch.sha}`, t`Upstream: ${branch.upstream || t('Chưa đặt')}`, `Ahead: ${branch.ahead} · behind: ${branch.behind}`, ...trees.filter(tree => tree.branch === branch.name).map(tree => `Worktree: ${tree.path}`)] : trees.map(tree => `${tree.branch || '(detached)'} · ${tree.path}`)};
+      }, 'graph', false);
+    }
+    else if (str === 'F') prompt = {kind: 'history-path', label: t('Lọc lịch sử theo file (trống = tất cả):'), value: data.filePath || ''};
+    else if (str === 'y') {
+      const value = browser.focus === 0 ? browser.selectedBranch.ref && browser.selectedBranch.name : browser.selectedCommit?.sha;
+      if (!value) browser.notice = browser.focus === 0 ? t('Chọn một branch để sao chép tên.') : t('Chưa có commit để sao chép SHA.');
+      else await run(t('Sao chép…'), async () => { await copyText(value); browser.notice = t`Đã sao chép ${value} vào clipboard.`; }, 'graph', false);
+    }
+    else if (str === 'P') {
+      const branch = browser.selectedBranch.branch;
+      if (!branch || branch.kind !== 'local') browser.notice = t('Chọn branch local để mở trang tạo PR.');
+      else await run(t('Mở trang Pull Request…'), async () => openUrl(await pullRequestUrl(data.root, branch.name)), 'graph', false);
+    }
+    else if (str === 'M') {
+      const sha = browser.selectedCommit?.sha;
+      if (!sha) browser.notice = t('Chọn commit để mở Git workflow.');
+      else childMenu(t('GIT WORKFLOW · local, có preview'), [
+        ...(['cherryPick', 'revert', 'rebase', 'squash', 'fixup'] as const).map(kind => ({label: `${operationLabels[kind]} · ${sha.slice(0, 8)}`, action: () => previewOperation({kind, sha}, data.root)})),
+        {label: t('Bisect · mốc A là good, commit đang chọn là bad'), action: async () => { if (markedRef?.root !== data.root) throw new Error(t('Đánh dấu commit good bằng u trước.')); await previewOperation({kind: 'bisectStart', good: markedRef.sha, bad: sha}, data.root); }},
+        ...(['continue', 'skip', 'abort', 'bisectGood', 'bisectBad', 'bisectSkip', 'bisectReset'] as const).map(kind => ({label: operationLabels[kind], action: () => previewOperation({kind}, data.root)})),
+      ]);
+    }
+    else if (str === 'u' || str === 'o') {
+      const branch = browser.focus === 0 ? browser.selectedBranch.branch : undefined;
+      const sha = branch?.sha || browser.selectedCommit?.sha, name = branch?.ref || browser.selectedCommit?.shortSha || '';
+      if (sha && str === 'u') { markedRef = {root: data.root, sha, label: name}; browser.notice = t`Ref A: ${name}. Chọn B rồi nhấn o để so sánh.`; }
+      else if (sha && markedRef?.root === data.root) {
+        const parent = modal, revision = viewRevision, from = markedRef.sha;
+        await run(t('Đang so sánh hai ref…'), async () => {
+          const result = await work('compare', {root: data.root, from, to: sha});
+          if (revision !== viewRevision) return;
+          const commit = new CommitBrowser(result.data);
+          if (result.data.files.length) commit.load(0, await work('compareDiff', {root: data.root, comparison: result, file: 0}));
+          if (revision !== viewRevision) return;
+          comparison = result; commitBrowser = commit;
+          modal = {title: t('SO SÁNH HAI REF'), lines: [], offset: 0, kind: 'commit', parent};
+        }, 'graph', false);
+      } else browser.notice = t('Nhấn u để đánh dấu ref A trước khi so sánh.');
+    }
+    else if (str === '+' || str === '=') {
+      if (data.limited && data.limit < 1000) await loadGraph(data.root, data.ref, Math.min(1000, data.limit * 2), true);
+      else browser.notice = data.limited ? t('Đang hiển thị giới hạn 1.000 commit. Chọn branch để thu hẹp lịch sử.') : t('Đã hiển thị toàn bộ lịch sử trong phạm vi này.');
+    } else if (key.name === 'return') {
+      if (browser.focus === 0) { browser.focus = 1; browser.horizontal = 0; await loadGraph(data.root, browser.selectedBranch.ref, data.limit); }
+      else if (browser.selectedCommit) {
+        const commit = browser.selectedCommit;
+        await loadCommit(data.root, commit.sha);
       }
-    }
-    else if (pane === 1) {
-      const name = branches()[branchCursor]?.name;
-      const picks = selected.get(root);
-      if (name && picks && !isProtectedBranch(name, config.protectedBranches)) { if (picks.has(name)) picks.delete(name); else picks.add(name); }
-    }
-  } else if (str === 'v') {
-    if (pane === 0) { if (checked.size === config.repos.length) checked.clear(); else config.repos.forEach(r => checked.add(r)); }
-    else if (pane === 1 && root) {
-      const allowed = branches().filter(branch => !isProtectedBranch(branch.name, config.protectedBranches));
-      selected.set(root, selected.get(root)?.size === allowed.length ? new Set() : new Set(allowed.map(branch => branch.name)));
-    }
-  } else if ((str === 'n' || str === 'N') && config.repos.length) jumpToAttention(str === 'n' ? 1 : -1);
-  else if (str === 'V') cycleRepoFilter();
-  else if (str === 'a') prompt = {kind: 'add', label: t('Đường dẫn repo:'), value: ''};
-  else if (str === 's') prompt = {kind: 'scan', label: t('Thư mục quét:'), value: ''};
-  else if (str === 't') prompt = current() ? {kind: 'repo-target', label: t('Nhánh đích repo (trống = kế thừa):'), value: targetFor(), root: current()}
-    : {kind: 'target', label: t('Nhánh merge mặc định:'), value: config.target};
-  else if (str === 'r') await run(t('Đọc trạng thái Git…'), () => refresh(), undefined, false);
-  else if (str === 'e' && root) prompt = {kind: 'name', label: t('Tên hiển thị:'), value: repoInfo(config, root).name, root};
-  else if (str === 'E' && root) renameRepo(root);
-  else if (str === 'i' && root) details(root);
-  else if (str === 'g' && root) await loadGraph(root, undefined, 200, false, true);
-  else if (str === 'c' && root) checkRepos([root]);
-  else if (str === 'C') checkRepos(config.repos);
-  else if (str === 'w') modal = screen('workers');
-  else if (str === 'F') await run('Fetch all repositories…', fetchAllRepos);
-  else if (str === 'f' && root) await run(t('Worker đang fetch + fast-forward…'), async () => { await work('sync', {roots: [root], importRemoteBranches: config.importRemoteBranches !== false}); await metadataQueue; });
-  else if (str === 'm' && root) await run(t('Đồng bộ + lập kế hoạch merge…'), () => prepare([root]));
-  else if (str === 'b') await run(t('Đồng bộ batch + lập kế hoạch…'), () => prepare(config.repos.filter(r => checked.has(r))));
-  else if (str === 'B') {
-    // Repos added by starting inside their folder stay out of Merge all until they are checked once.
-    const skipped = config.repos.filter(root => config.metadata?.[root]?.mergeAll === false);
-    await run(t('Đồng bộ toàn bộ danh sách + lập kế hoạch…'), () => prepare(config.repos.filter(root => !skipped.includes(root)), true, skipped));
-  }
-  else if (str === 'x' && root) modal = {title: t('BỎ REPO KHỎI DANH SÁCH'), lines: [root, '', t('Chỉ sửa cấu hình; thư mục repo giữ nguyên.')], offset: 0, confirm: true, primary: t('Bỏ khỏi danh sách'), danger: true, done: t`Đã bỏ ${label(root)} khỏi danh sách`,
-    action: async () => {
-      await persist(current => { const metadata = {...current.metadata}; delete metadata[root]; return {...current, repos: current.repos.filter(r => r !== root), metadata}; });
-      checked.delete(root); snapshots.delete(root); selected.delete(root); known.delete(root); errors.delete(root); graphRepos.delete(root); readEpochs.delete(root);
-      log(t`Đã bỏ ${root} khỏi danh sách`, {repo: root, action: 'repo.remove'});
-    }};
-  else if (str === 'A' && root) modal = {title: t('HỦY MERGE ĐANG CHỜ'), primary: 'Abort', danger: true, done: t('Đã hủy merge đang chờ'), lines: [root, t('git merge --abort sẽ bỏ các chỉnh sửa xử lý xung đột của merge hiện tại.')], offset: 0, confirm: true, action: async () => { await work('abort', {root}); }};
-  else if (str === 'l') showLogs();
-  else if (str === 'L' && root) showLogs(root);
-  saveContextSoon(); render();
+    } else if (str === '?') modal = {title: t('BRANCH · phím tắt'), offset: 0, parent: modal, backToGraph: true, lines: helpLines('graph', [
+      t('Tab: chuyển cột branch / lịch sử. ↑↓ hoặc j/k: chọn branch hoặc commit.'),
+      t('C: stage/unstage, xem diff và commit trên HEAD hiện tại; Esc quay lại Branch.'),
+      t('f: pull branch local đang chọn theo upstream, chỉ fast-forward. I: chọn remote và push branch.'),
+      t('Pull/push cần preview + xác nhận; main/master và nhánh bảo vệ chỉ được pull.'),
+      t('Enter ở branch: lọc lịch sử theo nhánh. Enter ở commit: xem tác giả, message đầy đủ và file thay đổi.'),
+      t('L luôn cyan, R luôn tím, kể cả dòng L/R đồng nhất. HEAD = hiện tại; ◆ = merge commit.'),
+      t('Tag màu vàng trên commit. t: tên, loại, commit và chú thích tag; / cũng tìm được tên tag.'),
+      t('c: tạo tag tại commit đang chọn; chú thích trống = lightweight, có nội dung = annotated.'),
+      t('d: chọn và xóa tag local. p: chọn tag và remote để push. Mỗi thao tác cần xác nhận y.'),
+      t('b: tạo branch local từ branch ở cột trái hoặc commit ở cột phải; không checkout.'),
+      t('x: xóa branch local đã chọn; ở dòng tất cả sẽ mở danh sách chọn. Cần xác nhận y.'),
+      t('Không xóa branch được bảo vệ, branch đang checkout/worktree hoặc branch chưa merge.'),
+      t('a: xem tất cả branch. v: đổi loại branch local / remote / tất cả.'),
+      t('/: tìm branch hoặc tìm commit theo cột đang mở. n/N: kết quả commit tiếp/trước.'),
+      t('←→ hoặc h/l: cuộn ngang. PgUp/PgDn, Home/End: di chuyển nhanh.'),
+      t('+: tải thêm lịch sử, từ 200 đến tối đa 1.000 commit. r: tải lại.'),
+      t('Duyệt branch/commit không checkout. Tạo/xóa branch chỉ tác động local sau xác nhận.'),
+      t('Esc: từ Git Graph về danh sách branch; ở danh sách giữ nguyên màn hình Branch.'),
+      t('Chọn 1–5 hoặc click tab để đổi màn hình chính. Chi tiết commit giữ nguyên vị trí khi quay lại.'),
+    ])};
+    render(); return;
 }
 
 const keyboard = new PassThrough();
@@ -2089,20 +2078,16 @@ ticker.unref();
  * The Git repo the program was started in, when nothing else was asked for. run.bat passes the
  * caller's folder in KAPYGIT_START_DIR; the app's own checkout (run.bat, npm start) never counts.
  */
-async function startRepository(): Promise<string | undefined> {
+async function startRepo(): Promise<string | undefined> {
   if (paths.length || scans.length || startWithLogs || startWithSettings || startWithWorkspace) return undefined;
-  let root: string;
-  try { root = await repository(startDirectory); } catch { return undefined; }
-  if (await samePath(root, fileURLToPath(new URL('..', import.meta.url)))) return undefined;
-  for (const known of config.repos) if (await samePath(known, root)) return known;
-  return root;
+  return startRepository(startDirectory, config.repos);
 }
 let startRoot: string | undefined;
 await run(t('Mở workspace…'), async () => {
   if (config.repos.some(root => !config.metadata?.[root])) await persist(current => updateRepoInfos(current, current.repos.filter(root => !current.metadata?.[root]).map(root => ({root, changes: {}}))));
   if (paths.length) await addRepos(paths);
   for (const input of scans) await addRepos(await scanRepos(expanded(input)));
-  startRoot = await startRepository();
+  startRoot = await startRepo();
   if (startRoot && !config.repos.includes(startRoot)) {
     await addRepos([startRoot], false);
     notify(t`Đã thêm ${label(startRoot)} vào workspace · chưa chọn cho Merge các repo đã chọn (Space ở Workspace để chọn)`, 'success');

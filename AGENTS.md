@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-Kapybara Git is a dependency-free TypeScript terminal dashboard for managing Git repositories. `src/cli.ts` controls startup, keyboard input, and application state. Git operations live in `src/git.ts`; graph/diff, identity, and runtime checks use the other `git-*.ts` modules. `src/store.ts` persists repository metadata, and `src/journal.ts` writes logs. `src/pool.ts`, `src/worker.ts`, and `src/work.ts` coordinate background jobs. Rendering lives in `src/screen.ts`, `src/views.ts`, and `src/*-view.ts`. Tests are in `test/`; `docs/` contains screenshots referenced by `README.md`.
+Kapybara Git is a dependency-free TypeScript terminal dashboard for managing Git repositories. `src/cli.ts` controls startup, keyboard input (one `*Keys` function per screen), and application state; pure pieces live beside it (`cli-args.ts`, `startup.ts`, `repo-state.ts`, `merge-preview.ts`) and have unit tests. Git operations live in `src/git.ts`; graph/diff, identity, and runtime checks use the other `git-*.ts` modules. `src/store.ts` persists repository metadata, and `src/journal.ts` writes logs. `src/pool.ts`, `src/worker.ts`, and `src/work.ts` coordinate background jobs. Rendering lives in `src/screen.ts`, `src/views.ts`, and `src/*-view.ts`. Tests are in `test/`; `docs/` contains screenshots referenced by `README.md`.
 
 ## Build, Test, and Development Commands
 

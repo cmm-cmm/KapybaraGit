@@ -5,7 +5,7 @@ import {promisify} from 'node:util';
 import {GraphBrowser, renderGraph, renderRepoSwitcher} from '../src/graph-view.ts';
 import type {GraphBranch, GraphData} from '../src/git-graph.ts';
 import {MouseMap} from '../src/mouse.ts';
-import {color, plain, width} from '../src/screen.ts';
+import {plain, width} from '../src/screen.ts';
 
 function branch(name: string, kind: 'local' | 'remote', sha: string, upstream = '', remote?: string): GraphBranch {
   return {ref: `refs/${kind === 'local' ? 'heads' : 'remotes'}/${name}`, name, kind, sha, upstream, remote, current: kind === 'local' && name === 'dev', ahead: 0, behind: 0};

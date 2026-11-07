@@ -17,7 +17,7 @@ const archive = path.resolve(args.includes('--package') ? args[args.indexOf('--p
 if (!args.includes('--package') && !existsSync(archive)) {
   console.log(`Đóng gói ${path.relative(repoRoot, archive)}…`);
   mkdirSync(path.dirname(archive), {recursive: true});
-  execFileSync('npm', ['pack', '--pack-destination', path.dirname(archive)], {cwd: repoRoot, stdio: 'ignore', shell: process.platform === 'win32'});
+  execFileSync('npm', ['pack', '--pack-destination', path.dirname(archive)], {cwd: repoRoot, stdio: 'ignore'});
 }
 const base = await mkdtemp(path.join(tmpdir(), 'kapygit acceptance-'));
 try {

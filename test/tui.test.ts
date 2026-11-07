@@ -349,7 +349,7 @@ test('starting inside a Git folder opens it in Branch and adds it to the workspa
 
 test('starting in a subfolder of a known repo opens it in Branch and keeps its checked state; --workspace stays on Workspace', async t => {
   const config = (roots: string[]) => ({version: 1, repos: roots, activeRepo: roots[0], target: 'dev'});
-  const known = await driver(t, 110, 36, {}, undefined, 2, {}, {cwd: (directory, roots) => roots[1]!, view: 'graph', config});
+  const known = await driver(t, 110, 36, {}, undefined, 2, {}, {cwd: (_, roots) => roots[1]!, view: 'graph', config});
   assert(known.frames.findLast(frame => frame.view === 'graph')!.lines.some(line => line.includes('REPO 2/2')));
   await known.send('1', frame => frame.view === 'workspace' && frame.lines.some(line => line.includes('2/2 repo đã chọn')));
   known.quit(); assert.equal(await known.exit, 0);

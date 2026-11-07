@@ -1,4 +1,3 @@
-import path from 'node:path';
 import {assertClean, git, isProtectedBranch, samePath, status} from './git.ts';
 import {readTagRemotes} from './git-tags.ts';
 import {worktreeInfo} from './git-inspect.ts';
