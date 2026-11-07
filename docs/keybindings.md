@@ -1,6 +1,6 @@
 # Kapybara Git · phím tắt
 
-Sinh từ `src/actions.ts` bằng `npm run generate`. Phím trong từng cột có thể khác nhau; Ctrl+P tìm lệnh theo màn hình hiện tại. Các tab 1–5, Esc, Ctrl+P và q được giữ cố định.
+Phím mặc định của từng action, giống bảng `crates/kapygit-core/src/actions/table.rs` (sinh từ bản TypeScript bằng `scripts/rust-oracle/rust-tables.ts`). Đổi phím trong Settings → `K` hoặc mục `keybindings` của cấu hình. Phím trong từng cột có thể khác nhau; Ctrl+P tìm lệnh theo màn hình hiện tại. Các tab 1–5, Esc, Ctrl+P và q được giữ cố định.
 
 | Action ID | Phím mặc định | Thao tác | Ngữ cảnh |
 | --- | --- | --- | --- |

@@ -1,10 +1,10 @@
 # Chuyển Kapybara Git từ TypeScript sang Rust
 
-Quyết định ngày 07/11/2026: viết lại toàn bộ bằng Rust, **giao diện TUI giữ nguyên như bản TypeScript**. Bản TS ở thư mục gốc (`src/`, `test/`, `scripts/`) chỉ nhận sửa lỗi cho tới khi bản Rust đạt đủ tiêu chí bên dưới, rồi bị xóa.
+Quyết định ngày 07/11/2026: viết lại toàn bộ bằng Rust, **giao diện TUI giữ nguyên như bản TypeScript**. Bản TS đã chuyển sang repo riêng [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript), giữ nguyên lịch sử. Nó chỉ nhận sửa lỗi và là chuẩn đối chiếu cho bản Rust. Đường dẫn `src/…`, `test/…`, `scripts/…` trong tài liệu này và trong comment mã Rust trỏ tới repo đó.
 
 ## Cách đảm bảo TUI không đổi
 
-Bộ E2E `test/tui.test.ts` điều khiển ứng dụng qua chế độ test driver (`KAPYGIT_TEST_DRIVER=1`): mỗi frame là một dòng JSON gồm `view`, `page`, `busy`, `lines` (nội dung màn hình), `selection`, `dialog`, `statusReads`… Bản Rust phát cùng giao thức, nên cùng một bộ test chạy được cho cả hai bản (`KAPYGIT_TEST_ENTRY=target/release/kapygit`). Bản Rust chỉ được thay bản TS khi **toàn bộ** bộ E2E đạt mà không sửa kỳ vọng của test (trừ các khác biệt được ghi rõ ở cuối tài liệu này).
+Bộ E2E `test/tui.test.ts` điều khiển ứng dụng qua chế độ test driver (`KAPYGIT_TEST_DRIVER=1`): mỗi frame là một dòng JSON gồm `view`, `page`, `busy`, `lines` (nội dung màn hình), `selection`, `dialog`, `statusReads`… Bản Rust phát cùng giao thức, nên cùng một bộ test chạy được cho cả hai bản: trong repo TS, `KAPYGIT_TEST_ENTRY=../kapybara-git/target/release/kapygit node scripts/test.ts test/tui.test.ts` (driver chạy thẳng file không phải JS). Bản Rust chỉ được thay bản TS khi **toàn bộ** bộ E2E đạt mà không sửa kỳ vọng của test (trừ các khác biệt được ghi rõ ở cuối tài liệu này).
 
 Các module giao diện (`screen`, `views`, `*-view`) được port sát từng hàm để cho ra đúng từng ký tự.
 
@@ -29,17 +29,18 @@ Các module giao diện (`screen`, `views`, `*-view`) được port sát từng 
 | `terminal-render.ts` (TerminalFrame) | `tui::render::terminal` (golden: từng byte) | ✅ |
 | `mouse.ts` (MouseMap) | `tui::mouse` (vùng click trả về `Hit`) | ✅ |
 | `terminal-keys.ts`, `mouse.ts` (TerminalInput), readline | `tui::input` (golden: 54 chuỗi byte, so với TerminalInput + readline thật) | ✅ |
-| `actions.ts`, `ui-text.ts` | `core::actions` (bảng sinh bằng `scripts/rust-tables.ts`) | ✅ |
+| `actions.ts`, `ui-text.ts` | `core::actions` (bảng sinh bằng `scripts/rust-oracle/rust-tables.ts` của repo TS) | ✅ |
 | `navigation.ts`, `help-text.ts` | `tui::{navigation,help}` | ⏳ |
 | `views.ts` | `tui::views::common` (golden: 142 trường hợp, vi + en) | ✅ |
 | `dialog-view.ts` | `tui::views::dialog` (golden: 48 trường hợp) | ✅ |
 | `log-view.ts` | `tui::views::logs` (golden: 36 trường hợp) | ✅ |
-| `graph-view.ts`, `commit-view.ts`, `log-view.ts`, `inspect-view.ts`, `inspect-controller.ts`, `settings-view.ts`, `dialog-view.ts` | `tui::views::*` | ⏳ |
+| `graph-view.ts`, `commit-view.ts`, `inspect-view.ts`, `inspect-controller.ts`, `settings-view.ts` | `tui::views::*` | ⏳ |
 | `cli.ts`, `cli-args.ts`, `startup.ts`, `version.ts`, `bin/kapygit.js` | `kapygit` (bin) | ⏳ |
 | `test/*.test.ts` (unit, tích hợp Git) | `#[test]` trong từng crate | ⏳ theo từng module |
-| `test/tui.test.ts` (E2E) | giữ nguyên, chạy với binary Rust | ⏳ |
+| `test/tui.test.ts` (E2E) | giữ ở repo TS, chạy với binary Rust qua `KAPYGIT_TEST_ENTRY` | ⏳ (driver đã hỗ trợ binary) |
 | `scripts/package-smoke.ts`, `acceptance.ts`, `screenshots.ts` | dùng binary Rust | ⏳ |
-| `.github/workflows/*` | thêm job Rust; release đính kèm binary từng hệ điều hành | ⏳ |
+| `.github/workflows/*` | CI Rust trên 3 hệ điều hành + Git 2.38.2 | ✅; release đính kèm binary ⏳ |
+| tách repo TS / Rust | `cmm-cmm/Kapybara-Git-Type-Stript` / repo này | ✅ |
 
 ## Tiêu chí hoàn tất
 
@@ -47,17 +48,26 @@ Các module giao diện (`screen`, `views`, `*-view`) được port sát từng 
 - [ ] Toàn bộ `test/tui.test.ts` đạt với binary Rust.
 - [ ] `npm run acceptance` và ảnh `docs/` tạo lại từ binary Rust giống bản TS.
 - [ ] Release đính kèm binary Linux/macOS/Windows; README cập nhật cách cài đặt.
-- [ ] Xóa mã TS, `package.json` chỉ còn cho bộ E2E (hoặc chuyển E2E sang Rust).
+- [x] Mã TS tách sang repo riêng; repo này chỉ còn Rust.
 
 ## Cách kiểm tra từng module giao diện
 
-`node scripts/render-golden.ts --no-color` chạy hàm vẽ của bản TS trên một bộ dữ liệu mẫu và ghi kết quả vào `crates/kapygit-tui/tests/golden/*.json`; `cargo test -p kapygit-tui` so từng ký tự với bản Rust. Mỗi module port xong thêm trường hợp vào script này trước khi đánh dấu ✅.
+Trong repo TS (clone cạnh repo này, hoặc chỉ đường dẫn bằng `--rust <thư mục>` / `KAPYGIT_RUST_REPO`):
+
+```bash
+node scripts/rust-oracle/render-golden.ts --no-color   # screen, views, dialog, logs, terminal → crates/kapygit-tui/tests/golden/
+node scripts/rust-oracle/input-golden.ts               # byte → phím → golden/input.json
+node scripts/rust-oracle/rust-tables.ts                # crates/kapygit-core/src/actions/table.rs (sau đó cargo fmt)
+node scripts/rust-oracle/i18n-export.ts                # gộp bản dịch TS vào i18n/en.json, giữ khóa chỉ Rust dùng
+```
+
+Rồi `cargo test` ở repo này so từng ký tự với bản Rust. Mỗi module port xong thêm trường hợp vào `render-golden.ts` trước khi đánh dấu ✅.
 
 ## Bước tiếp theo
 
 1. ~~`tui::input`~~ (xong).
 2. ~~`tui::render::terminal`~~ (xong; RenderQueue được thay bằng vòng lặp sự kiện của binary).
-3. Các view còn lại: `dialog-view.ts`, `settings-view.ts`, `log-view.ts`, `graph-view.ts`, `commit-view.ts`, `inspect-view.ts` (+ golden).
+3. Các view còn lại: ~~`dialog-view.ts`~~, `settings-view.ts`, ~~`log-view.ts`~~, `graph-view.ts`, `commit-view.ts`, `inspect-view.ts` (+ golden).
 4. Các module Git còn lại: graph, branches, transfer, tags, operations, inspect, identity, runtime, tools; job tương ứng.
 5. Binary `kapygit`: vòng lặp sự kiện, trạng thái app (port `cli.ts` theo từng hàm `*Keys`), chế độ test driver JSON frame; chạy `test/tui.test.ts` với `KAPYGIT_TEST_ENTRY`.
 

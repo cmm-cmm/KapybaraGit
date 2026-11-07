@@ -7,30 +7,9 @@ concurrency:
   group: check-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  check:
+  rust:
     # A pull request from a branch of this repository is already checked by that branch's push;
     # the push run reports on the same commit, so the pull request still shows it.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-        node: ['22.18.0', '24']
-        include:
-          - os: macos-latest
-            node: '24'
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ matrix.node }}
-          cache: npm
-      - run: git --version
-      - run: npm ci
-      - run: npm run check
-      - run: npm run package:smoke
-  rust:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     strategy:
       fail-fast: false
@@ -46,14 +25,13 @@ jobs:
             ~/.cargo/git
             target
           key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+      - run: git --version
       - run: rustup component add rustfmt clippy
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
-      - name: Catalog shared with the TypeScript version is up to date
-        if: runner.os == 'Linux'
-        run: node scripts/i18n-export.ts --check
   minimum-git:
+    # The oldest Git the application supports runs the integration tests too.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     env:
@@ -79,11 +57,12 @@ jobs:
           sudo apt-get install -y libssl-dev libcurl4-openssl-dev libexpat1-dev zlib1g-dev
           make -C .ci-git -j2 prefix="$GIT_PREFIX" NO_GETTEXT=YesPlease NO_TCLTK=YesPlease install
       - run: printf '%s\n' "$GIT_PREFIX/bin" >> "$GITHUB_PATH"
-      - uses: actions/setup-node@v7
+      - uses: actions/cache@v4
         with:
-          node-version: '22.18.0'
-          cache: npm
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-minimum-git-${{ hashFiles('Cargo.lock') }}
       - run: git --version
-      - run: npm ci
-      - run: npm run check
-      - run: npm run package:smoke
+      - run: cargo test
