@@ -3,6 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {setImmediate as turn} from 'node:timers/promises';
 import path from 'node:path';
 import {plain} from './screen.ts';
+import {t} from './i18n.ts';
 
 export type Level = 'info' | 'success' | 'error';
 export interface LogEntry {id: string; session: string; timestamp: string; level: Level; action: string; repo?: string; message: string}
@@ -64,7 +65,7 @@ export class Journal {
       if (entries.length >= this.maxEntries) break;
       const file = this.file + suffix;
       try {
-        if ((await stat(file)).size > this.maxBytes + 64_000) throw new Error(`Log vượt giới hạn: ${file}`);
+        if ((await stat(file)).size > this.maxBytes + 64_000) throw new Error(t`Log vượt giới hạn: ${file}`);
         const contents = await readFile(file, 'utf8');
         if (!suffix) this.separator = !!contents && !contents.endsWith('\n');
         const lines = contents.split('\n');
@@ -92,7 +93,7 @@ export class Journal {
     return entry;
   }
 
-  private failure(error: unknown) { this.separator = true; this.error = `Không lưu được log: ${error instanceof Error ? error.message : String(error)}`; }
+  private failure(error: unknown) { this.separator = true; this.error = t`Không lưu được log: ${error instanceof Error ? error.message : String(error)}`; }
   private schedule() {
     if (this.scheduled) return;
     this.scheduled = true;

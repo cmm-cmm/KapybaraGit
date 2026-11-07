@@ -1,6 +1,7 @@
 import {spawn} from 'node:child_process';
 import {access, realpath} from 'node:fs/promises';
 import path from 'node:path';
+import {t} from './i18n.ts';
 
 export class GitError extends Error {
   args: string[];
@@ -42,7 +43,7 @@ export async function git(cwd: string, args: string[], timeout = 120_000, maxOut
       clearTimeout(timer);
       metrics.totalMs += performance.now() - started;
       if (code !== 0 || timedOut || tooLarge) metrics.failed++;
-      if (tooLarge) { reject(new GitError(args, 'Nội dung vượt giới hạn hiển thị. Chọn phạm vi nhỏ hơn hoặc xem file bằng Git.')); return; }
+      if (tooLarge) { reject(new GitError(args, t('Nội dung vượt giới hạn hiển thị. Chọn phạm vi nhỏ hơn hoặc xem file bằng Git.'))); return; }
       if (code === 0 && !timedOut) resolve(options.raw ? out : out.trimEnd());
       else reject(new GitError(args, timedOut ? `Git timeout; inspect repository before retrying.\n${err}` : `${err}\n${out}`, code));
     });
@@ -73,10 +74,10 @@ export function isProtectedBranch(name: string, additional: readonly string[] = 
   return protectedBranchNames(additional).includes(name.replace(/^refs\/heads\//, '').toLowerCase());
 }
 export function assertMergeTarget(target: string, protectedBranches: readonly string[] = []): void {
-  if (isProtectedBranch(target, protectedBranches)) throw new Error(`${target} là nhánh PROTECTED (read only), chỉ được xem hoặc pull; không được làm đích merge.`);
+  if (isProtectedBranch(target, protectedBranches)) throw new Error(t`${target} là nhánh PROTECTED (read only), chỉ được xem hoặc pull; không được làm đích merge.`);
 }
 function assertMergeSource(source: string, protectedBranches: readonly string[] = []): void {
-  if (isProtectedBranch(source, protectedBranches)) throw new Error(`${source} là nhánh PROTECTED (read only); không được merge vào bất kỳ nhánh nào.`);
+  if (isProtectedBranch(source, protectedBranches)) throw new Error(t`${source} là nhánh PROTECTED (read only); không được merge vào bất kỳ nhánh nào.`);
 }
 
 export async function checkConnection(cwd: string): Promise<Connection> {
@@ -129,11 +130,11 @@ export function parseWorkingState(porcelain: string): WorkingState {
     else if (record.startsWith('# ')) continue;
     else if (/^[1u?] /.test(record)) dirty++;
     else if (record.startsWith('2 ')) {
-      if (!records[index + 1]) throw new Error('Không đọc đủ đường dẫn rename/copy của Git.');
+      if (!records[index + 1]) throw new Error(t('Không đọc đủ đường dẫn rename/copy của Git.'));
       index++; dirty++;
-    } else throw new Error('Không đọc được trạng thái working tree của Git.');
+    } else throw new Error(t('Không đọc được trạng thái working tree của Git.'));
   }
-  if (!branch || headSha === undefined || headSha !== '(initial)' && !/^[a-f0-9]{40,64}$/.test(headSha)) throw new Error('Không đọc được HEAD của Git.');
+  if (!branch || headSha === undefined || headSha !== '(initial)' && !/^[a-f0-9]{40,64}$/.test(headSha)) throw new Error(t('Không đọc được HEAD của Git.'));
   return {branch, headSha: headSha === '(initial)' ? '' : headSha, dirty};
 }
 /** HEAD and all changed paths in one read, without refreshing/writing the index. */
@@ -175,9 +176,9 @@ export async function workingChanges(cwd: string): Promise<number> {
 
 export async function assertClean(cwd: string): Promise<void> {
   const [state, op] = await Promise.all([readWorkingState(cwd), operation(cwd)]);
-  if (op) throw new Error(`${path.basename(cwd)}: Git operation ${op} đang diễn ra. Hoàn tất hoặc hủy trước.`);
-  if (state.dirty) throw new Error(`${path.basename(cwd)}: working tree có thay đổi/untracked. Commit hoặc stash trước.`);
-  if (state.branch === '(detached)') throw new Error(`${path.basename(cwd)}: detached HEAD. Chuyển sang một nhánh trước.`);
+  if (op) throw new Error(t`${path.basename(cwd)}: Git operation ${op} đang diễn ra. Hoàn tất hoặc hủy trước.`);
+  if (state.dirty) throw new Error(t`${path.basename(cwd)}: working tree có thay đổi/untracked. Commit hoặc stash trước.`);
+  if (state.branch === '(detached)') throw new Error(t`${path.basename(cwd)}: detached HEAD. Chuyển sang một nhánh trước.`);
 }
 
 async function ancestor(cwd: string, from: string, to: string): Promise<boolean> {
@@ -213,12 +214,12 @@ export async function fetchRemotes(cwd: string, log: Log = () => {}): Promise<vo
     const wildcard = `refs/heads/*:refs/remotes/${remote}/*`;
     const fullMapping = specs.split('\n').some(s => s.replace(/^\+/, '') === wildcard);
     if (skip === 'true' || specs.split('\n').some(s => s.startsWith('^')) || !fullMapping) {
-      log(`${remote} · fetch toàn bộ nhánh (bổ sung refspec)`);
+      log(t`${remote} · fetch toàn bộ nhánh (bổ sung refspec)`);
       await git(cwd, ['fetch', '--prune', '--', remote, `+${wildcard}`], 300_000);
       if (!fullMapping) {
         // Git needs a persistent remote mapping to establish new upstreams.
         await git(cwd, ['config', '--local', '--add', `remote.${remote}.fetch`, `+${wildcard}`]);
-        log(`${remote} · đã thêm fetch refspec cho toàn bộ nhánh`);
+        log(t`${remote} · đã thêm fetch refspec cho toàn bộ nhánh`);
       }
     }
   }
@@ -258,20 +259,20 @@ export async function synchronize(cwd: string, log: Log = () => {}, options: Syn
   function choose(name: string): {ref: string; sha: string} | undefined {
     const refs = candidates.get(name) || [];
     const preferred = refs.find(r => r.ref === `origin/${name}`) || (refs.length === 1 ? refs[0] : undefined);
-    if (!preferred && refs.length > 1) throw new Error(`${name} có ở nhiều remote. Tạo nhánh local và chọn upstream trước.`);
+    if (!preferred && refs.length > 1) throw new Error(t`${name} có ở nhiều remote. Tạo nhánh local và chọn upstream trước.`);
     return preferred;
   }
   for (const branch of s.branches) {
     const upstream = branch.upstream || choose(branch.name)?.ref;
     if (!upstream || !s.remotes.some(r => upstream.startsWith(`${r}/`))) continue;
     const remoteSha = remoteShas.get(upstream);
-    if (!remoteSha) throw new Error(`${branch.name}: upstream ${upstream} đã bị xóa hoặc không fetch được.`);
+    if (!remoteSha) throw new Error(t`${branch.name}: upstream ${upstream} đã bị xóa hoặc không fetch được.`);
     if (!branch.upstream) tracking.push({name: branch.name, upstream});
     if (remoteSha === branch.sha) continue;
-    if (await ancestor(cwd, remoteSha, branch.sha)) { log(`${branch.name}: local ahead, giữ commit local`); continue; }
-    if (!(await ancestor(cwd, branch.sha, remoteSha))) throw new Error(`${branch.name} phân kỳ với ${upstream}. Hãy rebase/merge thủ công trước.`);
+    if (await ancestor(cwd, remoteSha, branch.sha)) { log(t`${branch.name}: local ahead, giữ commit local`); continue; }
+    if (!(await ancestor(cwd, branch.sha, remoteSha))) throw new Error(t`${branch.name} phân kỳ với ${upstream}. Hãy rebase/merge thủ công trước.`);
     const location = occupied.get(branch.name);
-    if (location && path.resolve(location) !== path.resolve(cwd)) throw new Error(`${branch.name} đang được dùng tại worktree ${location}`);
+    if (location && path.resolve(location) !== path.resolve(cwd)) throw new Error(t`${branch.name} đang được dùng tại worktree ${location}`);
     updates.push({name: branch.name, sha: remoteSha, old: branch.sha, upstream});
   }
   const localNames = new Set(s.branches.map(b => b.name));
@@ -281,7 +282,7 @@ export async function synchronize(cwd: string, log: Log = () => {}, options: Syn
     // A remote-tracking ref name is already a valid refname; these are the extra
     // rules `check-ref-format --branch` applies to branch names. update-ref below
     // still rejects any invalid refs/heads/<name> before creating anything.
-    if (name === 'HEAD' || name.startsWith('-')) throw new Error(`${preferred.ref}: tên nhánh không hợp lệ cho branch local.`);
+    if (name === 'HEAD' || name.startsWith('-')) throw new Error(t`${preferred.ref}: tên nhánh không hợp lệ cho branch local.`);
     updates.push({name, sha: preferred.sha, old: '', upstream: preferred.ref});
   }
   for (const branch of tracking) await git(cwd, ['branch', `--set-upstream-to=${branch.upstream}`, branch.name]);
@@ -297,7 +298,7 @@ export async function synchronize(cwd: string, log: Log = () => {}, options: Syn
   if (refUpdates.length) {
     // Moving another branch's ref is only safe while it is not checked out here.
     const head = await git(cwd, ['branch', '--show-current']) || '(detached)';
-    if (head !== s.branch) throw new Error('HEAD đã thay đổi bên ngoài ứng dụng trong lúc đồng bộ; dừng trước khi cập nhật nhánh.');
+    if (head !== s.branch) throw new Error(t('HEAD đã thay đổi bên ngoài ứng dụng trong lúc đồng bộ; dừng trước khi cập nhật nhánh.'));
     // One atomic transaction: `update` checks each old SHA (compare-and-swap), `create`
     // fails if the branch appeared meanwhile, and nothing is applied unless all succeed.
     await git(cwd, ['update-ref', '-m', 'kapybara-git: synchronize', '--stdin'], 120_000, 100_000, 'tail', {
@@ -312,7 +313,7 @@ export async function synchronize(cwd: string, log: Log = () => {}, options: Syn
       }
     }
   }
-  log(`${path.basename(cwd)} · đồng bộ xong (${updates.length} nhánh cập nhật)`);
+  log(t`${path.basename(cwd)} · đồng bộ xong (${updates.length} nhánh cập nhật)`);
 }
 
 /** Commits on each local branch that `base` lacks, keyed by branch name, for branches whose SHA still matches. */
@@ -345,10 +346,10 @@ export async function planMerge(cwd: string, target: string, selected?: Set<stri
   await assertClean(cwd);
   const s = await status(cwd);
   const targetBranch = s.branches.find(b => b.name === target);
-  if (!targetBranch) throw new Error(`Không có nhánh local ${target}. Tạo nhánh hoặc kiểm tra remote.`);
+  if (!targetBranch) throw new Error(t`Không có nhánh local ${target}. Tạo nhánh hoặc kiểm tra remote.`);
   const occupied = await occupiedBranches(cwd);
   const location = occupied.get(target);
-  if (location && path.resolve(location) !== path.resolve(cwd)) throw new Error(`${target} đang mở tại worktree ${location}`);
+  if (location && path.resolve(location) !== path.resolve(cwd)) throw new Error(t`${target} đang mở tại worktree ${location}`);
   const sources: MergePlan['sources'] = [];
   const chosen = s.branches.filter(b => !(isProtectedBranch(b.name, protectedBranches) || b.name === target || (selected && !selected.has(b.name))));
   const counts = chosen.length ? await commitsAhead(cwd, targetBranch.sha, chosen) : new Map<string, number>();
@@ -366,13 +367,13 @@ export async function validatePlan(plan: MergePlan, protectedBranches: readonly 
   for (const source of plan.sources) assertMergeSource(source.name, protectedNames);
   await assertClean(plan.path);
   const s = await status(plan.path);
-  if (s.branches.find(b => b.name === plan.target)?.sha !== plan.targetSha) throw new Error(`${plan.target} đã thay đổi. Hãy tạo preview mới.`);
+  if (s.branches.find(b => b.name === plan.target)?.sha !== plan.targetSha) throw new Error(t`${plan.target} đã thay đổi. Hãy tạo preview mới.`);
   for (const b of plan.sources) {
-    if (s.branches.find(local => local.name === b.name)?.sha !== b.sha) throw new Error(`${b.name} đã thay đổi. Hãy tạo preview mới.`);
+    if (s.branches.find(local => local.name === b.name)?.sha !== b.sha) throw new Error(t`${b.name} đã thay đổi. Hãy tạo preview mới.`);
   }
   const occupied = await occupiedBranches(plan.path);
   const location = occupied.get(plan.target);
-  if (location && path.resolve(location) !== path.resolve(plan.path)) throw new Error(`${plan.target} đang mở tại worktree ${location}`);
+  if (location && path.resolve(location) !== path.resolve(plan.path)) throw new Error(t`${plan.target} đang mở tại worktree ${location}`);
 }
 
 export async function executePlans(plans: MergePlan[], log: Log = () => {}, onComplete?: (plan: MergePlan) => Promise<void>, protectedBranches: readonly string[] = []): Promise<void> {
@@ -386,16 +387,16 @@ export async function executePlans(plans: MergePlan[], log: Log = () => {}, onCo
     for (const source of plan.sources) {
       await assertClean(cwd);
       if (await git(cwd, ['rev-parse', 'HEAD']) !== expectedTarget || await git(cwd, ['branch', '--show-current']) !== target) {
-        throw new Error('HEAD đã thay đổi bên ngoài ứng dụng; dừng merge.');
+        throw new Error(t('HEAD đã thay đổi bên ngoài ứng dụng; dừng merge.'));
       }
-      if (await git(cwd, ['rev-parse', '--verify', `refs/heads/${source.name}`]) !== source.sha) throw new Error(`${source.name} đã thay đổi; tạo preview mới.`);
-      if (await ancestor(cwd, source.sha, expectedTarget)) { log(`✓ ${source.name} · đã có trong ${target}`, cwd); continue; }
+      if (await git(cwd, ['rev-parse', '--verify', `refs/heads/${source.name}`]) !== source.sha) throw new Error(t`${source.name} đã thay đổi; tạo preview mới.`);
+      if (await ancestor(cwd, source.sha, expectedTarget)) { log(t`✓ ${source.name} · đã có trong ${target}`, cwd); continue; }
       log(`${path.basename(cwd)} · merge ${source.name} → ${target}`, cwd);
       // Merge the verified SHA (not the moving ref) but keep Git's branch-named message for history.
       try { await git(cwd, ['merge', '--no-edit', '-m', `Merge branch '${source.name}' into ${target}`, source.sha]); }
       catch (error) {
         const files = await git(cwd, ['diff', '--name-only', '--diff-filter=U']);
-        throw new Error(`${path.basename(cwd)}: merge ${source.name} dừng. ${files ? `Xung đột: ${files.split('\n').join(', ')}. Nhấn A để abort hoặc xử lý bằng Git.` : error instanceof Error ? error.message : String(error)}\nCác merge thành công trước đó vẫn được giữ.`);
+        throw new Error(t`${path.basename(cwd)}: merge ${source.name} dừng. ${files ? t`Xung đột: ${files.split('\n').join(', ')}. Nhấn A để abort hoặc xử lý bằng Git.` : error instanceof Error ? error.message : String(error)}\nCác merge thành công trước đó vẫn được giữ.`);
       }
       expectedTarget = await git(cwd, ['rev-parse', 'HEAD']);
       log(`✓ ${source.name} → ${target}`, cwd);
@@ -405,6 +406,6 @@ export async function executePlans(plans: MergePlan[], log: Log = () => {}, onCo
 }
 
 export async function abortMerge(cwd: string): Promise<void> {
-  if (await operation(cwd) !== 'MERGE_HEAD') throw new Error('Repo này không có merge đang chờ.');
+  if (await operation(cwd) !== 'MERGE_HEAD') throw new Error(t('Repo này không có merge đang chờ.'));
   await git(cwd, ['merge', '--abort']);
 }

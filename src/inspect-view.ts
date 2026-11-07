@@ -4,6 +4,7 @@ import type {MouseMap} from './mouse.ts';
 import {contextActions} from './actions.ts';
 import {text} from './ui-text.ts';
 import {queryMatcher} from './search.ts';
+import {t} from './i18n.ts';
 
 export const inspectTitles = {tags: 'TAGS', working: 'WORKING TREE', stash: 'STASH', reflog: 'REFLOG', worktrees: 'WORKTREES', submodules: 'SUBMODULES', conflicts: 'CONFLICTS'};
 export function inspectButtons(kind: InspectData['kind']): {key: string; label: string}[] {
@@ -59,11 +60,11 @@ export function renderInspect(browser: InspectBrowser, size: number, height: num
   if (!rows.length) rows.push(c.muted(text('noMatches')));
   while (rows.length < count) rows.push('');
   const previewLines = browser.previewLines;
-  const lines = browser.preview ? previewLines : items[browser.cursor]?.lines || ['Chọn một mục để xem thông tin.'];
+  const lines = browser.preview ? previewLines : items[browser.cursor]?.lines || [t('Chọn một mục để xem thông tin.')];
   const preview = lines.slice(browser.offset, browser.offset + Math.max(1, height - 5)).map(line => line.startsWith('+') ? c.green(safe(line)) : line.startsWith('-') ? c.red(safe(line)) : safe(line));
   while (preview.length < height - 5) preview.push('');
   return joinColumns([
-    panel(inspectTitles[browser.data.kind], [c.muted(browser.query ? `Tìm: ${browser.query}` : `${browser.data.branch} · / tìm`), ...rows, c.dim(`${items.length}/${browser.data.items.length} mục${browser.checked.size ? ` · ${browser.checked.size} chọn` : ''}`), c.cyan('Enter chi tiết · r tải lại')], left, height, browser.focus === 0),
-    panel('CHI TIẾT', [c.muted(`Đọc lúc ${formatTime(new Date(browser.data.readAt))} · Tab đổi cột`), ...preview, c.yellow(safe(browser.notice || (browser.focus ? 'Esc/chuột phải về danh sách' : 'Esc/chuột phải quay lại')))], right, height, browser.focus === 1),
+    panel(inspectTitles[browser.data.kind], [c.muted(browser.query ? t`Tìm: ${browser.query}` : t`${browser.data.branch} · / tìm`), ...rows, c.dim(t`${items.length}/${browser.data.items.length} mục${browser.checked.size ? t` · ${browser.checked.size} chọn` : ''}`), c.cyan(t('Enter chi tiết · r tải lại'))], left, height, browser.focus === 0),
+    panel(t('CHI TIẾT'), [c.muted(t`Đọc lúc ${formatTime(new Date(browser.data.readAt))} · Tab đổi cột`), ...preview, c.yellow(safe(browser.notice || (browser.focus ? t('Esc/chuột phải về danh sách') : t('Esc/chuột phải quay lại'))))], right, height, browser.focus === 1),
   ]);
 }

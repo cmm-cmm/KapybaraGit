@@ -1,7 +1,14 @@
 // Small ANSI renderer: no runtime dependency, with control-character sanitization.
+import {language} from './i18n.ts';
 const ansi = /\x1b\[[0-?]*[ -/]*[@-~]/g;
-const timeFormat = new Intl.DateTimeFormat('vi-VN', {hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false});
-export const formatTime = (date: Date): string => timeFormat.format(date);
+const timeFormats = new Map<string, Intl.DateTimeFormat>();
+/** Locale used for dates and times of the active display language. */
+export const locale = (): string => language() === 'en' ? 'en-GB' : 'vi-VN';
+export const formatTime = (date: Date): string => {
+  const name = locale(); let format = timeFormats.get(name);
+  if (!format) timeFormats.set(name, format = new Intl.DateTimeFormat(name, {hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false}));
+  return format.format(date);
+};
 export const plain = (text: string): string => text.replace(ansi, '').replace(/[\x00-\x1f\x7f-\x9f]/g, '');
 export const safe = (text: string): string => text.replace(/[\x00-\x1f\x7f-\x9f]/g, '');
 const colored = !process.argv.includes('--no-color') && (process.argv.includes('--color') || (process.env.FORCE_COLOR !== undefined && process.env.FORCE_COLOR !== '0') || !('NO_COLOR' in process.env));

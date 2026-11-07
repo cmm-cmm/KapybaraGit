@@ -108,6 +108,13 @@
       "type": "boolean",
       "default": false
     },
+    "language": {
+      "enum": [
+        "vi",
+        "en"
+      ],
+      "default": "vi"
+    },
     "keybindings": {
       "type": "object",
       "properties": {
@@ -307,6 +314,11 @@
           "maxLength": 1
         },
         "settings.askPush": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "settings.language": {
           "type": "string",
           "minLength": 1,
           "maxLength": 1

@@ -1,4 +1,5 @@
 import {git, GitError, gitRead, readWorkingState} from './git.ts';
+import {t} from './i18n.ts';
 
 export interface GraphBranch {
   ref: string; name: string; kind: 'local' | 'remote'; sha: string; current: boolean; upstream: string; ahead: number; behind: number;
@@ -49,7 +50,7 @@ export async function readGraph(root: string, ref?: string, requestedLimit = 200
     return [{ref: ref!, name, kind, sha: sha!, current: kind === 'local' && name === currentBranch,
       upstream: upstream.replace(/^refs\/(remotes|heads)\//, ''), upstreamRef: upstream, ahead: Number(track.match(/ahead (\d+)/)?.[1] || 0), behind: Number(track.match(/behind (\d+)/)?.[1] || 0), ...(remote ? {remote} : {})}];
   });
-  if (ref && !branches.some(b => b.ref === ref)) throw new Error('Nhánh đã bị xóa hoặc ref không hợp lệ. Nhấn r để tải lại.');
+  if (ref && !branches.some(b => b.ref === ref)) throw new Error(t('Nhánh đã bị xóa hoặc ref không hợp lệ. Nhấn r để tải lại.'));
   const result: GraphData = {root, ref, limit, limited: false, currentBranch, headSha, dirty, branches, rows: [], commits: [], tags, filePath, readAt: new Date().toISOString()};
   if (!headSha && !branches.length && !tags.length) return result;
   // Read topology concurrently with worktree/merge metadata, using delimited fields.
@@ -78,7 +79,7 @@ export async function readGraph(root: string, ref?: string, requestedLimit = 200
     if (result.commits.length === limit) { result.limited = true; break; }
     const fields = line.slice(marker + 1).replace(/\x1f$/, '').split('\0');
     const [sha, shortSha, parents, author, date, decorations, ...subject] = fields;
-    if (!sha || !/^[a-f0-9]{40,64}$/.test(sha) || fields.length < 7) throw new Error('Không đọc được dữ liệu Git graph. Thử tải lại với ít commit hơn.');
+    if (!sha || !/^[a-f0-9]{40,64}$/.test(sha) || fields.length < 7) throw new Error(t('Không đọc được dữ liệu Git graph. Thử tải lại với ít commit hơn.'));
     result.commits.push({sha, shortSha: shortSha!, parents: parents ? parents.split(' ') : [], author: author!, date: date!, decorations: decorations!, subject: subject.join('\0')});
     result.rows.push({graph: line.slice(0, marker), sha});
   }
@@ -91,10 +92,10 @@ export interface DiffLine {kind: 'meta' | 'hunk' | 'context' | 'add' | 'delete';
 export interface FileDiff {file: ChangedFile; lines: DiffLine[]; binary: boolean; additions: number; deletions: number}
 
 export async function readCommit(root: string, sha: string): Promise<CommitData> {
-  if (!/^[a-f0-9]{40,64}$/.test(sha)) throw new Error('SHA commit không hợp lệ.');
+  if (!/^[a-f0-9]{40,64}$/.test(sha)) throw new Error(t('SHA commit không hợp lệ.'));
   const raw = await git(root, ['show', '--no-patch', '--no-show-signature', '--format=%H%x00%s%x00%an%x00%ae%x00%aI%x00%P%x00%B', sha, '--'], 30_000, 2_000_000, 'error');
   const [fullSha, subject, author, email, date, parents, ...body] = raw.split('\0');
-  if (!fullSha || !/^[a-f0-9]{40,64}$/.test(fullSha) || body.length === 0) throw new Error('Đối tượng được chọn không phải commit hợp lệ.');
+  if (!fullSha || !/^[a-f0-9]{40,64}$/.test(fullSha) || body.length === 0) throw new Error(t('Đối tượng được chọn không phải commit hợp lệ.'));
   const result: CommitData = {root, sha: fullSha!, shortSha: fullSha!.slice(0, 8), subject: subject!, author: author!, email: email!, date: date!,
     parents: parents ? parents.split(' ') : [], body: body.join('\0'), files: []};
   const names = (await git(root, ['diff-tree', '--root', '--no-commit-id', '--name-status', '-r', '-z', '--find-renames',
@@ -103,11 +104,11 @@ export async function readCommit(root: string, sha: string): Promise<CommitData>
     const status = names[i++]!;
     if (/^[RC]/.test(status)) {
       const oldPath = names[i++], newPath = names[i++];
-      if (oldPath === undefined || newPath === undefined) throw new Error('Không đọc được danh sách file.');
+      if (oldPath === undefined || newPath === undefined) throw new Error(t('Không đọc được danh sách file.'));
       result.files.push({path: newPath, oldPath, status});
     } else {
       const file = names[i++];
-      if (file === undefined) throw new Error('Không đọc được danh sách file.');
+      if (file === undefined) throw new Error(t('Không đọc được danh sách file.'));
       result.files.push({path: file, status});
     }
   }
@@ -116,7 +117,7 @@ export async function readCommit(root: string, sha: string): Promise<CommitData>
 
 export async function readFileDiff(root: string, sha: string, fileIndex: number, word = false): Promise<FileDiff> {
   const commit = await readCommit(root, sha);
-  if (!Number.isInteger(fileIndex) || fileIndex < 0 || !commit.files[fileIndex]) throw new Error('File không nằm trong commit đã chọn.');
+  if (!Number.isInteger(fileIndex) || fileIndex < 0 || !commit.files[fileIndex]) throw new Error(t('File không nằm trong commit đã chọn.'));
   const file = commit.files[fileIndex]!;
   const paths = [...new Set([...(file.oldPath ? [file.oldPath] : []), file.path])];
   const shared = ['--no-color', '--no-ext-diff', '--no-textconv', '--find-renames', '--unified=3', ...(word ? ['--word-diff=plain'] : [])];

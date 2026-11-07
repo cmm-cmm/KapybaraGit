@@ -4,12 +4,13 @@ import {align, color as c, fit, joinColumns, keycap, ListViewport, panel, panelW
 import type {MouseMap} from './mouse.ts';
 import {branchLabel, repositoryState} from './views.ts';
 import type {RepositoryIndicator} from './views.ts';
+import {t} from './i18n.ts';
 
 interface BranchOption {ref?: string; name: string; branch?: GraphBranch; refs?: string[]; remotes?: GraphBranch[]}
 export function renderRepoSwitcher(name: string, index: number, total: number, size: number, mouse?: MouseMap, snapshot?: RepositoryIndicator): string {
-  const previous = index > 0 ? keycap('[', 'trước') : c.dim(' [ trước ');
-  const next = index >= 0 && index < total - 1 ? keycap(']', 'sau') : c.dim(' ] sau ');
-  const picker = keycap('e', 'chọn repo');
+  const previous = index > 0 ? keycap('[', t('trước')) : c.dim(t(' [ trước '));
+  const next = index >= 0 && index < total - 1 ? keycap(']', t('sau')) : c.dim(t(' ] sau '));
+  const picker = keycap('e', t('chọn repo'));
   const middleSize = Math.max(1, size - width(previous) - width(picker) - width(next) - 6);
   const {tint, count} = repositoryState(snapshot);
   const middle = align(c.bold(c.cyan(`REPO ${Math.max(0, index + 1)}/${total}`)) + ' · ' + tint('●') + ' ' + safe(name), tint(count), middleSize);
@@ -74,7 +75,7 @@ export class GraphBrowser {
     });
     this.optionKey = key;
     this.optionBranches = this.data.branches.map(branch => ({...branch, source: branch}));
-    return this.optionCache = [{name: 'Tất cả branch'}, ...options];
+    return this.optionCache = [{name: t('Tất cả branch')}, ...options];
   }
   get selectedBranch(): BranchOption { return this.options[this.branchCursor] || this.options[0]!; }
   get selectedCommit(): GraphCommit | undefined { return this.data.commits[this.commitCursor]; }
@@ -114,12 +115,12 @@ export class GraphBrowser {
       this.commitQuery = query;
       const first = this.matches[0];
       if (first !== undefined) { this.commitCursor = first; this.notice = ''; }
-      else this.notice = query ? 'Không tìm thấy commit phù hợp.' : '';
+      else this.notice = query ? t('Không tìm thấy commit phù hợp.') : '';
     }
   }
   nextMatch(direction: 1 | -1) {
     const matches = this.matches;
-    if (!matches.length) { this.notice = 'Nhấn / để tìm SHA, message, tác giả hoặc tên branch.'; return; }
+    if (!matches.length) { this.notice = t('Nhấn / để tìm SHA, message, tác giả hoặc tên branch.'); return; }
     this.commitCursor = direction === 1 ? matches.find(index => index > this.commitCursor) ?? matches[0]!
       : matches.slice().reverse().find(index => index < this.commitCursor) ?? matches.at(-1)!;
     this.notice = '';
@@ -210,9 +211,9 @@ export function renderGraph(browser: GraphBrowser, size: number, height: number,
   while (branchRows.length < height - 6) branchRows.push('');
   const option = allOptions[browser.branchCursor] || allOptions[0]!, picked = option.branch;
   const remoteNames = option.remotes?.map(remote => remote.name).join(', ');
-  const branchFooter = picked ? `↑${picked.ahead} ↓${picked.behind}${picked.current && data.dirty ? ` · ${data.dirty} thay đổi` : ''} · ${remoteNames || picked.upstream || 'không upstream'}` : `${c.cyan('L local')} ${c.violet('R remote')} ${synchronizedMarker()} đồng nhất`;
-  const left = panel('BRANCHES · chọn để lọc graph', [c.muted(browser.branchQuery ? `Tìm: ${safe(browser.branchQuery)}` : `v loại: ${browser.branchMode.toUpperCase()}`),
-    ...branchRows, c.dim(branchFooter), c.cyan('Enter mở · / tìm · a tất cả')], leftSize, height, browser.focus === 0);
+  const branchFooter = picked ? t`↑${picked.ahead} ↓${picked.behind}${picked.current && data.dirty ? t` · ${data.dirty} thay đổi` : ''} · ${remoteNames || picked.upstream || t('không upstream')}` : t`${c.cyan('L local')} ${c.violet('R remote')} ${synchronizedMarker()} đồng nhất`;
+  const left = panel(t('BRANCHES · chọn để lọc graph'), [c.muted(browser.branchQuery ? t`Tìm: ${safe(browser.branchQuery)}` : t`v loại: ${browser.branchMode.toUpperCase()}`),
+    ...branchRows, c.dim(branchFooter), c.cyan(t('Enter mở · / tìm · a tất cả'))], leftSize, height, browser.focus === 0);
 
   const count = Math.max(1, timelineHeight - 5);
   const commits = new Map(data.commits.map(commit => [commit.sha, commit]));
@@ -225,21 +226,21 @@ export function renderGraph(browser: GraphBrowser, size: number, height: number,
     const text = graphLine(item, data, commits, browser.horizontal, decorations);
     return item.sha && item.sha === browser.selectedCommit?.sha && browser.focus === 1 ? surface(fit(text, rightSize - 4), 24) : text;
   });
-  if (!rows.length) rows.push(c.muted('Repo chưa có commit.'));
+  if (!rows.length) rows.push(c.muted(t('Repo chưa có commit.')));
   while (rows.length < count) rows.push('');
-  const scope = data.ref ? data.branches.find(b => b.ref === data.ref)?.name || data.ref : 'tất cả branch';
+  const scope = data.ref ? data.branches.find(b => b.ref === data.ref)?.name || data.ref : t('tất cả branch');
   const age = data.readAt ? Math.max(0, Math.floor((Date.now() - Date.parse(data.readAt)) / 1000)) : 0;
   const legend = `${c.cyan('● commit')} ${c.yellow('◆ merge · tag')} ${c.green('HEAD')} · ${safe(data.filePath || scope)} · ${age}s`;
-  const footer = browser.notice || (browser.commitQuery ? `Tìm: ${browser.commitQuery} · ${browser.matches.length} khớp · n/N tiếp/trước`
-    : `${data.commits.length} commit${data.limited ? ' · + tải thêm' : ''} · Tab cột · Enter chi tiết · t tag`);
+  const footer = browser.notice || (browser.commitQuery ? t`Tìm: ${browser.commitQuery} · ${browser.matches.length} khớp · n/N tiếp/trước`
+    : t`${data.commits.length} commit${data.limited ? t(' · + tải thêm') : ''} · Tab cột · Enter chi tiết · t tag`);
   let right = panel(`GIT GRAPH · ${safe(repoLabel)}`, [legend, ...rows, c.muted(safe(footer))], rightSize, timelineHeight, browser.focus === 1);
   if (infoHeight) {
     const commit = browser.selectedCommit;
     const tags = commit ? tagNames(commit, data, decorations) : [];
     const preview = commit ? [c.bold(safe(commit.subject)), c.muted(`${safe(commit.author)} · ${commit.date.slice(0, 19).replace('T', ' ')}`),
-      tags.length ? c.yellow(`Tags: ${tags.map(safe).join(' · ')} · t chi tiết`) : `${c.green(commit.shortSha)} ${c.dim(`· ${commit.parents.length} parent${commit.parents.length > 1 ? 's · merge' : ''}`)} ${c.violet(safe(commit.decorations))}`]
-      : [c.muted('Chọn commit để xem thông tin.'), '', 'Tab chuyển sang lịch sử commit.'];
-    right = stackPanels([right, panel('COMMIT PREVIEW · Enter xem đầy đủ', preview, rightSize, infoHeight)], browser.focus === 1);
+      tags.length ? c.yellow(t`Tags: ${tags.map(safe).join(' · ')} · t chi tiết`) : `${c.green(commit.shortSha)} ${c.dim(`· ${commit.parents.length} parent${commit.parents.length > 1 ? 's · merge' : ''}`)} ${c.violet(safe(commit.decorations))}`]
+      : [c.muted(t('Chọn commit để xem thông tin.')), '', t('Tab chuyển sang lịch sử commit.')];
+    right = stackPanels([right, panel(t('COMMIT PREVIEW · Enter xem đầy đủ'), preview, rightSize, infoHeight)], browser.focus === 1);
   }
   return joinColumns([left, right]);
 }

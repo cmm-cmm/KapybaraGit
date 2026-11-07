@@ -49,6 +49,7 @@ Sinh từ `src/actions.ts` bằng `npm run generate`. Phím trong từng cột c
 | `settings.cache` | `c` | Bật/tắt cache | settings |
 | `settings.mouse` | `m` | Bật/tắt chuột TUI | settings |
 | `settings.askPush` | `a` | Hỏi push sau Merge all | settings |
+| `settings.language` | `n` | Ngôn ngữ / Language | settings |
 | `settings.identity` | `d` | Danh tính Git | settings |
 | `tools.diff` | `Enter` | Xem chi tiết / mở repo | working, conflicts, stash, reflog, worktrees, submodules, tags |
 | `tools.stage` | `s` | Stage file | working, conflicts |
@@ -89,6 +90,8 @@ Sinh từ `src/actions.ts` bằng `npm run generate`. Phím trong từng cột c
 | `repo.add` | `a` | Thêm repo | workspace |
 | `repo.search` | `/` | Tìm repo | workspace |
 | `repo.scan` | `s` | Quét thư mục repo | workspace |
+| `repo.attention` | `n` | Repo cần chú ý tiếp theo | workspace |
+| `repo.attentionPrevious` | `N` | Repo cần chú ý trước đó | workspace |
 | `repo.info` | `i` | Thông tin repo | workspace |
 | `repo.edit` | `e` | Tên và ghi chú repo | workspace |
 | `repo.target` | `t` | Đích merge repo | workspace |

@@ -2,6 +2,9 @@
 
 ## Chưa phát hành
 
+- **Hai ngôn ngữ hiển thị: tiếng Việt / English.** Toàn bộ giao diện, dialog, trợ giúp, lỗi Git và log do worker tạo ra dùng `t()` với catalog `src/i18n-en.ts` (~940 khóa). Đổi trực tiếp trong Settings (`n`) và lưu vào cấu hình; `--lang vi|en` hoặc `KAPYGIT_LANG` cho một lần chạy. Ngày/giờ theo locale của ngôn ngữ. Test kiểm tra mọi chuỗi tiếng Việt trong `src/` có bản dịch và placeholder khớp.
+- `/` trong Workspace tìm repo trực tiếp theo từng ký tự, không phân biệt dấu, gồm cả đường dẫn và ghi chú; ↑↓ chuyển kết quả, Esc quay về repo ban đầu.
+- `n` / `N` nhảy tới repo cần chú ý kế tiếp/trước đó (thay đổi chưa commit, ahead/behind, Git operation, lỗi, remote offline); báo trên dòng trạng thái khi không còn repo nào.
 - Sau mỗi thao tác chỉ đọc lại status của repo vừa bị ghi (theo epoch thay đổi của worker), thay cho đọc lại toàn bộ workspace. Mở Branch, commit, diff từng file và Settings không còn quét mọi repo; `r` không còn đọc hai lần; preview merge/push không refresh lặp. Branch đọc status của repo đang xem song song với graph.
 - Kiểm tra kết nối remote nhường ưu tiên cho đọc status, nên Workspace hiện trạng thái trước khi các lệnh mạng chậm hoàn tất.
 - Merge batch (`b`/`B`): kiểm tra cây sạch cho mọi repo trước khi sync bất kỳ repo nào, rồi sync + lập kế hoạch từng repo trên worker riêng (song song). Lỗi liệt kê đủ các repo hỏng thay vì chỉ repo đầu tiên. Fixture 40 repo × 60 branch: preview Merge all **16,1 s → 3,1 s**, `r` **616 → 348 ms**, mở Branch **353 → 42 ms**.

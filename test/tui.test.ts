@@ -882,3 +882,36 @@ test('Merge all checks every repo before syncing any, then prepares the clean ba
   assert.equal(await git(second, ['rev-parse', 'HEAD']), head);
   app.quit(); assert.equal(await app.exit, 0);
 });
+
+test('English display reaches worker messages and Settings switches the language live and saves it', async t => {
+  const app = await driver(t, 110, 36, {KAPYGIT_LANG: 'en'});
+  const start = await app.send('c', frame => frame.view === 'workspace' && frame.lines.some(line => line.includes('Local repo, no remote configured')));
+  assert(start.lines.some(line => line.includes('Ready')) && start.lines.some(line => line.includes('Add repo')));
+  assert(!start.lines.some(line => line.includes('Sẵn sàng')));
+  await app.send('5', frame => frame.view === 'settings' && frame.lines.some(line => line.includes('English')));
+  const vietnamese = await app.send('n', frame => frame.view === 'settings' && frame.lines.some(line => line.includes('Ngôn ngữ hiển thị: Tiếng Việt')));
+  assert(vietnamese.lines.some(line => line.includes('Sẵn sàng')));
+  await app.send('1', frame => frame.view === 'workspace');
+  await app.send('c', frame => frame.lines.filter(line => line.includes('Repo local, chưa cấu hình remote')).length > 0);
+  app.quit(); assert.equal(await app.exit, 0);
+  assert.equal(JSON.parse(await readFile(app.config, 'utf8')).language, 'vi');
+});
+
+test('repo search follows each keystroke without accents, Esc restores and n jumps to repos needing attention', async t => {
+  const app = await driver(t, 110, 36, {}, undefined, 2);
+  await app.send('/', frame => frame.prompt === 'repo-search');
+  // "sêcond" matches "Second App" because search ignores Vietnamese diacritics.
+  await app.send('sêcond', frame => frame.prompt === 'repo-search' && frame.selection.repo === 1 && frame.lines.some(line => line.includes('1 repo khớp')));
+  await app.send('\x1b[27u', frame => !frame.prompt && frame.selection.repo === 0);
+  await app.send('/', frame => frame.prompt === 'repo-search');
+  await app.send('zzz\r', frame => frame.prompt === 'repo-search' && frame.lines.some(line => line.includes('Không tìm thấy repository phù hợp')));
+  await app.send('\x15second\r', frame => !frame.prompt && frame.selection.repo === 1);
+  // The first repo has uncommitted changes and the second is ahead of origin: n/N cycle between them.
+  await app.send('n', frame => frame.selection.repo === 0);
+  await app.send('N', frame => frame.selection.repo === 1);
+  await git(app.root, ['checkout', '--', 'a.txt']);
+  await git(app.roots[1]!, ['reset', '--hard', 'origin/dev']);
+  await app.send('r', frame => frame.view === 'workspace' && !frame.lines.some(line => line.includes('thay đổi')));
+  await app.send('n', frame => frame.lines.some(line => line.includes('Không có repo nào cần chú ý')));
+  app.quit(); assert.equal(await app.exit, 0);
+});

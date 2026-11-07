@@ -52,12 +52,22 @@ npm start -- --help
 
 Danh sách repo, tên hiển thị, ghi chú, thời điểm thêm và lần sync/merge thành công gần nhất được lưu giữa các lần chạy. Cấu hình cũ chỉ chứa đường dẫn vẫn được đọc tự động. Mở ứng dụng sẽ kiểm tra kết nối remote qua worker; đồng bộ bắt đầu khi nhấn `f`, `m`, `b` hoặc `B`.
 
+## Ngôn ngữ / Language
+
+Giao diện hỗ trợ **tiếng Việt** và **English**. Chọn trong Settings (`5` → `n`) và ứng dụng ghi nhớ lựa chọn; chỉ cho một lần chạy thì dùng `npm start -- --lang en` hoặc biến `KAPYGIT_LANG=en` (hai cách này được ưu tiên hơn giá trị đã lưu). Log đã ghi trước đó giữ nguyên ngôn ngữ lúc ghi.
+
+The interface is available in **Vietnamese** and **English**. Pick it in Settings (`5` → `n`) to save it, or use `--lang en` / `KAPYGIT_LANG=en` for a single run.
+
+Khi sửa văn bản giao diện: bọc chuỗi bằng `t('…')` hoặc `` t`…${giá_trị}…` `` (khóa là câu tiếng Việt) và thêm bản dịch vào `src/i18n-en.ts`; `node scripts/i18n-keys.ts --missing` liệt kê khóa còn thiếu, `test/i18n.test.ts` kiểm tra catalog đủ và placeholder khớp.
+
 ## Thao tác
 
 | Phím | Chức năng |
 | --- | --- |
 | `1`, `2`, `3`, `4`, `5` | Chuyển nhanh Workspace / Branch / Logs / Workers / Settings |
 | `,` | Mở Settings |
+| `/` | Tìm repo trực tiếp: con trỏ nhảy theo từng ký tự (không phân biệt dấu, tìm cả đường dẫn/ghi chú), ↑↓ chuyển kết quả, Enter giữ, Esc quay về repo ban đầu |
+| `n`, `N` | Nhảy tới repo cần chú ý kế tiếp / trước đó: có thay đổi, ahead/behind, đang merge/rebase, lỗi đọc hoặc remote offline |
 | `Ctrl+P` | Tìm lệnh theo ngữ cảnh; gõ tên, dùng ↑↓ và Enter; hiển thị lý do thao tác bị chặn |
 | `Enter` | Từ danh sách repo sang Repo overview; Enter tiếp xem chi tiết repo. Ở danh sách branch nguồn, mở thông tin branch |
 | `o` | Mở menu thao tác cho repo đang chọn |
@@ -157,6 +167,7 @@ Settings mặc định mở mục **Ứng dụng** (`o`). Dùng ↑↓ để ch�
 | `TUI mouse` | ← tắt, → bật; Enter hoặc `m` đổi trạng thái chuột; mặc định bật và áp dụng ngay |
 | `protected branches` | `p` hoặc Enter sửa danh sách nhánh bảo vệ, phân cách bằng dấu phẩy; mặc định `main, master` |
 | `ask push merge all` | **Mặc định TẮT**. ← tắt, → bật; Enter hoặc `a` đổi trạng thái. Chỉ hỏi push sau Merge all (`B`) thành công |
+| `language` | **Tiếng Việt** (mặc định) hoặc **English**. `n`, Enter hoặc ←/→ đổi ngay toàn bộ giao diện, thông báo và log mới (kể cả của worker), rồi lưu vào cấu hình (`"language": "vi" \| "en"`) |
 | `auto-select new` | **Mặc định TẮT** (`autoSelectNewBranches`). ← tắt, → bật; Enter đổi trạng thái. Khi tắt, nhánh mới có upstream remote (thường do sync vừa import) hiện trong danh sách nhưng không được tích; bật để tự chọn như trước. Nhánh tạo local vẫn được tự chọn |
 | `import remote` | **Mặc định BẬT** (`importRemoteBranches`). ← tắt, → bật; Enter đổi trạng thái. Khi tắt, sync chỉ fast-forward nhánh local đã có, không tạo nhánh local cho nhánh chỉ có trên remote |
 

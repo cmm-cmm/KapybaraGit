@@ -1,4 +1,5 @@
-// Vietnamese action and common UI catalog. Add another catalog with the same keys for a future locale.
+// Vietnamese action and common UI catalog; i18n-en.ts translates each value.
+import {t} from './i18n.ts';
 const vi = {
   'branch.create': 'Thêm branch local',
   'branch.delete': 'Xóa branch local',
@@ -121,4 +122,4 @@ const vi = {
   'back': 'quay lại',
 } as const;
 export type TextKey = keyof typeof vi;
-export const text = (key: TextKey): string => vi[key];
+export const text = (key: TextKey): string => t(vi[key]);

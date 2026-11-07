@@ -2,6 +2,7 @@ import {filterEntries} from './journal.ts';
 import type {Journal, Level, LogEntry, LogFilter} from './journal.ts';
 import {color as c, fit, formatTime, ListViewport, panel, safe} from './screen.ts';
 import type {MouseMap} from './mouse.ts';
+import {t} from './i18n.ts';
 
 export class LogBrowser {
   filter: LogFilter = {};
@@ -57,7 +58,7 @@ export function renderLogs(browser: LogBrowser, size: number, height: number, re
   const filter = browser.filter;
   const count = Math.max(1, height - 8);
   const timeWidth = 14, levelWidth = 7, repoWidth = size >= 95 ? 17 : 11, actionWidth = size >= 95 ? 16 : 11;
-  const tableHead = `${fit('THỜI GIAN', timeWidth)} ${fit('MỨC', levelWidth)} ${fit('REPO', repoWidth)} ${fit('TÁC VỤ', actionWidth)} NỘI DUNG`;
+  const tableHead = t`${fit(t('THỜI GIAN'), timeWidth)} ${fit(t('MỨC'), levelWidth)} ${fit('REPO', repoWidth)} ${fit(t('TÁC VỤ'), actionWidth)} NỘI DUNG`;
   mouse?.add(0, 0, size, height, undefined, delta => { browser.move(delta * 3); });
   const rows = browser.viewport.show(entries, browser.cursor, count).map(({item: entry, index}, rowIndex) => {
     mouse?.add(2, rowIndex + 5, size - 4, 1, async event => {
@@ -69,17 +70,17 @@ export function renderLogs(browser: LogBrowser, size: number, height: number, re
     const stamp = `${formatTime(time)} ${String(time.getDate()).padStart(2, '0')}/${String(time.getMonth() + 1).padStart(2, '0')}`;
     const level = fit(entry.level.toUpperCase(), levelWidth);
     const severity = entry.level === 'error' ? c.red : entry.level === 'success' ? c.green : c.blue;
-    const row = `${fit(stamp, timeWidth)} ${severity(level)} ${fit(entry.repo ? repoLabel(entry.repo) : 'Ứng dụng', repoWidth)} ${fit(safe(entry.action), actionWidth)} ${safe(entry.message)}`;
+    const row = t`${fit(stamp, timeWidth)} ${severity(level)} ${fit(entry.repo ? repoLabel(entry.repo) : t('Ứng dụng'), repoWidth)} ${fit(safe(entry.action), actionWidth)} ${safe(entry.message)}`;
     return index === browser.cursor ? c.selected(fit(row, size - 4)) : row;
   });
-  if (!entries.length) rows.push(c.muted('Không có log phù hợp. Nhấn 0 để bỏ bộ lọc.'));
+  if (!entries.length) rows.push(c.muted(t('Không có log phù hợp. Nhấn 0 để bỏ bộ lọc.')));
   while (rows.length < count) rows.push('');
-  const title = `LOGS · ${entries.length} bản ghi · ${browser.live ? 'LIVE' : 'TẠM DỪNG'} · ${entries.length ? browser.cursor + 1 : 0}/${entries.length}`;
+  const title = t`LOGS · ${entries.length} bản ghi · ${browser.live ? 'LIVE' : t('TẠM DỪNG')} · ${entries.length ? browser.cursor + 1 : 0}/${entries.length}`;
   return panel(title, [
-    browser.journal.error ? c.red(browser.journal.error) : `Repo: ${filter.repo ? repoLabel(filter.repo) : 'TẤT CẢ'} · Mức: ${filter.level?.toUpperCase() || 'TẤT CẢ'} · Phiên: ${filter.session ? 'HIỆN TẠI' : 'TẤT CẢ'}`,
-    c.muted(`Tìm: ${filter.query || '(không lọc)'} · ${browser.live ? 'Tự cập nhật log mới' : 'Đã giữ cố định danh sách để đọc'}`),
+    browser.journal.error ? c.red(browser.journal.error) : t`Repo: ${filter.repo ? repoLabel(filter.repo) : t('TẤT CẢ')} · Mức: ${filter.level?.toUpperCase() || t('TẤT CẢ')} · Phiên: ${filter.session ? t('HIỆN TẠI') : t('TẤT CẢ')}`,
+    c.muted(t`Tìm: ${filter.query || t('(không lọc)')} · ${browser.live ? t('Tự cập nhật log mới') : t('Đã giữ cố định danh sách để đọc')}`),
     c.bold(tableHead), ...rows,
-    c.cyan('↑↓ chọn · Enter chi tiết · / tìm · r repo · v mức · e lỗi'),
-    c.cyan('s phiên · f live · 0 bỏ lọc · p tệp log · 1–5 màn hình'),
+    c.cyan(t('↑↓ chọn · Enter chi tiết · / tìm · r repo · v mức · e lỗi')),
+    c.cyan(t('s phiên · f live · 0 bỏ lọc · p tệp log · 1–5 màn hình')),
   ], size, height, true);
 }

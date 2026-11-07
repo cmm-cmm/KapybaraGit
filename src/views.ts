@@ -6,12 +6,13 @@ import {isProtectedBranch} from './git.ts';
 import type {MouseMap} from './mouse.ts';
 import {appVersion} from './version.ts';
 import {actionButtons, contextActions} from './actions.ts';
+import {t} from './i18n.ts';
 
 export type Page = 'workspace' | 'logs' | 'workers' | 'graph' | 'settings';
 export function ago(value?: string): string {
-  if (!value) return 'chưa chạy';
+  if (!value) return t('chưa chạy');
   const seconds = Math.max(0, Math.floor((Date.now() - Date.parse(value)) / 1000));
-  return seconds < 60 ? 'vừa xong' : seconds < 3600 ? `${Math.floor(seconds / 60)}p trước` : seconds < 86400 ? `${Math.floor(seconds / 3600)}g trước` : `${Math.floor(seconds / 86400)} ngày trước`;
+  return seconds < 60 ? t('vừa xong') : seconds < 3600 ? t`${Math.floor(seconds / 60)}p trước` : seconds < 86400 ? t`${Math.floor(seconds / 3600)}g trước` : t`${Math.floor(seconds / 86400)} ngày trước`;
 }
 export function buttons(items: {key: string; label: string}[], mouse?: MouseMap, size?: number): string {
   const parts = items.map(({key, label}) => keycap(key, label));
@@ -47,8 +48,8 @@ export function footerActions(inModal: boolean, graph = false, focus?: number): 
   return [
     ...(graph ? focus === undefined ? contextActions('graph').filter(action => ['branch.create', 'branch.delete', 'tag.create', 'tag.delete', 'tag.push', 'tag.info'].includes(action.id)).map(action => ({key: action.key, label: action.label})) : actionButtons('graph', focus) : []),
     // Pages 1–5 are clickable tabs in the header; repeating them here only cost a footer row.
-    ...(inModal ? [{key: 'Esc', label: 'quay lại'}] : actionButtons('workspace')),
-    {key: 'Ctrl+P', label: 'lệnh'}, {key: 'Tab', label: 'cột'}, {key: 'Space', label: 'chọn'}, {key: '?', label: 'help'}, {key: 'q', label: 'thoát'},
+    ...(inModal ? [{key: 'Esc', label: t('quay lại')}] : actionButtons('workspace')),
+    {key: 'Ctrl+P', label: t('lệnh')}, {key: 'Tab', label: t('cột')}, {key: 'Space', label: t('chọn')}, {key: '?', label: 'help'}, {key: 'q', label: t('thoát')},
   ];
 }
 
@@ -68,7 +69,7 @@ export function repositoryRows(name: string, checked: boolean, cursor: boolean, 
   const line = prefix + align(safe(name), tint(count), size - width(prefix));
   const result = [active ? surface(line, 24) : line];
   if (expanded) {
-    const detail = error ? 'không đọc được repo' : snapshot?.operation || (!snapshot ? 'đang đọc trạng thái' : snapshot.dirty ? `${snapshot.dirty} thay đổi` : snapshot.branch);
+    const detail = error ? t('không đọc được repo') : snapshot?.operation || (!snapshot ? t('đang đọc trạng thái') : snapshot.dirty ? t`${snapshot.dirty} thay đổi` : snapshot.branch);
     result.push(fit(`      ${connection.color(connection.text)} ${c.dim('·')} ${c.muted(safe(detail))}`, size));
   }
   return result;
@@ -104,15 +105,15 @@ export function header(size: number, compact: boolean, state: {page: Page; repos
   if (compact) {
     // Stats share the tab row when it fits, so compact pages spend two rows on chrome instead of four.
     const dot = c.dim(' · ');
-    const stats = `${c.cyan(`${state.repos} repo`)}${dot}${c.green(`${state.online} online`)}${dot}${c.muted(`${state.checked} chọn`)}${dot}${(state.active || state.queued ? c.yellow : c.muted)(`${state.active} chạy/${state.queued} chờ`)}`;
+    const stats = t`${c.cyan(`${state.repos} repo`)}${dot}${c.green(`${state.online} online`)}${dot}${c.muted(t`${state.checked} chọn`)}${dot}${(state.active || state.queued ? c.yellow : c.muted)(t`${state.active} chạy/${state.queued} chờ`)}`;
     return width(nav) + 2 + width(stats) <= size ? [line, nav + ' '.repeat(size - width(nav) - width(stats)) + stats] : [line, nav, stats];
   }
   const widths = Array.from({length: 4}, (_, i) => Math.floor((size - 3) / 4) + (i < (size - 3) % 4 ? 1 : 0));
   const cards = [
-    panel('WORKSPACE', [c.bold(c.cyan(`${String(state.repos).padStart(2, '0')} repositories`)), c.muted(`${state.checked} đã chọn · ${state.clean} sạch`)], widths[0]!, 5),
-    panel('GIT CONNECTION', [c.bold(c.green(`${String(state.online).padStart(2, '0')} / ${String(state.repos).padStart(2, '0')} online`)), c.muted('c repo · C tất cả')], widths[1]!, 5),
-    panel('MERGE TARGET', [c.bold(c.violet(`↳ ${safe(state.target)}`)), c.muted('m từng repo · B tất cả')], widths[2]!, 5),
-    panel('SESSION WORKERS', [c.bold(c.blue(`${state.workers} worker hoạt động`)), c.muted(`${state.active} đang chạy · ${state.queued} chờ`)], widths[3]!, 5),
+    panel('WORKSPACE', [c.bold(c.cyan(`${String(state.repos).padStart(2, '0')} repositories`)), c.muted(t`${state.checked} đã chọn · ${state.clean} sạch`)], widths[0]!, 5),
+    panel('GIT CONNECTION', [c.bold(c.green(`${String(state.online).padStart(2, '0')} / ${String(state.repos).padStart(2, '0')} online`)), c.muted(t('c repo · C tất cả'))], widths[1]!, 5),
+    panel('MERGE TARGET', [c.bold(c.violet(`↳ ${safe(state.target)}`)), c.muted(t('m từng repo · B tất cả'))], widths[2]!, 5),
+    panel('SESSION WORKERS', [c.bold(c.blue(t`${state.workers} worker hoạt động`)), c.muted(t`${state.active} đang chạy · ${state.queued} chờ`)], widths[3]!, 5),
   ];
   return [line, nav, ...joinColumns(cards), ''];
 }
@@ -125,8 +126,8 @@ export function activity(entries: LogEntry[], size: number, height: number, labe
     const repo = entry.repo ? label(entry.repo) : 'system';
     return `${c.dim(time)}  ${severity(icon)} ${c.muted(fit(repo, Math.min(16, Math.floor(size / 5))))} ${safe(entry.message)}`;
   });
-  if (!rows.length) rows.push(c.muted('Chưa có tác vụ. Nhấn a để thêm repo đầu tiên.'));
-  return panel(error ? 'ACTIVITY · LỖI GHI LOG' : 'ACTIVITY · l xem lịch sử · LƯU TỰ ĐỘNG', rows, size, height);
+  if (!rows.length) rows.push(c.muted(t('Chưa có tác vụ. Nhấn a để thêm repo đầu tiên.')));
+  return panel(error ? t('ACTIVITY · LỖI GHI LOG') : t('ACTIVITY · l xem lịch sử · LƯU TỰ ĐỘNG'), rows, size, height);
 }
 
 export function workerView(workers: WorkerStatus[], jobs: Job[], size: number, height: number, offset: number, label: (root: string) => string, mouse?: MouseMap, cursor = 0, select?: (index: number) => void): string[] {
@@ -136,8 +137,8 @@ export function workerView(workers: WorkerStatus[], jobs: Job[], size: number, h
     const length = Math.floor(available / workers.length) + (i < available % workers.length ? 1 : 0);
     const tint = w.status === 'failed' ? c.red : w.status === 'busy' ? c.yellow : c.green;
     const age = w.heartbeat ? `${Math.floor((Date.now() - w.heartbeat) / 1000)}s` : '—';
-    return panel(`WORKER ${w.number} · T${w.threadId}`, [tint(c.bold(`● ${w.status.toUpperCase()}`)), c.muted(w.retiring ? 'Đang dừng sau job' : `heartbeat ${age} · ${w.completed} hoàn tất`),
-      c.muted(w.job ? `Job ${w.job.slice(0, 8)}` : 'Sẵn sàng nhận tác vụ')], length, summaryHeight, w.status === 'busy');
+    return panel(`WORKER ${w.number} · T${w.threadId}`, [tint(c.bold(`● ${w.status.toUpperCase()}`)), c.muted(w.retiring ? t('Đang dừng sau job') : t`heartbeat ${age} · ${w.completed} hoàn tất`),
+      c.muted(w.job ? `Job ${w.job.slice(0, 8)}` : t('Sẵn sàng nhận tác vụ'))], length, summaryHeight, w.status === 'busy');
   })) : [];
   const list = jobs.slice().reverse();
   const tableHeight = height - summaryHeight;
@@ -150,10 +151,10 @@ export function workerView(workers: WorkerStatus[], jobs: Job[], size: number, h
     const text = `${index === cursor ? '›' : ' '} ${tint(fit(j.status.toUpperCase(), 8))} ${c.blue(fit(j.kind, 9))} ${fit(j.roots.map(label).join(', '), Math.max(10, Math.floor(size * .2)))} ${c.dim(`${j.worker ? 'W' + j.worker : '—'} ${seconds}s`)}  ${safe(j.message)}`;
     return index === cursor ? c.selected(fit(text, size - 4)) : text;
   });
-  if (!rows.length) rows.push('', c.muted('  Hàng đợi trống. m để merge một repo, B để merge tất cả.'));
+  if (!rows.length) rows.push('', c.muted(t('  Hàng đợi trống. m để merge một repo, B để merge tất cả.')));
   while (rows.length < count) rows.push('');
-  return [...cards, ...panel('JOB QUEUE · tác vụ mới nhất trước', [c.muted(`${jobs.filter(j => j.status === 'running').length} đang chạy · ${jobs.filter(j => j.status === 'queued').length} đang chờ · worker trong phiên TUI`),
-    ...rows, c.dim('↑↓ chọn · Enter chi tiết · 1–5 chọn màn hình')], size, tableHeight, true)];
+  return [...cards, ...panel(t('JOB QUEUE · tác vụ mới nhất trước'), [c.muted(t`${jobs.filter(j => j.status === 'running').length} đang chạy · ${jobs.filter(j => j.status === 'queued').length} đang chờ · worker trong phiên TUI`),
+    ...rows, c.dim(t('↑↓ chọn · Enter chi tiết · 1–5 chọn màn hình'))], size, tableHeight, true)];
 }
 
 export function actionMenu(title: string, items: {label: string}[], cursor: number, size: number, height: number, mouse?: MouseMap, activate?: (index: number) => Promise<void>): string[] {
@@ -164,6 +165,6 @@ export function actionMenu(title: string, items: {label: string}[], cursor: numb
     return index === cursor ? c.selected(fit(row, size - 4)) : c.muted(row);
   });
   while (content.length < height - 6) content.push('');
-  return panel(title, [c.muted('Chọn một mục · Esc/chuột phải để quay lại'), '', ...content,
-    `${keycap('↑↓', 'chọn')}  ${keycap('Enter', 'thực hiện')}  ${keycap('Esc', 'quay lại')}`], size, height, true);
+  return panel(title, [c.muted(t('Chọn một mục · Esc/chuột phải để quay lại')), '', ...content,
+    t`${keycap('↑↓', t('chọn'))}  ${keycap('Enter', t('thực hiện'))}  ${keycap('Esc', t('quay lại'))}`], size, height, true);
 }

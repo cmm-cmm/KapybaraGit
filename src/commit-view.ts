@@ -1,6 +1,7 @@
 import type {ChangedFile, CommitData, DiffLine, FileDiff} from './git-graph.ts';
 import {color as c, fit, joinColumns, ListViewport, panel, panelWidth, rendering, safe, surface, wrapText} from './screen.ts';
 import type {MouseMap} from './mouse.ts';
+import {t} from './i18n.ts';
 
 export class CommitBrowser {
   data: CommitData;
@@ -52,7 +53,7 @@ export class CommitBrowser {
       const rows: {line: DiffLine; index: number; text: string; continuation: boolean}[] = [];
       for (const [index, line] of this.diff.lines.entries()) {
         for (const [chunk, text] of wrapText(line.text.replaceAll('\t', '    '), Math.max(1, size - 15), 100_001).entries()) rows.push({line, index, text, continuation: chunk > 0});
-        if (rows.length > 100_000) { rows.length = 0; this.notice = 'Diff vượt giới hạn wrap; dùng cuộn ngang để xem đầy đủ.'; break; }
+        if (rows.length > 100_000) { rows.length = 0; this.notice = t('Diff vượt giới hạn wrap; dùng cuộn ngang để xem đầy đủ.'); break; }
       }
       this.wrapCache = {diff: this.diff, size, rows}; this.wrapOffset = 0; this.wrapLogical = -1;
     }
@@ -69,12 +70,12 @@ export class CommitBrowser {
       this.diffQuery = query;
       const found = this.matches[0];
       if (found !== undefined) { this.offset = found; this.notice = ''; }
-      else this.notice = query ? 'Không tìm thấy nội dung phù hợp.' : '';
+      else this.notice = query ? t('Không tìm thấy nội dung phù hợp.') : '';
     }
   }
   nextMatch(direction: 1 | -1) {
     const matches = this.matches;
-    if (!matches.length) { this.notice = 'Nhấn / để tìm trong nội dung thay đổi.'; return; }
+    if (!matches.length) { this.notice = t('Nhấn / để tìm trong nội dung thay đổi.'); return; }
     this.offset = direction === 1 ? matches.find(index => index > this.offset) ?? matches[0]!
       : matches.slice().reverse().find(index => index < this.offset) ?? matches.at(-1)!;
     this.notice = '';
@@ -117,22 +118,22 @@ export function renderCommit(browser: CommitBrowser, size: number, height: numbe
     const line = `${index === browser.fileCursor ? '›' : ' '} ${item.index === browser.loadedIndex ? '●' : '○'} ${tint(status)} ${safe(item.file.path)}`;
     return index === browser.fileCursor && browser.focus === 0 ? c.selected(fit(line, leftSize - 4)) : line;
   });
-  if (!files.length) files.push(c.muted(data.files.length ? 'Không có file phù hợp.' : 'Commit không thay đổi file.'));
+  if (!files.length) files.push(c.muted(data.files.length ? t('Không có file phù hợp.') : t('Commit không thay đổi file.')));
   while (files.length < count) files.push('');
-  const left = panel(`FILES · ${data.files.length} thay đổi`, [c.muted(browser.fileQuery ? `Tìm: ${browser.fileQuery}` : 'A thêm · M sửa · D xóa · R đổi tên'),
-    ...files, c.cyan('Enter mở diff · / tìm file'), c.dim('Tab cột · i commit · Esc quay lại')], leftSize, contentHeight, browser.focus === 0);
+  const left = panel(t`FILES · ${data.files.length} thay đổi`, [c.muted(browser.fileQuery ? t`Tìm: ${browser.fileQuery}` : t('A thêm · M sửa · D xóa · R đổi tên')),
+    ...files, c.cyan(t('Enter mở diff · / tìm file')), c.dim(t('Tab cột · i commit · Esc quay lại'))], leftSize, contentHeight, browser.focus === 0);
 
   const visibleCount = Math.max(1, contentHeight - 5);
   const wrapped = rendering.wrapDiff ? browser.wrapped(rightSize - 4, visibleCount) : [];
   const rows = wrapped.length ? wrapped.map(item => diffRow(item.line, browser, rightSize - 4, item.text, item.continuation))
     : (diff?.lines || []).slice(browser.offset, browser.offset + visibleCount).map(line => diffRow(line, browser, rightSize - 4));
-  if (!rows.length) rows.push(browser.error ? c.red(browser.error) : c.muted(data.files.length ? 'Chọn file rồi nhấn Enter để xem thay đổi.' : 'Không có diff trong commit này.'));
+  if (!rows.length) rows.push(browser.error ? c.red(browser.error) : c.muted(data.files.length ? t('Chọn file rồi nhấn Enter để xem thay đổi.') : t('Không có diff trong commit này.')));
   while (rows.length < contentHeight - 5) rows.push('');
-  const info = browser.error ? c.red('Không đọc được diff · chọn file khác hoặc mở log (3)') : diff ? `${c.green(`+${diff.additions}`)} ${c.red(`−${diff.deletions}`)}  ${diff.binary ? c.yellow('BINARY · không có diff văn bản') : c.dim('dòng cũ │ dòng mới · nội dung')}` : c.dim('Chọn file ở cột bên trái');
-  const footer = browser.notice || (browser.diffQuery ? `${browser.matches.length} kết quả · n/N tiếp/trước` : '↑↓ cuộn · ←→ ngang · / tìm · Tab file');
+  const info = browser.error ? c.red(t('Không đọc được diff · chọn file khác hoặc mở log (3)')) : diff ? t`${c.green(`+${diff.additions}`)} ${c.red(`−${diff.deletions}`)}  ${diff.binary ? c.yellow(t('BINARY · không có diff văn bản')) : c.dim(t('dòng cũ │ dòng mới · nội dung'))}` : c.dim(t('Chọn file ở cột bên trái'));
+  const footer = browser.notice || (browser.diffQuery ? t`${browser.matches.length} kết quả · n/N tiếp/trước` : t('↑↓ cuộn · ←→ ngang · / tìm · Tab file'));
   const right = panel(diff ? `DIFF · ${safe(diff.file.path)}` : 'FILE DIFF', [info, ...rows, c.muted(footer)], rightSize, contentHeight, browser.focus === 1);
   const content = joinColumns([left, right]);
   if (!summaryHeight) return content;
-  const basis = data.parents[0] ? `parent ${data.parents[0].slice(0, 8)}${data.parents.length > 1 ? ' · merge, so với parent đầu tiên' : ''}` : 'root commit · tất cả file mới';
-  return [...panel(`COMMIT · ${data.shortSha} · i xem message đầy đủ`, [c.bold(safe(data.subject)), c.muted(`${safe(data.author)} · ${data.date.slice(0, 19).replace('T', ' ')} · ${basis}`)], size, summaryHeight), ' '.repeat(size), ...content];
+  const basis = data.parents[0] ? t`parent ${data.parents[0].slice(0, 8)}${data.parents.length > 1 ? t(' · merge, so với parent đầu tiên') : ''}` : t('root commit · tất cả file mới');
+  return [...panel(t`COMMIT · ${data.shortSha} · i xem message đầy đủ`, [c.bold(safe(data.subject)), c.muted(`${safe(data.author)} · ${data.date.slice(0, 19).replace('T', ' ')} · ${basis}`)], size, summaryHeight), ' '.repeat(size), ...content];
 }

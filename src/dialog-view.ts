@@ -1,5 +1,6 @@
 import {canvas, charWidth, color as c, fit, plain, safe, surface, width, wrapText} from './screen.ts';
 import type {MouseMap} from './mouse.ts';
+import {t} from './i18n.ts';
 
 export interface DialogModel {
   kind: 'input' | 'confirm' | 'menu' | 'message';
@@ -86,13 +87,13 @@ function inputText(value: string, cursor: number, size: number, focused: boolean
 /** A centered modal owns its mouse map; the page behind it cannot receive clicks. */
 export function renderDialog(background: string[], size: number, height: number, model: DialogModel, mouse?: MouseMap, events?: DialogEvents, cache = new DialogCache()): DialogLayout {
   const dialogWidth = Math.min(84, size - 6), inner = dialogWidth - 6, maxHeight = Math.max(12, height - 4);
-  const kind = {input: 'NHẬP THÔNG TIN', confirm: 'XÁC NHẬN THAO TÁC', menu: 'CHỌN THAO TÁC', message: 'THÔNG BÁO'}[model.kind];
+  const kind = {input: t('NHẬP THÔNG TIN'), confirm: t('XÁC NHẬN THAO TÁC'), menu: t('CHỌN THAO TÁC'), message: t('THÔNG BÁO')}[model.kind];
   const accent = model.danger ? c.red : model.kind === 'confirm' ? c.yellow : c.cyan;
   const intro = [c.dim(kind), c.bold(accent(safe(model.title))), c.muted(safe(model.subtitle || 'Kapybara Git'))];
   const content: string[] = [];
   let fieldRow = -1, listRow = -1, listStart = 0, visibleRows = 0, offset = 0;
   if (model.kind === 'input') {
-    content.push('', c.bold(safe(model.field || 'Giá trị')));
+    content.push('', c.bold(safe(model.field || t('Giá trị'))));
     fieldRow = intro.length + content.length;
     content.push(surface(`┌${'─'.repeat(inner - 2)}┐`, 236), surface('│' + inputText(model.value || '', model.cursor ?? [...(model.value || '')].length, inner - 2, model.focus === 0) + '│', model.focus === 0 ? 24 : 236), surface(`└${'─'.repeat(inner - 2)}┘`, 236));
     const detail = model.error ? wrapText('! ' + model.error, inner, 2).map(c.red) : (model.lines || []).flatMap(line => wrapText(line, inner, 2)).slice(0, 2).map(c.muted);
@@ -100,32 +101,32 @@ export function renderDialog(background: string[], size: number, height: number,
     content.push(...detail);
   } else if (model.kind === 'menu') {
     if (model.query !== undefined) content.push(surface(fit(` / ${safe(model.query)}|`, inner), 236));
-    else content.push(c.muted('↑↓ chọn · Enter thực hiện'));
+    else content.push(c.muted(t('↑↓ chọn · Enter thực hiện')));
     listRow = intro.length + content.length;
     visibleRows = Math.max(1, Math.min(10, maxHeight - intro.length - content.length - 6));
     const items = model.items || [], selection = Math.max(0, Math.min(items.length - 1, model.selected || 0));
     listStart = cache.menuStart(items, model.query, selection, visibleRows);
     const shown = items.slice(listStart, listStart + visibleRows).map((item, index) => ({item, index: listStart + index}));
     content.push(...shown.map(({item, index}) => index === selection ? surface(fit(` › ${safe(item.label)}`, inner), 24) : fit(`   ${safe(item.label)}`, inner)));
-    if (!items.length) content.push(c.muted('Không có mục phù hợp.'));
+    if (!items.length) content.push(c.muted(t('Không có mục phù hợp.')));
     while (content.length < 1 + visibleRows) content.push('');
-    content.push(c.dim(`${items.length ? selection + 1 : 0}/${items.length} mục`));
+    content.push(c.dim(t`${items.length ? selection + 1 : 0}/${items.length} mục`));
   } else {
     content.push('');
     const lines = cache.wrap(model.lines || [], inner);
     visibleRows = Math.max(1, Math.min(14, maxHeight - intro.length - 7));
     offset = Math.max(0, Math.min(model.offset || 0, Math.max(0, lines.length - visibleRows)));
-    content.push(...lines.slice(offset, offset + visibleRows).map(line => /(?:→|Branch:|Nhánh đích|Target:)/i.test(line) ? c.bold(c.cyan(line)) : safe(line)));
-    if (lines.length > visibleRows) content.push(c.dim(`↑↓ cuộn · ${offset + 1}–${Math.min(lines.length, offset + visibleRows)}/${lines.length} dòng`));
+    content.push(...lines.slice(offset, offset + visibleRows).map(line => /(?:→|Branch:|Nhánh đích|Target:|Target branch)/i.test(line) ? c.bold(c.cyan(line)) : safe(line)));
+    if (lines.length > visibleRows) content.push(c.dim(t`↑↓ cuộn · ${offset + 1}–${Math.min(lines.length, offset + visibleRows)}/${lines.length} dòng`));
   }
   const primaryKey = model.kind === 'confirm' ? 'y' : 'Enter';
-  const primaryLabel = model.primary || (model.kind === 'input' ? 'Tiếp tục' : model.kind === 'confirm' ? 'Xác nhận' : model.kind === 'menu' ? 'Chọn' : 'Đóng');
+  const primaryLabel = model.primary || (model.kind === 'input' ? t('Tiếp tục') : model.kind === 'confirm' ? t('Xác nhận') : model.kind === 'menu' ? t('Chọn') : t('Đóng'));
   const primary = ` ${model.focus === 1 ? '›' : ' '} ${primaryKey} · ${primaryLabel} `;
-  const cancel = ` ${model.focus === 2 ? '›' : ' '} Esc · Hủy `;
+  const cancel = t` ${model.focus === 2 ? '›' : ' '} Esc · Hủy `;
   const hasCancel = model.kind !== 'message';
   const buttonSize = width(primary) + (hasCancel ? width(cancel) + 3 : 0), buttonX = Math.max(0, inner - buttonSize);
   const buttonRow = ' '.repeat(buttonX) + surface(c.bold((model.danger ? c.red : c.green)(primary)), model.focus === 1 ? 24 : 238) + (hasCancel ? '   ' + surface(model.focus === 2 ? c.bold(c.cyan(cancel)) : c.muted(cancel), model.focus === 2 ? 24 : 238) : '');
-  const hint = model.kind === 'input' ? 'Tab đổi mục · Enter tiếp tục · Esc / chuột phải hủy' : model.kind === 'confirm' ? 'Tab / ←→ chọn nút · Enter thực hiện nút đã chọn' : 'Esc / chuột phải quay lại';
+  const hint = model.kind === 'input' ? t('Tab đổi mục · Enter tiếp tục · Esc / chuột phải hủy') : model.kind === 'confirm' ? t('Tab / ←→ chọn nút · Enter thực hiện nút đã chọn') : t('Esc / chuột phải quay lại');
   const body = [...intro, ...content, '', c.edge('─'.repeat(inner)), buttonRow, c.dim(hint)];
   const dialogHeight = body.length + 2, x = Math.floor((size - dialogWidth) / 2), y = Math.max(0, Math.floor((height - dialogHeight) / 2));
   const rows = [accent(`╭${'─'.repeat(dialogWidth - 2)}╮`), ...body.map(line => accent('│') + surface('  ' + fit(line, inner) + '  ', 235) + accent('│')), accent(`╰${'─'.repeat(dialogWidth - 2)}╯`)];

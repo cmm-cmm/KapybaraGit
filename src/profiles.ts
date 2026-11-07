@@ -2,6 +2,7 @@ import {mkdir, readFile, rename, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {parseConfig} from './store.ts';
 import type {Config} from './store.ts';
+import {t} from './i18n.ts';
 
 export interface WorkspaceBundle {format: 'kapygit.workspace'; version: 1; config: Config}
 export function bundle(config: Config): WorkspaceBundle {
@@ -10,7 +11,7 @@ export function bundle(config: Config): WorkspaceBundle {
   return {format: 'kapygit.workspace', version: 1, config: copy};
 }
 export function readBundle(value: unknown): Config {
-  if (!value || typeof value !== 'object' || !('format' in value) || value.format !== 'kapygit.workspace' || !('version' in value) || value.version !== 1 || !('config' in value)) throw new Error('Không phải cấu hình workspace kapygit phiên bản 1.');
+  if (!value || typeof value !== 'object' || !('format' in value) || value.format !== 'kapygit.workspace' || !('version' in value) || value.version !== 1 || !('config' in value)) throw new Error(t('Không phải cấu hình workspace kapygit phiên bản 1.'));
   return parseConfig(value.config);
 }
 const writes = new Map<string, Promise<void>>();
@@ -32,14 +33,14 @@ export async function listPresets(file: string): Promise<Record<string, Workspac
   let value: unknown;
   try { value = JSON.parse(await readFile(file + '.presets.json', 'utf8')); }
   catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {}; throw error; }
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Tệp preset không hợp lệ.');
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(t('Tệp preset không hợp lệ.'));
   const presets: Record<string, WorkspaceBundle> = Object.create(null) as Record<string, WorkspaceBundle>;
   for (const [name, item] of Object.entries(value)) presets[name] = bundle(readBundle(item));
   return presets;
 }
 export async function savePreset(file: string, name: string, config: Config): Promise<void> {
   name = name.trim();
-  if (!name || name.length > 80 || /[\x00-\x1f]/.test(name)) throw new Error('Tên preset cần 1–80 ký tự.');
+  if (!name || name.length > 80 || /[\x00-\x1f]/.test(name)) throw new Error(t('Tên preset cần 1–80 ký tự.'));
   const value = bundle(config);
   await atomic(file + '.presets.json', async () => { const presets = await listPresets(file); presets[name] = value; return presets; });
 }

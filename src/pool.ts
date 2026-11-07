@@ -4,6 +4,8 @@ import {affected} from './work.ts';
 import type {Kind, Payloads, Request, Results, WorkerEvent} from './work.ts';
 import type {LogContext} from './journal.ts';
 import type {RepoInfo} from './store.ts';
+import {language, t} from './i18n.ts';
+import type {Language} from './i18n.ts';
 
 export interface Job {id: string; kind: Kind; roots: string[]; status: 'queued' | 'running' | 'success' | 'failed'; createdAt: number; startedAt?: number; endedAt?: number; worker?: number; message: string; commands?: number; gitMs?: number; failedCommands?: number; priority?: number}
 export interface WorkerStatus {number: number; threadId: number; status: 'starting' | 'idle' | 'busy' | 'stopped' | 'failed'; heartbeat: number; job?: string; completed: number; retiring?: boolean}
@@ -39,16 +41,18 @@ export class WorkerPool {
   get size(): number { return this.count; }
   get workers(): WorkerStatus[] { return this.slots.map(s => ({...s.state})); }
   get hasWork(): boolean { return !!this.queue.length || this.slots.some(s => s.pending); }
+  /** Workers translate their logs and Git errors; running jobs finish in the language they started with. */
+  setLanguage(next: Language) { for (const slot of this.slots) slot.worker.postMessage({language: next}); }
   /** Increments when a job that may change a repository's status is submitted. */
   changeEpoch(root: string): number { return this.changes.get(root) || 0; }
   whenIdle(): Promise<void> { return this.hasWork ? new Promise(resolve => this.idleWaiters.push(resolve)) : Promise.resolve(); }
 
   private validateSize(size: number) {
-    if (!Number.isInteger(size) || size < 1 || size > 4) throw new Error('Số worker phải là số nguyên từ 1 đến 4.');
+    if (!Number.isInteger(size) || size < 1 || size > 4) throw new Error(t('Số worker phải là số nguyên từ 1 đến 4.'));
   }
   resize(size: number) {
     this.validateSize(size);
-    if (this.closing) throw new Error('Worker đang đóng, không thể thay đổi số lượng.');
+    if (this.closing) throw new Error(t('Worker đang đóng, không thể thay đổi số lượng.'));
     this.count = size;
     // Busy workers finish their current job before retirement; queued work is kept.
     for (const slot of this.slots) slot.state.retiring = slot.state.number > size;
@@ -69,8 +73,8 @@ export class WorkerPool {
   }
 
   submit<K extends Kind>(kind: K, payload: Payloads[K], priority = 0): {id: string; promise: Promise<Results[K]>} {
-    if (this.closing) throw new Error('Worker đang đóng, không nhận tác vụ mới.');
-    if (this.slots.every(s => s.state.status === 'failed' || s.state.status === 'stopped')) throw new Error('Không còn worker hoạt động. Mở lại TUI để khởi động worker mới.');
+    if (this.closing) throw new Error(t('Worker đang đóng, không nhận tác vụ mới.'));
+    if (this.slots.every(s => s.state.status === 'failed' || s.state.status === 'stopped')) throw new Error(t('Không còn worker hoạt động. Mở lại TUI để khởi động worker mới.'));
     const request = {kind, payload} as Request;
     const roots = affected(request);
     const read = roots.length > 0 && ['customRead', 'status', 'clean', 'graph', 'commit', 'diff', 'compare', 'compareDiff', 'inspect', 'inspectDiff', 'worktreeInfo', 'tagRemotes', 'identity', 'check', 'hunks', 'operationPlan'].includes(kind);
@@ -80,7 +84,7 @@ export class WorkerPool {
     if (!read) roots.forEach(root => this.epochs.set(root, (this.epochs.get(root) || 0) + 1));
     // Git identity writes never change branch/working-tree status.
     if (!read && kind !== 'configSet' && kind !== 'configInherit') roots.forEach(root => this.changes.set(root, (this.changes.get(root) || 0) + 1));
-    const job: Job = {id: randomUUID(), kind, roots: affected(request), status: 'queued', createdAt: Date.now(), message: 'Đang chờ worker', priority};
+    const job: Job = {id: randomUUID(), kind, roots: affected(request), status: 'queued', createdAt: Date.now(), message: t('Đang chờ worker'), priority};
     this.jobs.push(job);
     // Trim finished history while preserving all active jobs.
     while (this.jobs.length > 200) {
@@ -96,7 +100,7 @@ export class WorkerPool {
   }
 
   private start(number: number) {
-    const worker = new Worker(new URL(import.meta.url.endsWith('.ts') ? './worker.ts' : './worker.js', import.meta.url));
+    const worker = new Worker(new URL(import.meta.url.endsWith('.ts') ? './worker.ts' : './worker.js', import.meta.url), {workerData: {language: language()}});
     const slot: Slot = {worker, state: {number, threadId: worker.threadId, status: 'starting', heartbeat: 0, completed: 0}};
     this.slots.push(slot);
     worker.on('message', (event: WorkerEvent) => {
@@ -110,7 +114,7 @@ export class WorkerPool {
         const task = slot.pending;
         task.job.endedAt = Date.now(); task.job.status = event.error ? 'failed' : 'success';
         task.job.commands = event.metrics?.commands; task.job.gitMs = event.metrics?.gitMs; task.job.failedCommands = event.metrics?.failed;
-        task.job.message = event.error || 'Hoàn tất';
+        task.job.message = event.error || t('Hoàn tất');
         slot.pending = undefined; slot.state.job = undefined; slot.state.status = 'idle'; slot.state.completed++;
         if (event.error) {
           this.options.onLog?.(event.error, {repo: task.job.roots.length === 1 ? task.job.roots[0] : undefined, action: `${task.job.kind}.failed`, level: 'error'});
@@ -121,7 +125,7 @@ export class WorkerPool {
     });
     worker.on('error', error => this.failed(slot, error));
     worker.on('exit', code => {
-      if (slot.state.status !== 'stopped' && slot.state.status !== 'failed') this.failed(slot, new Error(`Worker ${number} thoát bất ngờ (${code}). Kiểm tra repo trước khi thử lại.`));
+      if (slot.state.status !== 'stopped' && slot.state.status !== 'failed') this.failed(slot, new Error(t`Worker ${number} thoát bất ngờ (${code}). Kiểm tra repo trước khi thử lại.`));
     });
   }
 
@@ -139,7 +143,7 @@ export class WorkerPool {
     // reject queued work rather than risk overlapping operations on that repo.
     this.closing = true;
     for (const task of this.queue.splice(0)) {
-      task.job.status = 'failed'; task.job.endedAt = Date.now(); task.job.message = 'Worker lỗi; mở lại TUI sau khi kiểm tra tiến trình Git.'; task.reject(new Error(task.job.message));
+      task.job.status = 'failed'; task.job.endedAt = Date.now(); task.job.message = t('Worker lỗi; mở lại TUI sau khi kiểm tra tiến trình Git.'); task.reject(new Error(task.job.message));
     }
     this.schedule(); this.options.onChange?.();
   }
@@ -159,7 +163,7 @@ export class WorkerPool {
       if (index < 0) continue;
       const task = this.queue.splice(index, 1)[0]!;
       slot.pending = task; slot.state.status = 'busy'; slot.state.job = task.job.id;
-      task.job.status = 'running'; task.job.startedAt = Date.now(); task.job.worker = slot.state.number; task.job.message = 'Đang thực thi';
+      task.job.status = 'running'; task.job.startedAt = Date.now(); task.job.worker = slot.state.number; task.job.message = t('Đang thực thi');
       task.job.roots.forEach(root => occupied.add(root));
       slot.worker.postMessage({id: task.job.id, request: task.request});
     }
