@@ -14,3 +14,6 @@ CLAUDE.local.md
 # Packed releases are published as GitHub Release assets (.github/workflows/release.yml)
 release/
 *.tgz
+
+# Rust build output
+/target/

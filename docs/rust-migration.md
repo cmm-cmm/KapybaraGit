@@ -1,0 +1,45 @@
+# Chuyển Kapybara Git từ TypeScript sang Rust
+
+Quyết định ngày 07/11/2026: viết lại toàn bộ bằng Rust, **giao diện TUI giữ nguyên như bản TypeScript**. Bản TS ở thư mục gốc (`src/`, `test/`, `scripts/`) chỉ nhận sửa lỗi cho tới khi bản Rust đạt đủ tiêu chí bên dưới, rồi bị xóa.
+
+## Cách đảm bảo TUI không đổi
+
+Bộ E2E `test/tui.test.ts` điều khiển ứng dụng qua chế độ test driver (`KAPYGIT_TEST_DRIVER=1`): mỗi frame là một dòng JSON gồm `view`, `page`, `busy`, `lines` (nội dung màn hình), `selection`, `dialog`, `statusReads`… Bản Rust phát cùng giao thức, nên cùng một bộ test chạy được cho cả hai bản (`KAPYGIT_TEST_ENTRY=target/release/kapygit`). Bản Rust chỉ được thay bản TS khi **toàn bộ** bộ E2E đạt mà không sửa kỳ vọng của test (trừ các khác biệt được ghi rõ ở cuối tài liệu này).
+
+Các module giao diện (`screen`, `views`, `*-view`) được port sát từng hàm để cho ra đúng từng ký tự.
+
+## Bảng đối chiếu
+
+| TypeScript | Rust | Trạng thái |
+| --- | --- | --- |
+| `git.ts` (runner, paths, status, sync, merge, connection) | `core::git::{runner,paths,status,sync,merge,connection}` | ✅ đã port |
+| `i18n.ts`, `i18n-en.ts` | `core::i18n`, `i18n/en.json` | ✅ |
+| — | `core::time` | ✅ |
+| `store.ts`, `cache.ts`, `profiles.ts` | `core::config` | ⏳ |
+| `journal.ts` | `core::journal` | ⏳ |
+| `pool.ts`, `worker.ts`, `work.ts` | `core::jobs` | ⏳ |
+| `git-graph.ts`, `git-branches.ts`, `git-branch-transfer.ts`, `git-tags.ts` | `core::git::{graph,branches,transfer,tags}` | ⏳ |
+| `git-operations.ts`, `git-inspect.ts`, `git-identity.ts`, `git-runtime.ts`, `custom-commands.ts` | `core::git::{operations,inspect,identity,runtime,custom}` | ⏳ |
+| `external-tools.ts` | `core::tools` | ⏳ |
+| `search.ts`, `repo-state.ts`, `merge-preview.ts` | `core::{search,workspace}` | ⏳ |
+| `screen.ts`, `terminal-render.ts` | `tui::render` | ⏳ |
+| `terminal-keys.ts`, `mouse.ts` | `tui::input` | ⏳ |
+| `actions.ts`, `navigation.ts`, `ui-text.ts`, `help-text.ts` | `tui::{actions,navigation,text,help}` | ⏳ |
+| `views.ts`, `graph-view.ts`, `commit-view.ts`, `log-view.ts`, `inspect-view.ts`, `inspect-controller.ts`, `settings-view.ts`, `dialog-view.ts` | `tui::views::*` | ⏳ |
+| `cli.ts`, `cli-args.ts`, `startup.ts`, `version.ts`, `bin/kapygit.js` | `kapygit` (bin) | ⏳ |
+| `test/*.test.ts` (unit, tích hợp Git) | `#[test]` trong từng crate | ⏳ theo từng module |
+| `test/tui.test.ts` (E2E) | giữ nguyên, chạy với binary Rust | ⏳ |
+| `scripts/package-smoke.ts`, `acceptance.ts`, `screenshots.ts` | dùng binary Rust | ⏳ |
+| `.github/workflows/*` | thêm job Rust; release đính kèm binary từng hệ điều hành | ⏳ |
+
+## Tiêu chí hoàn tất
+
+- [ ] `cargo test`, `cargo clippy --all-targets` (không cảnh báo) và `cargo fmt --check` đạt trên Linux, Windows, macOS.
+- [ ] Toàn bộ `test/tui.test.ts` đạt với binary Rust.
+- [ ] `npm run acceptance` và ảnh `docs/` tạo lại từ binary Rust giống bản TS.
+- [ ] Release đính kèm binary Linux/macOS/Windows; README cập nhật cách cài đặt.
+- [ ] Xóa mã TS, `package.json` chỉ còn cho bộ E2E (hoặc chuyển E2E sang Rust).
+
+## Khác biệt có chủ đích
+
+(chưa có)
