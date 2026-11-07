@@ -1,0 +1,1624 @@
+[
+ {
+  "chunks": [
+   "aksNCX8QIDE="
+  ],
+  "flush": false,
+  "events": [
+   {
+    "type": "key",
+    "text": "j",
+    "name": "j",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "K",
+    "name": "k",
+    "ctrl": false,
+    "meta": false,
+    "shift": true
+   },
+   {
+    "type": "key",
+    "text": "\r",
+    "name": "return",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "\t",
+    "name": "tab",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "",
+    "name": "backspace",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "\u0010",
+    "name": "p",
+    "ctrl": true,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": " ",
+    "name": "space",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "1",
+    "name": "1",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "aksNCX8QIDE="
+  ],
+  "flush": true,
+  "events": [
+   {
+    "type": "key",
+    "text": "j",
+    "name": "j",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "K",
+    "name": "k",
+    "ctrl": false,
+    "meta": false,
+    "shift": true
+   },
+   {
+    "type": "key",
+    "text": "\r",
+    "name": "return",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "\t",
+    "name": "tab",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "",
+    "name": "backspace",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "\u0010",
+    "name": "p",
+    "ctrl": true,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": " ",
+    "name": "space",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "1",
+    "name": "1",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G1tBG1tCG1tDG1tE",
+   "G1tIG1tG"
+  ],
+  "flush": false,
+  "events": [
+   {
+    "type": "key",
+    "text": null,
+    "name": "up",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "down",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "right",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "left",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "home",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "end",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G1tBG1tCG1tDG1tE",
+   "G1tIG1tG"
+  ],
+  "flush": true,
+  "events": [
+   {
+    "type": "key",
+    "text": null,
+    "name": "up",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "down",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "right",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "left",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "home",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "end",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G1s=",
+   "Qg=="
+  ],
+  "flush": false,
+  "events": [
+   {
+    "type": "key",
+    "text": null,
+    "name": "down",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G1s=",
+   "Qg=="
+  ],
+  "flush": true,
+  "events": [
+   {
+    "type": "key",
+    "text": null,
+    "name": "down",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G1sxOzVDG1sxOzJBG1taG1sxOzNE"
+  ],
+  "flush": false,
+  "events": [
+   {
+    "type": "key",
+    "text": null,
+    "name": "right",
+    "ctrl": true,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "up",
+    "ctrl": false,
+    "meta": false,
+    "shift": true
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "tab",
+    "ctrl": false,
+    "meta": false,
+    "shift": true
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "left",
+    "ctrl": false,
+    "meta": true,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G1sxOzVDG1sxOzJBG1taG1sxOzNE"
+  ],
+  "flush": true,
+  "events": [
+   {
+    "type": "key",
+    "text": null,
+    "name": "right",
+    "ctrl": true,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "up",
+    "ctrl": false,
+    "meta": false,
+    "shift": true
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "tab",
+    "ctrl": false,
+    "meta": false,
+    "shift": true
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "left",
+    "ctrl": false,
+    "meta": true,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G09BG09QG1thG09i"
+  ],
+  "flush": false,
+  "events": [
+   {
+    "type": "key",
+    "text": null,
+    "name": "up",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "up",
+    "ctrl": false,
+    "meta": false,
+    "shift": true
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "down",
+    "ctrl": true,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G09BG09QG1thG09i"
+  ],
+  "flush": true,
+  "events": [
+   {
+    "type": "key",
+    "text": null,
+    "name": "up",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "up",
+    "ctrl": false,
+    "meta": false,
+    "shift": true
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "down",
+    "ctrl": true,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G1syfhtbM34bWzV+G1s2fhtbMX4bWzR+G1s1OzV+"
+  ],
+  "flush": false,
+  "events": [
+   {
+    "type": "key",
+    "text": null,
+    "name": "insert",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "delete",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "pageup",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "pagedown",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "home",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "end",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "pageup",
+    "ctrl": true,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G1syfhtbM34bWzV+G1s2fhtbMX4bWzR+G1s1OzV+"
+  ],
+  "flush": true,
+  "events": [
+   {
+    "type": "key",
+    "text": null,
+    "name": "insert",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "delete",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "pageup",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "pagedown",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "home",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "end",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "pageup",
+    "ctrl": true,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G1syN3UbWzk3OzV1G1sxM3UbWzEyN3UbWzU3MzUydRtbOTc7MTozdRtbNjU7MnU="
+  ],
+  "flush": false,
+  "events": [
+   {
+    "type": "key",
+    "text": null,
+    "name": "escape",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "a",
+    "ctrl": true,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "return",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "backspace",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "up",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "A",
+    "name": "a",
+    "ctrl": false,
+    "meta": false,
+    "shift": true
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G1syN3UbWzk3OzV1G1sxM3UbWzEyN3UbWzU3MzUydRtbOTc7MTozdRtbNjU7MnU="
+  ],
+  "flush": true,
+  "events": [
+   {
+    "type": "key",
+    "text": null,
+    "name": "escape",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "a",
+    "ctrl": true,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "return",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "backspace",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "up",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "A",
+    "name": "a",
+    "ctrl": false,
+    "meta": false,
+    "shift": true
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G1s5NzsxOzs3MjoxMDV1"
+  ],
+  "flush": false,
+  "events": []
+ },
+ {
+  "chunks": [
+   "G1s5NzsxOzs3MjoxMDV1"
+  ],
+  "flush": true,
+  "events": []
+ },
+ {
+  "chunks": [
+   "G1syNzs1Ozk3fhtbMjc7Mjs2NX4="
+  ],
+  "flush": false,
+  "events": [
+   {
+    "type": "key",
+    "text": null,
+    "name": "a",
+    "ctrl": true,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "A",
+    "name": "a",
+    "ctrl": false,
+    "meta": false,
+    "shift": true
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G1syNzs1Ozk3fhtbMjc7Mjs2NX4="
+  ],
+  "flush": true,
+  "events": [
+   {
+    "type": "key",
+    "text": null,
+    "name": "a",
+    "ctrl": true,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "A",
+    "name": "a",
+    "ctrl": false,
+    "meta": false,
+    "shift": true
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G1s8MDs2OzZNG1s8NjU7MTsxTRtbPDY0OzI7Mk0bWzwyOzM7NE0bWzwwOzY7Nm0bWzwzNTsxOzFN"
+  ],
+  "flush": false,
+  "events": [
+   {
+    "type": "mouse",
+    "x": 5,
+    "y": 5,
+    "scroll": 0,
+    "button": "left"
+   },
+   {
+    "type": "mouse",
+    "x": 0,
+    "y": 0,
+    "scroll": 1,
+    "button": "left"
+   },
+   {
+    "type": "mouse",
+    "x": 1,
+    "y": 1,
+    "scroll": -1,
+    "button": "left"
+   },
+   {
+    "type": "mouse",
+    "x": 2,
+    "y": 3,
+    "scroll": 0,
+    "button": "right"
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G1s8MDs2OzZNG1s8NjU7MTsxTRtbPDY0OzI7Mk0bWzwyOzM7NE0bWzwwOzY7Nm0bWzwzNTsxOzFN"
+  ],
+  "flush": true,
+  "events": [
+   {
+    "type": "mouse",
+    "x": 5,
+    "y": 5,
+    "scroll": 0,
+    "button": "left"
+   },
+   {
+    "type": "mouse",
+    "x": 0,
+    "y": 0,
+    "scroll": 1,
+    "button": "left"
+   },
+   {
+    "type": "mouse",
+    "x": 1,
+    "y": 1,
+    "scroll": -1,
+    "button": "left"
+   },
+   {
+    "type": "mouse",
+    "x": 2,
+    "y": 3,
+    "scroll": 0,
+    "button": "right"
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G1syMDB+YQ1iG1sy",
+   "MDF+Yw=="
+  ],
+  "flush": false,
+  "events": [
+   {
+    "type": "paste",
+    "text": "a\rb"
+   },
+   {
+    "type": "key",
+    "text": "c",
+    "name": "c",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G1syMDB+YQ1iG1sy",
+   "MDF+Yw=="
+  ],
+  "flush": true,
+  "events": [
+   {
+    "type": "paste",
+    "text": "a\rb"
+   },
+   {
+    "type": "key",
+    "text": "c",
+    "name": "c",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "Gw=="
+  ],
+  "flush": false,
+  "events": []
+ },
+ {
+  "chunks": [
+   "Gw=="
+  ],
+  "flush": true,
+  "events": [
+   {
+    "type": "key",
+    "text": null,
+    "name": "escape",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "Gxs="
+  ],
+  "flush": false,
+  "events": []
+ },
+ {
+  "chunks": [
+   "Gxs="
+  ],
+  "flush": true,
+  "events": [
+   {
+    "type": "key",
+    "text": null,
+    "name": "escape",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "escape",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G3gbShsN"
+  ],
+  "flush": false,
+  "events": [
+   {
+    "type": "key",
+    "text": null,
+    "name": "x",
+    "ctrl": false,
+    "meta": true,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "j",
+    "ctrl": false,
+    "meta": true,
+    "shift": true
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "return",
+    "ctrl": false,
+    "meta": true,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G3gbShsN"
+  ],
+  "flush": true,
+  "events": [
+   {
+    "type": "key",
+    "text": null,
+    "name": "x",
+    "ctrl": false,
+    "meta": true,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "j",
+    "ctrl": false,
+    "meta": true,
+    "shift": true
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "return",
+    "ctrl": false,
+    "meta": true,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "ww==",
+   "qVZp4buHdA=="
+  ],
+  "flush": false,
+  "events": [
+   {
+    "type": "key",
+    "text": "é",
+    "name": null,
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "V",
+    "name": "v",
+    "ctrl": false,
+    "meta": false,
+    "shift": true
+   },
+   {
+    "type": "key",
+    "text": "i",
+    "name": "i",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "ệ",
+    "name": null,
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "t",
+    "name": "t",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "ww==",
+   "qVZp4buHdA=="
+  ],
+  "flush": true,
+  "events": [
+   {
+    "type": "key",
+    "text": "é",
+    "name": null,
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "V",
+    "name": "v",
+    "ctrl": false,
+    "meta": false,
+    "shift": true
+   },
+   {
+    "type": "key",
+    "text": "i",
+    "name": "i",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "ệ",
+    "name": null,
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "t",
+    "name": "t",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G10wO3RpdGxlB3gbUDEkchtceQ=="
+  ],
+  "flush": false,
+  "events": [
+   {
+    "type": "key",
+    "text": "x",
+    "name": "x",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "y",
+    "name": "y",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G10wO3RpdGxlB3gbUDEkchtceQ=="
+  ],
+  "flush": true,
+  "events": [
+   {
+    "type": "key",
+    "text": "x",
+    "name": "x",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "y",
+    "name": "y",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G1tNICEheg=="
+  ],
+  "flush": false,
+  "events": [
+   {
+    "type": "key",
+    "text": "z",
+    "name": "z",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G1tNICEheg=="
+  ],
+  "flush": true,
+  "events": [
+   {
+    "type": "key",
+    "text": "z",
+    "name": "z",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G1tbQTE="
+  ],
+  "flush": false,
+  "events": [
+   {
+    "type": "key",
+    "text": "1",
+    "name": "1",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G1tbQTE="
+  ],
+  "flush": true,
+  "events": [
+   {
+    "type": "key",
+    "text": "1",
+    "name": "1",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G1szODs1OzFt"
+  ],
+  "flush": false,
+  "events": []
+ },
+ {
+  "chunks": [
+   "G1szODs1OzFt"
+  ],
+  "flush": true,
+  "events": []
+ },
+ {
+  "chunks": [
+   "G1s2NTswOzY1OzE7MDsxXxtbNjU7MDs2NTswOzA7MV8bWzEzOzA7MTM7MTswOzNfG1szODswOzA7MTs4OzFf"
+  ],
+  "flush": false,
+  "events": [
+   {
+    "type": "key",
+    "text": "A",
+    "name": "a",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "return",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "return",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "return",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "up",
+    "ctrl": true,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G1s2NTswOzY1OzE7MDsxXxtbNjU7MDs2NTswOzA7MV8bWzEzOzA7MTM7MTswOzNfG1szODswOzA7MTs4OzFf"
+  ],
+  "flush": true,
+  "events": [
+   {
+    "type": "key",
+    "text": "A",
+    "name": "a",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "return",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "return",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "return",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "up",
+    "ctrl": true,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "GxtbQQ=="
+  ],
+  "flush": false,
+  "events": [
+   {
+    "type": "key",
+    "text": null,
+    "name": "up",
+    "ctrl": false,
+    "meta": true,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "GxtbQQ=="
+  ],
+  "flush": true,
+  "events": [
+   {
+    "type": "key",
+    "text": null,
+    "name": "up",
+    "ctrl": false,
+    "meta": true,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "YRs=",
+   "W0I="
+  ],
+  "flush": false,
+  "events": [
+   {
+    "type": "key",
+    "text": "a",
+    "name": "a",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "down",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "YRs=",
+   "W0I="
+  ],
+  "flush": true,
+  "events": [
+   {
+    "type": "key",
+    "text": "a",
+    "name": "a",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": null,
+    "name": "down",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "m0E="
+  ],
+  "flush": false,
+  "events": [
+   {
+    "type": "key",
+    "text": "�",
+    "name": null,
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "A",
+    "name": "a",
+    "ctrl": false,
+    "meta": false,
+    "shift": true
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "m0E="
+  ],
+  "flush": true,
+  "events": [
+   {
+    "type": "key",
+    "text": "�",
+    "name": null,
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "A",
+    "name": "a",
+    "ctrl": false,
+    "meta": false,
+    "shift": true
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "AxoA"
+  ],
+  "flush": false,
+  "events": [
+   {
+    "type": "key",
+    "text": "\u0003",
+    "name": "c",
+    "ctrl": true,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "\u001a",
+    "name": "z",
+    "ctrl": true,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "\u0000",
+    "name": "`",
+    "ctrl": true,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "AxoA"
+  ],
+  "flush": true,
+  "events": [
+   {
+    "type": "key",
+    "text": "\u0003",
+    "name": "c",
+    "ctrl": true,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "\u001a",
+    "name": "z",
+    "ctrl": true,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "\u0000",
+    "name": "`",
+    "ctrl": true,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G1sxOzI6M0EbWzI7MTozfg=="
+  ],
+  "flush": false,
+  "events": []
+ },
+ {
+  "chunks": [
+   "G1sxOzI6M0EbWzI7MTozfg=="
+  ],
+  "flush": true,
+  "events": []
+ },
+ {
+  "chunks": [
+   "YWJjG1syMDB+",
+   "cGFz",
+   "dGUbWzIwMX5k"
+  ],
+  "flush": false,
+  "events": [
+   {
+    "type": "key",
+    "text": "a",
+    "name": "a",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "b",
+    "name": "b",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "c",
+    "name": "c",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "paste",
+    "text": "paste"
+   },
+   {
+    "type": "key",
+    "text": "d",
+    "name": "d",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "YWJjG1syMDB+",
+   "cGFz",
+   "dGUbWzIwMX5k"
+  ],
+  "flush": true,
+  "events": [
+   {
+    "type": "key",
+    "text": "a",
+    "name": "a",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "b",
+    "name": "b",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "key",
+    "text": "c",
+    "name": "c",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   },
+   {
+    "type": "paste",
+    "text": "paste"
+   },
+   {
+    "type": "key",
+    "text": "d",
+    "name": "d",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G1s5OTl+cQ=="
+  ],
+  "flush": false,
+  "events": [
+   {
+    "type": "key",
+    "text": "q",
+    "name": "q",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ },
+ {
+  "chunks": [
+   "G1s5OTl+cQ=="
+  ],
+  "flush": true,
+  "events": [
+   {
+    "type": "key",
+    "text": "q",
+    "name": "q",
+    "ctrl": false,
+    "meta": false,
+    "shift": false
+   }
+  ]
+ }
+]

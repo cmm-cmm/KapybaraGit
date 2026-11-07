@@ -28,7 +28,7 @@ Các module giao diện (`screen`, `views`, `*-view`) được port sát từng 
 | `screen.ts` | `tui::render::screen` (golden: 163 trường hợp khớp bản TS) | ✅ |
 | `terminal-render.ts` | `tui::render::terminal` | ⏳ |
 | `mouse.ts` (MouseMap) | `tui::mouse` (vùng click trả về `Hit`) | ✅ |
-| `terminal-keys.ts`, `mouse.ts` (TerminalInput) | `tui::input` | ⏳ |
+| `terminal-keys.ts`, `mouse.ts` (TerminalInput), readline | `tui::input` (golden: 54 chuỗi byte, so với TerminalInput + readline thật) | ✅ |
 | `actions.ts`, `ui-text.ts` | `core::actions` (bảng sinh bằng `scripts/rust-tables.ts`) | ✅ |
 | `navigation.ts`, `help-text.ts` | `tui::{navigation,help}` | ⏳ |
 | `views.ts` | `tui::views::common` (golden: 142 trường hợp, vi + en) | ✅ |
@@ -53,7 +53,7 @@ Các module giao diện (`screen`, `views`, `*-view`) được port sát từng 
 
 ## Bước tiếp theo
 
-1. `tui::input`: port `terminal-keys.ts` và phần `TerminalInput` của `mouse.ts` (đọc phím, chuột SGR, paste, Esc timeout) với test từ `test/terminal-input.test.ts`, `test/mouse.test.ts`.
+1. ~~`tui::input`~~ (xong).
 2. `tui::render::terminal`: port `terminal-render.ts` (chỉ ghi dòng thay đổi, vá theo ô).
 3. Các view còn lại: `dialog-view.ts`, `settings-view.ts`, `log-view.ts`, `graph-view.ts`, `commit-view.ts`, `inspect-view.ts` (+ golden).
 4. Các module Git còn lại: graph, branches, transfer, tags, operations, inspect, identity, runtime, tools; job tương ứng.
