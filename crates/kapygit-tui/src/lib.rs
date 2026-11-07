@@ -1,1 +1,4 @@
-//! Terminal rendering and screens of Kapybara Git.
+//! Terminal rendering and screens of Kapybara Git. Nothing here starts processes or runs Git:
+//! screens receive data read by `kapygit-core` and return actions.
+
+pub mod render;

@@ -9,3 +9,9 @@ rust-version.workspace = true
 [dependencies]
 kapygit-core = { path = "../kapygit-core" }
 unicode-width = "0.2"
+regex = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+unicode-normalization = "0.1"
+
+[dev-dependencies]
+serde_json.workspace = true

@@ -1,0 +1,1508 @@
+[
+ {
+  "fn": "width",
+  "args": [
+   ""
+  ],
+  "out": 0
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "",
+   0
+  ],
+  "out": ""
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "",
+   1
+  ],
+  "out": " "
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "",
+   2
+  ],
+  "out": "  "
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "",
+   3
+  ],
+  "out": "   "
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "",
+   5
+  ],
+  "out": "     "
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "",
+   8
+  ],
+  "out": "        "
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "",
+   12
+  ],
+  "out": "            "
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "",
+   30
+  ],
+  "out": "                              "
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "",
+   1,
+   3
+  ],
+  "out": [
+   ""
+  ]
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "",
+   4,
+   3
+  ],
+  "out": [
+   ""
+  ]
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "",
+   9,
+   3
+  ],
+  "out": [
+   ""
+  ]
+ },
+ {
+  "fn": "safe",
+  "args": [
+   ""
+  ],
+  "out": ""
+ },
+ {
+  "fn": "width",
+  "args": [
+   "a"
+  ],
+  "out": 1
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "a",
+   0
+  ],
+  "out": ""
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "a",
+   1
+  ],
+  "out": "a"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "a",
+   2
+  ],
+  "out": "a "
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "a",
+   3
+  ],
+  "out": "a  "
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "a",
+   5
+  ],
+  "out": "a    "
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "a",
+   8
+  ],
+  "out": "a       "
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "a",
+   12
+  ],
+  "out": "a           "
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "a",
+   30
+  ],
+  "out": "a                             "
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "a",
+   1,
+   3
+  ],
+  "out": [
+   "a"
+  ]
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "a",
+   4,
+   3
+  ],
+  "out": [
+   "a"
+  ]
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "a",
+   9,
+   3
+  ],
+  "out": [
+   "a"
+  ]
+ },
+ {
+  "fn": "safe",
+  "args": [
+   "a"
+  ],
+  "out": "a"
+ },
+ {
+  "fn": "width",
+  "args": [
+   "abcdef"
+  ],
+  "out": 6
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "abcdef",
+   0
+  ],
+  "out": ""
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "abcdef",
+   1
+  ],
+  "out": "…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "abcdef",
+   2
+  ],
+  "out": "a…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "abcdef",
+   3
+  ],
+  "out": "ab…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "abcdef",
+   5
+  ],
+  "out": "abcd…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "abcdef",
+   8
+  ],
+  "out": "abcdef  "
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "abcdef",
+   12
+  ],
+  "out": "abcdef      "
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "abcdef",
+   30
+  ],
+  "out": "abcdef                        "
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "abcdef",
+   1,
+   3
+  ],
+  "out": [
+   "a",
+   "b",
+   "c"
+  ]
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "abcdef",
+   4,
+   3
+  ],
+  "out": [
+   "abcd",
+   "ef"
+  ]
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "abcdef",
+   9,
+   3
+  ],
+  "out": [
+   "abcdef"
+  ]
+ },
+ {
+  "fn": "safe",
+  "args": [
+   "abcdef"
+  ],
+  "out": "abcdef"
+ },
+ {
+  "fn": "width",
+  "args": [
+   "Tiếng Việt có dấu"
+  ],
+  "out": 17
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "Tiếng Việt có dấu",
+   0
+  ],
+  "out": ""
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "Tiếng Việt có dấu",
+   1
+  ],
+  "out": "…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "Tiếng Việt có dấu",
+   2
+  ],
+  "out": "T…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "Tiếng Việt có dấu",
+   3
+  ],
+  "out": "Ti…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "Tiếng Việt có dấu",
+   5
+  ],
+  "out": "Tiến…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "Tiếng Việt có dấu",
+   8
+  ],
+  "out": "Tiếng V…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "Tiếng Việt có dấu",
+   12
+  ],
+  "out": "Tiếng Việt …"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "Tiếng Việt có dấu",
+   30
+  ],
+  "out": "Tiếng Việt có dấu             "
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "Tiếng Việt có dấu",
+   1,
+   3
+  ],
+  "out": [
+   "T",
+   "i",
+   "ế"
+  ]
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "Tiếng Việt có dấu",
+   4,
+   3
+  ],
+  "out": [
+   "Tiến",
+   "g Vi",
+   "ệt c"
+  ]
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "Tiếng Việt có dấu",
+   9,
+   3
+  ],
+  "out": [
+   "Tiếng Việ",
+   "t có dấu"
+  ]
+ },
+ {
+  "fn": "safe",
+  "args": [
+   "Tiếng Việt có dấu"
+  ],
+  "out": "Tiếng Việt có dấu"
+ },
+ {
+  "fn": "width",
+  "args": [
+   "漢字漢字漢字"
+  ],
+  "out": 12
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "漢字漢字漢字",
+   0
+  ],
+  "out": ""
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "漢字漢字漢字",
+   1
+  ],
+  "out": "…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "漢字漢字漢字",
+   2
+  ],
+  "out": "… "
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "漢字漢字漢字",
+   3
+  ],
+  "out": "漢…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "漢字漢字漢字",
+   5
+  ],
+  "out": "漢字…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "漢字漢字漢字",
+   8
+  ],
+  "out": "漢字漢… "
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "漢字漢字漢字",
+   12
+  ],
+  "out": "漢字漢字漢字"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "漢字漢字漢字",
+   30
+  ],
+  "out": "漢字漢字漢字                  "
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "漢字漢字漢字",
+   1,
+   3
+  ],
+  "out": [
+   "漢",
+   "字",
+   "漢"
+  ]
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "漢字漢字漢字",
+   4,
+   3
+  ],
+  "out": [
+   "漢字",
+   "漢字",
+   "漢字"
+  ]
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "漢字漢字漢字",
+   9,
+   3
+  ],
+  "out": [
+   "漢字漢字",
+   "漢字"
+  ]
+ },
+ {
+  "fn": "safe",
+  "args": [
+   "漢字漢字漢字"
+  ],
+  "out": "漢字漢字漢字"
+ },
+ {
+  "fn": "width",
+  "args": [
+   "é combining"
+  ],
+  "out": 11
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "é combining",
+   0
+  ],
+  "out": ""
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "é combining",
+   1
+  ],
+  "out": "…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "é combining",
+   2
+  ],
+  "out": "é…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "é combining",
+   3
+  ],
+  "out": "é …"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "é combining",
+   5
+  ],
+  "out": "é co…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "é combining",
+   8
+  ],
+  "out": "é combi…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "é combining",
+   12
+  ],
+  "out": "é combining "
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "é combining",
+   30
+  ],
+  "out": "é combining                   "
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "é combining",
+   1,
+   3
+  ],
+  "out": [
+   "é",
+   " ",
+   "c"
+  ]
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "é combining",
+   4,
+   3
+  ],
+  "out": [
+   "é co",
+   "mbin",
+   "ing"
+  ]
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "é combining",
+   9,
+   3
+  ],
+  "out": [
+   "é combini",
+   "ng"
+  ]
+ },
+ {
+  "fn": "safe",
+  "args": [
+   "é combining"
+  ],
+  "out": "é combining"
+ },
+ {
+  "fn": "width",
+  "args": [
+   "emoji 🎉 ok"
+  ],
+  "out": 11
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "emoji 🎉 ok",
+   0
+  ],
+  "out": ""
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "emoji 🎉 ok",
+   1
+  ],
+  "out": "…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "emoji 🎉 ok",
+   2
+  ],
+  "out": "e…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "emoji 🎉 ok",
+   3
+  ],
+  "out": "em…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "emoji 🎉 ok",
+   5
+  ],
+  "out": "emoj…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "emoji 🎉 ok",
+   8
+  ],
+  "out": "emoji … "
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "emoji 🎉 ok",
+   12
+  ],
+  "out": "emoji 🎉 ok "
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "emoji 🎉 ok",
+   30
+  ],
+  "out": "emoji 🎉 ok                   "
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "emoji 🎉 ok",
+   1,
+   3
+  ],
+  "out": [
+   "e",
+   "m",
+   "o"
+  ]
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "emoji 🎉 ok",
+   4,
+   3
+  ],
+  "out": [
+   "emoj",
+   "i 🎉",
+   " ok"
+  ]
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "emoji 🎉 ok",
+   9,
+   3
+  ],
+  "out": [
+   "emoji 🎉 ",
+   "ok"
+  ]
+ },
+ {
+  "fn": "safe",
+  "args": [
+   "emoji 🎉 ok"
+  ],
+  "out": "emoji 🎉 ok"
+ },
+ {
+  "fn": "width",
+  "args": [
+   "tab\tand\nnewline"
+  ],
+  "out": 13
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "tab\tand\nnewline",
+   0
+  ],
+  "out": ""
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "tab\tand\nnewline",
+   1
+  ],
+  "out": "…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "tab\tand\nnewline",
+   2
+  ],
+  "out": "t…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "tab\tand\nnewline",
+   3
+  ],
+  "out": "ta…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "tab\tand\nnewline",
+   5
+  ],
+  "out": "tab\t…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "tab\tand\nnewline",
+   8
+  ],
+  "out": "tab\tand…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "tab\tand\nnewline",
+   12
+  ],
+  "out": "tab\tand\nnew…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "tab\tand\nnewline",
+   30
+  ],
+  "out": "tab\tand\nnewline                 "
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "tab\tand\nnewline",
+   1,
+   3
+  ],
+  "out": [
+   "t",
+   "a",
+   "b"
+  ]
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "tab\tand\nnewline",
+   4,
+   3
+  ],
+  "out": [
+   "taba",
+   "ndne",
+   "wlin"
+  ]
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "tab\tand\nnewline",
+   9,
+   3
+  ],
+  "out": [
+   "tabandnew",
+   "line"
+  ]
+ },
+ {
+  "fn": "safe",
+  "args": [
+   "tab\tand\nnewline"
+  ],
+  "out": "tabandnewline"
+ },
+ {
+  "fn": "width",
+  "args": [
+   "repo with spaces"
+  ],
+  "out": 16
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "repo with spaces",
+   0
+  ],
+  "out": ""
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "repo with spaces",
+   1
+  ],
+  "out": "…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "repo with spaces",
+   2
+  ],
+  "out": "r…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "repo with spaces",
+   3
+  ],
+  "out": "re…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "repo with spaces",
+   5
+  ],
+  "out": "repo…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "repo with spaces",
+   8
+  ],
+  "out": "repo wi…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "repo with spaces",
+   12
+  ],
+  "out": "repo with s…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "repo with spaces",
+   30
+  ],
+  "out": "repo with spaces              "
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "repo with spaces",
+   1,
+   3
+  ],
+  "out": [
+   "r",
+   "e",
+   "p"
+  ]
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "repo with spaces",
+   4,
+   3
+  ],
+  "out": [
+   "repo",
+   " wit",
+   "h sp"
+  ]
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "repo with spaces",
+   9,
+   3
+  ],
+  "out": [
+   "repo with",
+   " spaces"
+  ]
+ },
+ {
+  "fn": "safe",
+  "args": [
+   "repo with spaces"
+  ],
+  "out": "repo with spaces"
+ },
+ {
+  "fn": "width",
+  "args": [
+   "→ ✓ ● ○ ◆ ↳ › …"
+  ],
+  "out": 15
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "→ ✓ ● ○ ◆ ↳ › …",
+   0
+  ],
+  "out": ""
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "→ ✓ ● ○ ◆ ↳ › …",
+   1
+  ],
+  "out": "…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "→ ✓ ● ○ ◆ ↳ › …",
+   2
+  ],
+  "out": "→…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "→ ✓ ● ○ ◆ ↳ › …",
+   3
+  ],
+  "out": "→ …"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "→ ✓ ● ○ ◆ ↳ › …",
+   5
+  ],
+  "out": "→ ✓ …"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "→ ✓ ● ○ ◆ ↳ › …",
+   8
+  ],
+  "out": "→ ✓ ● ○…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "→ ✓ ● ○ ◆ ↳ › …",
+   12
+  ],
+  "out": "→ ✓ ● ○ ◆ ↳…"
+ },
+ {
+  "fn": "fit",
+  "args": [
+   "→ ✓ ● ○ ◆ ↳ › …",
+   30
+  ],
+  "out": "→ ✓ ● ○ ◆ ↳ › …               "
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "→ ✓ ● ○ ◆ ↳ › …",
+   1,
+   3
+  ],
+  "out": [
+   "→",
+   " ",
+   "✓"
+  ]
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "→ ✓ ● ○ ◆ ↳ › …",
+   4,
+   3
+  ],
+  "out": [
+   "→ ✓ ",
+   "● ○ ",
+   "◆ ↳ "
+  ]
+ },
+ {
+  "fn": "wrapText",
+  "args": [
+   "→ ✓ ● ○ ◆ ↳ › …",
+   9,
+   3
+  ],
+  "out": [
+   "→ ✓ ● ○ ◆",
+   " ↳ › …"
+  ]
+ },
+ {
+  "fn": "safe",
+  "args": [
+   "→ ✓ ● ○ ◆ ↳ › …"
+  ],
+  "out": "→ ✓ ● ○ ◆ ↳ › …"
+ },
+ {
+  "fn": "align",
+  "args": [
+   "left",
+   "right",
+   0
+  ],
+  "out": ""
+ },
+ {
+  "fn": "align",
+  "args": [
+   "left",
+   "right",
+   1
+  ],
+  "out": " "
+ },
+ {
+  "fn": "align",
+  "args": [
+   "left",
+   "right",
+   6
+  ],
+  "out": " right"
+ },
+ {
+  "fn": "align",
+  "args": [
+   "left",
+   "right",
+   12
+  ],
+  "out": "left   right"
+ },
+ {
+  "fn": "align",
+  "args": [
+   "left",
+   "right",
+   40
+  ],
+  "out": "left                               right"
+ },
+ {
+  "fn": "align",
+  "args": [
+   "Kapybara Git v1.0.9",
+   "↳ dev ● LOCAL",
+   0
+  ],
+  "out": ""
+ },
+ {
+  "fn": "align",
+  "args": [
+   "Kapybara Git v1.0.9",
+   "↳ dev ● LOCAL",
+   1
+  ],
+  "out": " "
+ },
+ {
+  "fn": "align",
+  "args": [
+   "Kapybara Git v1.0.9",
+   "↳ dev ● LOCAL",
+   6
+  ],
+  "out": " ↳ de…"
+ },
+ {
+  "fn": "align",
+  "args": [
+   "Kapybara Git v1.0.9",
+   "↳ dev ● LOCAL",
+   12
+  ],
+  "out": " ↳ dev ● LO…"
+ },
+ {
+  "fn": "align",
+  "args": [
+   "Kapybara Git v1.0.9",
+   "↳ dev ● LOCAL",
+   40
+  ],
+  "out": "Kapybara Git v1.0.9        ↳ dev ● LOCAL"
+ },
+ {
+  "fn": "align",
+  "args": [
+   "",
+   "x",
+   0
+  ],
+  "out": ""
+ },
+ {
+  "fn": "align",
+  "args": [
+   "",
+   "x",
+   1
+  ],
+  "out": " "
+ },
+ {
+  "fn": "align",
+  "args": [
+   "",
+   "x",
+   6
+  ],
+  "out": "     x"
+ },
+ {
+  "fn": "align",
+  "args": [
+   "",
+   "x",
+   12
+  ],
+  "out": "           x"
+ },
+ {
+  "fn": "align",
+  "args": [
+   "",
+   "x",
+   40
+  ],
+  "out": "                                       x"
+ },
+ {
+  "fn": "align",
+  "args": [
+   "long left side text here",
+   "r",
+   0
+  ],
+  "out": ""
+ },
+ {
+  "fn": "align",
+  "args": [
+   "long left side text here",
+   "r",
+   1
+  ],
+  "out": " "
+ },
+ {
+  "fn": "align",
+  "args": [
+   "long left side text here",
+   "r",
+   6
+  ],
+  "out": "lon… r"
+ },
+ {
+  "fn": "align",
+  "args": [
+   "long left side text here",
+   "r",
+   12
+  ],
+  "out": "long left… r"
+ },
+ {
+  "fn": "align",
+  "args": [
+   "long left side text here",
+   "r",
+   40
+  ],
+  "out": "long left side text here               r"
+ },
+ {
+  "fn": "shortPath",
+  "args": [
+   "/home/me/projects/api",
+   40,
+   "/home/me"
+  ],
+  "out": "~/projects/api"
+ },
+ {
+  "fn": "shortPath",
+  "args": [
+   "/very/long/path/to/the/repository-name",
+   22,
+   ""
+  ],
+  "out": "…o/the/repository-name"
+ },
+ {
+  "fn": "shortPath",
+  "args": [
+   "C:\\Users\\me\\Documents\\work\\repo",
+   20,
+   "C:\\Users\\me"
+  ],
+  "out": "~\\…\\work\\repo"
+ },
+ {
+  "fn": "shortPath",
+  "args": [
+   "/a/b",
+   3,
+   ""
+  ],
+  "out": "/a/b"
+ },
+ {
+  "fn": "shortPath",
+  "args": [
+   "/tmp/kapygit tui-abc/repo with spaces",
+   30,
+   "/home/u"
+  ],
+  "out": "/tmp/…/repo with spaces"
+ },
+ {
+  "fn": "panel",
+  "args": [
+   "REPOSITORIES",
+   [
+    "› ● api",
+    "  web"
+   ],
+   30,
+   6,
+   true
+  ],
+  "out": [
+   "┌────────────────────────────┐",
+   "│ REPOSITORIES               │",
+   "│ › ● api                    │",
+   "│   web                      │",
+   "│                            │",
+   "└────────────────────────────┘"
+  ]
+ },
+ {
+  "fn": "panel",
+  "args": [
+   "T",
+   [
+    "x"
+   ],
+   8,
+   4,
+   false
+  ],
+  "out": [
+   "┌──────┐",
+   "│ T    │",
+   "│ x    │",
+   "└──────┘"
+  ]
+ },
+ {
+  "fn": "panel",
+  "args": [
+   "LONG TITLE THAT IS CUT",
+   [
+    "a very long line that will be clipped"
+   ],
+   16,
+   5,
+   false
+  ],
+  "out": [
+   "┌──────────────┐",
+   "│ LONG TITLE … │",
+   "│ a very long… │",
+   "│              │",
+   "└──────────────┘"
+  ]
+ },
+ {
+  "fn": "stackPanels",
+  "args": [
+   [
+    [
+     "┌────────┐",
+     "│ A      │",
+     "│ 1      │",
+     "└────────┘"
+    ],
+    [
+     "┌────────┐",
+     "│ B      │",
+     "│ 2      │",
+     "└────────┘"
+    ]
+   ],
+   false
+  ],
+  "out": [
+   "┌────────┐",
+   "│ A      │",
+   "│ 1      │",
+   "├────────┤",
+   "│ B      │",
+   "│ 2      │",
+   "└────────┘"
+  ]
+ },
+ {
+  "fn": "panelWidth",
+  "args": [
+   110,
+   0.3,
+   24
+  ],
+  "out": 33
+ },
+ {
+  "fn": "panelWidth",
+  "args": [
+   74,
+   0.34,
+   20
+  ],
+  "out": 25
+ },
+ {
+  "fn": "panelWidth",
+  "args": [
+   200,
+   0.25,
+   30
+  ],
+  "out": 50
+ },
+ {
+  "fn": "joinColumns",
+  "args": [
+   [
+    [
+     "ab",
+     "cd"
+    ],
+    [
+     "x"
+    ]
+   ],
+   " "
+  ],
+  "out": [
+   "ab x",
+   "cd  "
+  ]
+ }
+]

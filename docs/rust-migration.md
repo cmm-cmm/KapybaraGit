@@ -25,7 +25,8 @@ Các module giao diện (`screen`, `views`, `*-view`) được port sát từng 
 | `external-tools.ts` | `core::tools` | ⏳ |
 | `search.ts` | `core::search` | ✅ |
 | `repo-state.ts`, `merge-preview.ts` | `core::workspace` | ⏳ |
-| `screen.ts`, `terminal-render.ts` | `tui::render` | ⏳ |
+| `screen.ts` | `tui::render::screen` (golden: 163 trường hợp khớp bản TS) | ✅ |
+| `terminal-render.ts` | `tui::render::terminal` | ⏳ |
 | `terminal-keys.ts`, `mouse.ts` | `tui::input` | ⏳ |
 | `actions.ts`, `ui-text.ts` | `core::actions` (bảng sinh bằng `scripts/rust-tables.ts`) | ✅ |
 | `navigation.ts`, `help-text.ts` | `tui::{navigation,help}` | ⏳ |
