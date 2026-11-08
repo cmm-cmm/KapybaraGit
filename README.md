@@ -6,7 +6,7 @@ Kapybara Git là ứng dụng terminal (TUI) để quản lý nhiều Git repo c
 
 ![Workspace của Kapybara Git](docs/screenshots/dashboard.png)
 
-> **Trạng thái: 2.0.0-alpha.1.** Toàn bộ ứng dụng đã chạy bằng Rust. Bộ E2E 60 test của bản TypeScript đạt với binary Rust, nhưng chưa được kiểm tra trên Windows/macOS thật và chưa có bản phát hành đóng gói. Bản TypeScript 1.0.9 vẫn có ở [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript). Tiến độ ghi ở [docs/rust-migration.md](docs/rust-migration.md).
+> **Trạng thái: 2.0.0-alpha.1.** Toàn bộ ứng dụng đã chạy bằng Rust. Bộ E2E 60 test của bản TypeScript đạt với binary Rust, nhưng chưa được kiểm tra trên Windows/macOS thật và chưa có bản phát hành đóng gói nào được công bố. Bản TypeScript 1.0.9 vẫn có ở [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript). Tiến độ ghi ở [docs/rust-migration.md](docs/rust-migration.md).
 
 ## Tính năng
 
@@ -57,7 +57,7 @@ kapygit --config ./my-workspace.json --lang en --color
 kapygit --help
 ```
 
-Bản phát hành sẽ đính kèm file chạy cho Linux, macOS và Windows trên GitHub Releases.
+Khi có tag `v*`, workflow phát hành build file chạy cho Linux x86_64, macOS (Apple Silicon/Intel) và Windows x86_64 và đính kèm vào [GitHub Releases](https://github.com/cmm-cmm/kapybara-git/releases). Tải gói cho máy bạn, giải nén rồi đặt `kapygit` vào một thư mục trong `PATH`. Đối chiếu file với `SHA256SUMS.txt` trước khi chạy.
 
 **Cấu hình:**
 
@@ -125,4 +125,5 @@ Bộ E2E `test/tui.test.ts` của bản TypeScript điều khiển ứng dụng 
 - [Phím tắt](docs/keybindings.md)
 - [Kiến trúc](docs/architecture.md)
 - [Kế hoạch chuyển sang Rust và hiệu năng](docs/rust-migration.md)
+- [Đánh giá và đề xuất cải thiện](docs/improvements.md)
 - [Changelog](CHANGELOG.md)

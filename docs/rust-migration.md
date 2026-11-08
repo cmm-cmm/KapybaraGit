@@ -39,7 +39,7 @@ Các module giao diện (`screen`, `views`, `*-view`) được port sát từng 
 | `test/*.test.ts` (unit, tích hợp Git) | `#[test]` trong từng crate | ⏳ theo từng module |
 | `test/tui.test.ts` (E2E) | giữ ở repo TS, chạy với binary Rust qua `KAPYGIT_TEST_ENTRY` | ✅ 60/60 với binary Rust |
 | `scripts/package-smoke.ts`, `acceptance.ts`, `screenshots.ts` | dùng binary Rust | ⏳ |
-| `.github/workflows/*` | CI Rust trên 3 hệ điều hành + Git 2.38.2 | ✅; release đính kèm binary ⏳ |
+| `.github/workflows/*` | CI Rust trên 3 hệ điều hành + Git 2.38.2; `release.yml` build binary khi có tag `v*` | ✅; chưa phát hành bản nào |
 | tách repo TS / Rust | `cmm-cmm/Kapybara-Git-Type-Stript` / repo này | ✅ |
 
 ## Tiêu chí hoàn tất
@@ -47,7 +47,7 @@ Các module giao diện (`screen`, `views`, `*-view`) được port sát từng 
 - [ ] `cargo test`, `cargo clippy --all-targets` (không cảnh báo) và `cargo fmt --check` đạt trên Linux, Windows, macOS.
 - [x] Toàn bộ `test/tui.test.ts` đạt với binary Rust (60/60, Linux).
 - [ ] `npm run acceptance` và ảnh `docs/` tạo lại từ binary Rust giống bản TS.
-- [ ] Release đính kèm binary Linux/macOS/Windows; README cập nhật cách cài đặt.
+- [x] Workflow phát hành đính kèm binary Linux/macOS/Windows (bản nháp khi có tag `v*`); README có cách cài đặt.
 - [x] Mã TS tách sang repo riêng; repo này chỉ còn Rust.
 
 ## Cách kiểm tra từng module giao diện
@@ -75,7 +75,7 @@ Rồi `cargo test` ở repo này so từng ký tự với bản Rust. Mỗi modu
 
 Số đo hiện tại (bản TS, 501 branch): đọc trạng thái 1 repo 10,9 ms = 4 tiến trình `git` (~2,6 ms mỗi tiến trình tạo); 40 repo × 4 = 160 tiến trình mỗi lần làm mới; làm mới tự động mỗi 15 s cho mọi repo dù không có gì đổi. Bản Rust đổi cách xử lý theo thứ tự rủi ro tăng dần:
 
-1. **Bớt tiến trình khi đọc (làm cùng lúc port).** Đọc `remote.*`, thư mục Git chung và dấu hiệu operation (`MERGE_HEAD`, `rebase-merge`…) trực tiếp từ file trong `.git` thay vì `git remote` và `git rev-parse`; status còn 2 tiến trình (`status --porcelain=v2` và `for-each-ref`).
+1. **Bớt tiến trình khi đọc** (✅ theo cách khác: cache có chữ ký file, xem [improvements.md](improvements.md); làm mới định kỳ còn 1 tiến trình mỗi repo khi không có gì đổi). Đọc `remote.*`, thư mục Git chung và dấu hiệu operation (`MERGE_HEAD`, `rebase-merge`…) trực tiếp từ file trong `.git` thay vì `git remote` và `git rev-parse`; status còn 2 tiến trình (`status --porcelain=v2` và `for-each-ref`).
 2. **Theo dõi file thay cho làm mới định kỳ.** Crate `notify` (inotify / FSEvents / ReadDirectoryChangesW) theo dõi `HEAD`, `index`, `refs/`, `packed-refs`, `FETCH_HEAD` của từng repo; chỉ đọc lại repo vừa đổi, gộp sự kiện trong ~100 ms. Khi không có thay đổi, CPU gần như 0; vẫn giữ lần làm mới định kỳ thưa (dự phòng khi hệ thống không hỗ trợ theo dõi, ví dụ ổ mạng).
 3. **Đọc Git ngay trong tiến trình cho các lệnh chỉ đọc nóng** (status, danh sách ref, ahead/behind, log cho graph) bằng `gix` (gitoxide), sau cờ bật/tắt. Mọi thao tác ghi (sync `update-ref`, merge, push, fetch, stash, rebase…) vẫn chạy bằng `git` để giữ đúng hook, credential helper, `includeIf` và các lớp bảo vệ. Test so sánh kết quả `gix` với `git` trên các fixture (rename, conflict, worktree, submodule, sparse, ignore) trước khi bật mặc định; khác biệt → tự quay về `git`.
 4. **Luồng đọc theo số nhân CPU, luồng ghi riêng.** Đọc chạy song song tối đa bằng số nhân; ghi vẫn tuần tự theo repo/thư mục Git chung như hiện tại.

@@ -6,7 +6,7 @@ Kapybara Git is a terminal dashboard (TUI) for managing many Git repositories at
 
 ![Kapybara Git dashboard in English](docs/screenshots/dashboard-en.png)
 
-> **Status: 2.0.0-alpha.1.** The whole application runs in Rust. The TypeScript version's 60 E2E tests pass against the Rust binary, but it has not been tried on real Windows/macOS terminals and there is no packaged release yet. The TypeScript version 1.0.9 remains at [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript). Progress is tracked in [docs/rust-migration.md](docs/rust-migration.md) (Vietnamese).
+> **Status: 2.0.0-alpha.1.** The whole application runs in Rust. The TypeScript version's 60 E2E tests pass against the Rust binary, but it has not been tried on real Windows/macOS terminals and no packaged release has been published yet. The TypeScript version 1.0.9 remains at [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript). Progress is tracked in [docs/rust-migration.md](docs/rust-migration.md) and the review with measurements and proposals in [docs/improvements.md](docs/improvements.md) (both Vietnamese).
 
 ## Features
 
@@ -46,7 +46,7 @@ cargo build --release
 ./target/release/kapygit --version
 ```
 
-It takes the same options as the TypeScript version: repository paths, `--scan`, `--logs`, `--settings`, `--workspace`, `--config`, `--lang`, `--color`/`--no-color`, `--help`. Releases will attach binaries for Linux, macOS and Windows.
+It takes the same options as the TypeScript version: repository paths, `--scan`, `--logs`, `--settings`, `--workspace`, `--config`, `--lang`, `--color`/`--no-color`, `--help`. When a `v*` tag is pushed, the release workflow builds binaries for Linux x86_64, macOS (Apple Silicon/Intel) and Windows x86_64 and attaches them to [GitHub Releases](https://github.com/cmm-cmm/kapybara-git/releases). Download the archive for your machine, unpack it and put `kapygit` in a directory on your `PATH`. Check the file against `SHA256SUMS.txt` before running it.
 
 **Configuration:**
 
