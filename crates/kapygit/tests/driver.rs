@@ -36,6 +36,7 @@ struct App {
     stdin: ChildStdin,
     frames: Receiver<Value>,
     last: Option<Value>,
+    errors: std::sync::Arc<std::sync::Mutex<String>>,
 }
 
 impl App {
@@ -55,11 +56,20 @@ impl App {
             .envs(env.iter().copied())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()
             .expect("start kapygit");
         let stdout = child.stdout.take().unwrap();
         let stdin = child.stdin.take().unwrap();
+        // Keep stderr for the failure message (and so a full pipe never blocks the app).
+        let errors = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+        let sink = errors.clone();
+        let mut stderr = child.stderr.take().unwrap();
+        std::thread::spawn(move || {
+            let mut text = String::new();
+            let _ = std::io::Read::read_to_string(&mut stderr, &mut text);
+            sink.lock().unwrap().push_str(&text);
+        });
         let (sender, frames) = channel();
         std::thread::spawn(move || {
             for line in BufReader::new(stdout).lines().map_while(Result::ok) {
@@ -70,7 +80,7 @@ impl App {
                 }
             }
         });
-        App { child, stdin, frames, last: None }
+        App { child, stdin, frames, last: None, errors }
     }
 
     /// The first frame (after any already received) for which `done` holds.
@@ -104,12 +114,19 @@ impl App {
         self.send("q");
         let deadline = Instant::now() + Duration::from_secs(20);
         loop {
+            // Frames after q (shutdown progress) are kept for the failure message.
+            while let Ok(frame) = self.frames.try_recv() {
+                self.last = Some(frame);
+            }
             if let Some(status) = self.child.try_wait().unwrap() {
                 return status.code().unwrap_or(-1);
             }
             if Instant::now() > deadline {
                 let _ = self.child.kill();
-                panic!("kapygit did not exit after q");
+                let _ = self.child.wait();
+                std::thread::sleep(Duration::from_millis(200));
+                let last = self.last.as_ref().map(|f| format!("busy={} view={}\n{}", f["busy"], f["view"], lines(f).join("\n"))).unwrap_or_default();
+                panic!("kapygit did not exit after q\n--- last frame ---\n{last}\n--- stderr ---\n{}", self.errors.lock().unwrap());
             }
             std::thread::sleep(Duration::from_millis(20));
         }
