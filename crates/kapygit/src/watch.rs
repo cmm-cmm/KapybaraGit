@@ -45,7 +45,13 @@ pub fn roots_for(path: &Path, watched: &[Watched]) -> Vec<String> {
     if ignored {
         return Vec::new();
     }
-    watched.iter().filter(|w| path.starts_with(&w.git_dir) || path.starts_with(&w.common_dir)).map(|w| w.root.clone()).collect()
+    let mut roots: Vec<String> = Vec::new();
+    for w in watched.iter().filter(|w| path.starts_with(&w.git_dir) || path.starts_with(&w.common_dir)) {
+        if !roots.contains(&w.root) {
+            roots.push(w.root.clone());
+        }
+    }
+    roots
 }
 
 #[derive(Default)]
@@ -128,7 +134,17 @@ impl RepoWatcher {
             }
         }
         let mut state = self.shared.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        state.watched = self.active.values().cloned().collect();
+        // Events carry real paths (macOS FSEvents reports /private/var for /var): match both the
+        // configured and the resolved form of every directory.
+        state.watched = self
+            .active
+            .values()
+            .flat_map(|w| {
+                let resolve = |path: &Path| std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+                let real = Watched { root: w.root.clone(), git_dir: resolve(&w.git_dir), common_dir: resolve(&w.common_dir) };
+                if real == *w { vec![w.clone()] } else { vec![w.clone(), real] }
+            })
+            .collect();
     }
 }
 
