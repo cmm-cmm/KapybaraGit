@@ -122,12 +122,17 @@ pub fn read_working_state(cwd: &Path) -> Result<WorkingState> {
     )?)
 }
 
-const OPERATIONS: [&str; 6] = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "BISECT_LOG"];
+use fingerprint::OPERATIONS;
 
-/// Where Git keeps this work tree's state, resolved by `git rev-parse` once and then cached
-/// (see [`fingerprint`]). `None` when a path contains a newline and cannot be framed by lines.
+/// Where Git keeps this work tree's state: read from `.git` (see [`fingerprint::read_layout`]),
+/// or else resolved by `git rev-parse`, and then cached. `None` when a path contains a newline
+/// and cannot be framed by lines.
 fn layout(cwd: &Path) -> Result<Option<Layout>> {
     if let Some(layout) = fingerprint::layout(cwd) {
+        return Ok(Some(layout));
+    }
+    if let Some(layout) = fingerprint::read_layout(cwd) {
+        fingerprint::store_layout(cwd, layout.clone());
         return Ok(Some(layout));
     }
     let mut args = vec!["rev-parse", "--path-format=absolute", "--git-common-dir", "--git-dir"];
@@ -228,6 +233,30 @@ pub fn status(cwd: &Path) -> Result<RepoStatus> {
     build_status(cwd, state?, refs?, remotes?, operation?)
 }
 
+/// The branch list with, as a fifth field, `ahead behind` against `refs/heads/<target>` (Git
+/// 2.41+): one process instead of [`read_refs`] plus [`read_merged`].
+fn read_refs_against(cwd: &Path, target: &str) -> Result<String> {
+    let format = format!("{REF_FORMAT}%09%(ahead-behind:refs/heads/{target})");
+    git_read(cwd, &["for-each-ref", &format, "refs/heads/"])
+}
+
+/// Marks the branches whose fifth field says they have no commit the target lacks, and drops
+/// that field.
+fn split_against(refs: &str) -> (String, String) {
+    let mut plain = String::with_capacity(refs.len());
+    let mut merged = String::new();
+    for line in refs.lines().filter(|line| !line.is_empty()) {
+        let (fields, counts) = line.rsplit_once('\t').unwrap_or((line, ""));
+        plain.push_str(fields);
+        plain.push('\n');
+        if counts.split(' ').next() == Some("0") {
+            merged.push_str(fields.split('\t').next().unwrap_or_default());
+            merged.push('\n');
+        }
+    }
+    (plain, merged)
+}
+
 /// Local branches whose tip is already reachable from `refs/heads/<target>`.
 fn read_merged(cwd: &Path, target: &str) -> Result<String> {
     let reference = format!("--merged=refs/heads/{target}");
@@ -261,14 +290,26 @@ pub fn status_for_display(cwd: &Path, target: Option<&str>) -> Result<RepoStatus
             sort_for_display(&mut full);
             return Ok(full);
         };
+        // With a target that exists and a Git that knows `ahead-behind`, the branches and which
+        // of them the target contains come from one process.
+        let against = target.filter(|t| crate::git::runtime::has_ahead_behind() && fingerprint::branch_exists(&layout, t) == Some(true));
         let (state, refs) = std::thread::scope(|scope| {
-            let refs = scope.spawn(|| fingerprint::refs(&layout, cwd, "branches", || read_refs(cwd)));
+            let refs = scope.spawn(|| match against {
+                Some(target) => fingerprint::refs(&layout, cwd, &format!("against:{target}"), || read_refs_against(cwd, target)).map(|refs| {
+                    let (plain, merged) = split_against(&refs);
+                    (plain, Some(merged))
+                }),
+                None => fingerprint::refs(&layout, cwd, "branches", || read_refs(cwd)).map(|refs| (refs, None)),
+            });
             (read_working_state(cwd), refs.join().expect("thread"))
         });
+        let (refs, merged) = refs?;
         let remotes = remote_names(cwd)?;
         let operation = layout.markers.iter().find(|(_, location)| location.exists()).map(|(name, _)| name.to_string()).unwrap_or_default();
-        let mut result = build_status(cwd, state?, refs?, remotes, (operation, Some(layout.common_dir.to_string_lossy().into_owned())))?;
-        if let Some(target) = target.filter(|t| result.branches.iter().any(|b| b.name == *t)) {
+        let mut result = build_status(cwd, state?, refs, remotes, (operation, Some(layout.common_dir.to_string_lossy().into_owned())))?;
+        if let Some(merged) = merged {
+            mark_merged(&mut result, &merged);
+        } else if let Some(target) = target.filter(|t| result.branches.iter().any(|b| b.name == *t)) {
             let merged = fingerprint::refs(&layout, cwd, &format!("merged:{target}"), || read_merged(cwd, target))?;
             mark_merged(&mut result, &merged);
         }

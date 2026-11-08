@@ -119,7 +119,10 @@ fn main() {
         return;
     }
     let git_version = match probe_git(Duration::from_secs(5)) {
-        GitAvailability::Ready(version) => version,
+        GitAvailability::Ready(version) => {
+            kapygit_core::git::runtime::note_git_version(&version);
+            version
+        }
         problem => {
             let lines = git_problem_lines(&problem);
             if terminal::is_tty() {

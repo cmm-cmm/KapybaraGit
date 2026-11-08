@@ -224,6 +224,92 @@ pub fn layout(cwd: &Path) -> Option<Layout> {
     })
 }
 
+/// The operation markers [`Layout::markers`] lists; all of them live in the worktree's own Git
+/// directory (`git rev-parse --git-path` agrees, linked worktrees included).
+pub const OPERATIONS: [&str; 6] = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "BISECT_LOG"];
+
+/// `path` with `.` and `..` removed without touching the file system (`git rev-parse` prints
+/// normalized paths, and the watcher matches event paths by prefix).
+fn normalize(path: &Path) -> PathBuf {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !matches!(out.components().next_back(), Some(Component::Normal(_))) {
+                    out.push("..");
+                } else {
+                    out.pop();
+                }
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
+/// The layout read from the files Git itself reads, without starting `git rev-parse`: `.git` is
+/// the Git directory or a `gitdir:` file pointing at it, and a `commondir` file inside it names
+/// the shared directory of a linked worktree. `None` whenever anything is unusual (relative
+/// `cwd`, `GIT_DIR`, no `HEAD`, an unreadable file): the caller then asks Git.
+pub fn read_layout(cwd: &Path) -> Option<Layout> {
+    if !cwd.is_absolute() || std::env::var_os("GIT_DIR").is_some() || std::env::var_os("GIT_COMMON_DIR").is_some() {
+        return None;
+    }
+    let dot_git = cwd.join(".git");
+    let meta = std::fs::symlink_metadata(&dot_git).ok()?;
+    let git_dir = if meta.is_dir() {
+        dot_git
+    } else if meta.is_file() && meta.len() < 4096 {
+        let content = std::fs::read_to_string(&dot_git).ok()?;
+        let target = content.strip_prefix("gitdir:")?.trim_end_matches(['\r', '\n']).trim_start();
+        if target.is_empty() || target.contains('\n') {
+            return None;
+        }
+        normalize(&cwd.join(target))
+    } else {
+        return None;
+    };
+    if !git_dir.join("HEAD").is_file() {
+        return None;
+    }
+    let common_dir = match std::fs::read_to_string(git_dir.join("commondir")) {
+        Ok(content) => {
+            let shared = content.trim_end_matches(['\r', '\n']);
+            if shared.is_empty() || shared.contains('\n') {
+                return None;
+            }
+            normalize(&git_dir.join(shared))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => git_dir.clone(),
+        Err(_) => return None,
+    };
+    if !common_dir.join("refs").is_dir() && !common_dir.join("reftable").is_dir() {
+        return None;
+    }
+    let markers = OPERATIONS.iter().map(|name| (*name, git_dir.join(name))).collect();
+    Some(Layout { common_dir, git_dir, markers })
+}
+
+/// Whether `refs/heads/<branch>` exists, from the loose ref or `packed-refs`. `None` when that
+/// cannot be told from files (reftable, unreadable `packed-refs`).
+pub fn branch_exists(layout: &Layout, branch: &str) -> Option<bool> {
+    if layout.common_dir.join("reftable").is_dir() {
+        return None;
+    }
+    if layout.common_dir.join("refs/heads").join(branch).is_file() {
+        return Some(true);
+    }
+    let packed = match std::fs::read_to_string(layout.common_dir.join("packed-refs")) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(false),
+        Err(_) => return None,
+    };
+    let wanted = format!("refs/heads/{branch}");
+    Some(packed.lines().any(|line| line.split_once(' ').is_some_and(|(_, name)| name == wanted)))
+}
+
 pub fn store_layout(cwd: &Path, layout: Layout) {
     if let Some(key) = dot_git_key(cwd) {
         with_entry(cwd, |entry| entry.layout = Some((key, layout)));

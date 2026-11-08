@@ -2,6 +2,7 @@
 
 use crate::t;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 pub const MINIMUM_GIT_VERSION: &str = "2.38.2";
@@ -13,15 +14,30 @@ pub enum GitAvailability {
     Unavailable(String),
 }
 
-pub fn supported_git_version(value: &str) -> bool {
-    let Some(rest) = value.find("git version ").map(|at| &value[at + 12..]) else { return false };
+/// `(major, minor, patch)` from `git version a.b.c…`.
+fn git_version_numbers(value: &str) -> Option<(u32, u32, u32)> {
+    let rest = value.find("git version ").map(|at| &value[at + 12..])?;
     let numbers: Vec<u32> = rest.split(|c: char| !c.is_ascii_digit()).take(3).filter_map(|part| part.parse().ok()).collect();
-    let [major, minor, patch] = numbers[..] else { return false };
+    let [major, minor, patch] = numbers[..] else { return None };
     // The three numbers must be consecutive `a.b.c`.
-    if !rest.starts_with(&format!("{major}.{minor}.{patch}")) {
-        return false;
-    }
-    (major, minor, patch) >= (2, 38, 2)
+    rest.starts_with(&format!("{major}.{minor}.{patch}")).then_some((major, minor, patch))
+}
+
+pub fn supported_git_version(value: &str) -> bool {
+    git_version_numbers(value).is_some_and(|version| version >= (2, 38, 2))
+}
+
+static AHEAD_BEHIND: AtomicBool = AtomicBool::new(false);
+
+/// Records what the installed Git can do, from its `git --version` line. Until this is called
+/// every read takes the path that works on the minimum supported version.
+pub fn note_git_version(value: &str) {
+    AHEAD_BEHIND.store(git_version_numbers(value).is_some_and(|version| version >= (2, 41, 0)), Ordering::Relaxed);
+}
+
+/// Whether `for-each-ref` knows `%(ahead-behind:…)` (Git 2.41).
+pub fn has_ahead_behind() -> bool {
+    AHEAD_BEHIND.load(Ordering::Relaxed)
 }
 
 pub fn probe_git(timeout: Duration) -> GitAvailability {

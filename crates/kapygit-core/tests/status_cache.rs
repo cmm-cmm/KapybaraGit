@@ -120,15 +120,61 @@ fn branches_already_in_the_target_are_marked_merged() {
     run(&f.local, &["switch", "-c", "feature/later", "HEAD~1"]);
     commit(&f.local, "later.txt", "later\n");
     run(&f.local, &["switch", "dev"]);
-    for _ in 0..2 {
-        let state = status_for_display(&f.local, Some("dev")).unwrap();
-        let merged = |name: &str| state.branches.iter().find(|b| b.name == name).unwrap().merged;
-        assert!(merged("same-as-dev"));
-        assert!(merged("feature/merged"));
-        assert!(merged("feature/new"), "feature/new is part of feature/merged, which dev merged");
-        assert!(!merged("feature/later"));
-        age(&f.local.join(".git"));
+    // Both ways of reading it: `--merged` (any Git), and `%(ahead-behind)` in the branch list
+    // (Git 2.41+, only when the Git running the tests has it). Loose and packed refs.
+    let installed = run(&f.local, &["--version"]);
+    let mut versions = vec!["git version 2.38.2"];
+    kapygit_core::git::runtime::note_git_version(&installed);
+    if kapygit_core::git::runtime::has_ahead_behind() {
+        versions.push(installed.as_str());
     }
+    for version in versions {
+        kapygit_core::git::runtime::note_git_version(version);
+        for round in 0..3 {
+            if round == 2 {
+                run(&f.local, &["pack-refs", "--all"]);
+            }
+            let state = status_for_display(&f.local, Some("dev")).unwrap();
+            let merged = |name: &str| state.branches.iter().find(|b| b.name == name).unwrap().merged;
+            assert!(merged("same-as-dev"), "{version}");
+            assert!(merged("feature/merged"), "{version}");
+            assert!(merged("feature/new"), "feature/new is part of feature/merged, which dev merged ({version})");
+            assert!(!merged("feature/later"), "{version}");
+            // The upstream counts are still read from the same list.
+            assert_eq!(state.branches.iter().find(|b| b.name == "dev").unwrap().upstream, "origin/dev", "{version}");
+            age(&f.local.join(".git"));
+        }
+    }
+    kapygit_core::git::runtime::note_git_version(&installed);
     // A target that does not exist marks nothing.
     assert!(status_for_display(&f.local, Some("missing")).unwrap().branches.iter().all(|b| !b.merged));
+}
+
+#[test]
+fn the_layout_read_from_dot_git_matches_rev_parse() {
+    use kapygit_core::git::fingerprint::read_layout;
+    let f = fixture();
+    let linked = f.dir.path().join("linked");
+    run(&f.local, &["worktree", "add", "-b", "feature/l", linked.to_str().unwrap()]);
+    // A submodule-style `.git` file with a relative path.
+    let module = f.dir.path().join("module");
+    std::fs::create_dir_all(&module).unwrap();
+    std::fs::create_dir_all(f.dir.path().join("store")).unwrap();
+    run(f.dir.path(), &["init", "-q", "--separate-git-dir", f.dir.path().join("store/module.git").to_str().unwrap(), module.to_str().unwrap()]);
+    std::fs::write(module.join(".git"), "gitdir: ../store/module.git\n").unwrap();
+    for cwd in [&f.local, &linked, &module] {
+        let layout = read_layout(cwd).unwrap_or_else(|| panic!("no layout for {}", cwd.display()));
+        let mut args = vec!["rev-parse", "--path-format=absolute", "--git-common-dir", "--git-dir"];
+        for name in kapygit_core::git::fingerprint::OPERATIONS {
+            args.extend(["--git-path", name]);
+        }
+        let expected: Vec<std::path::PathBuf> = run(cwd, &args).lines().map(std::path::PathBuf::from).collect();
+        assert_eq!(layout.common_dir, expected[0], "{}", cwd.display());
+        assert_eq!(layout.git_dir, expected[1], "{}", cwd.display());
+        let markers: Vec<std::path::PathBuf> = layout.markers.iter().map(|(_, path)| path.clone()).collect();
+        assert_eq!(markers, expected[2..], "{}", cwd.display());
+    }
+    // Not a work tree root: left to Git.
+    assert!(read_layout(&f.local.join("missing")).is_none());
+    assert!(read_layout(f.dir.path()).is_none());
 }

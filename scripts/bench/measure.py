@@ -19,7 +19,7 @@ real_git = next(os.path.join(p, "git") for p in os.environ["PATH"].split(os.path
 log = os.path.join(bench, "git.log")
 open(log, "w").close()
 with open(os.path.join(wrap, "git"), "w") as script:
-    script.write('#!/bin/sh\necho "$1 $2" >> "$KAPYGIT_BENCH_LOG"\nexec "%s" "$@"\n' % real_git)
+    script.write('#!/bin/sh\necho "${PWD##*/}\t$1 $2" >> "$KAPYGIT_BENCH_LOG"\nexec "%s" "$@"\n' % real_git)
 os.chmod(os.path.join(wrap, "git"), 0o755)
 config = os.path.join(home, "config.json")
 json.dump({"version": 1, "target": "dev", "refreshSeconds": refresh, "repos": [os.path.join(ws, "repo%d" % i) for i in range(1, 41)]}, open(config, "w"))
@@ -61,6 +61,13 @@ c2 = cpu_ms()
 print("400 cursor keys: cpu %d ms (%.2f ms per key)" % (c2 - c1, (c2 - c1) / 400))
 peak = [line for line in open("/proc/%d/status" % pid) if line.startswith("VmHWM")][0].split()[1]
 print("peak memory: %s kB" % peak)
+counts = {}
+for line in open(log):
+    command = line.rstrip("\n").split("\t", 1)[-1]
+    counts[command] = counts.get(command, 0) + 1
+print("git processes by command:")
+for command, count in sorted(counts.items(), key=lambda item: -item[1]):
+    print("  %5d  %s" % (count, command))
 os.write(fd, b"q")
 pump(1)
 try:
