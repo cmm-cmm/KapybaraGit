@@ -17,6 +17,7 @@ Kapybara Git is a terminal dashboard (TUI) for managing many Git repositories at
 - **Logs and workers.** Rotating JSONL logs with filters. Workers run in parallel but queue per repository and per shared Git directory of linked worktrees.
 - **Icons.** Tabs, panels, repository and branch state, logs and jobs carry icons; pick the `unicode`, `nerd` (Nerd Font), `ascii` or `classic` set in Settings.
 - **Two languages.** Vietnamese and English, switched live in Settings. Also: mouse support, a command palette (`Ctrl+P`) and remappable keys.
+- **Commands for AI agents.** `kapygit ai <command>` runs without a terminal and prints JSON (status, sync, merge-plan, merge-apply, logs…). `kapygit mcp` serves the same commands as MCP tools for Claude and other MCP clients. Writes still need a preview and an explicit confirmation. See [docs/ai.md](docs/ai.md) (Vietnamese; `kapygit ai help` describes every command in English).
 
 The full guide (Vietnamese) is in [docs/usage.md](docs/usage.md). The key table is in [docs/keybindings.md](docs/keybindings.md).
 

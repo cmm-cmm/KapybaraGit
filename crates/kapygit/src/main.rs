@@ -1,6 +1,7 @@
 //! Kapybara Git: start-up checks, then the event loop that feeds keys, mouse reports and worker
 //! events to the application (`src/cli.ts` in the TypeScript version).
 
+mod agent;
 mod app;
 mod args;
 mod runtime;
@@ -109,6 +110,18 @@ fn main() {
         startup_error("Test driver requires an isolated --config file.");
     }
     screen::init_color(&argv);
+    // Commands for AI agents and scripts: no terminal, JSON out (see `agent`).
+    match argv.first().map(String::as_str) {
+        Some("ai") => {
+            agent::use_saved_language(&argv);
+            std::process::exit(agent::run_cli(&argv[1..]));
+        }
+        Some("mcp") => {
+            agent::use_saved_language(&argv);
+            std::process::exit(agent::serve_mcp(&argv[1..]));
+        }
+        _ => {}
+    }
     if argv.iter().any(|a| a == "--help" || a == "-h") {
         println!("{}", help_text(language()));
         return;

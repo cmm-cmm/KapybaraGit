@@ -4,6 +4,11 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 
 ## 2.0.0-alpha.1 · chưa phát hành
 
+- **Lệnh cho AI agent và script** ([docs/ai.md](docs/ai.md)):
+  - `kapygit ai <lệnh>` chạy không cần terminal và in một object JSON: `repos`, `status`, `check`, `fetch`, `sync`, `merge-plan`, `merge-apply`, `merge-abort`, `logs`, `help`;
+  - `kapygit mcp` là máy chủ MCP qua stdio, cung cấp cùng các lệnh làm tool (có input schema và annotation đọc/ghi);
+  - lệnh ghi cần `--yes` / `"confirm": true`; merge chỉ chạy từ plan của `merge-plan` và bị từ chối nếu nhánh đã đổi, tree bẩn hoặc nhánh được bảo vệ; không push;
+  - dùng chung cấu hình và log với TUI.
 - **Giao diện mới với icon.**
   - Tab, tiêu đề panel, trạng thái repo (`✓ ✎ ⇅ ⚑ ✗`), ô chọn `[✓]`/`[ ]`, nhánh (`◉ ≡ ↑↓ ◌`), log, job, toggle (`◉ BẬT`/`○ TẮT`) và dialog đều có icon; panel bo góc.
   - Bộ icon chọn được: `unicode` (mặc định), `nerd`, `ascii`, `classic` (giao diện 1.x), trong Settings, cấu hình `icons` hoặc `KAPYGIT_ICONS`.

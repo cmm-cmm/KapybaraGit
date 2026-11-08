@@ -41,7 +41,9 @@ main/master are protected: view/pull only, never merge sources or destinations.
 Repository metadata and rotating JSONL logs survive application restarts.
 Started inside a Git folder: opens that repo in Branch and adds it to the workspace (unchecked for
 Merge checked); --workspace starts on Workspace instead.
-Language: --lang vi|en or KAPYGIT_LANG for this run; Settings → n switches and saves it (default vi)."#;
+Language: --lang vi|en or KAPYGIT_LANG for this run; Settings → n switches and saves it (default vi).
+AI agents and scripts: kapygit ai <command> prints JSON (kapygit ai help lists the commands);
+kapygit mcp serves them as MCP tools over stdio. Writes need --yes; see docs/ai.md."#;
 
 const VI: &str = r#"Kapybara Git · Quản lý nhiều repository Git
 
@@ -78,7 +80,9 @@ main/master được bảo vệ: chỉ xem/pull, không làm nguồn hay đích 
 Thông tin repo và log JSONL xoay vòng được giữ qua các lần chạy.
 Mở trong thư mục Git: mở repo đó ở Branch và thêm vào workspace (không tích cho Merge các repo đã
 tích); --workspace để vẫn mở Workspace.
-Ngôn ngữ: --lang vi|en hoặc KAPYGIT_LANG cho lần chạy này; Settings → n đổi và lưu (mặc định vi)."#;
+Ngôn ngữ: --lang vi|en hoặc KAPYGIT_LANG cho lần chạy này; Settings → n đổi và lưu (mặc định vi).
+AI agent và script: kapygit ai <lệnh> in JSON (kapygit ai help liệt kê các lệnh);
+kapygit mcp phục vụ chúng dưới dạng tool MCP qua stdio. Lệnh ghi cần --yes; xem docs/ai.md."#;
 
 pub fn help_text(language: Language) -> &'static str {
     match language {

@@ -17,6 +17,7 @@ Kapybara Git là ứng dụng terminal (TUI) để quản lý nhiều Git repo c
 - **Logs và Workers.** Log JSONL xoay vòng có bộ lọc. Worker chạy song song, nhưng xếp hàng theo repo và theo thư mục Git chung của các worktree.
 - **Giao diện có icon.** Tab, panel, trạng thái repo, nhánh, log và job đều có icon; chọn bộ `unicode`, `nerd` (Nerd Font), `ascii` hoặc `classic` trong Settings.
 - **Song ngữ.** Có tiếng Việt và English, đổi ngay trong Settings. Chuột, command palette (`Ctrl+P`) và phím tắt đổi được.
+- **Lệnh cho AI agent.** `kapygit ai <lệnh>` chạy không cần terminal và in JSON (status, sync, merge-plan, merge-apply, logs…). `kapygit mcp` cung cấp cùng các lệnh đó làm tool MCP cho Claude và các MCP client khác. Lệnh ghi vẫn cần preview và xác nhận. Xem [docs/ai.md](docs/ai.md).
 
 Hướng dẫn đầy đủ từng màn hình, phím và luồng xử lý nằm ở [docs/usage.md](docs/usage.md). Bảng phím tắt nằm ở [docs/keybindings.md](docs/keybindings.md).
 
@@ -130,6 +131,7 @@ Bộ E2E `test/tui.test.ts` của bản TypeScript điều khiển ứng dụng 
 
 - [Hướng dẫn sử dụng](docs/usage.md)
 - [Phím tắt](docs/keybindings.md)
+- [Dùng từ AI agent và script (`kapygit ai`, MCP)](docs/ai.md)
 - [Kiến trúc](docs/architecture.md)
 - [Kế hoạch chuyển sang Rust và hiệu năng](docs/rust-migration.md)
 - [Đánh giá và đề xuất cải thiện](docs/improvements.md)

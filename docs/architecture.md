@@ -12,7 +12,7 @@ crates/
     src/render/     screen (màu, độ rộng, panel, viewport), terminal (chỉ gửi phần đổi)
     src/views/      common (khung trang, dòng danh sách), dialog, logs, …
     tests/golden/   kết quả mẫu do bản TypeScript ghi ra
-  kapygit/          file chạy: tham số, khởi động, nối core với tui, chế độ test driver
+  kapygit/          file chạy: tham số, khởi động, nối core với tui, chế độ test driver; `agent.rs`: `kapygit ai` (JSON) và `kapygit mcp` (máy chủ MCP)
 i18n/en.json        catalog tiếng Anh (khóa là câu tiếng Việt)
 schema/             JSON Schema của cấu hình
 docs/               hướng dẫn, kiến trúc, kế hoạch chuyển đổi, ảnh chụp (screenshots/)
