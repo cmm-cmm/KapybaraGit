@@ -10,13 +10,15 @@ use crate::time::now_iso;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum BranchKind {
     Local,
     Remote,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GraphBranch {
     pub reference: String,
     pub name: String,
@@ -32,7 +34,8 @@ pub struct GraphBranch {
     pub upstream_ref: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GraphCommit {
     pub sha: String,
     pub short_sha: String,
@@ -43,13 +46,15 @@ pub struct GraphCommit {
     pub subject: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GraphRow {
     pub graph: String,
     pub sha: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum TagKind {
     Annotated,
     Lightweight,
@@ -63,7 +68,8 @@ impl TagKind {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GraphTag {
     pub reference: String,
     pub name: String,
@@ -75,7 +81,8 @@ pub struct GraphTag {
     pub subject: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GraphData {
     pub root: PathBuf,
     pub reference: Option<String>,
@@ -92,14 +99,16 @@ pub struct GraphData {
     pub read_at: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ChangedFile {
     pub path: String,
     pub old_path: Option<String>,
     pub status: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CommitData {
     pub root: PathBuf,
     pub sha: String,
@@ -113,7 +122,8 @@ pub struct CommitData {
     pub files: Vec<ChangedFile>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum DiffKind {
     Meta,
     Hunk,
@@ -122,7 +132,8 @@ pub enum DiffKind {
     Delete,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DiffLine {
     pub kind: DiffKind,
     pub text: String,
@@ -130,7 +141,8 @@ pub struct DiffLine {
     pub new_line: Option<u32>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FileDiff {
     pub file: ChangedFile,
     pub lines: Vec<DiffLine>,

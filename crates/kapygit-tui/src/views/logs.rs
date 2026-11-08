@@ -181,11 +181,12 @@ pub fn render_logs(
             Level::Info => c::blue,
         };
         let repo = entry.repo.as_deref().map(repo_label).unwrap_or_else(|| t!("Ứng dụng"));
+        let agent = entry.from_agent() && !icons.agent.is_empty();
         let row = t!(
             "{0} {1} {2} {3} {4}",
             fit(&stamp(&entry.timestamp), time_width),
             severity(&fit(&crate::render::icons::with_icon(if level_width > 7 { level_icon(entry.level) } else { "" }, level_name(entry.level)), level_width)),
-            fit(&repo, repo_width),
+            if agent { c::violet(&fit(&format!("{} {repo}", icons.agent), repo_width)) } else { fit(&repo, repo_width) },
             fit(&safe(&entry.action), action_width),
             safe(&entry.message)
         );

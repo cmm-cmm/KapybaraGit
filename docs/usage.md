@@ -305,6 +305,8 @@ Bảng log hiển thị **thời gian, mức, repo, tác vụ, nội dung** và 
 
 Trong lúc tạm dừng hiển thị, ứng dụng vẫn tiếp tục ghi log xuống đĩa. Khi thoát TUI, ứng dụng chờ ghi log hoàn tất. Lỗi ghi log xuất hiện trong TUI và được báo khi thoát.
 
+Log mà tiến trình khác ghi vào cùng tệp (một TUI khác, `kapygit ai`, `kapygit mcp`) hiện trong Activity và bảng log sau khoảng 1 giây. Việc AI agent làm có icon `✦` trước tên repo; trong 10 phút sau lần cuối agent làm việc, header hiện `✦ AI · … phút trước`. Bộ icon `classic` không có các dấu này. Cách để AI dùng Kapybara Git nằm ở [docs/ai.md](ai.md).
+
 ## Worker và kết nối Git
 
 Ứng dụng mặc định tạo **một worker thread cho mỗi nhân CPU (2–4)** trong phiên TUI, điều chỉnh được **1–4** trong Settings, nhận các job kiểm tra kết nối, fetch/sync, lập kế hoạch merge, merge, abort, graph, tạo/xóa/push tag, commit, file diff và cấu hình danh tính Git. Các job trên cùng một repo chạy tuần tự; các repo khác nhau có thể được kiểm tra đồng thời. Kiểm tra kết nối (`ls-remote`) không giữ khóa repo và chiếm tối đa *số worker − 1*, nên luôn còn một worker cho thao tác local. Một máy chủ vừa trả lời (trong 2 phút) được coi là online cho các remote khác cùng máy chủ; remote lỗi luôn được kiểm tra riêng. `w` hiển thị thread ID, heartbeat, trạng thái `STARTING`/`IDLE`/`BUSY`/`FAILED`, thời gian chạy, bước hiện tại và trạng thái từng job `QUEUED`/`RUNNING`/`SUCCESS`/`FAILED`.

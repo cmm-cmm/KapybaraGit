@@ -119,6 +119,7 @@ fn views_match_the_typescript_output_in_both_languages() {
                     active: n(&state["active"]),
                     queued: n(&state["queued"]),
                     crumbs: state["crumbs"].as_array().unwrap().iter().map(s).collect(),
+                    agent_minutes: None,
                 };
                 header(n(&args[1]), args[2].as_bool().unwrap(), &header_state, None).into()
             }

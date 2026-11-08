@@ -6,7 +6,7 @@ Kapybara Git is a terminal dashboard for managing many Git repositories, written
 
 - `crates/kapygit-core`: domain logic with no terminal code. It holds Git (`git::{runner,paths,status,sync,merge,connection,custom}`), configuration (`config`), the journal (`journal`), background jobs (`jobs`), translations (`i18n`), the generated action table (`actions`), search, text and time helpers.
 - `crates/kapygit-tui`: rendering (`render::{screen,terminal,icons}`; every symbol comes from `render::icons`, whose sets must keep each icon one cell wide), key and mouse decoding (`input`, `mouse`) and screens (`views::*`). It never starts processes.
-- `crates/kapygit`: the binary, which holds arguments, the event loop, the `.git` file watcher (`watch.rs`) and the test-driver mode. `tests/driver.rs` runs the real binary in test-driver mode on every CI platform.
+- `crates/kapygit`: the binary, which holds arguments, the event loop, the `.git` file watcher (`watch.rs`), the test-driver mode and the commands for AI agents (`agent/`: `kapygit ai` prints JSON, `kapygit mcp` is an MCP server; both are generated from the table in `agent/catalog.rs`). `tests/driver.rs` runs the real binary in test-driver mode on every CI platform; `tests/agent.rs` drives `kapygit ai` and `kapygit mcp`.
 
 Shared data lives at the root: `i18n/en.json` (English catalog keyed by the Vietnamese text) and `schema/config.schema.json`. Documentation and screenshots live in `docs/`. See `docs/architecture.md` and `docs/rust-migration.md`.
 
@@ -37,4 +37,4 @@ Use short, imperative commit subjects, such as `Port the Logs page to Rust`. Kee
 
 ## Agent & Safety Instructions
 
-Preserve merge previews and confirmation, dirty-tree safeguards, and read-only graph/diff browsing. Keep test configuration separate from real user configuration. Every difference from the TypeScript version's TUI must be recorded in `docs/rust-migration.md`. When interacting with Cloudflare, use the `cf` CLI unless the project has a Wrangler configuration file.
+Preserve merge previews and confirmation, dirty-tree safeguards, and read-only graph/diff browsing. A TUI feature added later gets its `kapygit ai` / MCP command in `agent/catalog.rs` too, with the same safeguards: writes need a confirmation, and anything the TUI previews goes through a `*_plan` / `*_apply` pair. Keep test configuration separate from real user configuration. Every difference from the TypeScript version's TUI must be recorded in `docs/rust-migration.md`. When interacting with Cloudflare, use the `cf` CLI unless the project has a Wrangler configuration file.

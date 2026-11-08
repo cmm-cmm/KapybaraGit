@@ -399,6 +399,10 @@ fn main() {
             last_refresh_tick = now;
             flows::refresh_tick(&app);
             sync_watcher(&mut watcher, &app);
+            // Entries written by `kapygit ai`, `kapygit mcp` or another TUI.
+            if app.journal.borrow_mut().absorb() {
+                app.render_requested.set(true);
+            }
         }
         if now.duration_since(last_size_check) >= Duration::from_millis(250) {
             last_size_check = now;

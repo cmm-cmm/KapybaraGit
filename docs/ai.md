@@ -1,47 +1,121 @@
 # Dùng Kapybara Git từ AI agent và script
 
-Ngoài TUI, `kapygit` có hai cách dùng không cần terminal:
+Mọi chức năng của TUI đều có lệnh tương ứng không cần terminal:
 
 - `kapygit ai <lệnh>`: chạy một lệnh và in đúng một object JSON. Hợp với AI agent chạy lệnh shell (Claude Code, Codex, Cursor…) và với script, CI.
-- `kapygit mcp`: chạy máy chủ [Model Context Protocol](https://modelcontextprotocol.io) qua stdio, cung cấp cùng các lệnh đó dưới dạng tool cho Claude Desktop, Claude Code và các MCP client khác.
+- `kapygit mcp`: máy chủ [Model Context Protocol](https://modelcontextprotocol.io) qua stdio, cung cấp cùng các lệnh đó dưới dạng tool cho Claude Desktop, Claude Code và các MCP client khác.
 
-Hai cách dùng chung cấu hình, workspace và log với TUI. Việc AI làm hiện trong trang Logs, và Workspace đang mở cập nhật ngay vì ứng dụng theo dõi thư mục `.git`.
+Cả hai dùng chung cấu hình, workspace và log với TUI. Việc AI làm hiện ngay trong Activity và trang Logs của TUI đang mở, có icon riêng để phân biệt (`✦` trong bộ `unicode`). Workspace cũng tự cập nhật vì ứng dụng theo dõi thư mục `.git`.
+
+`kapygit ai help` liệt kê mọi lệnh kèm tham số (JSON schema). `kapygit ai help <lệnh>` mô tả một lệnh.
 
 ## An toàn
 
 Các quy tắc của TUI vẫn giữ nguyên:
 
-- Lệnh đọc (`repos`, `status`, `logs`, `merge-plan`) không bao giờ thay đổi repo. `check` và `fetch` dùng mạng nhưng không đổi nhánh local, HEAD hay working tree.
-- Lệnh ghi (`sync`, `merge-apply`, `merge-abort`) từ chối chạy nếu không có xác nhận rõ ràng: `--yes` ở CLI, `"confirm": true` ở MCP. Agent chỉ nên xác nhận sau khi người dùng đã xem và đồng ý.
-- Merge luôn qua preview. `merge-plan` ghi lại đúng SHA của nhánh nguồn và nhánh đích. `merge-apply` chỉ nhận plan đó, và từ chối nếu có nhánh đã đổi, working tree không sạch, hoặc nhánh nằm trong danh sách bảo vệ (`main`, `master` và các nhánh khai báo trong Settings).
-- Sync chỉ fast-forward, không reset, rebase hay force. Mọi repo được kiểm tra sạch trước khi repo đầu tiên thay đổi.
-- Không lệnh nào push.
+- Mỗi lệnh có một mức tác động (`effect` trong `help`):
 
-## CLI: `kapygit ai`
+  | effect | Nghĩa | Cần xác nhận |
+  | --- | --- | --- |
+  | `read` | Chỉ đọc, không thay đổi gì | không |
+  | `network-read` | Liên lạc remote (`ls-remote`, fetch vào remote-tracking ref); nhánh local giữ nguyên | không |
+  | `workspace-config` | Chỉ đổi cấu hình Kapybara Git (danh sách repo, tên, thiết lập) | không |
+  | `repository-write` | Đổi repo: nhánh, HEAD, working tree, index, cấu hình Git | có |
+  | `remote-write` | Push lên remote | có |
+
+- Lệnh cần xác nhận từ chối chạy nếu thiếu `--yes` (CLI) hoặc `"confirm": true` (MCP). Agent chỉ nên xác nhận sau khi người dùng đã xem và đồng ý.
+- Mọi thao tác mà TUI có preview thì ở đây đi qua hai bước: lệnh `*-plan` trả về `plan` và `preview`, còn lệnh `*-apply` nhận lại đúng plan đó và từ chối nếu có gì đã đổi kể từ lúc preview. Có ba cặp như vậy:
+  - merge: `merge-plan` → `merge-apply`, so SHA nhánh nguồn và đích;
+  - pull/push một nhánh: `transfer-plan` → `transfer-apply`, so nhánh, upstream, URL và SHA trên remote;
+  - thao tác working tree và lịch sử: `operation-plan` → `operation-apply`, so HEAD, nhánh, index, working tree và stash.
+- Xóa hoặc đổi tên branch/tag cũng so SHA: chỉ thực hiện khi ref vẫn đúng SHA đã đọc. Xóa branch luôn dùng `git branch --delete` (từ chối nếu chưa merge), không bao giờ ép buộc.
+- Nhánh được bảo vệ (`main`, `master` và các nhánh khai báo trong Settings) chỉ được đọc và pull fast-forward. Không lệnh nào ghi lên chúng.
+- Không lệnh nào force, reset hay rebase ngầm. Chỉ hai lệnh gửi thay đổi lên remote: `tag-push` và `transfer-apply` với một plan push.
+
+## Danh sách lệnh
+
+Tên lệnh CLI dùng gạch ngang (`merge-plan`), tên tool MCP dùng gạch dưới (`merge_plan`).
+
+### Workspace
+
+| Lệnh | Việc làm | Effect |
+| --- | --- | --- |
+| `repos` | Danh sách repo: nhánh đích, nhóm, ghi chú, lần sync, merge và kiểm tra kết nối gần nhất | read |
+| `status` | Nhánh đang checkout, thay đổi chưa commit, thao tác dở, remote. Với mỗi nhánh local: upstream, ahead/behind, đích đã chứa nó chưa, có được bảo vệ không | read |
+| `check` | Kiểm tra remote có trả lời không | network-read |
+| `fetch` | `git fetch --all --prune` | network-read |
+| `sync` | Fetch rồi fast-forward nhánh local | repository-write |
+| `merge-plan` / `merge-apply` | Preview rồi merge các nhánh có commit mới vào nhánh đích | read / repository-write |
+| `merge-abort` | `git merge --abort` sau khi có xung đột | repository-write |
+| `logs` | Log hoạt động (giống trang Logs) | read |
+| `repo-add` | Thêm repo theo đường dẫn (`--paths`) hoặc quét thư mục (`--scan`) | workspace-config |
+| `repo-remove` | Gỡ repo khỏi workspace; file vẫn giữ nguyên | workspace-config |
+| `repo-edit` | Đổi tên hiển thị, ghi chú, nhóm, nhánh đích riêng | workspace-config |
+| `settings` / `settings-set` | Đọc và đổi thiết lập của trang Settings: nhánh đích, nhánh bảo vệ, worker, các công tắc, ngôn ngữ, icon, theme, chu kỳ làm mới/fetch | read / workspace-config |
+
+### Lịch sử và trạng thái (trang Branch, chỉ đọc)
+
+| Lệnh | Việc làm |
+| --- | --- |
+| `branches` | Branch local và remote: upstream, ahead/behind, worktree đang checkout |
+| `graph` | Lịch sử commit (mọi nhánh, một ref hoặc một file). `--lanes` thêm các đường graph như trang Branch vẽ |
+| `commit` | Một commit: tác giả, ngày, parent, message đầy đủ, file thay đổi |
+| `diff` | Diff của một file trong commit (theo số thứ tự hoặc đường dẫn); `--word` để diff theo từ |
+| `compare` / `compare-diff` | So sánh hai ref: danh sách file, rồi diff từng file |
+| `inspect` | `--kind` là `tags`, `working`, `stash`, `reflog`, `worktrees`, `submodules` hoặc `conflicts` |
+| `inspect-diff` | Diff của một mục trong `inspect` |
+| `hunks` | Các hunk chưa stage của một file, đánh số cho `stage_hunk` / `stage_lines` |
+| `identity` | `user.name` / `user.email`: global, local, giá trị hiệu lực và nơi khai báo |
+| `custom-commands` / `custom-run` | Các custom command chỉ đọc đã cấu hình, và chạy một lệnh |
+| `pull-request-url` | Link mở pull request trên GitHub cho một nhánh (không tự mở trình duyệt) |
+
+### Thay đổi một repo (cần `--yes`)
+
+| Lệnh | Việc làm |
+| --- | --- |
+| `branch-create` | Tạo branch local từ một revision, không checkout |
+| `branch-delete` | Xóa branch đã merge (`git branch --delete`) |
+| `branch-rename` | Đổi tên branch |
+| `tag-create` | Tạo tag: có `--message` là annotated, không có là lightweight. Không ký, không push |
+| `tag-delete` | Xóa tag local |
+| `tag-push` | Push một tag lên một remote (effect `remote-write`) |
+| `transfer-plan` / `transfer-apply` | Pull (chỉ fast-forward) hoặc push một nhánh, như phím `p`/`P` ở Workspace và `f`/`I` ở Branch |
+| `operation-plan` / `operation-apply` | Thao tác trên nhánh đang checkout. Xem danh sách ngay dưới bảng |
+| `identity-set` | Đặt `user.name` / `user.email` (global hoặc local) |
+
+`--operation` nhận một object JSON có trường `kind`, kèm các trường riêng của từng loại:
+
+| `kind` | Trường đi kèm |
+| --- | --- |
+| `stage`, `unstage` | `paths` |
+| `commit` | `message` |
+| `stash_save` | `message` |
+| `stash_apply`, `stash_pop`, `stash_drop` | `id`, `sha` (lấy từ `inspect --kind stash`) |
+| `cherry_pick`, `revert`, `rebase`, `squash`, `fixup` | `sha` |
+| `continue`, `abort`, `skip` | — (cho rebase, cherry-pick, revert hoặc merge đang dở) |
+| `bisect_start` | `good`, `bad` |
+| `bisect_good`, `bisect_bad`, `bisect_skip`, `bisect_reset` | — |
+| `worktree_add` | `location`, `branch` |
+| `worktree_remove` | `location` |
+| `submodule_update` | `path` |
+| `stage_hunk` | `path`, `hunk` (lấy từ `hunks`) |
+| `stage_lines` | `path`, `hunk`, `first`, `last` (lấy từ `hunks`) |
+
+## Tham số trên dòng lệnh
 
 ```
-kapygit ai <lệnh> [--repo R]... [--target T] [--branch B]... [--plan FILE|-]
-                  [--level L] [--limit N] [--query Q] [--yes]
+kapygit ai <lệnh> [--<tham-số> giá-trị]... [--repo R] [--yes] [--json '{…}']
                   [--config FILE] [--lang vi|en] [--compact]
 ```
 
-| Lệnh | Việc làm | Ghi? |
-| --- | --- | --- |
-| `help` | Mô tả mọi lệnh và tham số dưới dạng JSON | — |
-| `repos` | Danh sách repo, nhánh đích, nhóm, ghi chú, lần sync/merge/kiểm tra kết nối gần nhất | không |
-| `status` | Nhánh đang checkout, thay đổi chưa commit, thao tác dở, remote; với mỗi nhánh local: upstream, ahead/behind, đã có trong đích chưa, có được bảo vệ không | không |
-| `check` | Kiểm tra remote có trả lời không (`ls-remote`) | không (dùng mạng) |
-| `fetch` | `git fetch --all --prune` | không (dùng mạng) |
-| `sync` | Fetch rồi fast-forward nhánh local theo upstream | có, cần `--yes` |
-| `merge-plan` | Preview merge: mặc định mọi nhánh có commit chưa có trong đích | không |
-| `merge-apply` | Chạy plan của `merge-plan` | có, cần `--yes` |
-| `merge-abort` | `git merge --abort` sau khi xung đột | có, cần `--yes` |
-| `logs` | Đọc log hoạt động (giống trang Logs) | không |
+- Tên tham số viết bằng gạch ngang: tham số `new_name` thành `--new-name x`.
+- Tham số kiểu danh sách được lặp lại: `--repo a --repo b`. Chữ đứng sau tên lệnh được hiểu là repo: `kapygit ai status api web`.
+- Công tắc viết là `--word`, `--no-word` hoặc `--word true|false`.
+- Object và plan nhận JSON viết trực tiếp, đường dẫn tới file, hoặc `-` để đọc từ stdin. File có thể chứa nguyên kết quả của lệnh `*-plan`.
+- `--json '{…}'` đặt nhiều tham số cùng lúc, đúng như khi gọi qua MCP.
+- `--repo` nhận đường dẫn, tên hiển thị hoặc tên thư mục của repo trong workspace, hoặc đường dẫn bất kỳ của một work tree Git. Lệnh chỉ làm việc trên một repo mà không có `--repo` thì dùng work tree chứa thư mục hiện tại, hoặc repo duy nhất của workspace.
 
-- `--repo` nhận đường dẫn, tên hiển thị hoặc tên thư mục của repo trong workspace, hoặc đường dẫn bất kỳ của một work tree Git. Có thể viết repo ngay sau lệnh: `kapygit ai status api web`. Không truyền repo thì lệnh áp dụng cho mọi repo trong workspace.
-- `--plan` nhận file chứa nguyên kết quả của `merge-plan`, phần `data` của nó, hoặc chỉ mảng `plans`. `-` nghĩa là đọc từ stdin.
-
-### Kết quả
+## Kết quả
 
 Thành công:
 
@@ -58,42 +132,58 @@ Thất bại:
 | `error.kind` | Nghĩa | Mã thoát |
 | --- | --- | --- |
 | `usage` | Lệnh, tham số hoặc repo không hợp lệ | 2 |
-| `confirmation_required` | Lệnh ghi thiếu `--yes` | 2 |
-| `refused` | Một quy tắc an toàn từ chối (tree bẩn, nhánh đổi, nhánh bảo vệ…) | 1 |
+| `confirmation_required` | Lệnh cần xác nhận nhưng thiếu `--yes` | 2 |
+| `refused` | Một quy tắc an toàn từ chối (tree có thay đổi, ref đã đổi, nhánh được bảo vệ…) | 1 |
 | `git` | Lệnh Git lỗi; `message` là output của Git | 1 |
 | `io` | Lỗi file hoặc tiến trình | 1 |
-| `git_unavailable` | Chưa cài Git hoặc Git cũ hơn 2.38.2 | 1 |
+| `git_unavailable` | Chưa cài Git, hoặc Git cũ hơn 2.38.2 | 1 |
 
 Thông báo dùng ngôn ngữ của ứng dụng (`--lang`, `KAPYGIT_LANG` hoặc Settings). Tên trường JSON luôn bằng tiếng Anh.
 
-### Ví dụ: merge các nhánh mới vào `dev`
+## Ví dụ
+
+Merge các nhánh mới vào `dev` trong mọi repo:
 
 ```sh
-kapygit ai status                       # xem trước tình trạng
-kapygit ai sync --yes                   # tùy chọn: lấy trạng thái mới nhất từ remote
-kapygit ai merge-plan > plan.json       # preview; cho người dùng xem data.preview
-kapygit ai merge-apply --plan plan.json --yes   # sau khi người dùng đồng ý
+kapygit ai status
+kapygit ai sync --yes                            # tùy chọn: lấy trạng thái mới nhất từ remote
+kapygit ai merge-plan > plan.json                # cho người dùng xem data.preview
+kapygit ai merge-apply --plans plan.json --yes   # sau khi người dùng đồng ý
 ```
 
-Nếu nhánh đổi giữa lúc preview và lúc chạy, `merge-apply` báo `refused`; khi đó tạo plan mới. Gặp xung đột thì batch dừng, repo ở lại nhánh đích với merge đang dở: sửa bằng Git hoặc chạy `kapygit ai merge-abort <repo> --yes`. Các merge đã xong trước đó vẫn được giữ.
+Stage rồi commit trong repo `api`:
+
+```sh
+kapygit ai inspect api --kind working
+kapygit ai operation-plan api --operation '{"kind":"stage","paths":["src/app.rs"]}' > stage.json
+kapygit ai operation-apply --plan stage.json --yes
+kapygit ai operation-plan api --operation '{"kind":"commit","message":"Fix login"}' > commit.json
+kapygit ai operation-apply --plan commit.json --yes
+```
+
+Push một nhánh:
+
+```sh
+kapygit ai transfer-plan api --direction push --branch feature/login > push.json
+kapygit ai transfer-apply --plan push.json --yes
+```
+
+Nếu repo thay đổi giữa lúc preview và lúc chạy, lệnh `*-apply` báo `refused`; khi đó tạo plan mới. Gặp xung đột merge thì batch dừng, và repo ở lại nhánh đích với merge đang dở. Lúc đó sửa bằng Git, hoặc chạy `kapygit ai merge-abort <repo> --yes`. Các merge đã xong trước đó vẫn được giữ.
 
 ## MCP: `kapygit mcp`
 
-`kapygit mcp [--config FILE] [--lang vi|en]` đọc JSON-RPC 2.0 từ stdin, mỗi dòng một message, và trả lời trên stdout. Máy chủ hỗ trợ `initialize`, `ping`, `tools/list` và `tools/call`, với protocol `2025-06-18`, `2025-03-26` và `2024-11-05`.
+`kapygit mcp [--config FILE] [--lang vi|en]` đọc JSON-RPC 2.0 từ stdin, mỗi dòng một message, và trả lời trên stdout. Máy chủ hỗ trợ `initialize`, `ping`, `tools/list` và `tools/call`, với các protocol `2025-06-18`, `2025-03-26` và `2024-11-05`.
 
-Tên tool giống lệnh CLI nhưng dùng dấu gạch dưới: `repos`, `status`, `check`, `fetch`, `sync`, `merge_plan`, `merge_apply`, `merge_abort`, `logs`.
+- Mỗi tool có `inputSchema` và annotation: `readOnlyHint`, `destructiveHint` (các lệnh cần xác nhận) và `openWorldHint` (các lệnh dùng mạng). Nhờ đó client biết tool nào cần hỏi người dùng.
+- Kết quả nằm ở `structuredContent`, kèm bản JSON dạng chữ trong `content`. Khi lỗi, `isError` là `true`.
 
-- Tham số là các trường JSON: `repos` (mảng), `target`, `branches` (mảng), `plans` (mảng plan của `merge_plan`), `repo`, `level`, `limit`, `query`, `confirm`.
-- Mỗi tool có `inputSchema` và annotation (`readOnlyHint`, `destructiveHint`, `openWorldHint`), nên client biết tool nào cần hỏi người dùng.
-- Kết quả trả về ở `structuredContent`, kèm bản văn bản JSON trong `content`. Lỗi có `isError: true`.
-
-Claude Code:
+Thêm vào Claude Code:
 
 ```sh
 claude mcp add kapybara-git -- kapygit mcp
 ```
 
-Claude Desktop (`claude_desktop_config.json`):
+Thêm vào Claude Desktop (`claude_desktop_config.json`):
 
 ```json
 {
@@ -103,4 +193,4 @@ Claude Desktop (`claude_desktop_config.json`):
 }
 ```
 
-Muốn dùng một workspace riêng cho agent thì thêm `"--config", "/đường/dẫn/config.json"` vào `args`.
+Muốn agent dùng một workspace riêng thì thêm `"--config", "/đường/dẫn/config.json"` vào `args`.

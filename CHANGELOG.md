@@ -4,11 +4,15 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 
 ## 2.0.0-alpha.1 · chưa phát hành
 
-- **Lệnh cho AI agent và script** ([docs/ai.md](docs/ai.md)):
-  - `kapygit ai <lệnh>` chạy không cần terminal và in một object JSON: `repos`, `status`, `check`, `fetch`, `sync`, `merge-plan`, `merge-apply`, `merge-abort`, `logs`, `help`;
-  - `kapygit mcp` là máy chủ MCP qua stdio, cung cấp cùng các lệnh làm tool (có input schema và annotation đọc/ghi);
-  - lệnh ghi cần `--yes` / `"confirm": true`; merge chỉ chạy từ plan của `merge-plan` và bị từ chối nếu nhánh đã đổi, tree bẩn hoặc nhánh được bảo vệ; không push;
+- **Lệnh cho AI agent và script, phủ mọi chức năng** ([docs/ai.md](docs/ai.md)):
+  - `kapygit ai <lệnh>` chạy không cần terminal và in một object JSON. Có 38 lệnh:
+    - workspace: repo, status, check, fetch, sync, merge, log, thêm/gỡ/sửa repo, thiết lập;
+    - trang Branch: branch, graph, commit, diff, so sánh ref, tag, working tree, stash, reflog, worktree, submodule, hunk, danh tính Git, custom command, link PR;
+    - ghi: tạo/xóa/đổi tên branch, tạo/xóa/push tag, pull/push một nhánh, mọi thao tác working tree và lịch sử (stage, commit, stash, cherry-pick, revert, rebase, squash/fixup, bisect, worktree, submodule, stage hunk/dòng), đặt danh tính Git;
+  - `kapygit mcp` là máy chủ MCP qua stdio với cùng các lệnh làm tool (input schema, annotation đọc/ghi/mạng); danh sách lệnh, tham số CLI, tool MCP và `kapygit ai help` sinh từ một bảng chung;
+  - lệnh ghi repo hoặc remote cần `--yes` / `"confirm": true`; merge, pull/push một nhánh và thao tác working tree/lịch sử đi qua `*-plan` → `*-apply`, bị từ chối nếu repo đổi sau preview; nhánh được bảo vệ không bao giờ bị ghi; không force; chỉ `tag-push` và `transfer-apply` push;
   - dùng chung cấu hình và log với TUI.
+- **TUI thấy việc AI làm:** log do tiến trình khác ghi hiện trong Activity và Logs sau khoảng 1 giây; mục của AI agent có icon `✦`, và header hiện `✦ AI · … phút trước` trong 10 phút sau lần cuối agent làm việc.
 - **Giao diện mới với icon.**
   - Tab, tiêu đề panel, trạng thái repo (`✓ ✎ ⇅ ⚑ ✗`), ô chọn `[✓]`/`[ ]`, nhánh (`◉ ≡ ↑↓ ◌`), log, job, toggle (`◉ BẬT`/`○ TẮT`) và dialog đều có icon; panel bo góc.
   - Bộ icon chọn được: `unicode` (mặc định), `nerd`, `ascii`, `classic` (giao diện 1.x), trong Settings, cấu hình `icons` hoặc `KAPYGIT_ICONS`.

@@ -200,7 +200,26 @@ fn the_mcp_server_lists_and_calls_the_same_tools() {
     assert_eq!(replies[0]["result"]["protocolVersion"], "2025-06-18");
     assert_eq!(replies[0]["result"]["serverInfo"]["name"], "kapybara-git");
     let tools: Vec<&str> = replies[1]["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(tools, ["repos", "status", "check", "fetch", "sync", "merge_plan", "merge_apply", "merge_abort", "logs"]);
+    // The tool list and `kapygit ai help` come from the same table.
+    let (_, help) = ai(&ws, &["help"]);
+    let commands: Vec<String> = help["data"]["commands"].as_array().unwrap().iter().map(|c| c["tool"].as_str().unwrap().to_string()).collect();
+    assert_eq!(tools, commands);
+    for name in [
+        "status",
+        "merge_plan",
+        "graph",
+        "commit",
+        "diff",
+        "inspect",
+        "branch_create",
+        "tag_push",
+        "transfer_plan",
+        "operation_plan",
+        "settings_set",
+        "repo_add",
+    ] {
+        assert!(tools.contains(&name), "{name} missing from {tools:?}");
+    }
     let sync = replies[1]["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "sync").unwrap();
     assert_eq!(sync["annotations"]["destructiveHint"], true);
     assert_eq!(sync["inputSchema"]["required"], json!(["confirm"]));
@@ -210,4 +229,139 @@ fn the_mcp_server_lists_and_calls_the_same_tools() {
     assert_eq!(replies[3]["result"]["isError"], true);
     assert_eq!(replies[3]["result"]["structuredContent"]["error"]["kind"], "confirmation_required");
     assert_eq!(replies[4]["error"]["code"], -32602);
+}
+
+fn data(ws: &Workspace, args: &[&str]) -> Value {
+    let (code, value) = ai(ws, args);
+    assert_eq!(code, 0, "kapygit ai {args:?}: {value}");
+    value["data"].clone()
+}
+
+/// Writes the `data` of a plan command to a file and returns its path.
+fn plan_file(ws: &Workspace, name: &str, value: &Value) -> String {
+    let file = ws.dir.join(name);
+    std::fs::write(&file, value.to_string()).unwrap();
+    file.to_string_lossy().into_owned()
+}
+
+#[test]
+fn history_reads_cover_the_branch_page() {
+    let ws = workspace("history");
+    let graph = data(&ws, &["graph", "--repo", "repo", "--limit", "10"]);
+    let subjects: Vec<&str> = graph["commits"].as_array().unwrap().iter().map(|c| c["subject"].as_str().unwrap()).collect();
+    assert!(subjects.contains(&"feature-a.txt") && subjects.contains(&"base.txt"), "{subjects:?}");
+    assert!(graph.get("rows").is_none(), "lanes only on request");
+    assert!(data(&ws, &["graph", "--repo", "repo", "--lanes"])["rows"].is_array());
+    let sha = git(&ws.repo, &["rev-parse", "feature/a"]);
+    let commit = data(&ws, &["commit", "--repo", "repo", "--sha", "feature/a"]);
+    assert_eq!(commit["sha"], sha.as_str());
+    assert_eq!(commit["files"][0]["path"], "feature-a.txt");
+    let diff = data(&ws, &["diff", "--repo", "repo", "--sha", &sha, "--file", "feature-a.txt"]);
+    assert_eq!(diff["additions"], 1);
+    let compare = data(&ws, &["compare", "--repo", "repo", "--from", "dev", "--to", "feature/a"]);
+    assert_eq!(compare["files"].as_array().unwrap().len(), 1);
+    assert_eq!(data(&ws, &["compare-diff", "--repo", "repo", "--from", "dev", "--to", "feature/a", "--file", "0"])["additions"], 1);
+    let branches = data(&ws, &["branches", "--repo", "repo"]);
+    assert!(branches["branches"].as_array().unwrap().iter().any(|b| b["name"] == "origin/dev" && b["kind"] == "remote"), "{branches}");
+    std::fs::write(ws.repo.join("new.txt"), "new\n").unwrap();
+    let working = data(&ws, &["inspect", "--repo", "repo", "--kind", "working"]);
+    assert!(working["items"].as_array().unwrap().iter().any(|item| item["id"] == "new.txt"), "{working}");
+    assert!(data(&ws, &["inspect-diff", "--repo", "repo", "--kind", "working", "--id", "new.txt"])["diff"].as_str().unwrap().contains("new"));
+    let (code, bad) = ai(&ws, &["inspect", "--repo", "repo", "--kind", "nope"]);
+    assert_eq!((code, bad["error"]["kind"].as_str()), (2, Some("usage")));
+}
+
+#[test]
+fn stage_and_commit_go_through_a_plan_that_goes_stale() {
+    let ws = workspace("commit");
+    git(&ws.repo, &["switch", "-q", "feature/a"]);
+    git(&ws.repo, &["config", "user.name", "Agent"]);
+    git(&ws.repo, &["config", "user.email", "agent@example.test"]);
+    git(&ws.repo, &["config", "commit.gpgsign", "false"]);
+    std::fs::write(ws.repo.join("work.txt"), "work\n").unwrap();
+    let stage = data(&ws, &["operation-plan", "--repo", "repo", "--operation", r#"{"kind":"stage","paths":["work.txt"]}"#]);
+    assert!(!stage["preview"].as_array().unwrap().is_empty());
+    let file = plan_file(&ws, "stage.json", &stage);
+    // Something changes after the preview: the plan is refused.
+    std::fs::write(ws.repo.join("other.txt"), "other\n").unwrap();
+    let (code, stale) = ai(&ws, &["operation-apply", "--plan", &file, "--yes"]);
+    assert_eq!((code, stale["error"]["kind"].as_str()), (1, Some("refused")), "{stale}");
+    std::fs::remove_file(ws.repo.join("other.txt")).unwrap();
+    let stage = data(&ws, &["operation-plan", "--repo", "repo", "--operation", r#"{"kind":"stage","paths":["work.txt"]}"#]);
+    let file = plan_file(&ws, "stage.json", &stage);
+    let (code, refused) = ai(&ws, &["operation-apply", "--plan", &file]);
+    assert_eq!(code, 2, "no confirmation: {refused}");
+    data(&ws, &["operation-apply", "--plan", &file, "--yes"]);
+    let commit = data(&ws, &["operation-plan", "--repo", "repo", "--operation", r#"{"kind":"commit","message":"Add work"}"#]);
+    let file = plan_file(&ws, "commit.json", &commit);
+    let applied = data(&ws, &["operation-apply", "--plan", &file, "--yes"]);
+    assert_eq!(applied["uncommittedChanges"], 0);
+    assert_eq!(git(&ws.repo, &["log", "-1", "--format=%s"]), "Add work");
+
+    // A protected branch is read-only.
+    git(&ws.repo, &["switch", "-q", "main"]);
+    let (code, protected) = ai(&ws, &["operation-plan", "--repo", "repo", "--operation", r#"{"kind":"commit","message":"x"}"#]);
+    assert_eq!((code, protected["error"]["kind"].as_str()), (1, Some("refused")), "{protected}");
+}
+
+#[test]
+fn branches_tags_and_a_push_of_one_branch() {
+    let ws = workspace("refs");
+    data(&ws, &["branch-create", "--repo", "repo", "--name", "topic", "--from", "feature/a", "--yes"]);
+    assert_eq!(git(&ws.repo, &["rev-parse", "topic"]), git(&ws.repo, &["rev-parse", "feature/a"]));
+    data(&ws, &["branch-rename", "--repo", "repo", "--name", "topic", "--new-name", "topic2", "--yes"]);
+    let (code, protected) = ai(&ws, &["branch-create", "--repo", "repo", "--name", "master", "--yes"]);
+    assert_eq!(code, 1, "{protected}");
+    // A stale expected SHA is refused.
+    let (code, moved) = ai(&ws, &["branch-delete", "--repo", "repo", "--name", "topic2", "--sha", &git(&ws.repo, &["rev-parse", "dev"]), "--yes"]);
+    assert_eq!(code, 1, "{moved}");
+
+    data(&ws, &["tag-create", "--repo", "repo", "--name", "v1.0.0", "--message", "First", "--yes"]);
+    let tags = data(&ws, &["inspect", "--repo", "repo", "--kind", "tags"]);
+    assert!(tags["items"].as_array().unwrap().iter().any(|t| t["label"].as_str().unwrap_or_default().contains("v1.0.0")), "{tags}");
+    data(&ws, &["tag-push", "--repo", "repo", "--name", "v1.0.0", "--remote", "origin", "--yes"]);
+    let remote = ws.dir.join("remote.git");
+    assert!(!git(&remote, &["tag", "--list", "v1.0.0"]).is_empty());
+    data(&ws, &["tag-delete", "--repo", "repo", "--name", "v1.0.0", "--yes"]);
+
+    // Push one branch: preview, then apply.
+    let push = data(&ws, &["transfer-plan", "--repo", "repo", "--direction", "push", "--branch", "feature/a", "--remote", "origin"]);
+    let file = plan_file(&ws, "push.json", &push);
+    let pushed = data(&ws, &["transfer-apply", "--plan", &file, "--yes"]);
+    assert_eq!(pushed["pushed"], true);
+    assert_eq!(git(&remote, &["rev-parse", "feature/a"]), git(&ws.repo, &["rev-parse", "feature/a"]));
+    // main is protected: no push.
+    let (code, main) = ai(&ws, &["transfer-plan", "--repo", "repo", "--direction", "push", "--branch", "main", "--remote", "origin"]);
+    assert_eq!(code, 1, "{main}");
+}
+
+#[test]
+fn the_workspace_list_and_settings_change_through_the_configuration() {
+    let ws = workspace("config");
+    let extra = ws.dir.join("extra");
+    std::fs::create_dir_all(&extra).unwrap();
+    git(&extra, &["init", "-q", "--initial-branch=dev"]);
+    let added = data(&ws, &["repo-add", "--paths", extra.to_str().unwrap()]);
+    assert_eq!(added["added"].as_array().unwrap().len(), 1);
+    assert_eq!(data(&ws, &["repo-add", "--scan", ws.dir.to_str().unwrap()])["added"].as_array().unwrap().len(), 0);
+    data(&ws, &["repo-edit", "--repo", "extra", "--name", "Extra tools", "--group", "tools", "--target", "dev"]);
+    let repos = data(&ws, &["repos"]);
+    let entry = repos["repos"].as_array().unwrap().iter().find(|r| r["name"] == "Extra tools").cloned().expect("renamed");
+    assert_eq!(entry["group"], "tools");
+    data(&ws, &["repo-remove", "Extra tools"]);
+    assert_eq!(data(&ws, &["repos"])["repos"].as_array().unwrap().len(), 1);
+    assert!(extra.join(".git").is_dir(), "files stay on disk");
+
+    let settings = data(&ws, &["settings-set", "--workers", "3", "--no-return-after-merge", "--icons", "ascii", "--protected-branches", "release"]);
+    assert_eq!(settings["settings"]["workers"], 3);
+    assert_eq!(settings["settings"]["return_after_merge"], false);
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(&ws.config).unwrap()).unwrap();
+    assert_eq!((saved["workerCount"].clone(), saved["icons"].clone()), (json!(3), json!("ascii")));
+    // Invalid values are refused and nothing is saved.
+    let (code, invalid) = ai(&ws, &["settings-set", "--workers", "9"]);
+    assert_ne!(code, 0, "{invalid}");
+    assert_eq!(data(&ws, &["settings"])["settings"]["workers"], 3);
+    // The protected branch now guards merges.
+    let (_, plan) = ai(&ws, &["merge-plan", "--target", "release"]);
+    assert!(!plan["data"]["errors"].as_array().unwrap().is_empty(), "{plan}");
 }

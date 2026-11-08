@@ -599,6 +599,15 @@ pub fn status_line(app: &Shared, view: &Option<ModalRef>, activity_rows: usize, 
     t!("{0}  {1}{2}", c::green(kapygit_core::actions::text("ready")), repo, latest)
 }
 
+/// Minutes since the newest entry of an AI agent session, when it is under ten minutes old.
+fn agent_minutes(app: &Shared) -> Option<u64> {
+    let journal = app.journal.borrow();
+    let last = journal.entries.iter().rev().take(200).find(|entry| entry.from_agent())?;
+    let at = kapygit_core::time::parse_iso(&last.timestamp)?;
+    let minutes = (kapygit_core::time::now_millis().saturating_sub(at).max(0) / 60_000) as u64;
+    (minutes < 10).then_some(minutes)
+}
+
 /// Builds and outputs the current frame.
 pub fn render_now(app: &Shared) {
     let view = background_modal(app.modal());
@@ -700,6 +709,7 @@ pub fn render_now(app: &Shared) {
                 active,
                 queued,
                 crumbs: breadcrumb(app, &view, page),
+                agent_minutes: agent_minutes(app),
             };
             let head = header(size, compact, &state, Some(&mut map));
             let content_height = rows.saturating_sub(activity_height + head.len() + menu_height + 2);

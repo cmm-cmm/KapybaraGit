@@ -323,6 +323,8 @@ pub struct HeaderState {
     pub active: usize,
     pub queued: usize,
     pub crumbs: Vec<String>,
+    /// Minutes since an AI agent (`kapygit ai`, `kapygit mcp`) last worked here, when recent.
+    pub agent_minutes: Option<u64>,
 }
 
 /// "4 repo · 4 online · 4 chọn · 0 chạy/0 chờ" for the compact header.
@@ -360,8 +362,16 @@ pub fn header(size: usize, compact: bool, state: &HeaderState, mouse: Option<&mu
             .join(&c::dim(" › "))
     };
     let brand = format!(" {name} {}  {}  {crumbs}", c::dim(&format!("v{}", app_version())), c::dim("/"));
-    let line = align(&brand, &format!("{}  {} {}", c::violet(&format!("↳ {}", safe(&state.target))), c::green("●"), c::muted("LOCAL")), size);
     let icons = crate::render::icons::icons();
+    // An agent at work shows next to the target, so its changes are never a surprise.
+    let agent = match state.agent_minutes {
+        Some(minutes) if !icons.agent.is_empty() => {
+            let when = if minutes == 0 { t!("vừa xong") } else { t!("{0} phút trước", minutes) };
+            format!("{}  ", c::violet(&format!("{} AI · {when}", icons.agent)))
+        }
+        _ => String::new(),
+    };
+    let line = align(&brand, &format!("{agent}{}  {} {}", c::violet(&format!("↳ {}", safe(&state.target))), c::green("●"), c::muted("LOCAL")), size);
     let tabs = [
         (Page::Workspace, "1", with_icon(icons.workspace, "Workspace")),
         (Page::Graph, "2", with_icon(icons.branch, "Branch")),
@@ -461,7 +471,14 @@ pub fn activity(entries: &[LogEntry], size: usize, height: usize, label: &dyn Fn
             Level::Success => (c::green, icons.success),
             Level::Info => (c::blue, icons.info),
         };
-        format!("{}  {} {} {}", c::dim(&time), severity(icon), c::muted(&fit(&repo, 16.min(size / 5))), safe(&message))
+        // What an AI agent did carries its mark, so it stands apart from your own actions.
+        let width = 16.min(size / 5);
+        let source = if entry.from_agent() && !icons.agent.is_empty() {
+            c::violet(&fit(&format!("{} {repo}", icons.agent), width))
+        } else {
+            c::muted(&fit(&repo, width))
+        };
+        format!("{}  {} {} {}", c::dim(&time), severity(icon), source, safe(&message))
     };
     let start = items.len().saturating_sub(height.saturating_sub(3));
     let mut rows: Vec<String> = items[start..]

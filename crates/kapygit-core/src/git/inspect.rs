@@ -9,7 +9,8 @@ use crate::t;
 use crate::time::now_iso;
 use std::path::{Path, PathBuf};
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct WorktreeInfo {
     pub path: String,
     pub sha: String,
@@ -18,7 +19,8 @@ pub struct WorktreeInfo {
     pub locked: bool,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct InspectItem {
     pub id: String,
     pub label: String,
@@ -31,7 +33,8 @@ pub struct InspectItem {
     pub stamp: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum InspectKind {
     Tags,
     Working,
@@ -68,7 +71,8 @@ impl InspectKind {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct InspectData {
     pub root: PathBuf,
     pub kind: InspectKind,
@@ -77,7 +81,8 @@ pub struct InspectData {
     pub branch: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Comparison {
     pub root: PathBuf,
     pub from: String,

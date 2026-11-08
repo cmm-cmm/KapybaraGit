@@ -20,6 +20,10 @@ pub enum Level {
     Error,
 }
 
+/// Sessions started by `kapygit ai` / `kapygit mcp` begin with this, so the TUI can mark what an
+/// AI agent did.
+pub const AGENT_SESSION_PREFIX: &str = "ai-";
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LogEntry {
     pub id: String,
@@ -30,6 +34,13 @@ pub struct LogEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repo: Option<String>,
     pub message: String,
+}
+
+impl LogEntry {
+    /// Written by an AI agent session (`kapygit ai`, `kapygit mcp`).
+    pub fn from_agent(&self) -> bool {
+        self.session.starts_with(AGENT_SESSION_PREFIX)
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -120,6 +131,8 @@ pub struct Journal {
     revision: u64,
     error: Arc<Mutex<String>>,
     sender: Sender<Command>,
+    /// How far [`Journal::absorb`] has read the current file.
+    seen: u64,
 }
 
 impl Journal {
@@ -133,7 +146,7 @@ impl Journal {
         let error = Arc::new(Mutex::new(String::new()));
         let writer = Writer { file: file.clone(), max_bytes, separator: false, error: error.clone(), on_write };
         thread::Builder::new().name("kapygit-journal".into()).spawn(move || writer.run(receiver)).expect("journal thread");
-        Journal { file, session: random_uuid(), max_bytes, max_entries, entries: Vec::new(), revision: 0, error, sender }
+        Journal { file, session: random_uuid(), max_bytes, max_entries, entries: Vec::new(), revision: 0, error, sender, seen: 0 }
     }
 
     /// Changes whenever entries are loaded or appended.
@@ -188,6 +201,7 @@ impl Journal {
         }
         entries.reverse();
         self.entries = entries;
+        self.seen = std::fs::metadata(&self.file).map(|info| info.len()).unwrap_or(0);
         self.revision += 1;
         let _ = self.sender.send(Command::Separator(separator));
         Ok(())
@@ -211,6 +225,51 @@ impl Journal {
         self.revision += 1;
         let _ = self.sender.send(Command::Write(entry.clone()));
         entry
+    }
+
+    /// Adds the entries other processes (another TUI, `kapygit ai`, `kapygit mcp`) appended to
+    /// the file since the last call, in time order. Returns whether any were added. Only complete
+    /// lines are read; after a rotation the new file is read from the start, skipping entries
+    /// already known.
+    pub fn absorb(&mut self) -> bool {
+        let Ok(info) = std::fs::metadata(&self.file) else { return false };
+        let length = info.len();
+        if length == self.seen {
+            return false;
+        }
+        let start = if length < self.seen { 0 } else { self.seen };
+        let Ok(mut file) = std::fs::File::open(&self.file) else { return false };
+        use std::io::{Read, Seek, SeekFrom};
+        if file.seek(SeekFrom::Start(start)).is_err() {
+            return false;
+        }
+        let mut bytes = Vec::new();
+        if file.take(length - start).read_to_end(&mut bytes).is_err() {
+            return false;
+        }
+        let complete = bytes.iter().rposition(|byte| *byte == b'\n').map(|at| at + 1).unwrap_or(0);
+        self.seen = start + complete as u64;
+        let known: std::collections::HashSet<String> = self.entries.iter().rev().take(self.max_entries).map(|entry| entry.id.clone()).collect();
+        let mut added = false;
+        for line in String::from_utf8_lossy(&bytes[..complete]).split('\n') {
+            let Ok(mut entry) = serde_json::from_str::<LogEntry>(line) else { continue };
+            if entry.session == self.session || known.contains(&entry.id) || parse_iso(&entry.timestamp).is_none() {
+                continue;
+            }
+            entry.message = clean(&entry.message);
+            // Keep time order: an entry from another process can be older than our last one.
+            let at = self.entries.iter().rposition(|existing| existing.timestamp <= entry.timestamp).map(|index| index + 1).unwrap_or(0);
+            self.entries.insert(at, entry);
+            added = true;
+        }
+        if added {
+            if self.entries.len() > self.max_entries {
+                let excess = self.entries.len() - self.max_entries;
+                self.entries.drain(..excess);
+            }
+            self.revision += 1;
+        }
+        added
     }
 
     pub fn filter(&self, filter: &LogFilter) -> Vec<&LogEntry> {
@@ -366,6 +425,36 @@ mod tests {
         assert_eq!(messages.last(), Some(&"entry 19 https://[redacted]@host/x"));
         assert!(messages.windows(2).all(|pair| pair[0] < pair[1] || pair[0].len() < pair[1].len()));
         assert_eq!(reloaded.filter(&LogFilter { query: Some("ENTRY 19".into()), ..LogFilter::default() }).len(), 1);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn entries_other_processes_append_are_absorbed_once_and_in_time_order() {
+        let dir = dir("absorb");
+        let file = dir.join("activity.jsonl");
+        let mut tui = Journal::new(file.clone());
+        tui.load().unwrap();
+        tui.append("tui", LogContext::default());
+        tui.flush();
+        let mut agent = Journal::new(file.clone());
+        agent.session = format!("{AGENT_SESSION_PREFIX}{}", agent.session);
+        agent.append("agent", LogContext::action("ai.merge"));
+        agent.flush();
+        assert!(tui.absorb());
+        assert!(!tui.absorb(), "nothing new the second time");
+        let messages: Vec<&str> = tui.entries.iter().map(|entry| entry.message.as_str()).collect();
+        assert_eq!(messages, ["tui", "agent"], "own entries are not read back");
+        assert!(tui.entries[1].from_agent() && !tui.entries[0].from_agent());
+        // Half a line is left for the next call.
+        use std::io::Write;
+        let mut handle = std::fs::OpenOptions::new().append(true).open(&file).unwrap();
+        let line = serde_json::to_string(&LogEntry { message: "late".into(), id: "x".into(), ..tui.entries[1].clone() }).unwrap();
+        handle.write_all(&line.as_bytes()[..10]).unwrap();
+        assert!(!tui.absorb());
+        handle.write_all(&line.as_bytes()[10..]).unwrap();
+        handle.write_all(b"\n").unwrap();
+        assert!(tui.absorb());
+        assert_eq!(tui.entries.last().unwrap().message, "late");
         let _ = std::fs::remove_dir_all(dir);
     }
 
