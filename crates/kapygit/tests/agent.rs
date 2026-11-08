@@ -49,6 +49,12 @@ fn workspace(name: &str) -> Workspace {
     let repo = dir.join("repo");
     git(&dir, &["clone", "-q", remote.to_str().unwrap(), repo.to_str().unwrap()]);
     git(&repo, &["switch", "-q", "-c", "dev"]);
+    // Commands that write objects themselves (annotated tags, commits) need an identity; CI
+    // runners have no global one.
+    git(&repo, &["config", "user.name", "Agent"]);
+    git(&repo, &["config", "user.email", "agent@example.test"]);
+    git(&repo, &["config", "commit.gpgsign", "false"]);
+    git(&repo, &["config", "tag.gpgsign", "false"]);
     commit(&repo, "base.txt", "base\n");
     git(&repo, &["push", "-q", "-u", "origin", "dev"]);
     git(&repo, &["branch", "old"]);
