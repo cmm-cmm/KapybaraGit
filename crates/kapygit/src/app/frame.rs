@@ -599,6 +599,31 @@ pub fn status_line(app: &Shared, view: &Option<ModalRef>, activity_rows: usize, 
     t!("{0}  {1}{2}", c::green(kapygit_core::actions::text("ready")), repo, latest)
 }
 
+/// What the footer of the last frame was laid out from, and the result.
+type FooterLayout = ((usize, Vec<kapygit_tui::views::common::Button>, bool), (Vec<kapygit_tui::views::common::Button>, usize));
+
+thread_local! {
+    static FOOTER: RefCell<Option<FooterLayout>> = const { RefCell::new(None) };
+}
+
+/// The footer buttons that fit in two rows, and how many rows the footer takes. The height is
+/// measured with the "Esc · danh sách repo" button the repo pane adds, so moving between panes
+/// never moves the status line. Frames repeat the same footer, so the last layout is reused.
+fn footer_layout(buttons: Vec<kapygit_tui::views::common::Button>, size: usize, repo_pane: bool) -> (Vec<kapygit_tui::views::common::Button>, usize) {
+    let key = (size, buttons, repo_pane);
+    if let Some(hit) = FOOTER.with(|cache| cache.borrow().as_ref().filter(|(cached, _)| *cached == key).map(|(_, layout)| layout.clone())) {
+        return hit;
+    }
+    let actions = kapygit_tui::views::common::trim_footer(key.1.clone(), size, 2);
+    let mut measured = actions.clone();
+    if repo_pane {
+        measured.push(button("Esc", &t!("danh sách repo")));
+    }
+    let height = flow_buttons(&kapygit_tui::views::common::trim_footer(measured, size, 2), size, None).len();
+    FOOTER.with(|cache| *cache.borrow_mut() = Some((key, (actions.clone(), height))));
+    (actions, height)
+}
+
 /// Minutes since the newest entry of an AI agent session, when it is under ten minutes old.
 fn agent_minutes(app: &Shared) -> Option<u64> {
     let journal = app.journal.borrow();
@@ -674,17 +699,8 @@ pub fn render_now(app: &Shared) {
                 });
             let compact = inspecting || view.is_some() || rows < 40 || cols < 90;
             let activity_height = if view.is_none() && rows >= 30 { if rows >= 40 { 8 } else { 6 } } else { 0 };
-            let actions = kapygit_tui::views::common::trim_footer(footer_buttons(app, &view), size, 2);
             let pane = app.s.borrow().pane;
-            let menu_height = {
-                let mut measured = actions.clone();
-                if view.is_none() && pane == 0 {
-                    measured.push(button("Esc", &t!("danh sách repo")));
-                }
-                // Measured the way the footer is drawn, so moving between panes never moves the
-                // status line.
-                flow_buttons(&kapygit_tui::views::common::trim_footer(measured, size, 2), size, None).len()
-            };
+            let (actions, menu_height) = footer_layout(footer_buttons(app, &view), size, view.is_none() && pane == 0);
             let healthy = app.s.borrow().snapshots.values().filter(|r| r.dirty == 0 && r.operation.is_empty()).count();
             let jobs = app.pool.jobs();
             let running: HashSet<String> =

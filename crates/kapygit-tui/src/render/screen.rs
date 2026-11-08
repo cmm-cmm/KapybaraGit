@@ -261,8 +261,13 @@ pub fn surface(text: &str, background: u8) -> String {
     if !colored() {
         return plain(text);
     }
-    let prefix = format!("{}{}", bg(background), fg(253));
-    format!("{prefix}{}{}", text.replace("\x1b[0m", &prefix).replace("\x1b[49m", &bg(background)), canvas())
+    let back = bg(background);
+    let prefix = format!("{back}{}", fg(253));
+    // Most text carries no reset to rewrite: skip the two copies `replace` makes.
+    if !text.contains("\x1b[0m") && !text.contains("\x1b[49m") {
+        return format!("{prefix}{text}{}", canvas());
+    }
+    format!("{prefix}{}{}", text.replace("\x1b[0m", &prefix).replace("\x1b[49m", &back), canvas())
 }
 pub fn surface_default(text: &str) -> String {
     surface(text, 235)
@@ -313,9 +318,33 @@ pub fn char_width(ch: char) -> usize {
     if wide { 2 } else { 1 }
 }
 
+/// Terminal cells `text` takes, without escape sequences and control characters. Frames call
+/// this for every cell they lay out, so ASCII is counted byte by byte and only other characters
+/// are decoded (the same answer as summing [`char_width`] over [`kapygit_core::text::visible_chars`]).
 pub fn width(text: &str) -> usize {
-    let mut cells = 0;
-    kapygit_core::text::visible_chars(text, |ch| cells += char_width(ch));
+    let bytes = text.as_bytes();
+    let (mut index, mut cells) = (0, 0);
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if byte < 0x80 {
+            if byte == 0x1b
+                && let Some(length) = kapygit_core::text::csi_length(&bytes[index..])
+            {
+                index += length;
+                continue;
+            }
+            if byte >= 0x20 && byte != 0x7f {
+                cells += 1;
+            }
+            index += 1;
+            continue;
+        }
+        let ch = text[index..].chars().next().unwrap_or('\0');
+        if !kapygit_core::text::control(ch) {
+            cells += char_width(ch);
+        }
+        index += ch.len_utf8().max(1);
+    }
     cells
 }
 
@@ -362,9 +391,10 @@ pub fn panel(title: &str, lines: &[String], size: usize, height: usize, active: 
         border(&format!("{top_left}{rule}{top_right}")),
         format!("{}{}{}", border("│"), surface(&format!(" {} ", fit(&heading, inner)), 236), border("│")),
     ];
+    let side = border("│");
     for index in 0..height.saturating_sub(3) {
         let line = lines.get(index).map(String::as_str).unwrap_or("");
-        out.push(format!("{}{}{}", border("│"), surface_default(&format!(" {} ", fit(line, inner))), border("│")));
+        out.push(format!("{side}{}{side}", surface_default(&format!(" {} ", fit(line, inner)))));
     }
     out.push(border(&format!("{bottom_left}{rule}{bottom_right}")));
     out
@@ -412,6 +442,28 @@ impl ListViewport {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn width_matches_summing_visible_characters() {
+        let slow = |text: &str| {
+            let mut cells = 0;
+            kapygit_core::text::visible_chars(text, |ch| cells += char_width(ch));
+            cells
+        };
+        for text in [
+            "",
+            "plain ascii",
+            "\x1b[31mred\x1b[0m and \x1b[1;38;5;24mbold\x1b[0m",
+            "tiếng Việt có dấu",
+            "e\u{301}\u{302} combining",
+            "日本語 wide 한국",
+            "tab\tnew\nline\x7f del \u{85} c1",
+            "\x1b alone, \x1b[ broken, \x1b[12",
+            "╭─ ⌂ ⎇ ≣ ⟳ ⚙ ✦ ◉ ○ ✓ ✗ \u{f0d0} ─╮",
+        ] {
+            assert_eq!(width(text), slow(text), "{text:?}");
+        }
+    }
+
     use super::*;
 
     #[test]

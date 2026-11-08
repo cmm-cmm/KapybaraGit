@@ -9,7 +9,7 @@ fn ansi() -> &'static Regex {
     ANSI.get_or_init(|| Regex::new(r"\x1b\[[0-?]*[ -/]*[@-~]").expect("ansi pattern"))
 }
 
-fn control(ch: char) -> bool {
+pub fn control(ch: char) -> bool {
     let code = ch as u32;
     code <= 0x1f || (0x7f..=0x9f).contains(&code)
 }
@@ -21,7 +21,7 @@ pub fn safe(text: &str) -> String {
 
 /// Length in bytes of the CSI sequence (`ESC [ params intermediates final`) that starts `text`,
 /// or `None`. Same language as the pattern `\x1b\[[0-?]*[ -/]*[@-~]`.
-fn csi_length(text: &[u8]) -> Option<usize> {
+pub fn csi_length(text: &[u8]) -> Option<usize> {
     if text.len() < 3 || text[0] != 0x1b || text[1] != b'[' {
         return None;
     }
