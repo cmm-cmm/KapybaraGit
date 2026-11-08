@@ -22,7 +22,7 @@ pub fn downcast<T: Clone + 'static>(output: &Output) -> Option<T> {
 }
 
 fn task(kind: &'static str, roots: Vec<String>, read: bool, read_key: String, work: pool::Work) -> Task {
-    Task { kind, roots, read, read_key, changes_status: true, priority: 0, work }
+    Task { kind, roots, read, read_key, changes_status: true, network: false, priority: 0, work }
 }
 fn done<T: Send + Sync + 'static>(value: T) -> crate::Result<Output> {
     Ok(Arc::new(value))
@@ -86,6 +86,7 @@ pub fn check(roots: Vec<String>) -> Task {
     );
     // Network checks yield to status reads so the list appears before slow remotes answer.
     check.priority = -1;
+    check.network = true;
     check
 }
 
@@ -173,7 +174,8 @@ pub fn prepare(request: PrepareRequest) -> Task {
                 if let (Some(chosen), Some(known)) = (chosen.as_mut(), request.known.get(root)) {
                     let upstreams: HashMap<String, String> = git::status(&path)?.branches.into_iter().map(|branch| (branch.name, branch.upstream)).collect();
                     for source in &all.sources {
-                        if known.contains(&source.name) {
+                        // Like the Workspace: a new branch with nothing to merge is never picked.
+                        if known.contains(&source.name) || source.commits == 0 {
                             continue;
                         }
                         if upstreams.get(&source.name).map(String::is_empty).unwrap_or(true) || request.auto_select_new_branches {

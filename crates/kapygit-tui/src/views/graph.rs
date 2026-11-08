@@ -564,6 +564,7 @@ mod tests {
     fn utf16_skip_matches_javascript_slice() {
         assert_eq!(utf16_skip("ab😀c", 2), "😀c");
         assert_eq!(utf16_skip("ab😀c", 4), "c");
-        assert_eq!(topology("* |", None, false, 0).chars().count(), 3);
+        // Colors are process-wide and other tests may turn them on: count visible characters.
+        assert_eq!(kapygit_core::text::plain(&topology("* |", None, false, 0)).chars().count(), 3);
     }
 }

@@ -189,7 +189,7 @@ fn main() {
     let events: Arc<dyn Fn(PoolEvent) + Send + Sync> = Arc::new(move |event| {
         let _ = pool_sender.send(LoopEvent::Pool(event));
     });
-    let pool = WorkerPool::new(config.worker_count.unwrap_or(2) as usize, events).unwrap_or_else(|error| startup_error(&error.to_string()));
+    let pool = WorkerPool::new(config.workers() as usize, events).unwrap_or_else(|error| startup_error(&error.to_string()));
     let repo_cursor = config.active_repo.as_ref().and_then(|a| config.repos.iter().position(|r| r == a)).unwrap_or(0);
     let repo_filter = config.repo_filter.as_deref().and_then(RepoFilter::parse).unwrap_or(RepoFilter::All);
     let recent_commands = config.recent_commands.clone().unwrap_or_default();

@@ -91,7 +91,17 @@ impl Layout {
     pub fn config_files(&self) -> Vec<PathBuf> {
         let mut files = vec![self.common_dir.join("config"), self.git_dir.join("config.worktree")];
         files.extend(global_config_files());
+        // Files pulled in with `include.path` / `includeIf.*.path` (one level deep) count too.
+        let included: Vec<PathBuf> = files.iter().flat_map(|file| included_files(file)).collect();
+        files.extend(included);
         files
+    }
+    /// What the Git graph shows: refs and configuration, `HEAD` and the linked worktrees.
+    pub fn graph_files(&self) -> (Vec<PathBuf>, Vec<PathBuf>) {
+        let (mut files, mut trees) = self.ref_files();
+        files.push(self.git_dir.join("HEAD"));
+        trees.push(self.common_dir.join("worktrees"));
+        (files, trees)
     }
     /// Files and directories that hold refs, plus the configuration (upstreams).
     pub fn ref_files(&self) -> (Vec<PathBuf>, Vec<PathBuf>) {
@@ -100,6 +110,36 @@ impl Layout {
         files.push(self.common_dir.join("reftable").join("tables.list"));
         (files, vec![self.common_dir.join("refs"), self.common_dir.join("reftable")])
     }
+}
+
+/// The `path` values of `[include]` and `[includeIf "…"]` sections of a Git config file,
+/// resolved the way Git does (`~/` from the home directory, relative to the including file).
+pub fn included_files(config: &Path) -> Vec<PathBuf> {
+    let Ok(text) = std::fs::read_to_string(config) else { return Vec::new() };
+    let mut result = Vec::new();
+    let mut in_include = false;
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            let section = line.trim_start_matches('[').to_ascii_lowercase();
+            in_include = section.starts_with("include]") || section.starts_with("includeif ") || section.starts_with("includeif\"");
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else { continue };
+        if !in_include || !key.trim().eq_ignore_ascii_case("path") {
+            continue;
+        }
+        let value = value.trim().trim_matches('"');
+        let path = match value.strip_prefix("~/") {
+            Some(rest) => match std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) {
+                Some(home) => PathBuf::from(home).join(rest),
+                None => continue,
+            },
+            None => config.parent().map(|dir| dir.join(value)).unwrap_or_else(|| PathBuf::from(value)),
+        };
+        result.push(path);
+    }
+    result
 }
 
 /// User and system configuration files, following the variables Git itself reads.
@@ -146,6 +186,8 @@ struct Entry {
     remotes: Option<Cached<Vec<String>>>,
     /// Keyed by what was asked (`for-each-ref` arguments).
     refs: HashMap<String, Cached<String>>,
+    /// Whole Git graph reads, keyed by reference, limit and file filter.
+    graphs: HashMap<String, Cached<std::sync::Arc<dyn std::any::Any + Send + Sync>>>,
 }
 
 static CACHE: Mutex<Option<HashMap<PathBuf, Entry>>> = Mutex::new(None);
@@ -223,6 +265,27 @@ pub fn refs(layout: &Layout, cwd: &Path, key: &str, read: impl FnOnce() -> crate
     Ok(value)
 }
 
+/// A Git graph read reused while refs, configuration, `HEAD` and worktrees are unchanged.
+pub fn graph<T: Clone + Send + Sync + 'static>(layout: &Layout, cwd: &Path, key: &str, read: impl FnOnce() -> crate::Result<T>) -> crate::Result<T> {
+    let (files, trees) = layout.graph_files();
+    let signature = Signature::capture(&files, &trees);
+    let hit = with_entry(cwd, |entry| entry.graphs.get(key).and_then(|cached| cached.get(&signature)));
+    if let Some(value) = hit.and_then(|value| value.downcast_ref::<T>().cloned()) {
+        return Ok(value);
+    }
+    let value = read()?;
+    if let Some(signature) = signature {
+        let stored: std::sync::Arc<dyn std::any::Any + Send + Sync> = std::sync::Arc::new(value.clone());
+        with_entry(cwd, |entry| {
+            if entry.graphs.len() > 8 {
+                entry.graphs.clear();
+            }
+            entry.graphs.insert(key.to_string(), Cached { signature, at: Instant::now(), value: stored })
+        });
+    }
+    Ok(value)
+}
+
 /// Drops everything known about `cwd` (after a failed read).
 pub fn forget(cwd: &Path) {
     with_entry(cwd, |entry| *entry = Entry::default());
@@ -235,6 +298,20 @@ mod tests {
     fn age(path: &Path) {
         let old = SystemTime::now() - Duration::from_secs(60);
         std::fs::File::options().write(true).open(path).or_else(|_| std::fs::File::open(path)).unwrap().set_modified(old).unwrap();
+    }
+
+    #[test]
+    fn include_paths_are_found_in_include_sections_only() {
+        let dir = std::env::temp_dir().join(format!("kapygit-include-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = dir.join("config");
+        std::fs::write(
+            &config,
+            "[core]\n\tpath = not-this\n[include]\n\tpath = extra.conf\n[includeIf \"gitdir:~/work/\"]\n\tpath = \"/abs/work.conf\"\n[user]\n\tname = x\n",
+        )
+        .unwrap();
+        assert_eq!(included_files(&config), vec![dir.join("extra.conf"), PathBuf::from("/abs/work.conf")]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -1358,7 +1358,7 @@ pub async fn use_workspace(app: &Shared, next: Config) -> R {
     let lines = vec![
         format!("{} repo", roots.len()),
         t!("Đích mặc định: {0}", value.target),
-        format!("Worker: {}", value.worker_count.unwrap_or(2)),
+        format!("Worker: {}", value.workers()),
         t!("Thay cấu hình ứng dụng và ngữ cảnh repo; không đổi danh tính Git hoặc nội dung repo."),
     ];
     let current_modal = app.modal();
@@ -1372,7 +1372,7 @@ pub async fn use_workspace(app: &Shared, next: Config) -> R {
                 let revision = app.view_revision();
                 let saved = value.clone();
                 persist(&app, move |_| Ok(saved.clone())).await?;
-                app.pool.resize(value.worker_count.unwrap_or(2) as usize).map_err(e)?;
+                app.pool.resize(value.workers() as usize).map_err(e)?;
                 set_rendering_from(&value);
                 {
                     let mut s = app.s.borrow_mut();
@@ -1529,7 +1529,7 @@ pub fn configure_settings(app: &Shared) {
     let config = app.config();
     let current = app.current();
     let settings = AppSettings {
-        worker_count: Some(config.worker_count.unwrap_or(2)),
+        worker_count: Some(config.workers()),
         target: Some(config.target.clone()),
         repo_target: current.as_ref().and_then(|r| config.metadata.as_ref().and_then(|m| m.get(r)).and_then(|i| i.target.clone())),
         cache_enabled: config.cache_enabled,
@@ -1585,7 +1585,7 @@ pub fn edit_app_setting(app: &Shared, index: Option<usize>) {
     let config = app.config();
     let current = app.current();
     match index {
-        0 => app.set_prompt(Some(prompt("worker-count", t!("Số worker (1–4):"), config.worker_count.unwrap_or(2).to_string()))),
+        0 => app.set_prompt(Some(prompt("worker-count", t!("Số worker (1–4):"), config.workers().to_string()))),
         1 => app.set_prompt(Some(prompt("target", t!("Nhánh merge mặc định:"), config.target.clone()))),
         2 if current.is_some() => {
             let root = current.unwrap();
@@ -1633,9 +1633,8 @@ pub async fn set_worker_count(app: &Shared, size: f64) {
 }
 
 pub async fn adjust_workers(app: &Shared, delta: i8) -> R {
-    persist(app, move |current| Ok(Config { worker_count: Some((current.worker_count.unwrap_or(2) as i8 + delta).clamp(1, 4) as u8), ..current.clone() }))
-        .await?;
-    let size = app.config().worker_count.unwrap_or(2);
+    persist(app, move |current| Ok(Config { worker_count: Some((current.workers() as i8 + delta).clamp(1, 4) as u8), ..current.clone() })).await?;
+    let size = app.config().workers();
     app.pool.resize(size as usize).map_err(e)?;
     if let Some(browser) = app.settings() {
         browser.borrow_mut().worker_count = size;

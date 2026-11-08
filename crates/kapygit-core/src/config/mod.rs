@@ -382,6 +382,20 @@ pub fn update_config_file(
     Ok((next, config_stamp(file)))
 }
 
+/// Workers when the configuration sets none: one per CPU core, between 2 and 4 (the limit the
+/// Settings page allows). Reads still queue per repository; this only lets independent
+/// repositories run side by side on bigger machines.
+pub fn default_worker_count() -> u8 {
+    std::thread::available_parallelism().map(|cores| cores.get()).unwrap_or(2).clamp(2, 4) as u8
+}
+
+impl Config {
+    /// The configured worker count, or [`default_worker_count`].
+    pub fn workers(&self) -> u8 {
+        self.worker_count.unwrap_or_else(default_worker_count)
+    }
+}
+
 /// The display name of `root` without copying its metadata (frames ask for it many times).
 pub fn repo_name<'a>(config: &'a Config, root: &'a str) -> std::borrow::Cow<'a, str> {
     match config.metadata.as_ref().and_then(|metadata| metadata.get(root)) {

@@ -649,7 +649,9 @@ pub fn render_now(app: &Shared) {
                 if view.is_none() && pane == 0 {
                     measured.push(button("Esc", &t!("danh sách repo")));
                 }
-                flow_buttons(&measured, size, None).len()
+                // Measured the way the footer is drawn, so moving between panes never moves the
+                // status line.
+                flow_buttons(&kapygit_tui::views::common::trim_footer(measured, size, 2), size, None).len()
             };
             let healthy = app.s.borrow().snapshots.values().filter(|r| r.dirty == 0 && r.operation.is_empty()).count();
             let jobs = app.pool.jobs();
