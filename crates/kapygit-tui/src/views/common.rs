@@ -90,6 +90,27 @@ pub fn buttons(items: &[Button], mouse: Option<&mut dyn Areas>, size: Option<usi
 }
 
 /// Keycaps flowing left to right, wrapping to new rows within `size`.
+/// Keeps the footer to `max_rows` lines: drops the last (least important) actions until it fits.
+/// `?`, `q`, `Ctrl+P` and `Esc` always stay; when something was dropped, `?` says that every key
+/// is listed there (the dropped actions stay reachable through Help and `Ctrl+P`).
+pub fn trim_footer(mut items: Vec<Button>, size: usize, max_rows: usize) -> Vec<Button> {
+    let essential = |key: &str| matches!(key, "?" | "q" | "Ctrl+P" | "Esc");
+    let mut trimmed = false;
+    while flow_buttons(&items, size, None).len() > max_rows {
+        let Some(index) = items.iter().rposition(|(key, _)| !essential(key)) else { break };
+        items.remove(index);
+        if !trimmed {
+            trimmed = true;
+            for (key, label) in items.iter_mut() {
+                if key == "?" {
+                    *label = t!("tất cả phím");
+                }
+            }
+        }
+    }
+    items
+}
+
 pub fn flow_buttons(items: &[Button], size: usize, mouse: Option<&mut dyn Areas>) -> Vec<String> {
     if size == 0 || items.is_empty() {
         return Vec::new();
@@ -186,19 +207,36 @@ pub fn repository_rows(
 ) -> Vec<String> {
     let (tint, count) = repository_state(snapshot, error, cached);
     let prefix = format!("{} {} {} ", if cursor { "›" } else { " " }, selection_indicator(checked), tint("●"));
-    let line = format!("{prefix}{}", align(&safe(name), &tint(&count), size.saturating_sub(width(&prefix))));
+    let detail = if error {
+        t!("không đọc được repo")
+    } else {
+        match snapshot {
+            Some(s) if !s.operation.is_empty() => s.operation.clone(),
+            None => t!("đang đọc trạng thái"),
+            Some(s) if s.dirty > 0 => t!("{0} thay đổi", s.dirty),
+            Some(s) => s.branch.clone(),
+        }
+    };
+    let right = if expanded {
+        tint(&count)
+    } else {
+        // One line: the detail moves next to the count; the connection shows only when it is a problem.
+        let quiet = ["online".to_string(), "local".to_string(), t!("đang kiểm tra"), t!("chưa kiểm tra")].contains(&connection.text);
+        let link = if quiet { String::new() } else { format!("{} ", (connection.color)(&connection.text)) };
+        let full = format!("{link}{}  {}", c::muted(&safe(&detail)), tint(&count));
+        // The name matters most: drop the detail, then the connection, when they would clip it.
+        let room = size.saturating_sub(width(&prefix)).saturating_sub(width(&safe(name)) + 2);
+        if width(&full) <= room {
+            full
+        } else if width(&link) + width(&count) <= room {
+            format!("{link}{}", tint(&count))
+        } else {
+            tint(&count)
+        }
+    };
+    let line = format!("{prefix}{}", align(&safe(name), &right, size.saturating_sub(width(&prefix))));
     let mut result = vec![if active { surface(&line, 24) } else { line }];
     if expanded {
-        let detail = if error {
-            t!("không đọc được repo")
-        } else {
-            match snapshot {
-                Some(s) if !s.operation.is_empty() => s.operation.clone(),
-                None => t!("đang đọc trạng thái"),
-                Some(s) if s.dirty > 0 => t!("{0} thay đổi", s.dirty),
-                Some(s) => s.branch.clone(),
-            }
-        };
         result.push(fit(&format!("      {} {} {}", (connection.color)(&connection.text), c::dim("·"), c::muted(&safe(&detail))), size));
     }
     result
@@ -346,18 +384,40 @@ pub fn header(size: usize, compact: bool, state: &HeaderState, mouse: Option<&mu
 }
 
 pub fn activity(entries: &[LogEntry], size: usize, height: usize, label: &dyn Fn(&str) -> String, error: &str) -> Vec<String> {
-    let start = entries.len().saturating_sub(height.saturating_sub(3));
-    let mut rows: Vec<String> = entries[start..]
+    // Successful connection checks arrive one per repo (40 lines after a start with 40 repos);
+    // a run of them shows as one summary line. Failures keep their own line.
+    enum Item<'a> {
+        Entry(&'a LogEntry),
+        Online { last: &'a LogEntry, count: usize },
+    }
+    let quiet = |entry: &LogEntry| entry.action == "connection" && entry.level == Level::Success;
+    let mut items: Vec<Item> = Vec::new();
+    for entry in entries {
+        match items.last_mut() {
+            Some(Item::Online { last, count }) if quiet(entry) => {
+                *last = entry;
+                *count += 1;
+            }
+            _ if quiet(entry) => items.push(Item::Online { last: entry, count: 1 }),
+            _ => items.push(Item::Entry(entry)),
+        }
+    }
+    let row = |entry: &LogEntry, repo: String, message: String| {
+        let time = parse_iso(&entry.timestamp).map(format_time).unwrap_or_default();
+        let (severity, icon): (c::Paint, &str) = match entry.level {
+            Level::Error => (c::red, "!"),
+            Level::Success => (c::green, "✓"),
+            Level::Info => (c::blue, "·"),
+        };
+        format!("{}  {} {} {}", c::dim(&time), severity(icon), c::muted(&fit(&repo, 16.min(size / 5))), safe(&message))
+    };
+    let start = items.len().saturating_sub(height.saturating_sub(3));
+    let mut rows: Vec<String> = items[start..]
         .iter()
-        .map(|entry| {
-            let time = parse_iso(&entry.timestamp).map(format_time).unwrap_or_default();
-            let (severity, icon): (c::Paint, &str) = match entry.level {
-                Level::Error => (c::red, "!"),
-                Level::Success => (c::green, "✓"),
-                Level::Info => (c::blue, "·"),
-            };
-            let repo = entry.repo.as_deref().map(label).unwrap_or_else(|| "system".into());
-            format!("{}  {} {} {}", c::dim(&time), severity(icon), c::muted(&fit(&repo, 16.min(size / 5))), safe(&entry.message))
+        .map(|item| match item {
+            Item::Entry(entry) => row(entry, entry.repo.as_deref().map(label).unwrap_or_else(|| "system".into()), entry.message.clone()),
+            Item::Online { last, count: 1 } => row(last, last.repo.as_deref().map(label).unwrap_or_else(|| "system".into()), last.message.clone()),
+            Item::Online { last, count } => row(last, t!("kết nối"), t!("{0} repo đã kiểm tra: remote online", count)),
         })
         .collect();
     if rows.is_empty() {

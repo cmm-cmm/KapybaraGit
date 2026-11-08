@@ -708,7 +708,7 @@
    false
   ],
   "out": [
-   "›  ●  ● repo with spaces               0"
+   "›  ●  ● repo with spaces          dev  0"
   ]
  },
  {
@@ -870,7 +870,7 @@
    true
   ],
   "out": [
-   "›  ●  ● repo with spaces               0"
+   "›  ●  ● repo with spaces          dev  0"
   ]
  },
  {
@@ -951,7 +951,7 @@
    false
   ],
   "out": [
-   "›  ●  ● repo with spaces               3"
+   "›  ●  ● repo with spaces   3 thay đổi  3"
   ]
  },
  {
@@ -1113,7 +1113,7 @@
    true
   ],
   "out": [
-   "›  ●  ● repo with spaces               3"
+   "›  ●  ● repo with spaces   3 thay đổi  3"
   ]
  },
  {
@@ -1194,7 +1194,7 @@
    false
   ],
   "out": [
-   "›  ●  ● repo with spaces               0"
+   "›  ●  ● repo with spaces   MERGE_HEAD  0"
   ]
  },
  {
@@ -1356,7 +1356,7 @@
    true
   ],
   "out": [
-   "›  ●  ● repo with spaces               0"
+   "›  ●  ● repo with spaces   MERGE_HEAD  0"
   ]
  },
  {
@@ -1437,7 +1437,7 @@
    false
   ],
   "out": [
-   "›  ●  ● repo with spaces               0"
+   "›  ●  ● repo with spaces          dev  0"
   ]
  },
  {
@@ -1599,7 +1599,7 @@
    true
   ],
   "out": [
-   "›  ●  ● repo with spaces               0"
+   "›  ●  ● repo with spaces          dev  0"
   ]
  },
  {
@@ -3132,7 +3132,7 @@
    false
   ],
   "out": [
-   "›  ●  ● repo with spaces               0"
+   "›  ●  ● repo with spaces          dev  0"
   ]
  },
  {
@@ -3294,7 +3294,7 @@
    true
   ],
   "out": [
-   "›  ●  ● repo with spaces               0"
+   "›  ●  ● repo with spaces          dev  0"
   ]
  },
  {
@@ -3375,7 +3375,7 @@
    false
   ],
   "out": [
-   "›  ●  ● repo with spaces               3"
+   "›  ●  ● repo with spaces    3 changed  3"
   ]
  },
  {
@@ -3537,7 +3537,7 @@
    true
   ],
   "out": [
-   "›  ●  ● repo with spaces               3"
+   "›  ●  ● repo with spaces    3 changed  3"
   ]
  },
  {
@@ -3618,7 +3618,7 @@
    false
   ],
   "out": [
-   "›  ●  ● repo with spaces               0"
+   "›  ●  ● repo with spaces   MERGE_HEAD  0"
   ]
  },
  {
@@ -3780,7 +3780,7 @@
    true
   ],
   "out": [
-   "›  ●  ● repo with spaces               0"
+   "›  ●  ● repo with spaces   MERGE_HEAD  0"
   ]
  },
  {
@@ -3861,7 +3861,7 @@
    false
   ],
   "out": [
-   "›  ●  ● repo with spaces               0"
+   "›  ●  ● repo with spaces          dev  0"
   ]
  },
  {
@@ -4023,7 +4023,7 @@
    true
   ],
   "out": [
-   "›  ●  ● repo with spaces               0"
+   "›  ●  ● repo with spaces          dev  0"
   ]
  },
  {

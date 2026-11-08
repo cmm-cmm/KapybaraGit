@@ -342,7 +342,11 @@ fn graph_line(row: &GraphRow, data: &GraphData, commits: &HashMap<&str, &GraphCo
     let commit = row.sha.as_deref().and_then(|sha| commits.get(sha).copied());
     let prefix = topology(&row.graph, commit, row.sha.is_some() && row.sha.as_deref() == Some(data.head_sha.as_str()), horizontal);
     let Some(commit) = commit else { return prefix };
-    let date: String = commit.date.chars().take(10).collect();
+    // Recent commits read better as "5p trước"; older ones keep the date (the preview shows both).
+    let date: String = match kapygit_core::time::parse_git_date(&commit.date) {
+        Some(at) if kapygit_core::time::now_millis() - at < 7 * 86_400_000 => super::common::ago(Some(&kapygit_core::time::iso(at))),
+        _ => commit.date.chars().take(10).collect(),
+    };
     let metadata = format!(
         "{} {}{} {}",
         c::green(&commit.short_sha),

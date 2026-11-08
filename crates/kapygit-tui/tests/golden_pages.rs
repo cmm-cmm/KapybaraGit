@@ -203,6 +203,8 @@ fn pages_match_the_typescript_output() {
         let scenario = s(&case["scenario"]);
         let out: Vec<String> = match case["page"].as_str().unwrap() {
             "graph" => {
+                // The recorded pages show absolute dates: render them from a year after the fixture.
+                kapygit_core::time::set_fixed_now(kapygit_core::time::parse_iso("2027-11-07T00:00:00Z"));
                 let mut browser = if scenario == "empty" {
                     GraphBrowser::new(GraphData { branches: vec![], rows: vec![], commits: vec![], tags: vec![], head_sha: String::new(), ..graph.clone() })
                 } else {

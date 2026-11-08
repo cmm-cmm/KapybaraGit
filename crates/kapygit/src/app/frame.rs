@@ -243,7 +243,6 @@ fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_he
     let right_size = size - left_size - 1;
     let show_details = content_height >= 15;
     let branch_height = content_height - if show_details { 6 } else { 0 };
-    let double_rows = content_height >= 14;
     let pane = app.s.borrow().pane;
     mouse.add_area(0, 0, left_size, content_height, Some(Hit::Target { name: "ws-pane", index: 0 }), Some(Hit::Scroll { list: "ws-repos" }));
     if show_details || pane != 2 {
@@ -262,6 +261,9 @@ fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_he
     let config = app.config();
     let current = app.current();
     let shown = app.visible_repos();
+    // Two lines per repo only while every shown repo still fits; a long list switches to one line
+    // per repo (name, branch or state, count) so more of it is visible at once.
+    let double_rows = content_height >= 14 && shown.len() * 2 <= content_height.saturating_sub(4);
     let (repo_cursor, branch_cursor) = {
         let s = app.s.borrow();
         (s.repo_cursor, s.branch_cursor)
@@ -540,8 +542,22 @@ pub fn status_line(app: &Shared, view: &Option<ModalRef>, activity_rows: usize, 
         };
         return paint(&format!("{mark} {}", safe(&shown_notice)));
     }
+    // When the shown state was read: a clock time (it never goes stale on screen), or "cache" while
+    // the saved snapshot from the last session is all there is.
+    let read = status_root.as_ref().and_then(|root| {
+        if app.s.borrow().cached_roots.contains(root) {
+            return Some(c::dim(&t!(" · cache")));
+        }
+        let at = snapshot.as_ref()?.read_at.as_deref().and_then(parse_iso)?;
+        Some(c::dim(&t!(" · đọc lúc {0}", format_time(at))))
+    });
     let repo = match &status_root {
-        Some(root) => format!("{}{}", c::bold(&app.label(root)), snapshot.map(|s| c::muted(&format!(" · {}", safe(&s.branch)))).unwrap_or_default()),
+        Some(root) => format!(
+            "{}{}{}",
+            c::bold(&app.label(root)),
+            snapshot.map(|s| c::muted(&format!(" · {}", safe(&s.branch)))).unwrap_or_default(),
+            read.unwrap_or_default()
+        ),
         None => c::muted(&t!("Nhấn a để thêm repo đầu tiên")),
     };
     let latest = match latest {
@@ -626,7 +642,7 @@ pub fn render_now(app: &Shared) {
                 });
             let compact = inspecting || view.is_some() || rows < 40 || cols < 90;
             let activity_height = if view.is_none() && rows >= 30 { if rows >= 40 { 8 } else { 6 } } else { 0 };
-            let actions = footer_buttons(app, &view);
+            let actions = kapygit_tui::views::common::trim_footer(footer_buttons(app, &view), size, 2);
             let pane = app.s.borrow().pane;
             let menu_height = {
                 let mut measured = actions.clone();
