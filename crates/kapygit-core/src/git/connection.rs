@@ -1,6 +1,6 @@
 //! Remote reachability: one `ls-remote` per remote with a short time limit.
 
-use super::runner::{GitOptions, git, run};
+use super::runner::{GitOptions, run};
 use crate::error::Result;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -25,7 +25,8 @@ pub struct Connection {
 
 pub fn check_connection(cwd: &Path) -> Result<Connection> {
     let mut remotes = Vec::new();
-    for name in git(cwd, &["remote"])?.lines().filter(|line| !line.is_empty()) {
+    for name in super::status::remote_names(cwd)? {
+        let name = name.as_str();
         let start = Instant::now();
         let result = run(cwd, &["ls-remote", "--symref", "--", name, "HEAD"], &GitOptions { timeout: Duration::from_secs(15), ..GitOptions::default() });
         let latency_ms = start.elapsed().as_millis() as u64;

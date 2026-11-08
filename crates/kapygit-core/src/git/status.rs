@@ -1,6 +1,7 @@
 //! Repository state: HEAD, changed paths, local branches with upstream tracking, remotes, the
 //! Git operation in progress, and the safeguards built on them.
 
+use super::fingerprint::{self, Layout};
 use super::runner::{git, git_read, git_read_raw};
 use crate::error::{Error, Result};
 use crate::t;
@@ -119,18 +120,36 @@ pub fn read_working_state(cwd: &Path) -> Result<WorkingState> {
 
 const OPERATIONS: [&str; 6] = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "BISECT_LOG"];
 
-/// The pending Git operation, and the Git directory that all linked worktrees share.
-pub fn operation_and_common_dir(cwd: &Path) -> Result<(String, Option<String>)> {
-    let mut args = vec!["rev-parse", "--path-format=absolute", "--git-common-dir"];
+/// Where Git keeps this work tree's state, resolved by `git rev-parse` once and then cached
+/// (see [`fingerprint`]). `None` when a path contains a newline and cannot be framed by lines.
+fn layout(cwd: &Path) -> Result<Option<Layout>> {
+    if let Some(layout) = fingerprint::layout(cwd) {
+        return Ok(Some(layout));
+    }
+    let mut args = vec!["rev-parse", "--path-format=absolute", "--git-common-dir", "--git-dir"];
     for name in OPERATIONS {
         args.push("--git-path");
         args.push(name);
     }
     let output = git_read(cwd, &args)?;
     let lines: Vec<&str> = output.lines().collect();
-    if lines.len() == OPERATIONS.len() + 1 {
-        let operation = OPERATIONS.iter().zip(&lines[1..]).find(|(_, location)| cwd.join(location).exists()).map(|(name, _)| name.to_string());
-        return Ok((operation.unwrap_or_default(), Some(lines[0].to_string())));
+    if lines.len() != OPERATIONS.len() + 2 {
+        return Ok(None);
+    }
+    let layout = Layout {
+        common_dir: cwd.join(lines[0]),
+        git_dir: cwd.join(lines[1]),
+        markers: OPERATIONS.iter().zip(&lines[2..]).map(|(name, location)| (*name, cwd.join(location))).collect(),
+    };
+    fingerprint::store_layout(cwd, layout.clone());
+    Ok(Some(layout))
+}
+
+/// The pending Git operation, and the Git directory that all linked worktrees share.
+pub fn operation_and_common_dir(cwd: &Path) -> Result<(String, Option<String>)> {
+    if let Some(layout) = layout(cwd)? {
+        let operation = layout.markers.iter().find(|(_, location)| location.exists()).map(|(name, _)| name.to_string());
+        return Ok((operation.unwrap_or_default(), Some(layout.common_dir.to_string_lossy().into_owned())));
     }
     // A worktree path may contain a newline: resolve each path without line framing.
     for name in OPERATIONS {
@@ -145,18 +164,58 @@ pub fn operation(cwd: &Path) -> Result<String> {
     Ok(operation_and_common_dir(cwd)?.0)
 }
 
+const REF_FORMAT: &str = "--format=%(refname)%09%(objectname)%09%(upstream)%09%(upstream:track,nobracket)";
+
+fn read_refs(cwd: &Path) -> Result<String> {
+    git_read(cwd, &["for-each-ref", REF_FORMAT, "refs/heads/"])
+}
+fn read_remotes(cwd: &Path) -> Result<Vec<String>> {
+    Ok(git(cwd, &["remote"])?.lines().filter(|line| !line.is_empty()).map(str::to_string).collect())
+}
+
+/// Names of the configured remotes; reused while the configuration files are unchanged.
+pub fn remote_names(cwd: &Path) -> Result<Vec<String>> {
+    match layout(cwd)? {
+        Some(layout) => fingerprint::remotes(&layout, cwd, || read_remotes(cwd)),
+        None => read_remotes(cwd),
+    }
+}
+
 /// Branch name, SHA, upstream and ahead/behind of every local branch, plus remotes and state.
+/// Always reads everything from Git: use it before and during writes.
 pub fn status(cwd: &Path) -> Result<RepoStatus> {
     // Four independent reads; Git does the work, so run them side by side.
     let (state, refs, remotes, operation) = std::thread::scope(|scope| {
-        let refs =
-            scope.spawn(|| git_read(cwd, &["for-each-ref", "--format=%(refname)%09%(objectname)%09%(upstream)%09%(upstream:track,nobracket)", "refs/heads/"]));
-        let remotes = scope.spawn(|| git(cwd, &["remote"]));
+        let refs = scope.spawn(|| read_refs(cwd));
+        let remotes = scope.spawn(|| read_remotes(cwd));
         let operation = scope.spawn(|| operation_and_common_dir(cwd));
         let state = read_working_state(cwd);
         (state, refs.join().expect("thread"), remotes.join().expect("thread"), operation.join().expect("thread"))
     });
-    let (state, refs, remotes, (operation, common_dir)) = (state?, refs?, remotes?, operation?);
+    build_status(cwd, state?, refs?, remotes?, operation?)
+}
+
+/// The same answer as [`status`] for the periodic Workspace refresh, but reuses the branch list
+/// and remotes while nothing under the Git directory changed ([`fingerprint`]): usually one `git`
+/// process instead of four.
+pub fn status_for_display(cwd: &Path) -> Result<RepoStatus> {
+    let result = (|| {
+        let Some(layout) = layout(cwd)? else { return status(cwd) };
+        let (state, refs) = std::thread::scope(|scope| {
+            let refs = scope.spawn(|| fingerprint::refs(&layout, cwd, || read_refs(cwd)));
+            (read_working_state(cwd), refs.join().expect("thread"))
+        });
+        let remotes = fingerprint::remotes(&layout, cwd, || read_remotes(cwd))?;
+        let operation = layout.markers.iter().find(|(_, location)| location.exists()).map(|(name, _)| name.to_string()).unwrap_or_default();
+        build_status(cwd, state?, refs?, remotes, (operation, Some(layout.common_dir.to_string_lossy().into_owned())))
+    })();
+    if result.is_err() {
+        fingerprint::forget(cwd);
+    }
+    result
+}
+
+fn build_status(cwd: &Path, state: WorkingState, refs: String, remotes: Vec<String>, (operation, common_dir): (String, Option<String>)) -> Result<RepoStatus> {
     let branches = refs
         .lines()
         .filter(|line| !line.is_empty())
@@ -184,7 +243,7 @@ pub fn status(cwd: &Path) -> Result<RepoStatus> {
         operation,
         common_dir,
         branches,
-        remotes: remotes.lines().filter(|line| !line.is_empty()).map(str::to_string).collect(),
+        remotes,
         read_at: Some(crate::time::now_iso()),
     })
 }

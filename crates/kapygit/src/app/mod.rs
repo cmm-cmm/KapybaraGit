@@ -183,10 +183,12 @@ pub struct ActiveForm {
 
 /// Everything the TypeScript `let`/`const` module state held.
 pub struct State {
-    pub config: Config,
+    /// Shared, copy-on-write: frames read it many times and it is replaced, not edited.
+    pub config: Rc<Config>,
     pub saved_stamp: Option<ConfigStamp>,
     pub recent_commands: Vec<String>,
-    pub snapshots: HashMap<String, RepoStatus>,
+    /// Shared so that frames and flows can hold a snapshot without copying its branch list.
+    pub snapshots: HashMap<String, Rc<RepoStatus>>,
     pub cached_roots: HashSet<String>,
     pub errors: HashMap<String, String>,
     pub selected: HashMap<String, BTreeSet<String>>,
@@ -319,7 +321,7 @@ impl App {
         s.config.repos.get(s.repo_cursor).cloned()
     }
     pub fn label(&self, root: &str) -> String {
-        safe(&repo_info(&self.s.borrow().config, root).name)
+        safe(&kapygit_core::config::repo_name(&self.s.borrow().config, root))
     }
     pub fn target_for(&self, root: Option<&str>) -> String {
         let s = self.s.borrow();
@@ -370,7 +372,7 @@ impl App {
     pub fn inspect(&self) -> Option<Rc<RefCell<InspectBrowser>>> {
         self.s.borrow().inspect.clone()
     }
-    pub fn config(&self) -> Config {
+    pub fn config(&self) -> Rc<Config> {
         self.s.borrow().config.clone()
     }
 
@@ -446,14 +448,14 @@ impl App {
         let offline = self.connection(root, None).0 == "offline";
         let s = self.s.borrow();
         let group = s.config.metadata.as_ref().and_then(|m| m.get(root)).and_then(|info| info.group.clone());
-        let signals = RepoSignals { snapshot: s.snapshots.get(root), failed: s.errors.contains_key(root), offline, group: group.as_deref() };
+        let signals = RepoSignals { snapshot: s.snapshots.get(root).map(|v| &**v), failed: s.errors.contains_key(root), offline, group: group.as_deref() };
         matches_filter(filter, &signals)
     }
     pub fn needs_attention(&self, root: &str) -> bool {
         let offline = self.connection(root, None).0 == "offline";
         let s = self.s.borrow();
         let group = s.config.metadata.as_ref().and_then(|m| m.get(root)).and_then(|info| info.group.clone());
-        needs_attention(&RepoSignals { snapshot: s.snapshots.get(root), failed: s.errors.contains_key(root), offline, group: group.as_deref() })
+        needs_attention(&RepoSignals { snapshot: s.snapshots.get(root).map(|v| &**v), failed: s.errors.contains_key(root), offline, group: group.as_deref() })
     }
     pub fn visible_repos(&self) -> Vec<usize> {
         let (filter, repos) = {

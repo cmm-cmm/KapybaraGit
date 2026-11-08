@@ -314,7 +314,9 @@ pub fn char_width(ch: char) -> usize {
 }
 
 pub fn width(text: &str) -> usize {
-    plain(text).chars().map(char_width).sum()
+    let mut cells = 0;
+    kapygit_core::text::visible_chars(text, |ch| cells += char_width(ch));
+    cells
 }
 
 /// Pads or clips `text` to exactly `size` cells, keeping SGR sequences and ending a clipped

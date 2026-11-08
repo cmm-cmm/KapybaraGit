@@ -591,7 +591,7 @@ async fn input_inner(app: &Shared, mut text: Option<String>, key: Key, canonical
         let physical = physical_key(&text, &key);
         let state = app.action_state(None);
         let candidates = state.context.map(|c| context_actions(c, "")).unwrap_or_default();
-        let bindings = app.config().keybindings.unwrap_or_default();
+        let bindings = app.config().keybindings.clone().unwrap_or_default();
         if let Some(physical) = &physical {
             if let Some(custom) = candidates.iter().find(|a| bindings.get(a.id) == Some(physical))
                 && custom.key != physical
@@ -937,7 +937,7 @@ fn custom_command(app: &Shared) {
     let graph_view = app.modal().is_some();
     let context = if graph_view { "graph" } else { "workspace" };
     let root = if graph_view { app.graph().map(|g| g.borrow().data.root.to_string_lossy().into_owned()) } else { app.current() };
-    let commands: Vec<_> = app.config().custom_commands.unwrap_or_default().into_iter().filter(|c| c.contexts.iter().any(|x| x == context)).collect();
+    let commands: Vec<_> = app.config().custom_commands.clone().unwrap_or_default().into_iter().filter(|c| c.contexts.iter().any(|x| x == context)).collect();
     if commands.is_empty() {
         let parent = app.modal();
         let example = serde_json::json!({"name": t!("Lịch sử gọn"), "executable": "git", "args": ["log", "--oneline", "--max-count=30"], "contexts": ["workspace", "graph"]});
@@ -1069,7 +1069,7 @@ fn log_keys(app: &Shared, t_: &str, k: &str) {
     let page = app.s.borrow().visible_log_rows as isize;
     let app2 = app.clone();
     let journal = app2.journal.borrow();
-    let roots = app.config().repos;
+    let roots = app.config().repos.clone();
     let selected = {
         let mut s = app.s.borrow_mut();
         let browser = &mut s.log_browser;
@@ -1239,7 +1239,7 @@ async fn workspace_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
         }
     } else if t_ == "v" {
         if pane == 0 {
-            let repos = app.config().repos;
+            let repos = app.config().repos.clone();
             let mut s = app.s.borrow_mut();
             if s.checked.len() == repos.len() {
                 s.checked.clear();
@@ -1269,7 +1269,7 @@ async fn workspace_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
                 .set_prompt(Some(Prompt {
                     root: Some(current), ..prompt("repo-target", t!("Nhánh đích repo (trống = kế thừa):"), app.target_for(None))
                 })),
-            None => app.set_prompt(Some(prompt("target", t!("Nhánh merge mặc định:"), app.config().target))),
+            None => app.set_prompt(Some(prompt("target", t!("Nhánh merge mặc định:"), app.config().target.clone()))),
         }
     } else if t_ == "r" {
         let inner = app.clone();
@@ -1297,7 +1297,7 @@ async fn workspace_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
     } else if t_ == "c" && root.is_some() {
         flows::check_repos(app, vec![root.clone().unwrap()]);
     } else if t_ == "C" {
-        flows::check_repos(app, app.config().repos);
+        flows::check_repos(app, app.config().repos.clone());
     } else if t_ == "w" {
         app.set_modal(Some(screen(ModalKind::Workers)));
     } else if t_ == "F" {
@@ -1827,7 +1827,8 @@ async fn submit(app: &Shared, p: &PromptRef) -> R {
                 app,
                 t!("Lưu {0} ({1})…", identity_key.as_str(), scope.as_str()),
                 async move {
-                    let data = inner.work_as::<GitIdentity>(editing::config_set(root.clone(), scope, identity_key, &value, inner.config().repos), 1).await?;
+                    let data =
+                        inner.work_as::<GitIdentity>(editing::config_set(root.clone(), scope, identity_key, &value, inner.config().repos.clone()), 1).await?;
                     if let Some(browser) = inner.settings() {
                         let values = if scope == IdentityScope::Global { Some(data.global.clone()) } else { data.local.clone() };
                         let actual = values.map(|v| if identity_key == IdentityKey::Name { v.name.value } else { v.email.value });
@@ -1888,7 +1889,7 @@ async fn submit(app: &Shared, p: &PromptRef) -> R {
                                 let value = target.clone();
                                 flows::persist(&app, move |current| Ok(Config { target: value.clone(), ..current.clone() })).await?;
                             }
-                            let repos = app.config().repos;
+                            let repos = app.config().repos.clone();
                             for repo in &repos {
                                 let target = app.target_for(Some(repo));
                                 if let Some(picks) = app.s.borrow_mut().selected.get_mut(repo) {
@@ -2044,7 +2045,7 @@ async fn settings_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
                         act(move |app| {
                             let b = b.clone();
                             async move {
-                                let current = app.config().keybindings.and_then(|k| k.get(action.id).cloned()).unwrap_or_default();
+                                let current = app.config().keybindings.clone().and_then(|k| k.get(action.id).cloned()).unwrap_or_default();
                                 flows::ask_value(
                                     &app,
                                     &t!("Phím cho {0} (trống = mặc định):", action.id),
@@ -2052,7 +2053,7 @@ async fn settings_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
                                     accept(move |app, value| {
                                         let b = b.clone();
                                         async move {
-                                            let mut next = app.config().keybindings.unwrap_or_default();
+                                            let mut next = app.config().keybindings.clone().unwrap_or_default();
                                             if value.is_empty() {
                                                 next.remove(action.id);
                                             } else {
@@ -2371,7 +2372,7 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
     } else if t_ == "E" {
         flows::rename_repo(app, &root);
     } else if t_ == "[" || t_ == "]" {
-        let repos = app.config().repos;
+        let repos = app.config().repos.clone();
         let index = repos.iter().position(|r| *r == root).map(|i| i as isize).unwrap_or(-1) + if t_ == "[" { -1 } else { 1 };
         if index >= 0 && (index as usize) < repos.len() {
             flows::switch_graph_repo(app, repos[index as usize].clone()).await;

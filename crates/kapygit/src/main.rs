@@ -195,10 +195,10 @@ fn main() {
     let recent_commands = config.recent_commands.clone().unwrap_or_default();
     let mouse_enabled = config.mouse_enabled != Some(false);
     let state = State {
-        config,
+        config: std::rc::Rc::new(config),
         saved_stamp,
         recent_commands,
-        snapshots,
+        snapshots: snapshots.into_iter().map(|(root, status)| (root, std::rc::Rc::new(status))).collect(),
         cached_roots,
         errors: HashMap::new(),
         selected,

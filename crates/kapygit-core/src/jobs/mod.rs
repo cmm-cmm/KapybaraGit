@@ -33,7 +33,7 @@ fn log(context: &JobContext, root: &str, action: &str, level: Option<Level>, mes
 
 pub fn status(root: &str) -> Task {
     let path = PathBuf::from(root);
-    task("status", vec![root.to_string()], true, root.to_string(), Box::new(move |_| done::<RepoStatus>(git::status(&path)?)))
+    task("status", vec![root.to_string()], true, root.to_string(), Box::new(move |_| done::<RepoStatus>(git::status_for_display(&path)?)))
 }
 
 pub fn clean(root: &str) -> Task {

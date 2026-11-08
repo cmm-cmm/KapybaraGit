@@ -68,7 +68,7 @@ fn page_name(page: Page) -> &'static str {
 /// Page › repo › item.
 fn breadcrumb(app: &Shared, view: &Option<ModalRef>, page: Page) -> Vec<String> {
     let mut crumbs = vec![page_name(page).to_string()];
-    let repos = app.config().repos;
+    let repos = app.config().repos.clone();
     let repo = |root: Option<String>, crumbs: &mut Vec<String>| {
         if let Some(root) = root.filter(|r| repos.contains(r)) {
             crumbs.push(app.label(&root));
@@ -285,7 +285,7 @@ fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_he
             s.checked.contains(root),
             index == repo_cursor,
             pane == 0 && index == repo_cursor,
-            s.snapshots.get(root),
+            s.snapshots.get(root).map(|v| &**v),
             s.errors.contains_key(root),
             &label,
             left_size.saturating_sub(4),
@@ -634,8 +634,7 @@ pub fn render_now(app: &Shared) {
                 }
                 flow_buttons(&measured, size, None).len()
             };
-            let snapshots: Vec<RepoStatus> = app.s.borrow().snapshots.values().cloned().collect();
-            let healthy = snapshots.iter().filter(|r| r.dirty == 0 && r.operation.is_empty()).count();
+            let healthy = app.s.borrow().snapshots.values().filter(|r| r.dirty == 0 && r.operation.is_empty()).count();
             let jobs = app.pool.jobs();
             let running: HashSet<String> =
                 jobs.iter().filter(|j| j.kind == "check" && matches!(j.status, JobStatus::Queued | JobStatus::Running)).flat_map(|j| j.roots.clone()).collect();
@@ -669,7 +668,7 @@ pub fn render_now(app: &Shared) {
                 Some(ModalKind::Logs) => {
                     app.s.borrow_mut().visible_log_rows = content_height.saturating_sub(6).max(1);
                     let config = app.config();
-                    let label = |root: &str| safe(&repo_info(&config, root).name);
+                    let label = |root: &str| safe(&kapygit_core::config::repo_name(&config, root));
                     let journal = app.journal.borrow();
                     let mut s = app.s.borrow_mut();
                     render_logs(&mut s.log_browser, &journal, size, content_height, &label, Some(&mut body_mouse))
@@ -723,7 +722,7 @@ pub fn render_now(app: &Shared) {
                             path: root.clone(),
                             branch: String::new(),
                             dirty,
-                            operation: snapshot.map(|s| s.operation).unwrap_or_default(),
+                            operation: snapshot.map(|s| s.operation.clone()).unwrap_or_default(),
                             common_dir: None,
                             branches: browser
                                 .borrow()

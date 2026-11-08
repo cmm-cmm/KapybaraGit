@@ -214,7 +214,7 @@ pub fn step_repo_match(app: &Shared, delta: isize) {
 }
 
 pub fn jump_to_attention(app: &Shared, delta: isize) {
-    let repos = app.config().repos;
+    let repos = app.config().repos.clone();
     let count = repos.len() as isize;
     let cursor = app.s.borrow().repo_cursor as isize;
     for step in 1..=count {
@@ -1254,7 +1254,7 @@ pub fn command_items(app: &Shared, context: Context, query: &str, parent: Option
 }
 
 pub fn repo_items(app: &Shared, query: &str, context: Context, parent: Option<ModalRef>) -> Vec<MenuItem> {
-    let repos = app.config().repos;
+    let repos = app.config().repos.clone();
     app.repo_matches(query)
         .into_iter()
         .take(20)
@@ -1780,14 +1780,14 @@ pub async fn persist(app: &Shared, update: impl FnOnce(&Config) -> Result<Config
         sleep(Duration::from_millis(app.test_save_delay)).await;
     }
     app.s.borrow_mut().saved_stamp = stamp;
-    let changed = app.s.borrow().config != result;
+    let changed = *app.s.borrow().config != result;
     if changed {
         // The cursor may have moved while the file was written: read the selected repo only now.
         let (before, active) = {
             let s = app.s.borrow();
             (s.config.clone(), s.config.repos.get(s.repo_cursor).cloned())
         };
-        app.s.borrow_mut().config = result;
+        app.s.borrow_mut().config = Rc::new(result);
         adopt_saved_repos(app, &before, active);
     }
     Ok(())
@@ -1899,7 +1899,7 @@ pub fn failed_repos<T>(app: &Shared, title: &str, roots: &[String], results: &[R
 }
 
 pub async fn fetch_all_repos(app: &Shared) -> R {
-    let roots = app.config().repos;
+    let roots = app.config().repos.clone();
     if roots.is_empty() {
         return Err(t!("Thêm repo trước khi Fetch all."));
     }
@@ -2020,7 +2020,7 @@ pub async fn refresh(app: &Shared, background: bool, only: Option<Vec<String>>) 
                         if snapshot.read_at.is_none() {
                             snapshot.read_at = Some(now_iso());
                         }
-                        s.snapshots.insert(root.clone(), snapshot);
+                        s.snapshots.insert(root.clone(), Rc::new(snapshot));
                     }
                     Err(error) => {
                         s.errors.insert(root.clone(), error_string(&error));
@@ -2436,7 +2436,7 @@ pub async fn startup(app: &Shared, args: crate::args::CliArguments, start_direct
                 save_context_soon(&app);
             }
             if !args.logs && !args.settings {
-                check_repos(&app, app.config().repos);
+                check_repos(&app, app.config().repos.clone());
             }
             app.log(&t!("Workspace sẵn sàng · đích {0}", app.config().target), LogContext::default());
             Ok(())

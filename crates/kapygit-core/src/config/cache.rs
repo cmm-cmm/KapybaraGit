@@ -42,10 +42,10 @@ pub fn load_status_cache_now(config_file: &Path, roots: &[String]) -> HashMap<St
     load_status_cache(config_file, roots, now_millis())
 }
 
-pub fn save_status_cache(config_file: &Path, snapshots: &HashMap<String, RepoStatus>, roots: &[String]) -> Result<()> {
+pub fn save_status_cache<S: std::borrow::Borrow<RepoStatus>>(config_file: &Path, snapshots: &HashMap<String, S>, roots: &[String]) -> Result<()> {
     let saved_at = now_iso();
     let repos: serde_json::Map<String, Value> =
-        roots.iter().filter_map(|root| snapshots.get(root).map(|status| (root.clone(), json!({"savedAt": saved_at, "status": status})))).collect();
+        roots.iter().filter_map(|root| snapshots.get(root).map(|status| (root.clone(), json!({"savedAt": saved_at, "status": status.borrow()})))).collect();
     write_private(&cache_path(config_file), &(serde_json::to_string(&json!({"version": 1, "repos": repos})).unwrap_or_default() + "\n"))
 }
 

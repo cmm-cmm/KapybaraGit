@@ -382,6 +382,14 @@ pub fn update_config_file(
     Ok((next, config_stamp(file)))
 }
 
+/// The display name of `root` without copying its metadata (frames ask for it many times).
+pub fn repo_name<'a>(config: &'a Config, root: &'a str) -> std::borrow::Cow<'a, str> {
+    match config.metadata.as_ref().and_then(|metadata| metadata.get(root)) {
+        Some(info) => std::borrow::Cow::Borrowed(info.name.as_str()),
+        None => Path::new(root).file_name().map(|name| name.to_string_lossy()).unwrap_or(std::borrow::Cow::Borrowed(root)),
+    }
+}
+
 pub fn repo_info(config: &Config, root: &str) -> RepoInfo {
     config.metadata.as_ref().and_then(|metadata| metadata.get(root)).cloned().unwrap_or_else(|| RepoInfo {
         name: Path::new(root).file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_else(|| root.to_string()),
