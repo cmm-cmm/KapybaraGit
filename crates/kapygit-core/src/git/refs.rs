@@ -1,0 +1,186 @@
+//! Creating, renaming and deleting local branches and tags, ported from `src/git-branches.ts`
+//! and `src/git-tags.ts`. Every write checks that the ref still points where the preview said.
+
+use super::runner::{exit_code, git};
+use super::status::is_protected_branch;
+use crate::error::{Error, Result};
+use crate::t;
+use std::path::Path;
+
+/// 40 (SHA-1) to 64 (SHA-256) lowercase hex digits.
+pub fn is_sha(value: &str) -> bool {
+    (40..=64).contains(&value.len()) && value.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchSelection {
+    pub name: String,
+    pub sha: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TagSelection {
+    pub name: String,
+    pub object_sha: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TagRemote {
+    pub name: String,
+    pub urls: Vec<String>,
+}
+
+fn validate_branch_name(root: &Path, name: &str, protected: &[String]) -> Result<String> {
+    if name.is_empty() || name != name.trim() || name.starts_with('-') || name.starts_with("refs/") {
+        return Err(Error::refused(t!("Tên branch không hợp lệ. Ví dụ: feature/login.")));
+    }
+    if is_protected_branch(name, protected) {
+        return Err(Error::refused(t!("{0} là nhánh được bảo vệ (read only); không được tạo hoặc xóa trong Branch.", name)));
+    }
+    // --branch also rejects HEAD; reject @{-n} expansion so the preview stays exact.
+    if git(root, &["check-ref-format", "--branch", name])? != name {
+        return Err(Error::refused(t!("Nhập tên branch cụ thể, không dùng cú pháp chuyển nhánh trước đó.")));
+    }
+    Ok(format!("refs/heads/{name}"))
+}
+
+/// `(objectname, symref)` of exactly `reference`, if it exists.
+fn read_ref(root: &Path, reference: &str) -> Result<Option<(String, String)>> {
+    let output = git(root, &["for-each-ref", "--format=%(refname)%09%(objectname)%09%(symref)", reference])?;
+    Ok(output
+        .lines()
+        .map(|line| line.split('\t').collect::<Vec<_>>())
+        .find(|fields| fields[0] == reference)
+        .map(|fields| (fields.get(1).copied().unwrap_or("").to_string(), fields.get(2).copied().unwrap_or("").to_string())))
+}
+
+pub fn create_branch(root: &Path, name: &str, sha: &str, protected: &[String]) -> Result<()> {
+    validate_branch_name(root, name, protected)?;
+    if !is_sha(sha) {
+        return Err(Error::refused(t!("SHA commit không hợp lệ.")));
+    }
+    if git(root, &["cat-file", "-t", sha])? != "commit" {
+        return Err(Error::refused(t!("Chỉ tạo branch từ commit.")));
+    }
+    git(root, &["branch", "--no-track", "--", name, sha]).map(|_| ())
+}
+
+pub fn delete_branch(root: &Path, branch: &BranchSelection, protected: &[String]) -> Result<()> {
+    let reference = validate_branch_name(root, &branch.name, protected)?;
+    if !is_sha(&branch.sha) {
+        return Err(Error::refused(t!("SHA branch không hợp lệ. Tải lại Branch.")));
+    }
+    match read_ref(root, &reference)? {
+        Some((sha, symref)) if sha == branch.sha && symref.is_empty() => {}
+        _ => return Err(Error::refused(t!("Branch đã thay đổi hoặc bị xóa. Nhấn r để tải lại Branch trước khi thử lại."))),
+    }
+    // Native deletion keeps Git's merged-history and worktree checks and removes the reflog and
+    // config. Never -D or --force.
+    match git(root, &["branch", "--delete", "--", &branch.name]) {
+        Err(error) if error.git_output().contains("not fully merged") => Err(Error::refused(t!(
+            "{0} chưa được merge đầy đủ vào upstream hoặc HEAD. Merge trước khi xóa; ứng dụng không xóa cưỡng bức.\n{1}",
+            branch.name,
+            error.git_output().trim()
+        ))),
+        other => other.map(|_| ()),
+    }
+}
+
+pub fn rename_branch(root: &Path, branch: &BranchSelection, name: &str, protected: &[String]) -> Result<()> {
+    validate_branch_name(root, &branch.name, protected)?;
+    validate_branch_name(root, name, protected)?;
+    if !is_sha(&branch.sha) || git(root, &["rev-parse", "--verify", &format!("refs/heads/{}", branch.name)])? != branch.sha {
+        return Err(Error::refused(t!("Branch đã thay đổi. Tải lại trước khi đổi tên.")));
+    }
+    git(root, &["branch", "--move", "--", &branch.name, name]).map(|_| ())
+}
+
+pub fn validate_tag_name(root: &Path, name: &str) -> Result<String> {
+    if name.is_empty() || name.starts_with('-') || name != name.trim() {
+        return Err(Error::refused(t!("Tên tag không hợp lệ. Ví dụ: v1.2.0 hoặc release/v1.2.0.")));
+    }
+    let reference = format!("refs/tags/{name}");
+    git(root, &["check-ref-format", &reference])?;
+    Ok(reference)
+}
+
+fn verify_tag(root: &Path, tag: &TagSelection) -> Result<String> {
+    let reference = validate_tag_name(root, &tag.name)?;
+    if !is_sha(&tag.object_sha) {
+        return Err(Error::refused(t!("Đối tượng tag không hợp lệ. Tải lại Branch.")));
+    }
+    match read_ref(root, &reference)? {
+        Some((sha, symref)) if sha == tag.object_sha && symref.is_empty() => Ok(reference),
+        _ => Err(Error::refused(t!("Tag đã thay đổi hoặc bị xóa. Nhấn r để tải lại Branch trước khi thử lại."))),
+    }
+}
+
+pub fn create_tag(root: &Path, name: &str, sha: &str, message: &str) -> Result<()> {
+    validate_tag_name(root, name)?;
+    if !is_sha(sha) {
+        return Err(Error::refused(t!("SHA commit không hợp lệ.")));
+    }
+    if git(root, &["cat-file", "-t", sha])? != "commit" {
+        return Err(Error::refused(t!("Chỉ tạo tag cho commit.")));
+    }
+    // Signing is disabled explicitly so a lightweight tag never opens a signing prompt.
+    let message = message.trim();
+    let mut args = vec!["tag", "--no-sign"];
+    if !message.is_empty() {
+        args.extend(["--annotate", "--message", message]);
+    }
+    args.extend(["--", name, sha]);
+    git(root, &args).map(|_| ())
+}
+
+pub fn delete_tag(root: &Path, tag: &TagSelection) -> Result<()> {
+    let reference = verify_tag(root, tag)?;
+    // Compare-and-delete: a tag changed after the confirmation is not removed.
+    git(root, &["update-ref", "--no-deref", "-d", &reference, &tag.object_sha]).map(|_| ())
+}
+
+pub fn remote_names(root: &Path) -> Result<Vec<String>> {
+    Ok(git(root, &["remote"])?.lines().filter(|line| !line.is_empty()).map(str::to_string).collect())
+}
+
+pub fn read_tag_remotes(root: &Path) -> Result<Vec<TagRemote>> {
+    remote_names(root)?
+        .into_iter()
+        .map(|name| {
+            let urls = git(root, &["remote", "get-url", "--push", "--all", &name])?.lines().filter(|line| !line.is_empty()).map(str::to_string).collect();
+            Ok(TagRemote { name, urls })
+        })
+        .collect()
+}
+
+pub fn push_tag(root: &Path, tag: &TagSelection, remote: &str) -> Result<()> {
+    let reference = verify_tag(root, tag)?;
+    if !remote_names(root)?.iter().any(|name| name == remote) {
+        return Err(Error::refused(t!("Remote không tồn tại. Tải lại danh sách remote.")));
+    }
+    // Overrides mirror/followTags settings and pushes the confirmed object, never a branch ref.
+    let mirror = format!("remote.{remote}.mirror=false");
+    let spec = format!("{}:{reference}", tag.object_sha);
+    git(root, &["-c", &mirror, "push", "--no-mirror", "--no-follow-tags", "--no-force", "--recurse-submodules=no", "--", remote, &spec]).map(|_| ())
+}
+
+/// Reads `git config --get key`; an unset key is empty (exit code 1).
+pub fn config_value(root: &Path, key: &str) -> Result<String> {
+    match git(root, &["config", "--get", key]) {
+        Err(error) if exit_code(&error) == Some(1) => Ok(String::new()),
+        other => other,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn recognizes_sha1_and_sha256_object_names() {
+        assert!(is_sha(&"a".repeat(40)) && is_sha(&"0".repeat(64)));
+        assert!(!is_sha(&"a".repeat(39)) && !is_sha(&"A".repeat(40)) && !is_sha(&"g".repeat(40)));
+    }
+}

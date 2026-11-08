@@ -79,15 +79,28 @@ Branch có thay đổi working tree trên HEAD hoặc chưa đồng nhất local
 
 **`main` và `master` luôn là nhánh được bảo vệ (read only)**: chỉ xem và pull fast-forward; không được chọn làm nguồn hoặc đích merge. Vì vậy không có thao tác `main → dev` hay `master → dev`. Hai nhánh vẫn hiển thị bình thường với tên và nút chọn màu vàng, không thêm nhãn `PROTECTED`. Space, click và chọn tất cả đều bỏ qua chúng. Branch/commit/diff vẫn xem bình thường. Push chỉ gửi nhánh không được bảo vệ sau preview và xác nhận; cả nhánh local lẫn đích remote đều được kiểm tra. Cấu hình cũ và preview cũ cũng được kiểm tra lại trước khi merge.
 
+### Icon
+
+Giao diện dùng icon để nhận ra trạng thái nhanh hơn: `⌂ Workspace`, `⎇ Branch`, `≣ Logs`, `⟳ Workers`, `⚙ Settings` trên tab và tiêu đề panel, `[✓]`/`[ ]` cho repo và nhánh được chọn, `[⊘]` cho nhánh bảo vệ. Trạng thái repo: `✓` sạch, `✎` có thay đổi, `⇅` lệch remote, `⚑` đang có operation, `✗` lỗi, `◌` đang đọc. Nhánh: `◉` đang checkout, `≡` khớp upstream, `↑2 ↓1` lệch, `◌ local` chưa có upstream. Log và job: `✓` thành công, `✗` lỗi, `•` thông tin, `▸` đang chạy, `◷` đang chờ. Panel có góc bo tròn.
+
+Chọn bộ icon ở **Settings → Bộ icon** (←/→ hoặc Enter), trong cấu hình (`"icons"`) hoặc bằng biến `KAPYGIT_ICONS`:
+
+| Bộ | Khi nào dùng |
+| --- | --- |
+| `unicode` (mặc định) | Mọi terminal có font Unicode thường; mỗi icon đúng 1 ô, không dùng emoji |
+| `nerd` | Terminal dùng [Nerd Font](https://www.nerdfonts.com/) (icon thư mục, nhánh Git…) |
+| `ascii` | Console không có font Unicode |
+| `classic` | Giao diện của bản 1.x (chấm `●`/`○`, góc vuông) |
+
 Footer là nơi duy nhất liệt kê phím của màn hình đang mở (Workspace, Branch, Commit, Logs, Workers, Settings, Inspector đều lấy từ cùng action registry với Ctrl+P và `?`); panel không lặp lại gợi ý phím. Header hiển thị breadcrumb vị trí, ví dụ `Branch › web › d393460`. Mọi thao tác ghi dùng chung một hộp xác nhận: nút chính ghi rõ hành động (`y · Tạo`, `y · Xóa`, `y · Push`…), `y` xác nhận, Esc/chuột phải hủy; xong việc dòng trạng thái báo `✓`. Thông báo của mọi màn hình hiện trên dòng trạng thái và tự xóa ở phím kế tiếp.
 
-Menu phím tắt chạy từ trái sang phải với khoảng cách gọn, tự xuống dòng khi hết chiều rộng và tự bố trí lại khi đổi kích thước cửa sổ. Nút **Fetch all** (`F`) nằm ngay trong menu. Các tab 1–5 chỉ nằm ở header (click được) nên footer không lặp lại chúng; chiều cao footer giữ nguyên khi đổi cột để bố cục không nhảy. Khung **ACTIVITY** chỉ hiện ở Workspace (5 dòng nội dung khi cửa sổ cao từ 40 dòng, 3 dòng từ 30 dòng); Branch, commit, Logs, Workers và Settings dành chỗ đó cho nội dung, còn dòng trạng thái hiện repo · nhánh và bản ghi log mới nhất (click để mở Logs). Thẻ tổng quan chỉ hiện ở Workspace khi cửa sổ từ 90 × 40; các trường hợp khác dùng header gọn hai dòng.
+Menu phím tắt chạy từ trái sang phải với khoảng cách gọn, tự xuống dòng khi hết chiều rộng và tự bố trí lại khi đổi kích thước cửa sổ. Footer tối đa **2 dòng**: khi không đủ chỗ, các thao tác ít dùng nhất được bỏ khỏi footer và `?` đổi thành **tất cả phím** (mọi phím vẫn có trong `?` và `Ctrl+P`). Nút **Fetch all** (`F`) nằm ngay trong menu. Các tab 1–5 chỉ nằm ở header (click được) nên footer không lặp lại chúng; chiều cao footer giữ nguyên khi đổi cột để bố cục không nhảy. Khung **ACTIVITY** chỉ hiện ở Workspace (5 dòng nội dung khi cửa sổ cao từ 40 dòng, 3 dòng từ 30 dòng); một loạt kết quả "remote online" liên tiếp được gộp thành một dòng `N repo đã kiểm tra: remote online`, còn lỗi và repo local vẫn hiện riêng; Branch, commit, Logs, Workers và Settings dành chỗ đó cho nội dung, còn dòng trạng thái hiện repo · nhánh và bản ghi log mới nhất (click để mở Logs). Thẻ tổng quan chỉ hiện ở Workspace khi cửa sổ từ 90 × 40; các trường hợp khác dùng header gọn hai dòng.
 
 [Xem trước danh sách repo/branch và các nhóm phím tắt gọn ở cuối màn hình](screenshots/workspace-branches.png).
 
 ## Dialog nhập liệu và xác nhận
 
-Thêm/sửa dữ liệu, chọn thao tác, preview và xác nhận hiển thị trong dialog giữa màn hình. Nền phía sau được làm mờ; click vào nền và phím chuyển tab không tác động xuống màn hình trước. Dialog co giãn theo cửa sổ và hỗ trợ terminal 74×26.
+Thêm/sửa dữ liệu, chọn thao tác, preview và xác nhận hiển thị trong dialog giữa màn hình. Nền phía sau được làm mờ; click vào nền và phím chuyển tab không tác động xuống màn hình trước. Dialog co giãn theo cửa sổ và hỗ trợ terminal 74×24 (cỡ mặc định 80×24 dùng được).
 
 Ví dụ trong **Branch**, nhấn `b` mở ô nhập tên branch mới, kèm repo và commit gốc. Nhập tên rồi Enter hoặc click **Tiếp tục** để xem xác nhận trước khi tạo. Lỗi nhập liệu hiển thị ngay trong dialog và giữ nội dung đã nhập.
 
@@ -116,7 +129,7 @@ Settings mặc định mở mục **Ứng dụng** (`o`). Dùng ↑↓ để ch�
 
 | Thiết lập | Thao tác |
 | --- | --- |
-| `workers` | ←/→ giảm/tăng từ **1–4**, mặc định **2**; `w` nhập số, `+` / `-` hoặc click các nút |
+| `workers` | ←/→ giảm/tăng từ **1–4**, mặc định theo số nhân CPU (**2–4**); `w` nhập số, `+` / `-` hoặc click các nút |
 | `default target` | `t` đổi nhánh merge mặc định, ban đầu là **dev** |
 | `repo target` | `b` đổi nhánh đích riêng của repo hiện tại; để trống hoặc `u` để kế thừa mặc định |
 | `Git cache` | ← tắt, → bật; Enter hoặc `c` đổi trạng thái; mặc định bật |
@@ -142,6 +155,8 @@ Cấu hình ứng dụng và ngữ cảnh từng repo tự lưu vào tệp cấu
 Cache nằm cạnh cấu hình (`config.json.cache.json`), dùng dữ liệu tối đa 24 giờ để hiển thị nhanh lúc khởi động, sau đó đọc lại Git thực tế. Cache hỏng hoặc hết hạn được bỏ qua. Cache chỉ phục vụ hiển thị; fetch/preview/merge vẫn đọc và kiểm tra Git mới, gồm working tree và SHA của các nhánh trước khi merge.
 
 Trong Settings ứng dụng: **`x`** xuất workspace, **`I`** nhập sau khi kiểm tra và xác nhận, **`s`** lưu preset có tên, **`l`** tải preset, **`K`** đổi phím theo action ID và kiểm tra trùng. Tệp xuất giữ thiết lập ứng dụng/ngữ cảnh repo, không chứa Git identity, credential hay cache kết nối. Bảng [phím tắt](keybindings.md) ghi phím mặc định; [JSON schema](../schema/config.schema.json) hỗ trợ chỉnh cấu hình bằng editor.
+
+Ngoài lần làm mới định kỳ, ứng dụng theo dõi thư mục `.git` của từng repo (HEAD, index, refs, packed-refs; không theo dõi working tree): commit, checkout, fetch, stage hay tạo nhánh từ terminal khác hiện sau khoảng 0,1 giây. Sửa file trong working tree vẫn được thấy ở lần làm mới định kỳ. Đặt `KAPYGIT_NO_WATCH=1` để tắt theo dõi (ví dụ ổ mạng). Dòng trạng thái ghi thời điểm đọc (`đọc lúc 14:05:09`) hoặc `cache` khi đang hiện snapshot lưu từ lần chạy trước.
 
 Nhấn **`v`** mở thiết lập nâng cao: tự refresh **15 giây** mặc định (`0` tắt, hoặc 5–300); auto-fetch mặc định **tắt** (`0`, hoặc 30–3600 giây); theme `dark`/`light`/`contrast`; chiều rộng panel 20–45%; wrap diff. Auto-fetch chỉ cập nhật remote refs. Dữ liệu có thời điểm đọc, refresh giữ mục đang chọn và giữ dữ liệu cũ khi lỗi. Worker gộp lượt đọc trùng, ưu tiên repo đang xem và tuần tự hóa thao tác cùng repo.
 
@@ -282,7 +297,7 @@ Bảng log hiển thị **thời gian, mức, repo, tác vụ, nội dung** và 
 | `v` | Lần lượt lọc tất cả / error / success / info |
 | `e` | Bật/tắt lọc lỗi |
 | `/` | Tìm nội dung, tác vụ hoặc đường dẫn repo; Enter áp dụng |
-| `s` | Chuyển giữa phiên hiện tại và tất cả phiên |
+| `s` | Lần lượt: tất cả phiên → phiên hiện tại → chỉ các phiên AI (`kapygit ai` / `kapygit mcp`, khi đã có) |
 | `f` | Bật/tắt LIVE; bật lại sẽ trở về log mới nhất |
 | `0` | Bỏ toàn bộ bộ lọc |
 | `p` | Xem đường dẫn tệp log, dung lượng xoay vòng và trạng thái ghi |
@@ -290,9 +305,13 @@ Bảng log hiển thị **thời gian, mức, repo, tác vụ, nội dung** và 
 
 Trong lúc tạm dừng hiển thị, ứng dụng vẫn tiếp tục ghi log xuống đĩa. Khi thoát TUI, ứng dụng chờ ghi log hoàn tất. Lỗi ghi log xuất hiện trong TUI và được báo khi thoát.
 
+Nếu một thao tác gặp lỗi nội bộ (panic), ứng dụng hiện hộp thoại "Lỗi nội bộ", ghi lỗi vào log và vẫn tiếp tục chạy. Chi tiết kèm backtrace nằm trong `crash.log` cùng thư mục với log; hãy gửi tệp này khi báo lỗi.
+
+Log mà tiến trình khác ghi vào cùng tệp (một TUI khác, `kapygit ai`, `kapygit mcp`) hiện trong Activity và bảng log sau khoảng 1 giây. Việc AI agent làm có icon `✦` trước tên repo; trong 10 phút sau lần cuối agent làm việc, header hiện `✦ AI · … phút trước`. Bộ icon `classic` không có các dấu này. Cách để AI dùng Kapybara Git nằm ở [docs/ai.md](ai.md).
+
 ## Worker và kết nối Git
 
-Ứng dụng mặc định tạo **2 worker thread trong phiên TUI**, điều chỉnh được **1–4** trong Settings, nhận các job kiểm tra kết nối, fetch/sync, lập kế hoạch merge, merge, abort, graph, tạo/xóa/push tag, commit, file diff và cấu hình danh tính Git. Các job trên cùng một repo chạy tuần tự; các repo khác nhau có thể được kiểm tra đồng thời. `w` hiển thị thread ID, heartbeat, trạng thái `STARTING`/`IDLE`/`BUSY`/`FAILED`, thời gian chạy, bước hiện tại và trạng thái từng job `QUEUED`/`RUNNING`/`SUCCESS`/`FAILED`.
+Ứng dụng mặc định tạo **một worker thread cho mỗi nhân CPU (2–4)** trong phiên TUI, điều chỉnh được **1–4** trong Settings, nhận các job kiểm tra kết nối, fetch/sync, lập kế hoạch merge, merge, abort, graph, tạo/xóa/push tag, commit, file diff và cấu hình danh tính Git. Các job trên cùng một repo chạy tuần tự; các repo khác nhau có thể được kiểm tra đồng thời. Kiểm tra kết nối (`ls-remote`) không giữ khóa repo và chiếm tối đa *số worker − 1*, nên luôn còn một worker cho thao tác local. Một máy chủ vừa trả lời (trong 2 phút) được coi là online cho các remote khác cùng máy chủ; remote lỗi luôn được kiểm tra riêng. `w` hiển thị thread ID, heartbeat, trạng thái `STARTING`/`IDLE`/`BUSY`/`FAILED`, thời gian chạy, bước hiện tại và trạng thái từng job `QUEUED`/`RUNNING`/`SUCCESS`/`FAILED`.
 
 Trong Workers, ↑↓/j/k hoặc click chọn job; Enter/nhấp đúp mở dialog chi tiết. Esc/chuột phải đóng dialog về đúng dòng đã chọn, không chuyển sang Workspace. Home/End và PageUp/PageDown di chuyển trong danh sách; lựa chọn gắn với job đang đọc khi danh sách có thêm tác vụ.
 
@@ -306,7 +325,7 @@ Theo chế độ đã chọn, worker **chỉ chạy trong phiên TUI**. Khi nh�
 2. Chạy **`git fetch --all --prune`**. Remote được cấu hình `skipFetchAll` hoặc clone chỉ fetch một nhánh cũng được fetch bổ sung toàn bộ `refs/heads/*`. Với clone có refspec hẹp, ứng dụng thêm wildcard fetch refspec vào `.git/config` để các nhánh mới có upstream hợp lệ.
 3. Đồng bộ mọi nhánh local có upstream remote. Nhánh chưa có upstream được ghép với nhánh remote cùng tên. Chỉ fast-forward; giữ nguyên các commit local đang ahead. Nếu phân kỳ hoặc upstream đã bị xóa, dừng và báo lỗi trước khi cập nhật các local ref của repo đó.
 4. Tạo local branch cho nhánh remote còn thiếu và đặt upstream (bỏ qua bước này khi tắt `import remote` / `importRemoteBranches: false`). Nếu nhiều remote có cùng tên nhánh, ưu tiên `origin`; nếu không có `origin`, yêu cầu bạn chọn upstream thủ công. Mỗi local branch chỉ theo dõi một upstream.
-5. Mở preview các nhánh nguồn và số commit chưa có trong nhánh đích. Mặc định chọn các local branch trừ nhánh đích và hai nhánh protected `main`/`master`. Lần đầu đọc một repo, mọi nhánh không protected được chọn. Sau đó, nhánh mới tạo local được tự chọn, còn nhánh mới có upstream remote (như nhánh sync vừa import) **không** được tự chọn để bạn xem lại trước; bật `auto-select new` (`autoSelectNewBranches: true`) để tự chọn như trước. Nhánh protected không bao giờ được chọn.
+5. Mở preview các nhánh nguồn và số commit chưa có trong nhánh đích. Mặc định chọn các local branch trừ nhánh đích và hai nhánh protected `main`/`master`. Lần đầu đọc một repo, mọi nhánh không protected **có commit chưa có trong nhánh đích** được chọn. Nhánh mà nhánh đích đã chứa (cùng SHA hoặc đã merge) hiện mờ với `✓ đã có trong đích`, xếp cuối danh sách và không bao giờ tự được chọn. Khi nhánh đó có commit mới, nó được xét như nhánh mới. Sau đó, nhánh mới tạo local được tự chọn, còn nhánh mới có upstream remote (như nhánh sync vừa import) **không** được tự chọn để bạn xem lại trước; bật `auto-select new` (`autoSelectNewBranches: true`) để tự chọn như trước. Nhánh protected không bao giờ được chọn.
 6. Sau khi nhấn `y`, kiểm tra lại các commit trong preview, chặn cả nguồn/đích protected, chuyển sang nhánh đích của từng repo và merge lần lượt theo tên nhánh. Bỏ qua nhánh đã nằm trong lịch sử nhánh đích. Nhánh đích phải tồn tại local hoặc được tạo từ remote trong bước sync.
 
 Fast-forward các nhánh không đang checkout dùng `git update-ref` kèm kiểm tra SHA cũ; nhánh đang checkout dùng `git merge --ff-only`. Đây là cách cập nhật tương đương phần fast-forward của `git pull --ff-only`, đồng thời không cần lần lượt checkout mọi nhánh. Nhánh cần cập nhật hoặc nhánh đích đang mở ở worktree khác sẽ bị chặn.

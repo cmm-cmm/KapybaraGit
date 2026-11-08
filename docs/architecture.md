@@ -5,14 +5,14 @@ Bản 2.x viết bằng Rust, chia ba crate theo lớp. Mỗi lớp chỉ phụ 
 ```
 crates/
   kapygit-core/     nghiệp vụ: Git, cấu hình, journal, worker, i18n, bảng action. Không vẽ, không đọc phím
-    src/git/        runner, paths, status, sync, merge, connection, custom
+    src/git/        runner, paths, status, fingerprint, sync, merge, connection, custom
     src/jobs/       worker pool và các job (status, clean, check, fetch, sync, prepare, merge, abort)
     tests/          test tích hợp Git với repo tạm và bare remote
   kapygit-tui/      terminal: đọc phím/chuột, vẽ, các màn hình và dialog. Không chạy tiến trình
     src/render/     screen (màu, độ rộng, panel, viewport), terminal (chỉ gửi phần đổi)
     src/views/      common (khung trang, dòng danh sách), dialog, logs, …
     tests/golden/   kết quả mẫu do bản TypeScript ghi ra
-  kapygit/          file chạy: tham số, khởi động, nối core với tui, chế độ test driver
+  kapygit/          file chạy: tham số, khởi động, nối core với tui, chế độ test driver; `agent.rs`: `kapygit ai` (JSON) và `kapygit mcp` (máy chủ MCP)
 i18n/en.json        catalog tiếng Anh (khóa là câu tiếng Việt)
 schema/             JSON Schema của cấu hình
 docs/               hướng dẫn, kiến trúc, kế hoạch chuyển đổi, ảnh chụp (screenshots/)
@@ -23,7 +23,8 @@ docs/               hướng dẫn, kiến trúc, kế hoạch chuyển đổi, 
 | --- | --- |
 | `git::runner` | Chạy `git` không qua shell, tắt prompt/editor, giới hạn thời gian và output, đếm lệnh |
 | `git::paths` | Thư mục gốc repo, so sánh đường dẫn (tên 8.3, symlink, dấu phân cách, hoa/thường) |
-| `git::status` | Trạng thái working tree, branch, remote, operation đang chạy; nhánh bảo vệ; kiểm tra cây sạch |
+| `git::status` | Trạng thái working tree, branch, remote, operation đang chạy; nhánh bảo vệ; kiểm tra cây sạch. `status()` luôn đọc đầy đủ (dùng cho thao tác ghi); `status_for_display()` cho làm mới định kỳ |
+| `git::fingerprint` | Chữ ký `stat` của thư mục Git (ref, cấu hình) để làm mới định kỳ bỏ qua `for-each-ref`/`git remote`/`rev-parse` khi không có gì đổi |
 | `git::sync` | Fetch mọi remote, fast-forward, import nhánh remote — một giao dịch `update-ref` |
 | `git::merge` | Lập kế hoạch merge, kiểm tra lại SHA, thực thi, quay về nhánh cũ, abort |
 | `git::connection` | Kiểm tra remote bằng `ls-remote` |

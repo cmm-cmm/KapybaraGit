@@ -1,6 +1,7 @@
 //! Shared page chrome and list rows, ported from `src/views.ts`.
 
 use crate::mouse::{Areas, Hit};
+use crate::render::icons::with_icon;
 use crate::render::screen::{align, color as c, fit, format_time, join_columns, keycap, panel, surface, width};
 use kapygit_core::actions::{Context, action_buttons, context_actions};
 use kapygit_core::git::{Branch, RepoStatus, is_protected_branch};
@@ -90,6 +91,27 @@ pub fn buttons(items: &[Button], mouse: Option<&mut dyn Areas>, size: Option<usi
 }
 
 /// Keycaps flowing left to right, wrapping to new rows within `size`.
+/// Keeps the footer to `max_rows` lines: drops the last (least important) actions until it fits.
+/// `?`, `q`, `Ctrl+P` and `Esc` always stay; when something was dropped, `?` says that every key
+/// is listed there (the dropped actions stay reachable through Help and `Ctrl+P`).
+pub fn trim_footer(mut items: Vec<Button>, size: usize, max_rows: usize) -> Vec<Button> {
+    let essential = |key: &str| matches!(key, "?" | "q" | "Ctrl+P" | "Esc");
+    let mut trimmed = false;
+    while flow_buttons(&items, size, None).len() > max_rows {
+        let Some(index) = items.iter().rposition(|(key, _)| !essential(key)) else { break };
+        items.remove(index);
+        if !trimmed {
+            trimmed = true;
+            for (key, label) in items.iter_mut() {
+                if key == "?" {
+                    *label = t!("tất cả phím");
+                }
+            }
+        }
+    }
+    items
+}
+
 pub fn flow_buttons(items: &[Button], size: usize, mouse: Option<&mut dyn Areas>) -> Vec<String> {
     if size == 0 || items.is_empty() {
         return Vec::new();
@@ -144,7 +166,23 @@ pub fn footer_actions(in_modal: bool, graph: bool, focus: Option<usize>) -> Vec<
 }
 
 pub fn selection_indicator(checked: bool) -> String {
-    surface(&if checked { c::bold(&c::green(" ● ")) } else { c::muted(" ○ ") }, if checked { 22 } else { 238 })
+    let icons = crate::render::icons::icons();
+    surface(&if checked { c::bold(&c::green(icons.checked)) } else { c::muted(icons.unchecked) }, if checked { 22 } else { 238 })
+}
+
+/// The symbol for a repository's state, matching the color [`repository_state`] picks.
+pub fn repository_icon(snapshot: Option<&RepoStatus>, error: bool, cached: bool) -> &'static str {
+    let icons = crate::render::icons::icons();
+    let pending = snapshot.map(|s| s.branches.iter().any(|b| b.ahead > 0 || b.behind > 0)).unwrap_or(false);
+    match snapshot {
+        _ if error => icons.error,
+        _ if cached => icons.loading,
+        None => icons.loading,
+        Some(s) if !s.operation.is_empty() => icons.operation,
+        Some(s) if s.dirty > 0 => icons.changes,
+        Some(_) if pending => icons.pending,
+        Some(_) => icons.clean,
+    }
 }
 
 /// The dot color and change count of a repository row.
@@ -185,27 +223,55 @@ pub fn repository_rows(
     cached: bool,
 ) -> Vec<String> {
     let (tint, count) = repository_state(snapshot, error, cached);
-    let prefix = format!("{} {} {} ", if cursor { "›" } else { " " }, selection_indicator(checked), tint("●"));
-    let line = format!("{prefix}{}", align(&safe(name), &tint(&count), size.saturating_sub(width(&prefix))));
+    // With icons the row's ✎ already says "changes": the number stays, a clean tree's 0 goes.
+    let count = match snapshot {
+        Some(s) if crate::render::icons::icons().decorated && s.dirty == 0 => String::new(),
+        _ => count,
+    };
+    let prefix = format!("{} {} {} ", if cursor { "›" } else { " " }, selection_indicator(checked), tint(repository_icon(snapshot, error, cached)));
+    let detail = if error {
+        t!("không đọc được repo")
+    } else {
+        match snapshot {
+            Some(s) if !s.operation.is_empty() => s.operation.clone(),
+            None => t!("đang đọc trạng thái"),
+            Some(s) if s.dirty > 0 => t!("{0} thay đổi", s.dirty),
+            Some(s) => s.branch.clone(),
+        }
+    };
+    let right = if expanded {
+        tint(&count)
+    } else {
+        // One line: the detail moves next to the count; the connection shows only when it is a problem.
+        let quiet = ["online".to_string(), "local".to_string(), t!("đang kiểm tra"), t!("chưa kiểm tra")].contains(&connection.text);
+        let link = if quiet { String::new() } else { format!("{} ", (connection.color)(&connection.text)) };
+        let full = format!("{link}{}  {}", c::muted(&safe(&detail)), tint(&count));
+        // The name matters most: drop the detail, then the connection, when they would clip it.
+        let room = size.saturating_sub(width(&prefix)).saturating_sub(width(&safe(name)) + 2);
+        if width(&full) <= room {
+            full
+        } else if width(&link) + width(&count) <= room {
+            format!("{link}{}", tint(&count))
+        } else {
+            tint(&count)
+        }
+    };
+    let line = format!("{prefix}{}", align(&safe(name), &right, size.saturating_sub(width(&prefix))));
     let mut result = vec![if active { surface(&line, 24) } else { line }];
     if expanded {
-        let detail = if error {
-            t!("không đọc được repo")
-        } else {
-            match snapshot {
-                Some(s) if !s.operation.is_empty() => s.operation.clone(),
-                None => t!("đang đọc trạng thái"),
-                Some(s) if s.dirty > 0 => t!("{0} thay đổi", s.dirty),
-                Some(s) => s.branch.clone(),
-            }
-        };
         result.push(fit(&format!("      {} {} {}", (connection.color)(&connection.text), c::dim("·"), c::muted(&safe(&detail))), size));
     }
     result
 }
 
 pub fn branch_label(name: &str, branch: &Branch, dirty: u32, protected_branch: bool, tint: c::Paint, different: bool) -> String {
-    let changed = different || branch.ahead > 0 || branch.behind > 0 || (branch.current && dirty > 0);
+    branch_label_parts(name, (branch.ahead, branch.behind, branch.current), dirty, protected_branch, tint, different)
+}
+
+/// [`branch_label`] from `(ahead, behind, current)`, for branch types other than [`Branch`].
+pub fn branch_label_parts(name: &str, state: (u32, u32, bool), dirty: u32, protected_branch: bool, tint: c::Paint, different: bool) -> String {
+    let (ahead, behind, current) = state;
+    let changed = different || ahead > 0 || behind > 0 || (current && dirty > 0);
     let paint: c::Paint = if protected_branch {
         c::yellow
     } else if changed {
@@ -222,17 +288,31 @@ pub fn plain_tint(text: &str) -> String {
 
 pub fn branch_row(branch: &Branch, checked: bool, cursor: bool, active: bool, size: usize, protected: &[String], dirty: u32) -> String {
     let protected_branch = is_protected_branch(&branch.name, protected);
-    let indicator = if protected_branch { surface(&c::yellow(" ○ "), 238) } else { selection_indicator(checked) };
-    let prefix = format!("{} {indicator} {} ", if cursor { "›" } else { " " }, if branch.current { c::cyan("*") } else { " ".into() });
+    let icons = crate::render::icons::icons();
+    let indicator = if protected_branch { surface(&c::yellow(icons.protected), 238) } else { selection_indicator(checked) };
+    let prefix = format!("{} {indicator} {} ", if cursor { "›" } else { " " }, if branch.current { c::cyan(icons.current) } else { " ".into() });
     let status = if branch.upstream.is_empty() {
-        c::dim("local")
+        c::dim(&with_icon(icons.local, "local"))
+    } else if branch.ahead == 0 && branch.behind == 0 && !icons.in_sync.is_empty() {
+        // In step with its upstream: one quiet mark instead of "↑0 ↓0".
+        c::dim(icons.in_sync)
+    } else if !icons.in_sync.is_empty() {
+        [(branch.ahead, icons.ahead, c::green as c::Paint), (branch.behind, icons.behind, c::yellow as c::Paint)]
+            .into_iter()
+            .filter(|(count, _, _)| *count > 0)
+            .map(|(count, icon, paint)| paint(&format!("{icon}{count}")))
+            .collect::<Vec<_>>()
+            .join(" ")
     } else {
-        format!("{} {}", c::green(&format!("↑{}", branch.ahead)), c::yellow(&format!("↓{}", branch.behind)))
+        format!("{} {}", c::green(&format!("{}{}", icons.ahead, branch.ahead)), c::yellow(&format!("{}{}", icons.behind, branch.behind)))
     };
-    let row = format!(
-        "{prefix}{}",
-        align(&branch_label(&branch.name, branch, dirty, protected_branch, plain_tint, false), &status, size.saturating_sub(width(&prefix)))
-    );
+    // A branch the merge target already contains is dimmed: merging it would change nothing.
+    let (label, status) = if branch.merged && !protected_branch {
+        (c::dim(&safe(&branch.name)), format!("{}  {status}", c::dim(&with_icon(icons.merged, &t!("đã có trong đích")))))
+    } else {
+        (branch_label(&branch.name, branch, dirty, protected_branch, plain_tint, false), status)
+    };
+    let row = format!("{prefix}{}", align(&label, &status, size.saturating_sub(width(&prefix))));
     if active { surface(&row, 24) } else { row }
 }
 
@@ -248,6 +328,28 @@ pub struct HeaderState {
     pub active: usize,
     pub queued: usize,
     pub crumbs: Vec<String>,
+    /// Minutes since an AI agent (`kapygit ai`, `kapygit mcp`) last worked here, when recent.
+    pub agent_minutes: Option<u64>,
+}
+
+/// "4 repo · 4 online · 4 chọn · 0 chạy/0 chờ" for the compact header.
+fn compact_stats(state: &HeaderState) -> String {
+    compact_stats_within(state, usize::MAX)
+}
+
+/// [`compact_stats`] in at most `room` cells: the job counts go first while nothing runs, then
+/// the number of picked repos (while jobs run, the other way round). Repos and online always stay.
+fn compact_stats_within(state: &HeaderState, room: usize) -> String {
+    let dot = c::dim(" · ");
+    let running = state.active > 0 || state.queued > 0;
+    let busy: c::Paint = if running { c::yellow } else { c::muted };
+    let checked = c::muted(&t!("{0} chọn", state.checked));
+    let jobs = busy(&t!("{0} chạy/{1} chờ", state.active, state.queued));
+    let base = [c::cyan(&format!("{} repo", state.repos)), c::green(&format!("{} online", state.online))];
+    let kept = if running { &jobs } else { &checked };
+    let candidates: [Vec<&String>; 3] = [vec![&base[0], &base[1], &checked, &jobs], vec![&base[0], &base[1], kept], vec![&base[0], &base[1]]];
+    let join = |parts: &Vec<&String>| parts.iter().map(|part| part.as_str()).collect::<Vec<_>>().join(&dot);
+    candidates.iter().map(join).find(|text| width(text) <= room).unwrap_or_else(|| join(&candidates[2]))
 }
 
 pub fn header(size: usize, compact: bool, state: &HeaderState, mouse: Option<&mut dyn Areas>) -> Vec<String> {
@@ -265,39 +367,47 @@ pub fn header(size: usize, compact: bool, state: &HeaderState, mouse: Option<&mu
             .join(&c::dim(" › "))
     };
     let brand = format!(" {name} {}  {}  {crumbs}", c::dim(&format!("v{}", app_version())), c::dim("/"));
-    let line = align(&brand, &format!("{}  {} {}", c::violet(&format!("↳ {}", safe(&state.target))), c::green("●"), c::muted("LOCAL")), size);
+    let icons = crate::render::icons::icons();
+    // An agent at work shows next to the target, so its changes are never a surprise.
+    let agent = match state.agent_minutes {
+        Some(minutes) if !icons.agent.is_empty() => {
+            let when = if minutes == 0 { t!("vừa xong") } else { t!("{0} phút trước", minutes) };
+            format!("{}  ", c::violet(&format!("{} AI · {when}", icons.agent)))
+        }
+        _ => String::new(),
+    };
+    let line = align(&brand, &format!("{agent}{}  {} {}", c::violet(&format!("↳ {}", safe(&state.target))), c::green("●"), c::muted("LOCAL")), size);
     let tabs = [
-        (Page::Workspace, "1", "Workspace"),
-        (Page::Graph, "2", "Branch"),
-        (Page::Logs, "3", "Logs"),
-        (Page::Workers, "4", "Workers"),
-        (Page::Settings, "5", "Settings"),
+        (Page::Workspace, "1", with_icon(icons.workspace, "Workspace")),
+        (Page::Graph, "2", with_icon(icons.branch, "Branch")),
+        (Page::Logs, "3", with_icon(icons.logs, "Logs")),
+        (Page::Workers, "4", with_icon(icons.workers, "Workers")),
+        (Page::Settings, "5", with_icon(icons.settings, "Settings")),
     ];
-    let mut tab_x = 0;
     let mut mouse = mouse;
+    // Inactive tabs shrink to key + icon when the full row would not leave room for the stats.
+    let full_width: usize = tabs.iter().map(|(_, key, text)| width(&format!(" {key} {text} "))).sum::<usize>() + 2 * (tabs.len() - 1);
+    let stats_width = if compact { width(&compact_stats(state)) } else { 0 };
+    let short = icons.decorated && compact && full_width + 2 + stats_width > size;
+    let mut tab_x = 0;
     let nav = tabs
         .iter()
         .map(|(page, key, text)| {
-            let label = format!(" {key} {text} ");
+            let active = state.page == Some(*page);
+            let shown = if short && !active { text.split(' ').next().unwrap_or(text).to_string() } else { text.clone() };
+            let label = format!(" {key} {shown} ");
             if let Some(mouse) = mouse.as_deref_mut() {
                 mouse.add_area(tab_x, 1, width(&label), 1, Some(Hit::Key(key.to_string())), None);
             }
             tab_x += width(&label) + 2;
-            if state.page == Some(*page) { surface(&label, 24) } else { format!(" {} {} ", c::dim(key), c::muted(text)) }
+            if active { surface(&c::bold(&label), 24) } else { format!(" {} {} ", c::dim(key), c::muted(&shown)) }
         })
         .collect::<Vec<_>>()
         .join("  ");
     if compact {
         // Stats share the tab row when it fits, so compact pages spend two rows on chrome instead of four.
-        let dot = c::dim(" · ");
-        let busy: c::Paint = if state.active > 0 || state.queued > 0 { c::yellow } else { c::muted };
-        let stats = format!(
-            "{}{dot}{}{dot}{}{dot}{}",
-            c::cyan(&format!("{} repo", state.repos)),
-            c::green(&format!("{} online", state.online)),
-            c::muted(&t!("{0} chọn", state.checked)),
-            busy(&t!("{0} chạy/{1} chờ", state.active, state.queued))
-        );
+        // Decorated sets drop the least useful counts before giving the stats a row of their own.
+        let stats = if icons.decorated { compact_stats_within(state, size.saturating_sub(width(&nav) + 2)) } else { compact_stats(state) };
         return if width(&nav) + 2 + width(&stats) <= size {
             vec![line, format!("{nav}{}{stats}", " ".repeat(size - width(&nav) - width(&stats)))]
         } else {
@@ -337,24 +447,58 @@ pub fn header(size: usize, compact: bool, state: &HeaderState, mouse: Option<&mu
 }
 
 pub fn activity(entries: &[LogEntry], size: usize, height: usize, label: &dyn Fn(&str) -> String, error: &str) -> Vec<String> {
-    let start = entries.len().saturating_sub(height.saturating_sub(3));
-    let mut rows: Vec<String> = entries[start..]
+    // Successful connection checks arrive one per repo (40 lines after a start with 40 repos);
+    // a run of them shows as one summary line. Failures keep their own line.
+    enum Item<'a> {
+        Entry(&'a LogEntry),
+        Online { last: &'a LogEntry, count: usize },
+    }
+    // Only "remote answered" lines fold; "local repo, no remote" and failures stay visible.
+    let quiet = |entry: &LogEntry| entry.action == "connection" && entry.level == Level::Success && entry.message.contains(": online (");
+    // Newest first, stopping once the panel is full (the journal keeps up to 2000 entries).
+    let wanted = height.saturating_sub(3);
+    let mut items: Vec<Item> = Vec::new();
+    for entry in entries.iter().rev() {
+        let full = items.len() > wanted;
+        match items.last_mut() {
+            Some(Item::Online { count, .. }) if quiet(entry) => *count += 1,
+            _ if full => break,
+            _ if quiet(entry) => items.push(Item::Online { last: entry, count: 1 }),
+            _ => items.push(Item::Entry(entry)),
+        }
+    }
+    items.reverse();
+    let row = |entry: &LogEntry, repo: String, message: String| {
+        let time = parse_iso(&entry.timestamp).map(format_time).unwrap_or_default();
+        let icons = crate::render::icons::icons();
+        let (severity, icon): (c::Paint, &str) = match entry.level {
+            Level::Error => (c::red, icons.failure),
+            Level::Success => (c::green, icons.success),
+            Level::Info => (c::blue, icons.info),
+        };
+        // What an AI agent did carries its mark, so it stands apart from your own actions.
+        let width = 16.min(size / 5);
+        let source = if entry.from_agent() && !icons.agent.is_empty() {
+            c::violet(&fit(&format!("{} {repo}", icons.agent), width))
+        } else {
+            c::muted(&fit(&repo, width))
+        };
+        format!("{}  {} {} {}", c::dim(&time), severity(icon), source, safe(&message))
+    };
+    let start = items.len().saturating_sub(height.saturating_sub(3));
+    let mut rows: Vec<String> = items[start..]
         .iter()
-        .map(|entry| {
-            let time = parse_iso(&entry.timestamp).map(format_time).unwrap_or_default();
-            let (severity, icon): (c::Paint, &str) = match entry.level {
-                Level::Error => (c::red, "!"),
-                Level::Success => (c::green, "✓"),
-                Level::Info => (c::blue, "·"),
-            };
-            let repo = entry.repo.as_deref().map(label).unwrap_or_else(|| "system".into());
-            format!("{}  {} {} {}", c::dim(&time), severity(icon), c::muted(&fit(&repo, 16.min(size / 5))), safe(&entry.message))
+        .map(|item| match item {
+            Item::Entry(entry) => row(entry, entry.repo.as_deref().map(label).unwrap_or_else(|| "system".into()), entry.message.clone()),
+            Item::Online { last, count: 1 } => row(last, last.repo.as_deref().map(label).unwrap_or_else(|| "system".into()), last.message.clone()),
+            Item::Online { last, count } => row(last, t!("kết nối"), t!("{0} repo đã kiểm tra: remote online", count)),
         })
         .collect();
     if rows.is_empty() {
         rows.push(c::muted(&t!("Chưa có tác vụ. Nhấn a để thêm repo đầu tiên.")));
     }
-    panel(&if error.is_empty() { "ACTIVITY".to_string() } else { t!("ACTIVITY · LỖI GHI LOG") }, &rows, size, height, false)
+    let title = if error.is_empty() { "ACTIVITY".to_string() } else { t!("ACTIVITY · LỖI GHI LOG") };
+    panel(&with_icon(crate::render::icons::icons().activity, &title), &rows, size, height, false)
 }
 
 /// `Number.prototype.toFixed`: halves round away from zero (Rust's `{:.1}` rounds to even).
@@ -411,7 +555,15 @@ pub fn worker_view(
                 panel(
                     &format!("WORKER {} · T{}", w.number, w.thread_id),
                     &[
-                        tint(&c::bold(&format!("● {}", worker_name(w.status)))),
+                        tint(&c::bold(&format!(
+                            "{} {}",
+                            if w.status == WorkerState::Busy && !crate::render::icons::icons().running.is_empty() {
+                                crate::render::icons::icons().running
+                            } else {
+                                crate::render::icons::icons().online
+                            },
+                            worker_name(w.status)
+                        ))),
                         c::muted(&if w.retiring { t!("Đang dừng sau job") } else { t!("heartbeat {0} · {1} hoàn tất", age, w.completed) }),
                         c::muted(&match &w.job {
                             Some(job) => format!("Job {}", job.chars().take(8).collect::<String>()),
@@ -449,10 +601,18 @@ pub fn worker_view(
             let seconds = (job.ended_at.unwrap_or(now) - job.started_at.unwrap_or(job.created_at)) as f64 / 1000.0;
             let roots = job.roots.iter().map(|root| label(root)).collect::<Vec<_>>().join(", ");
             let worker = job.worker.map(|n| format!("W{n}")).unwrap_or_else(|| "—".into());
+            let icons = crate::render::icons::icons();
+            let icon = match job.status {
+                JobStatus::Failed => icons.failure,
+                JobStatus::Success => icons.success,
+                JobStatus::Running => icons.running,
+                JobStatus::Queued => icons.queued,
+            };
+            let status = if !icons.decorated { fit(status_name(job.status), 8) } else { fit(&format!("{icon} {}", status_name(job.status)), 10) };
             let text = format!(
                 "{} {} {} {} {}  {}",
                 if index == cursor { "›" } else { " " },
-                tint(&fit(status_name(job.status), 8)),
+                tint(&status),
                 c::blue(&fit(job.kind, 9)),
                 fit(&roots, 10.max(size / 5)),
                 c::dim(&format!("{worker} {}s", to_fixed(seconds, 1))),
@@ -472,6 +632,6 @@ pub fn worker_view(
     let queued = jobs.iter().filter(|job| job.status == JobStatus::Queued).count();
     let mut lines = vec![c::muted(&t!("{0} đang chạy · {1} đang chờ · worker trong phiên TUI", running, queued))];
     lines.extend(rows);
-    out.extend(panel("JOB QUEUE", &lines, size, table_height, true));
+    out.extend(panel(&with_icon(crate::render::icons::icons().workers, "JOB QUEUE"), &lines, size, table_height, true));
     out
 }

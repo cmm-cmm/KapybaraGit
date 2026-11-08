@@ -91,6 +91,11 @@ impl Action {
     }
 }
 
+/// Every action, in registry order.
+pub fn all() -> &'static [Action] {
+    ACTIONS
+}
+
 pub fn find(id: &str) -> Option<&'static Action> {
     ACTIONS.iter().find(|action| action.id == id)
 }

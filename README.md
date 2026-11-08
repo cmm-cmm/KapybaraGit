@@ -6,7 +6,7 @@ Kapybara Git là ứng dụng terminal (TUI) để quản lý nhiều Git repo c
 
 ![Workspace của Kapybara Git](docs/screenshots/dashboard.png)
 
-> **Trạng thái: 2.0.0-alpha.1, đang chuyển đổi.** Lõi Git, cấu hình, log, worker và phần lớn bộ vẽ giao diện đã port và được kiểm tra với bản TypeScript. File chạy `kapygit` chưa mở giao diện: hiện nó chỉ in phiên bản. Cần dùng hằng ngày thì cài bản TypeScript 1.0.9 ở [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript). Tiến độ từng module ghi ở [docs/rust-migration.md](docs/rust-migration.md).
+> **Trạng thái: 2.0.0-alpha.2.** Toàn bộ ứng dụng đã chạy bằng Rust. Bộ E2E 60 test của bản TypeScript đạt với binary Rust (trừ 4 test giả định hành vi cũ đã được đổi có chủ đích), nhưng chưa được kiểm tra trên Windows/macOS thật và chưa có bản phát hành đóng gói nào được công bố. Bản TypeScript 1.0.9 vẫn có ở [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript). Tiến độ ghi ở [docs/rust-migration.md](docs/rust-migration.md).
 
 ## Tính năng
 
@@ -15,7 +15,9 @@ Kapybara Git là ứng dụng terminal (TUI) để quản lý nhiều Git repo c
 - **Merge có xem trước.** Merge một repo, các repo đã tích, hoặc tất cả repo. Lần nào cũng có preview và xác nhận, và SHA được kiểm tra lại ngay trước khi ghi. Merge xong, mỗi repo quay về nhánh đang làm.
 - **Branch và Git graph.** Branch local/remote, graph có lane màu, tag, chi tiết commit và diff theo file. Phần xem này chỉ đọc. Pull/push từng nhánh, commit, stash và working tree đều qua preview.
 - **Logs và Workers.** Log JSONL xoay vòng có bộ lọc. Worker chạy song song, nhưng xếp hàng theo repo và theo thư mục Git chung của các worktree.
+- **Giao diện có icon.** Tab, panel, trạng thái repo, nhánh, log và job đều có icon; chọn bộ `unicode`, `nerd` (Nerd Font), `ascii` hoặc `classic` trong Settings.
 - **Song ngữ.** Có tiếng Việt và English, đổi ngay trong Settings. Chuột, command palette (`Ctrl+P`) và phím tắt đổi được.
+- **Mọi chức năng dùng được từ AI agent.** `kapygit ai <lệnh>` chạy không cần terminal và in JSON: workspace, sync, merge, branch, graph, commit, diff, tag, working tree, stash, rebase, bisect, worktree, pull/push từng nhánh, thiết lập… `kapygit mcp` cung cấp cùng các lệnh làm tool MCP cho Claude và các MCP client khác. Lệnh ghi vẫn cần preview và xác nhận. TUI đang mở hiện việc AI làm với icon `✦`. Cài cho Codex, opencode, Claude Code, Claude Desktop, Antigravity, Cursor, VS Code, Gemini CLI hoặc Windsurf bằng `kapygit mcp install <client>`; agent chỉ dùng shell thì cài skill bằng `kapygit ai skill install`. Xem [docs/ai.md](docs/ai.md).
 
 Hướng dẫn đầy đủ từng màn hình, phím và luồng xử lý nằm ở [docs/usage.md](docs/usage.md). Bảng phím tắt nằm ở [docs/keybindings.md](docs/keybindings.md).
 
@@ -36,7 +38,7 @@ Nếu mở `kapygit` trong một thư mục Git (kể cả thư mục con), ứn
 Cần có:
 
 - **Git ≥ 2.38.2**;
-- terminal ANSI/UTF-8 rộng tối thiểu 74 × 26 ký tự (nên từ 110 × 36);
+- terminal ANSI/UTF-8 rộng tối thiểu 74 × 24 ký tự, chạy được ở cỡ mặc định 80 × 24 (nên từ 110 × 36);
 - để build từ mã nguồn: **Rust ≥ 1.85** (edition 2024).
 
 ```bash
@@ -46,7 +48,7 @@ cargo build --release
 ./target/release/kapygit --version
 ```
 
-Khi file chạy hoàn tất, bản Rust nhận cùng tham số như bản TypeScript:
+Bản Rust nhận cùng tham số như bản TypeScript:
 
 ```bash
 kapygit                                  # mở Workspace, hoặc Branch nếu đang ở trong repo Git
@@ -57,7 +59,13 @@ kapygit --config ./my-workspace.json --lang en --color
 kapygit --help
 ```
 
-Bản phát hành sẽ đính kèm file chạy cho Linux, macOS và Windows trên GitHub Releases.
+Khi có tag `v*`, workflow phát hành build file chạy cho Linux (x86_64, ARM64), macOS (Apple Silicon/Intel) và Windows x86_64 và đính kèm vào [GitHub Releases](https://github.com/cmm-cmm/kapybara-git/releases), kèm `kapygit.rb` (Homebrew) và `kapygit.json` (Scoop). Tải gói cho máy bạn, giải nén rồi đặt `kapygit` vào một thư mục trong `PATH`. Đối chiếu file với `SHA256SUMS.txt` trước khi chạy.
+
+Hoặc build và cài thẳng bằng Cargo (cần quyền đọc repo):
+
+```bash
+cargo install --locked --git https://github.com/cmm-cmm/kapybara-git kapygit
+```
 
 **Cấu hình:**
 
@@ -115,7 +123,7 @@ node scripts/rust-oracle/input-golden.ts
 cd ../kapybara-git && cargo fmt && cargo test
 ```
 
-Bộ E2E `test/tui.test.ts` của bản TypeScript điều khiển ứng dụng qua giao thức JSON frame. Khi file chạy hoàn tất, bộ này chạy với binary Rust bằng `KAPYGIT_TEST_ENTRY=…/target/release/kapygit`.
+Bộ E2E `test/tui.test.ts` của bản TypeScript điều khiển ứng dụng qua giao thức JSON frame và chạy với binary Rust: `KAPYGIT_TEST_ENTRY=../kapybara-git/target/release/kapygit node scripts/test.ts test/tui.test.ts` (56/60 đạt; 4 test còn lại giả định hành vi cũ, xem [docs/rust-migration.md](docs/rust-migration.md#khác-biệt-có-chủ-đích)).
 
 **Chuỗi hiển thị.** Viết câu tiếng Việt trong `t!("…")`, kèm `{0}`, `{1}` cho giá trị, rồi thêm bản dịch vào `i18n/en.json`. `cargo test` báo nếu thiếu bản dịch hoặc placeholder lệch.
 
@@ -123,6 +131,8 @@ Bộ E2E `test/tui.test.ts` của bản TypeScript điều khiển ứng dụng 
 
 - [Hướng dẫn sử dụng](docs/usage.md)
 - [Phím tắt](docs/keybindings.md)
+- [Dùng từ AI agent và script (`kapygit ai`, MCP)](docs/ai.md)
 - [Kiến trúc](docs/architecture.md)
 - [Kế hoạch chuyển sang Rust và hiệu năng](docs/rust-migration.md)
+- [Đánh giá và đề xuất cải thiện](docs/improvements.md)
 - [Changelog](CHANGELOG.md)

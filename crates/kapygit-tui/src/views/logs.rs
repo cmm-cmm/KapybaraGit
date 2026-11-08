@@ -113,8 +113,15 @@ impl LogBrowser {
         self.filter.errors_only = false;
         self.cursor = 0;
     }
+    /// All sessions → this session → AI agents (when they wrote anything) → all sessions.
     pub fn toggle_session(&mut self, journal: &Journal) {
-        self.filter.session = if self.filter.session.is_some() { None } else { Some(journal.session.clone()) };
+        let agent = kapygit_core::journal::AGENT_SESSION_PREFIX;
+        let agents_wrote = journal.entries.iter().any(LogEntry::from_agent);
+        self.filter.session = match self.filter.session.as_deref() {
+            None => Some(journal.session.clone()),
+            Some(session) if session != agent && agents_wrote => Some(agent.to_string()),
+            _ => None,
+        };
         self.cursor = 0;
     }
     pub fn search(&mut self, query: &str) {
@@ -148,7 +155,14 @@ pub fn render_logs(
     browser.cursor = browser.cursor.min(entries.len().saturating_sub(1));
     let filter = browser.filter.clone();
     let count = height.saturating_sub(6).max(1);
-    let (time_width, level_width) = (14, 7);
+    let icons = crate::render::icons::icons();
+    let level_icon = |level: Level| match level {
+        Level::Error => icons.failure,
+        Level::Success => icons.success,
+        Level::Info => icons.info,
+    };
+    // Room for "✓ SUCCESS" when the set has icons; the 1.x layout otherwise.
+    let (time_width, level_width) = (14, if icons.decorated { 9 } else { 7 });
     let (repo_width, action_width) = if size >= 95 { (17, 16) } else { (11, 11) };
     let table_head = t!(
         "{0} {1} {2} {3} NỘI DUNG",
@@ -174,11 +188,12 @@ pub fn render_logs(
             Level::Info => c::blue,
         };
         let repo = entry.repo.as_deref().map(repo_label).unwrap_or_else(|| t!("Ứng dụng"));
+        let agent = entry.from_agent() && !icons.agent.is_empty();
         let row = t!(
             "{0} {1} {2} {3} {4}",
             fit(&stamp(&entry.timestamp), time_width),
-            severity(&fit(level_name(entry.level), level_width)),
-            fit(&repo, repo_width),
+            severity(&fit(&crate::render::icons::with_icon(if level_width > 7 { level_icon(entry.level) } else { "" }, level_name(entry.level)), level_width)),
+            if agent { c::violet(&fit(&format!("{} {repo}", icons.agent), repo_width)) } else { fit(&repo, repo_width) },
             fit(&safe(&entry.action), action_width),
             safe(&entry.message)
         );
@@ -197,6 +212,7 @@ pub fn render_logs(
         if entries.is_empty() { 0 } else { browser.cursor + 1 },
         entries.len()
     );
+    let title = crate::render::icons::with_icon(icons.logs, &title);
     let error = journal.error();
     let all = t!("TẤT CẢ");
     let first = if !error.is_empty() {
@@ -206,7 +222,11 @@ pub fn render_logs(
             "Repo: {0} · Mức: {1} · Phiên: {2}",
             filter.repo.as_deref().map(repo_label).unwrap_or_else(|| all.clone()),
             filter.level.map(|level| level_name(level).to_string()).unwrap_or_else(|| all.clone()),
-            if filter.session.is_some() { t!("HIỆN TẠI") } else { all.clone() }
+            match filter.session.as_deref() {
+                Some(kapygit_core::journal::AGENT_SESSION_PREFIX) => "AI".to_string(),
+                Some(_) => t!("HIỆN TẠI"),
+                None => all.clone(),
+            }
         )
     };
     let query = filter.query.clone().filter(|q| !q.is_empty()).unwrap_or_else(|| t!("(không lọc)"));

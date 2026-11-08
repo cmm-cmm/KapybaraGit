@@ -178,12 +178,14 @@ pub fn render_dialog(
     let dialog_width = 84.min(size.saturating_sub(6));
     let inner = dialog_width.saturating_sub(6);
     let max_height = 12.max(height.saturating_sub(4));
-    let kind = match model.kind {
-        DialogKind::Input => t!("NHẬP THÔNG TIN"),
-        DialogKind::Confirm => t!("XÁC NHẬN THAO TÁC"),
-        DialogKind::Menu => t!("CHỌN THAO TÁC"),
-        DialogKind::Message => t!("THÔNG BÁO"),
+    let icons = crate::render::icons::icons();
+    let (kind, icon) = match model.kind {
+        DialogKind::Input => (t!("NHẬP THÔNG TIN"), icons.changes),
+        DialogKind::Confirm => (t!("XÁC NHẬN THAO TÁC"), if model.danger { icons.operation } else { icons.commit }),
+        DialogKind::Menu => (t!("CHỌN THAO TÁC"), icons.logs),
+        DialogKind::Message => (t!("THÔNG BÁO"), icons.overview),
     };
+    let kind = crate::render::icons::with_icon(if icons.decorated { icon } else { "" }, &kind);
     let accent: c::Paint = if model.danger {
         c::red
     } else if model.kind == DialogKind::Confirm {

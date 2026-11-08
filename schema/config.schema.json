@@ -103,6 +103,16 @@
       ],
       "default": "dark"
     },
+    "icons": {
+      "description": "Symbol set: unicode (default), nerd (needs a Nerd Font), ascii, or classic (the 1.x look).",
+      "enum": [
+        "unicode",
+        "nerd",
+        "ascii",
+        "classic"
+      ],
+      "default": "unicode"
+    },
     "sidePanelPercent": {
       "type": "integer",
       "minimum": 20,

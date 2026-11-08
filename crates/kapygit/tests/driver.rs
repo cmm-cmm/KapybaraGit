@@ -1,0 +1,321 @@
+//! Runs the real `kapygit` binary in test-driver mode (one JSON frame per line on stdout, keys on
+//! stdin) against temporary repositories. CI runs this on Linux, macOS and Windows, so it covers
+//! process start-up, terminal-free rendering and the Workspace rules on every platform.
+
+use serde_json::Value;
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{Receiver, channel};
+use std::time::{Duration, Instant};
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_AUTHOR_NAME", "Driver")
+        .env("GIT_AUTHOR_EMAIL", "driver@example.test")
+        .env("GIT_COMMITTER_NAME", "Driver")
+        .env("GIT_COMMITTER_EMAIL", "driver@example.test")
+        .output()
+        .expect("git");
+    assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
+    String::from_utf8_lossy(&output.stdout).trim().to_string()
+}
+
+struct Temp(PathBuf);
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+struct App {
+    child: Child,
+    stdin: ChildStdin,
+    frames: Receiver<Value>,
+    last: Option<Value>,
+    errors: std::sync::Arc<std::sync::Mutex<String>>,
+}
+
+impl App {
+    fn start(config: &Path, cwd: &Path) -> App {
+        App::start_with(config, cwd, &[])
+    }
+
+    fn start_with(config: &Path, cwd: &Path, env: &[(&str, &str)]) -> App {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_kapygit"))
+            .args(["--no-color", "--config", config.to_str().unwrap()])
+            .current_dir(cwd)
+            .env("KAPYGIT_TEST_DRIVER", "1")
+            .env("KAPYGIT_TEST_COLS", "110")
+            .env("KAPYGIT_TEST_ROWS", "36")
+            .env("KAPYGIT_LANG", "vi")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .envs(env.iter().copied())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("start kapygit");
+        let stdout = child.stdout.take().unwrap();
+        let stdin = child.stdin.take().unwrap();
+        // Keep stderr for the failure message (and so a full pipe never blocks the app).
+        let errors = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+        let sink = errors.clone();
+        let mut stderr = child.stderr.take().unwrap();
+        std::thread::spawn(move || {
+            let mut text = String::new();
+            let _ = std::io::Read::read_to_string(&mut stderr, &mut text);
+            sink.lock().unwrap().push_str(&text);
+        });
+        let (sender, frames) = channel();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                if let Ok(frame) = serde_json::from_str::<Value>(&line) {
+                    if sender.send(frame).is_err() {
+                        return;
+                    }
+                }
+            }
+        });
+        App { child, stdin, frames, last: None, errors }
+    }
+
+    /// The first frame (after any already received) for which `done` holds.
+    fn wait(&mut self, what: &str, done: impl Fn(&Value) -> bool) -> Value {
+        if let Some(last) = &self.last
+            && done(last)
+        {
+            return last.clone();
+        }
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+            match self.frames.recv_timeout(left) {
+                Ok(frame) => {
+                    self.last = Some(frame.clone());
+                    if done(&frame) {
+                        return frame;
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        panic!("no frame with {what}; last frame:\n{}", self.last.as_ref().map(lines).unwrap_or_default().join("\n"));
+    }
+
+    fn send(&mut self, keys: &str) {
+        self.stdin.write_all(keys.as_bytes()).unwrap();
+        self.stdin.flush().unwrap();
+    }
+
+    fn quit(mut self) -> i32 {
+        self.send("q");
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            // Frames after q (shutdown progress) are kept for the failure message.
+            while let Ok(frame) = self.frames.try_recv() {
+                self.last = Some(frame);
+            }
+            if let Some(status) = self.child.try_wait().unwrap() {
+                return status.code().unwrap_or(-1);
+            }
+            if Instant::now() > deadline {
+                let _ = self.child.kill();
+                let _ = self.child.wait();
+                std::thread::sleep(Duration::from_millis(200));
+                let last = self.last.as_ref().map(|f| format!("busy={} view={}\n{}", f["busy"], f["view"], lines(f).join("\n"))).unwrap_or_default();
+                panic!("kapygit did not exit after q\n--- last frame ---\n{last}\n--- stderr ---\n{}", self.errors.lock().unwrap());
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+fn lines(frame: &Value) -> Vec<String> {
+    frame["lines"].as_array().map(|lines| lines.iter().filter_map(|l| l.as_str().map(str::to_string)).collect()).unwrap_or_default()
+}
+fn shows(frame: &Value, text: &str) -> bool {
+    lines(frame).iter().any(|line| line.contains(text))
+}
+fn row(frame: &Value, text: &str) -> String {
+    lines(frame).into_iter().find(|line| line.contains(text)).unwrap_or_else(|| panic!("no row with {text}"))
+}
+
+#[test]
+fn workspace_skips_branches_the_target_already_contains_and_quits_cleanly() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let root = dir.0.join("repo");
+    std::fs::create_dir_all(&root).unwrap();
+    git(&root, &["init", "-q", "--initial-branch=dev"]);
+    std::fs::write(root.join("a.txt"), "base\n").unwrap();
+    git(&root, &["add", "a.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+    // Same commit as dev: nothing to merge. And two branches with work of their own.
+    git(&root, &["branch", "old-copy"]);
+    for name in ["feature/b10", "feature/b2"] {
+        git(&root, &["switch", "-q", "-c", name, "dev"]);
+        std::fs::write(root.join(format!("{}.txt", name.replace('/', "-"))), name).unwrap();
+        git(&root, &["add", "."]);
+        git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", name]);
+    }
+    git(&root, &["switch", "-q", "dev"]);
+    let config = dir.0.join("config.json");
+    let repo = root.to_string_lossy().replace('\\', "/");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
+
+    let mut app = App::start(&config, &dir.0);
+    let frame = app.wait("the branches of the repo", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "old-copy") && shows(f, "feature/b10"));
+    // Branches with commits come first, in natural order; the copy of dev is dimmed and not picked.
+    let names: Vec<String> = lines(&frame)
+        .into_iter()
+        .filter_map(|line| ["feature/b2", "feature/b10", "old-copy"].into_iter().find(|name| line.contains(&format!(" {name} "))).map(str::to_string))
+        .collect();
+    assert_eq!(names, vec!["feature/b2", "feature/b10", "old-copy"]);
+    assert!(row(&frame, "old-copy").contains("○") && row(&frame, "old-copy").contains("đã có trong đích"), "{}", row(&frame, "old-copy"));
+    assert!(row(&frame, "feature/b2").contains("●"), "{}", row(&frame, "feature/b2"));
+    assert!(shows(&frame, "2/3 nhánh được chọn · 2 có commit mới"));
+    // Page keys switch screens.
+    app.send("2");
+    app.wait("the Branch page", |f| f["view"] == "graph");
+    app.send("1");
+    app.wait("the Workspace", |f| f["view"] == "workspace");
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn the_unicode_icon_set_draws_boxes_tabs_and_states() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-icons-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let root = dir.0.join("repo");
+    std::fs::create_dir_all(&root).unwrap();
+    git(&root, &["init", "-q", "--initial-branch=dev"]);
+    std::fs::write(root.join("a.txt"), "base\n").unwrap();
+    git(&root, &["add", "a.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+    git(&root, &["branch", "same-as-dev"]);
+    git(&root, &["switch", "-q", "-c", "topic"]);
+    std::fs::write(root.join("b.txt"), "b\n").unwrap();
+    git(&root, &["add", "b.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "topic"]);
+    git(&root, &["switch", "-q", "dev"]);
+    std::fs::write(root.join("a.txt"), "changed\n").unwrap();
+    let config = dir.0.join("config.json");
+    let repo = root.to_string_lossy().replace('\\', "/");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
+
+    let mut app = App::start_with(&config, &dir.0, &[("KAPYGIT_ICONS", "unicode")]);
+    let frame = app.wait("the Workspace with icons", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "topic"));
+    let all = lines(&frame).join("\n");
+    for expected in ["1 ⌂ Workspace", "╭", "╰", "⌂ REPOSITORIES", "⎇ BRANCHES", "[✓]", "✎ repo"] {
+        assert!(all.contains(expected), "missing {expected:?} in:\n{all}");
+    }
+    // Branches the target contains sit under a divider that counts them.
+    let rows = lines(&frame);
+    let divider = rows.iter().position(|l| l.contains("── ✓ 1 nhánh đã có trong dev ──")).expect("divider");
+    assert!(rows[divider - 1].contains("topic") && rows[divider + 1].contains("same-as-dev"), "{all}");
+    // Settings lists the set and can switch to ASCII on the spot.
+    app.send("5");
+    app.wait("Settings", |f| f["view"] == "settings" && shows(f, "Bộ icon"));
+    app.send(&"j".repeat(11));
+    app.wait("the icon row", |f| f["selection"]["settings"] == 11);
+    app.send("\x1b[D");
+    app.wait("the classic set", |f| shows(f, "Bộ icon") && shows(f, "classic") && shows(f, "┌"));
+    assert_eq!(app.quit(), 0);
+    let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
+    assert_eq!(saved["icons"], "classic");
+}
+
+#[test]
+fn the_common_80_by_24_terminal_gets_the_full_interface() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-small-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let root = dir.0.join("repo");
+    std::fs::create_dir_all(&root).unwrap();
+    git(&root, &["init", "-q", "--initial-branch=dev"]);
+    std::fs::write(root.join("a.txt"), "base\n").unwrap();
+    git(&root, &["add", "a.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+    git(&root, &["switch", "-q", "-c", "topic"]);
+    std::fs::write(root.join("b.txt"), "b\n").unwrap();
+    git(&root, &["add", "b.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "topic"]);
+    git(&root, &["switch", "-q", "dev"]);
+    let config = dir.0.join("config.json");
+    let repo = root.to_string_lossy().replace('\\', "/");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
+
+    let mut app = App::start_with(&config, &dir.0, &[("KAPYGIT_ICONS", "unicode"), ("KAPYGIT_TEST_COLS", "80"), ("KAPYGIT_TEST_ROWS", "24")]);
+    let frame = app.wait("the Workspace at 80 × 24", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "topic"));
+    let all = lines(&frame);
+    assert_eq!(all.len(), 23, "every row but the last is drawn");
+    // The counts share the tab row instead of taking a third header row.
+    assert!(all[1].contains("1 ⌂ Workspace") && all[1].contains("1 repo · 0 online"), "{}", all[1]);
+    assert!(all[2].starts_with('╭'), "{}", all[2]);
+    app.send("m");
+    app.wait("the merge confirmation", |f| f["confirm"] == true && shows(f, "MERGE 1 REPO"));
+    app.send("\x1b");
+    app.wait("the Workspace again", |f| f["confirm"] == false);
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn what_an_ai_agent_does_shows_up_in_the_running_tui() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-agent-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let root = dir.0.join("repo");
+    std::fs::create_dir_all(&root).unwrap();
+    git(&root, &["init", "-q", "--initial-branch=dev"]);
+    std::fs::write(root.join("a.txt"), "base\n").unwrap();
+    git(&root, &["add", "a.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+    let config = dir.0.join("config.json");
+    let repo = root.to_string_lossy().replace('\\', "/");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
+
+    let mut app = App::start_with(&config, &dir.0, &[("KAPYGIT_ICONS", "unicode")]);
+    app.wait("the Workspace", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "dev"));
+    let output = Command::new(env!("CARGO_BIN_EXE_kapygit"))
+        .args(["ai", "branch-create", "--repo", "repo", "--name", "from-agent", "--yes", "--lang", "vi", "--config", config.to_str().unwrap()])
+        .current_dir(&dir.0)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
+    let frame = app.wait("the agent's entry in Activity", |f| shows(f, "Đã tạo branch from-agent"));
+    assert!(row(&frame, "Đã tạo branch from-agent").contains("✦ repo"), "{}", row(&frame, "Đã tạo branch from-agent"));
+    // The header says an agent is at work.
+    assert!(lines(&frame)[0].contains("✦ AI · vừa xong"), "{}", lines(&frame)[0]);
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn a_task_that_panics_is_reported_and_the_tui_keeps_working() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-panic-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let root = dir.0.join("repo");
+    std::fs::create_dir_all(&root).unwrap();
+    git(&root, &["init", "-q", "--initial-branch=dev"]);
+    std::fs::write(root.join("a.txt"), "base\n").unwrap();
+    git(&root, &["add", "a.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+    let config = dir.0.join("config.json");
+    let repo = root.to_string_lossy().replace('\\', "/");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
+
+    let mut app = App::start_with(&config, &dir.0, &[("KAPYGIT_TEST_PANIC", "1")]);
+    app.wait("the Workspace", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "dev"));
+    app.send("!");
+    let frame = app.wait("the error dialog", |f| shows(f, "Lỗi nội bộ") && f["busy"] == false);
+    assert!(shows(&frame, "test panic"), "{}", lines(&frame).join("\n"));
+    // Still responsive: close the dialog, switch pages, quit normally.
+    app.send("\x1b");
+    app.wait("the Workspace again", |f| f["dialog"].is_null() && f["view"] == "workspace");
+    app.send("3");
+    app.wait("the Logs page", |f| f["view"] == "logs" && shows(f, "crash"));
+    assert_eq!(app.quit(), 0);
+    let log = std::fs::read_to_string(dir.0.join("config.logs").join("crash.log")).unwrap();
+    assert!(log.contains("test panic") && log.contains("thread main"), "{log}");
+}

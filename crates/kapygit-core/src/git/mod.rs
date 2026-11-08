@@ -2,22 +2,39 @@
 //!
 //! - [`runner`]: process spawning, limits, metrics
 //! - [`paths`]: repository roots and path comparison
+//! - [`fingerprint`]: change detection that lets the periodic status read skip unchanged parts
 //! - [`status`]: working state, branches, safeguards (clean tree, protected branches)
 //! - [`sync`]: fetch and fast-forward
 //! - [`merge`]: merge previews and execution
 //! - [`connection`]: remote reachability
+//! - [`refs`]: create, rename, delete branches and tags; push a tag
+//! - [`transfer`]: pull (fast-forward) or push one branch
+//! - [`graph`]: branch list, graph, commit, file diff
+//! - [`inspect`]: tags, working tree, stash, reflog, worktrees, submodules, ref comparison
+//! - [`identity`]: `user.name` / `user.email`
+//! - [`runtime`]: is a supported Git installed
+//! - [`operations`]: stage, commit, stash, history edits, bisect, worktrees, submodules
 
 pub mod connection;
 pub mod custom;
+pub mod fingerprint;
+pub mod graph;
+pub mod identity;
+pub mod inspect;
 pub mod merge;
+pub mod operations;
 pub mod paths;
+pub mod refs;
 pub mod runner;
+pub mod runtime;
 pub mod status;
 pub mod sync;
+pub mod transfer;
 
 pub use connection::{Connection, RemoteCheck, check_connection};
 pub use merge::{MergePlan, MergeSource, abort_merge, execute_plans, plan_merge, validate_plan};
 pub use paths::{canonical_path, repository, same_path};
-pub use runner::{GitOptions, Overflow, git, git_read};
-pub use status::{Branch, RepoStatus, assert_clean, assert_merge_target, is_protected_branch, protected_branch_names, status};
+pub use refs::is_sha;
+pub use runner::{GitOptions, Overflow, git, git_limited, git_read};
+pub use status::{Branch, RepoStatus, assert_clean, assert_merge_target, is_protected_branch, protected_branch_names, status, status_for_display};
 pub use sync::{fetch_remotes, synchronize};

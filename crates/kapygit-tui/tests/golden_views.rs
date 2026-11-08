@@ -64,10 +64,15 @@ fn job(value: &Value) -> Job {
 #[test]
 fn views_match_the_typescript_output_in_both_languages() {
     screen::init_color(&["--no-color".to_string()]);
+    // The recorded output is the 1.x look.
+    kapygit_tui::render::icons::set_icon_set(kapygit_tui::render::icons::IconSet::Classic);
     set_app_version("1.0.9");
     let cases: Vec<Value> = serde_json::from_str(include_str!("golden/views.json")).expect("golden json");
     let mut failures = Vec::new();
-    for case in &cases {
+    // `KAPYGIT_BLESS=<file>` writes the Rust output of differing cases there as `[index, out]`
+    // pairs, for recording an intended change (see docs/improvements.md).
+    let mut blessed: Vec<Value> = Vec::new();
+    for (index, case) in cases.iter().enumerate() {
         let (name, args, expected) = (case["fn"].as_str().unwrap(), case["args"].as_array().unwrap(), &case["out"]);
         set_language(Language::parse(args[0].as_str().unwrap()).unwrap());
         let actual: Value = match name {
@@ -114,6 +119,7 @@ fn views_match_the_typescript_output_in_both_languages() {
                     active: n(&state["active"]),
                     queued: n(&state["queued"]),
                     crumbs: state["crumbs"].as_array().unwrap().iter().map(s).collect(),
+                    agent_minutes: None,
                 };
                 header(n(&args[1]), args[2].as_bool().unwrap(), &header_state, None).into()
             }
@@ -129,9 +135,14 @@ fn views_match_the_typescript_output_in_both_languages() {
             other => panic!("unknown golden function {other}"),
         };
         if &actual != expected {
+            blessed.push(serde_json::json!([index, actual.clone()]));
             failures.push(format!("{name}({}):\n  rust: {actual}\n  ts:   {expected}", serde_json::to_string(args).unwrap()));
         }
     }
     set_language(Language::Vi);
+    if let Ok(file) = std::env::var("KAPYGIT_BLESS") {
+        std::fs::write(file, serde_json::to_string(&blessed).unwrap()).unwrap();
+        return;
+    }
     assert!(failures.is_empty(), "{} of {} cases differ:\n{}", failures.len(), cases.len(), failures.join("\n"));
 }

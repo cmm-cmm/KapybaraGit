@@ -15,39 +15,39 @@ Các module giao diện (`screen`, `views`, `*-view`) được port sát từng 
 | `git.ts` (runner, paths, status, sync, merge, connection) | `core::git::{runner,paths,status,sync,merge,connection}` | ✅ đã port |
 | `i18n.ts`, `i18n-en.ts` | `core::i18n`, `i18n/en.json` | ✅ |
 | — | `core::time` | ✅ |
-| `store.ts` | `core::config` | ✅ đã port (cache, profiles ⏳) |
-| `cache.ts`, `profiles.ts` | `core::config::{cache,profiles}` | ⏳ |
+| `store.ts` | `core::config` | ✅ |
+| `cache.ts`, `profiles.ts` | `core::config::{cache,profiles}` | ✅ |
 | `journal.ts` | `core::journal`, `core::text` (redact/plain/safe) | ✅ |
 | `pool.ts`, `worker.ts`, `work.ts` | `core::jobs::{pool, mod}` | ✅ pool + status/clean/check/fetch/sync/prepare/merge/abort (các job còn lại theo từng module Git) |
-| `git-graph.ts`, `git-branches.ts`, `git-branch-transfer.ts`, `git-tags.ts` | `core::git::{graph,branches,transfer,tags}` | ⏳ |
+| `git-graph.ts`, `git-branches.ts`, `git-branch-transfer.ts`, `git-tags.ts` | `core::git::{graph,refs,transfer}` | ✅ (9 test tích hợp trong `tests/git_editing.rs`) |
 | `custom-commands.ts` | `core::git::custom` | ✅ |
-| `git-operations.ts`, `git-inspect.ts`, `git-identity.ts`, `git-runtime.ts` | `core::git::{operations,inspect,identity,runtime}` | ⏳ |
-| `external-tools.ts` | `core::tools` | ⏳ |
+| `git-operations.ts`, `git-inspect.ts`, `git-identity.ts`, `git-runtime.ts` | `core::git::{operations,inspect,identity,runtime}` | ✅ |
+| `external-tools.ts` | `core::tools` | ✅ |
 | `search.ts` | `core::search` | ✅ |
-| `repo-state.ts`, `merge-preview.ts` | `core::workspace` | ⏳ |
+| `repo-state.ts`, `merge-preview.ts` | `core::workspace` | ✅ |
 | `screen.ts` | `tui::render::screen` (golden: 163 trường hợp khớp bản TS) | ✅ |
 | `terminal-render.ts` (TerminalFrame) | `tui::render::terminal` (golden: từng byte) | ✅ |
 | `mouse.ts` (MouseMap) | `tui::mouse` (vùng click trả về `Hit`) | ✅ |
 | `terminal-keys.ts`, `mouse.ts` (TerminalInput), readline | `tui::input` (golden: 54 chuỗi byte, so với TerminalInput + readline thật) | ✅ |
 | `actions.ts`, `ui-text.ts` | `core::actions` (bảng sinh bằng `scripts/rust-oracle/rust-tables.ts` của repo TS) | ✅ |
-| `navigation.ts`, `help-text.ts` | `tui::{navigation,help}` | ⏳ |
+| `navigation.ts`, `help-text.ts` | `tui::{navigation,help}` | ✅ |
 | `views.ts` | `tui::views::common` (golden: 142 trường hợp, vi + en) | ✅ |
 | `dialog-view.ts` | `tui::views::dialog` (golden: 48 trường hợp) | ✅ |
 | `log-view.ts` | `tui::views::logs` (golden: 36 trường hợp) | ✅ |
-| `graph-view.ts`, `commit-view.ts`, `inspect-view.ts`, `inspect-controller.ts`, `settings-view.ts` | `tui::views::*` | ⏳ |
-| `cli.ts`, `cli-args.ts`, `startup.ts`, `version.ts`, `bin/kapygit.js` | `kapygit` (bin) | ⏳ |
+| `graph-view.ts`, `commit-view.ts`, `inspect-view.ts`, `inspect-controller.ts`, `settings-view.ts` | `tui::views::{graph,commit,inspect,settings}` (golden: 198 trường hợp trong `pages.json`) | ✅ |
+| `cli.ts`, `cli-args.ts`, `startup.ts`, `version.ts`, `bin/kapygit.js` | `kapygit` (bin): `app::{flows,keys,frame}`, `runtime`, `terminal`, `args` | ✅ |
 | `test/*.test.ts` (unit, tích hợp Git) | `#[test]` trong từng crate | ⏳ theo từng module |
-| `test/tui.test.ts` (E2E) | giữ ở repo TS, chạy với binary Rust qua `KAPYGIT_TEST_ENTRY` | ⏳ (driver đã hỗ trợ binary) |
+| `test/tui.test.ts` (E2E) | giữ ở repo TS, chạy với binary Rust qua `KAPYGIT_TEST_ENTRY` | ✅ 60/60 với binary Rust |
 | `scripts/package-smoke.ts`, `acceptance.ts`, `screenshots.ts` | dùng binary Rust | ⏳ |
-| `.github/workflows/*` | CI Rust trên 3 hệ điều hành + Git 2.38.2 | ✅; release đính kèm binary ⏳ |
+| `.github/workflows/*` | CI Rust trên 3 hệ điều hành + Git 2.38.2; `release.yml` build binary khi có tag `v*` | ✅; chưa phát hành bản nào |
 | tách repo TS / Rust | `cmm-cmm/Kapybara-Git-Type-Stript` / repo này | ✅ |
 
 ## Tiêu chí hoàn tất
 
 - [ ] `cargo test`, `cargo clippy --all-targets` (không cảnh báo) và `cargo fmt --check` đạt trên Linux, Windows, macOS.
-- [ ] Toàn bộ `test/tui.test.ts` đạt với binary Rust.
+- [x] Toàn bộ `test/tui.test.ts` đạt với binary Rust (60/60, Linux).
 - [ ] `npm run acceptance` và ảnh `docs/` tạo lại từ binary Rust giống bản TS.
-- [ ] Release đính kèm binary Linux/macOS/Windows; README cập nhật cách cài đặt.
+- [x] Workflow phát hành đính kèm binary Linux/macOS/Windows (bản nháp khi có tag `v*`); README có cách cài đặt.
 - [x] Mã TS tách sang repo riêng; repo này chỉ còn Rust.
 
 ## Cách kiểm tra từng module giao diện
@@ -75,7 +75,7 @@ Rồi `cargo test` ở repo này so từng ký tự với bản Rust. Mỗi modu
 
 Số đo hiện tại (bản TS, 501 branch): đọc trạng thái 1 repo 10,9 ms = 4 tiến trình `git` (~2,6 ms mỗi tiến trình tạo); 40 repo × 4 = 160 tiến trình mỗi lần làm mới; làm mới tự động mỗi 15 s cho mọi repo dù không có gì đổi. Bản Rust đổi cách xử lý theo thứ tự rủi ro tăng dần:
 
-1. **Bớt tiến trình khi đọc (làm cùng lúc port).** Đọc `remote.*`, thư mục Git chung và dấu hiệu operation (`MERGE_HEAD`, `rebase-merge`…) trực tiếp từ file trong `.git` thay vì `git remote` và `git rev-parse`; status còn 2 tiến trình (`status --porcelain=v2` và `for-each-ref`).
+1. **Bớt tiến trình khi đọc** (✅ theo cách khác: cache có chữ ký file, xem [improvements.md](improvements.md); làm mới định kỳ còn 1 tiến trình mỗi repo khi không có gì đổi). Đọc `remote.*`, thư mục Git chung và dấu hiệu operation (`MERGE_HEAD`, `rebase-merge`…) trực tiếp từ file trong `.git` thay vì `git remote` và `git rev-parse`; status còn 2 tiến trình (`status --porcelain=v2` và `for-each-ref`).
 2. **Theo dõi file thay cho làm mới định kỳ.** Crate `notify` (inotify / FSEvents / ReadDirectoryChangesW) theo dõi `HEAD`, `index`, `refs/`, `packed-refs`, `FETCH_HEAD` của từng repo; chỉ đọc lại repo vừa đổi, gộp sự kiện trong ~100 ms. Khi không có thay đổi, CPU gần như 0; vẫn giữ lần làm mới định kỳ thưa (dự phòng khi hệ thống không hỗ trợ theo dõi, ví dụ ổ mạng).
 3. **Đọc Git ngay trong tiến trình cho các lệnh chỉ đọc nóng** (status, danh sách ref, ahead/behind, log cho graph) bằng `gix` (gitoxide), sau cờ bật/tắt. Mọi thao tác ghi (sync `update-ref`, merge, push, fetch, stash, rebase…) vẫn chạy bằng `git` để giữ đúng hook, credential helper, `includeIf` và các lớp bảo vệ. Test so sánh kết quả `gix` với `git` trên các fixture (rename, conflict, worktree, submodule, sparse, ignore) trước khi bật mặc định; khác biệt → tự quay về `git`.
 4. **Luồng đọc theo số nhân CPU, luồng ghi riêng.** Đọc chạy song song tối đa bằng số nhân; ghi vẫn tuần tự theo repo/thư mục Git chung như hiện tại.
@@ -85,4 +85,21 @@ Số đo hiện tại (bản TS, 501 branch): đọc trạng thái 1 repo 10,9 m
 
 ## Khác biệt có chủ đích
 
-(chưa có)
+Từ khi bản TypeScript được giao cho nhóm khác (11/2026), bản Rust là nơi phát triển chính. Các khác biệt dưới đây có chủ đích; dữ liệu golden của các trường hợp liên quan được ghi lại từ output Rust (`KAPYGIT_BLESS=<file> cargo test -p kapygit-tui --test golden_views`). Các test E2E của bản TS còn giả định hành vi cũ, nên 4 test sau trượt là đúng; hành vi mới có test riêng bên Rust.
+
+| Khác biệt | Lý do | Test bên Rust | Test E2E TS trượt |
+| --- | --- | --- | --- |
+| Không tự chọn nhánh mà nhánh đích đã chứa (cả lần đầu, nhánh mới và trong Merge all); nhánh đó hiện mờ `✓ đã có trong đích`, xếp cuối | Tránh lập kế hoạch hàng trăm merge rỗng | `workspace::update_branch_picks`, `tests/status_cache.rs`, `crates/kapygit/tests/driver.rs` | `a new branch tracking a remote is selected only with auto-select new…` (2 subtest), `Merge all checks every repo before syncing any…` |
+| Thứ tự nhánh tự nhiên (`b2` trước `b10`), nhánh có commit mới lên đầu | Dễ đọc | `text::natural_cmp`, `driver.rs` | — |
+| Danh sách repo một dòng khi dài hơn khung | Thấy 13 thay vì 6 repo ở 30 dòng | golden `repositoryRows` | — |
+| Activity gộp các dòng "remote online" liên tiếp | Không bị 40 dòng kết nối lấp | — | — |
+| Footer tối đa 2 dòng, `?` → "tất cả phím" | Gọn, ổn định | — | — |
+| Ngày tương đối trong Git graph (7 ngày gần nhất) | Dễ đọc | golden graph (đồng hồ cố định) | — |
+| Dòng trạng thái ghi "đọc lúc …" hoặc "cache" | Biết dữ liệu mới tới đâu | — | — |
+| Số worker mặc định theo CPU (2–4) | Nhanh hơn trên máy nhiều nhân | `Config::workers` | — |
+| Bộ icon `unicode` mặc định: icon trên tab, tiêu đề panel, hàng repo/nhánh, log, job, toggle và dialog; góc panel bo tròn; tab không đang chọn thu gọn còn icon khi hẹp. Bộ `classic` giữ đúng giao diện cũ và là mặc định của test driver | Giao diện trực quan hơn | `render::icons` (độ rộng 1 ô cho mọi bộ), `driver.rs` (bộ unicode và đổi bộ trong Settings); golden chạy với `classic` | — |
+| Settings có thêm dòng **Bộ icon**; gợi ý số worker ghi "mặc định theo CPU (2–4)" | Đi kèm bộ icon và số worker theo CPU | golden `settings` | — |
+| Theo dõi thư mục `.git` (notify) | Cập nhật ngay, không tốn tài nguyên khi rảnh | `watch.rs` | — (tắt trong test driver) |
+| Bộ icon có trang trí: nhánh đã có trong đích đứng dưới dòng phân cách `── ✓ N nhánh đã có trong dev ──`; số file thay đổi trên dòng repo ẩn khi bằng 0; màn hình trống có gợi ý dùng với AI | Đọc nhanh hơn khi repo có nhiều nhánh đã merge | `driver.rs` (`the_unicode_icon_set_draws_boxes_tabs_and_states`); bộ `classic` không đổi | — |
+| Panic trong một tác vụ, frame hoặc phím chỉ dừng việc đó: TUI báo lỗi và vẫn chạy; panic không bắt được thì trả terminal về bình thường; mọi panic ghi vào `crash.log` cạnh log | Ổn định | `crash::tests`, `driver.rs` (`a_task_that_panics_is_reported_and_the_tui_keeps_working`), `tests/agent.rs` (`a_command_that_panics_fails_alone`) | — |
+| Lệnh `kapygit ai …` (JSON) và `kapygit mcp` (máy chủ MCP) cho mọi chức năng; log của tiến trình khác hiện trong TUI đang chạy, việc AI làm có icon `✦` trong Activity/Logs và dấu `✦ AI` trên header | Cho AI agent dùng chương trình mà người dùng vẫn thấy rõ nó làm gì | `tests/agent.rs`, `driver.rs` (`what_an_ai_agent_does_shows_up_in_the_running_tui`), `journal::tests` | — |

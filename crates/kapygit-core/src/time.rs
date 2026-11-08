@@ -10,8 +10,19 @@ pub fn iso(millis: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{milli:03}Z")
 }
 
+static FIXED_NOW: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
+/// Pins [`now_millis`] for tests whose output depends on the time (relative dates); `None` lets
+/// the clock run again.
+pub fn set_fixed_now(millis: Option<i64>) {
+    FIXED_NOW.store(millis.unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
+}
+
 pub fn now_millis() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+    match FIXED_NOW.load(std::sync::atomic::Ordering::Relaxed) {
+        0 => SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0),
+        fixed => fixed,
+    }
 }
 pub fn now_iso() -> String {
     iso(now_millis())
@@ -42,6 +53,27 @@ pub fn parse_iso(text: &str) -> Option<i64> {
     Some(days_from_civil(year, month, day) * 86_400_000 + hour * 3_600_000 + minute * 60_000 + second * 1000 + millis)
 }
 
+/// Milliseconds since the epoch of a strict ISO date as Git prints it (`%aI`): `Z` or a
+/// `±HH:MM` offset.
+pub fn parse_git_date(text: &str) -> Option<i64> {
+    if text.ends_with('Z') {
+        return parse_iso(text);
+    }
+    let split = text.len().checked_sub(6)?;
+    let (base, offset) = text.split_at(split);
+    let sign = match offset.as_bytes().first()? {
+        b'+' => 1,
+        b'-' => -1,
+        _ => return None,
+    };
+    if offset.as_bytes().get(3) != Some(&b':') {
+        return None;
+    }
+    let hours: i64 = offset.get(1..3)?.parse().ok()?;
+    let minutes: i64 = offset.get(4..6)?.parse().ok()?;
+    Some(parse_iso(&format!("{base}Z"))? - sign * (hours * 3_600_000 + minutes * 60_000))
+}
+
 // Howard Hinnant's civil-from-days and days-from-civil algorithms.
 fn civil(days: i64) -> (i64, i64, i64) {
     let z = days + 719_468;
@@ -67,6 +99,14 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn git_dates_with_offsets() {
+        assert_eq!(parse_git_date("2026-11-08T07:00:00+07:00"), parse_iso("2026-11-08T00:00:00Z"));
+        assert_eq!(parse_git_date("2026-11-07T19:30:00-04:30"), parse_iso("2026-11-08T00:00:00Z"));
+        assert_eq!(parse_git_date("2026-11-08T00:00:00Z"), parse_iso("2026-11-08T00:00:00Z"));
+        assert_eq!(parse_git_date("2026-11-08"), None);
+    }
     #[test]
     fn round_trips_dates() {
         assert_eq!(iso(0), "1970-01-01T00:00:00.000Z");

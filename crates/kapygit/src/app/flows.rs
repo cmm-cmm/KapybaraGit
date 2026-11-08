@@ -1,0 +1,2635 @@
+//! Asynchronous flows of the application, in the order of `src/cli.ts`.
+
+use super::*;
+use crate::runtime::{self, sleep};
+use kapygit_core::actions::{Context, context_actions, disabled_reason};
+use kapygit_core::config::cache::save_status_cache;
+use kapygit_core::config::profiles::{export_workspace, import_workspace, list_presets, save_preset};
+use kapygit_core::config::{
+    RECENT_LIMIT, RepoInfo, WorkspaceContext, parse_config, scan_repos, update_config_file, update_repo_info, update_repo_infos, update_workspace_context,
+};
+use kapygit_core::git::graph::{CommitData, FileDiff, GraphData, GraphTag};
+use kapygit_core::git::identity::{GitIdentity, IdentityKey, IdentityScope};
+use kapygit_core::git::inspect::{InspectData, InspectKind};
+use kapygit_core::git::merge::MergePlan;
+use kapygit_core::git::operations::{GitOperation, OperationPlan};
+use kapygit_core::git::paths::repository;
+use kapygit_core::git::refs::{BranchSelection, TagRemote, TagSelection};
+use kapygit_core::git::status::{assert_merge_target, protected_branch_names};
+use kapygit_core::git::transfer::{BranchTransfer, BranchTransferPlan, TransferKind};
+use kapygit_core::i18n::{Language, language, set_language};
+use kapygit_core::jobs::{self, Task, editing};
+use kapygit_core::journal::Level;
+use kapygit_core::time::{now_iso, parse_iso};
+use kapygit_core::workspace::{display_name, filter_cycle, merge_preview};
+use kapygit_tui::render::icons::{IconSet, icon_set, set_icon_set};
+use kapygit_tui::render::screen::{RenderingOptions, set_rendering, short_path};
+use kapygit_tui::views::inspect::inspect_title;
+use kapygit_tui::views::settings::{AppSettings, SettingsBrowser, Toggle};
+use serde_json::Value;
+use std::path::Path;
+use std::time::Duration;
+
+pub type R<T = ()> = Result<T, String>;
+
+fn e(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+
+/// `new Date(value).toLocaleString(locale, {hour12: false})`, or "Chưa có".
+pub fn stamp(value: Option<&str>) -> String {
+    use chrono::{Datelike, Local, TimeZone, Timelike};
+    let Some(time) = value.and_then(parse_iso).and_then(|millis| Local.timestamp_millis_opt(millis).single()) else { return t!("Chưa có") };
+    let clock = format!("{:02}:{:02}:{:02}", time.hour(), time.minute(), time.second());
+    match language() {
+        Language::Vi => format!("{clock} {}/{}/{}", time.day(), time.month(), time.year()),
+        Language::En => format!("{}/{}/{}, {clock}", time.month(), time.day(), time.year()),
+    }
+}
+
+/// The symbol set when the configuration names none: `KAPYGIT_ICONS`, else `unicode` (the test
+/// driver uses `classic` so frames stay comparable with the 1.x expectations).
+pub static DEFAULT_ICONS: std::sync::OnceLock<IconSet> = std::sync::OnceLock::new();
+
+pub fn set_rendering_from(config: &Config) {
+    let icons = config
+        .icons
+        .as_deref()
+        .and_then(IconSet::parse)
+        .or_else(|| std::env::var("KAPYGIT_ICONS").ok().as_deref().and_then(IconSet::parse))
+        .unwrap_or_else(|| *DEFAULT_ICONS.get().unwrap_or(&IconSet::Unicode));
+    set_icon_set(icons);
+    set_rendering(RenderingOptions {
+        theme: config.theme.clone().unwrap_or_else(|| "dark".into()),
+        side_panel_percent: config.side_panel_percent,
+        wrap_diff: config.wrap_diff == Some(true),
+    });
+}
+
+pub fn expanded(input: &str) -> String {
+    let home = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap_or_default();
+    if input == "~" {
+        home
+    } else if let Some(rest) = input.strip_prefix("~/") {
+        Path::new(&home).join(rest).to_string_lossy().into_owned()
+    } else {
+        input.to_string()
+    }
+}
+
+pub fn rename_repo(app: &Shared, root: &str) {
+    let name = repo_info(&app.config(), root).name;
+    let base = Path::new(root).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    app.set_prompt(Some(Prompt { root: Some(root.into()), ..prompt("repo-name", t!("Tên hiển thị (trống = {0}):", base), name) }));
+}
+
+pub fn check_repos(app: &Shared, roots: Vec<String>) {
+    for root in roots {
+        let running =
+            app.pool.jobs().iter().any(|j| j.kind == "check" && j.roots.contains(&root) && matches!(j.status, JobStatus::Queued | JobStatus::Running));
+        if running {
+            continue;
+        }
+        // Network checks yield to status reads so the workspace fills in first on slow remotes.
+        let app = app.clone();
+        runtime::spawn(async move {
+            let mut task = jobs::check(vec![root]);
+            task.priority = 0;
+            let _ = app.work(task).await;
+            app.render();
+        });
+    }
+}
+
+pub fn show_logs(app: &Shared, root: Option<String>) {
+    app.s.borrow_mut().log_browser.open(root);
+    app.set_modal(Some(screen(ModalKind::Logs)));
+}
+
+pub fn select_worker_job(app: &Shared, index: isize) {
+    let Some(view) = app.modal().filter(|m| m.borrow().kind == Some(ModalKind::Workers)) else { return };
+    let jobs: Vec<_> = app.pool.jobs().into_iter().rev().collect();
+    let cursor = index.clamp(0, jobs.len() as isize - 1).max(0) as usize;
+    let mut view = view.borrow_mut();
+    view.cursor = Some(cursor);
+    view.job_id = jobs.get(cursor).map(|job| job.id.clone());
+}
+
+fn job_status(status: JobStatus) -> &'static str {
+    match status {
+        JobStatus::Queued => "queued",
+        JobStatus::Running => "running",
+        JobStatus::Success => "success",
+        JobStatus::Failed => "failed",
+    }
+}
+
+pub fn worker_details(app: &Shared) {
+    let Some(view) = app.modal().filter(|m| m.borrow().kind == Some(ModalKind::Workers)) else { return };
+    let jobs: Vec<_> = app.pool.jobs().into_iter().rev().collect();
+    let Some(job) = jobs.get(view.borrow().cursor.unwrap_or(0)).cloned() else { return };
+    let iso = |millis: i64| kapygit_core::time::iso(millis);
+    let repos = if job.roots.is_empty() { t!("Toàn workspace") } else { job.roots.iter().map(|r| app.label(r)).collect::<Vec<_>>().join(", ") };
+    let mut lines = vec![t!("Trạng thái: {0}", job_status(job.status)), t!("Repo: {0}", repos)];
+    lines.extend(job.roots.iter().cloned());
+    lines.push(t!("Tạo lúc: {0}", stamp(Some(&iso(job.created_at)))));
+    lines.push(t!("Bắt đầu: {0}", job.started_at.map(|t| stamp(Some(&iso(t)))).unwrap_or_else(|| t!("Đang chờ"))));
+    lines.push(t!("Hoàn tất: {0}", job.ended_at.map(|t| stamp(Some(&iso(t)))).unwrap_or_else(|| t!("Chưa hoàn tất"))));
+    lines.push(t!("Worker: {0}", job.worker.map(|w| w.to_string()).unwrap_or_else(|| t!("Chưa phân công"))));
+    lines.push(t!(
+        "Lệnh Git: {0} · lỗi: {1} · thời gian Git: {2} ms",
+        job.commands.unwrap_or(0),
+        job.failed_commands.unwrap_or(0),
+        js_number(job.git_ms.unwrap_or(0.0))
+    ));
+    lines.push(String::new());
+    lines.push(if job.message.is_empty() { t!("(Chưa có thông báo)") } else { job.message.clone() });
+    app.message(&format!("JOB DETAIL · {}", job.kind), &lines.join("\n"));
+}
+
+/// A number as JavaScript prints it in a template string.
+pub fn js_number(value: f64) -> String {
+    if value.fract() == 0.0 && value.abs() < 1e15 { format!("{}", value as i64) } else { format!("{value}") }
+}
+
+/// Waits until every queued metadata change from the workers is saved (`await metadataQueue`).
+pub async fn wait_metadata(app: &Shared) {
+    while app.s.borrow().metadata_pending > 0 {
+        sleep(Duration::from_millis(2)).await;
+    }
+}
+
+pub fn set_repo_filter(app: &Shared, next: RepoFilter) {
+    app.s.borrow_mut().repo_filter = next.clone();
+    let app = app.clone();
+    runtime::spawn(async move {
+        let key = next.key();
+        let result = persist(&app, move |current| {
+            if current.repo_filter.clone().unwrap_or_else(|| "all".into()) == key {
+                Ok(current.clone())
+            } else {
+                Ok(Config { repo_filter: Some(key.clone()), ..current.clone() })
+            }
+        })
+        .await;
+        if let Err(error) = result {
+            app.log(&error_string(&error), LogContext::action("storage").level(Level::Error));
+        }
+    });
+}
+
+pub fn cycle_repo_filter(app: &Shared) {
+    let config = app.config();
+    let groups: Vec<Option<String>> =
+        config.repos.iter().map(|root| config.metadata.as_ref().and_then(|m| m.get(root)).and_then(|i| i.group.clone())).collect();
+    let cycle = filter_cycle(groups.iter().map(|g| g.as_deref()));
+    let current = app.s.borrow().repo_filter.clone();
+    let index = cycle.iter().position(|f| *f == current).map(|i| i as isize).unwrap_or(-1);
+    let next = cycle[((index + 1) as usize) % cycle.len()].clone();
+    set_repo_filter(app, next);
+    let shown = app.visible_repos();
+    {
+        let mut s = app.s.borrow_mut();
+        if !shown.is_empty() && !shown.contains(&s.repo_cursor) {
+            s.repo_cursor = shown[0];
+            s.branch_cursor = 0;
+        }
+    }
+    let label = app.s.borrow().repo_filter.label();
+    app.notify(&t!("Bộ lọc repo: {0} · {1}/{2} repo", label, shown.len(), config.repos.len()), NoticeLevel::Info);
+}
+
+pub fn follow_repo_search(app: &Shared) {
+    let Some(prompt) = app.prompt().filter(|p| p.borrow().kind == "repo-search") else { return };
+    let (value, origin) = {
+        let p = prompt.borrow();
+        (p.value.clone(), p.origin)
+    };
+    let found = if value.trim().is_empty() { Vec::new() } else { app.repo_matches(&value) };
+    let cursor = app.s.borrow().repo_cursor;
+    app.move_repo_cursor(found.first().copied().or(origin).unwrap_or(cursor));
+}
+
+pub fn step_repo_match(app: &Shared, delta: isize) {
+    let value = app.prompt().map(|p| p.borrow().value.clone()).unwrap_or_default();
+    let found = if value.trim().is_empty() { Vec::new() } else { app.repo_matches(&value) };
+    if found.is_empty() {
+        return;
+    }
+    let cursor = app.s.borrow().repo_cursor;
+    let position = found.iter().position(|&i| i == cursor);
+    let next = match position {
+        None => 0,
+        Some(p) => ((p as isize + delta + found.len() as isize) % found.len() as isize) as usize,
+    };
+    app.move_repo_cursor(found[next]);
+}
+
+pub fn jump_to_attention(app: &Shared, delta: isize) {
+    let repos = app.config().repos.clone();
+    let count = repos.len() as isize;
+    let cursor = app.s.borrow().repo_cursor as isize;
+    for step in 1..=count {
+        let index = ((cursor + delta * step) % count + count) % count;
+        if app.needs_attention(&repos[index as usize]) {
+            app.move_repo_cursor(index as usize);
+            app.s.borrow_mut().notice.clear();
+            return;
+        }
+    }
+    app.notify(&t!("Không có repo nào cần chú ý: tất cả sạch, đồng bộ và online."), NoticeLevel::Success);
+}
+
+pub fn details(app: &Shared, root: &str) {
+    let config = app.config();
+    let info = repo_info(&config, root);
+    let s = app.s.borrow().snapshots.get(root).cloned();
+    let error = app.s.borrow().errors.get(root).cloned();
+    let cached = app.s.borrow().cached_roots.contains(root);
+    let branch = s.as_ref().and_then(|s| s.branches.iter().find(|b| b.current).cloned());
+    let none = || t!("Chưa có");
+    let working = match &s {
+        Some(s) if !s.operation.is_empty() => s.operation.clone(),
+        Some(s) if s.dirty > 0 => t!("{0} thay đổi", s.dirty),
+        Some(_) => t!("sạch"),
+        None => error.clone().unwrap_or_else(|| "undefined".into()),
+    };
+    let mut lines = vec![
+        t!("Tên: {0}", info.name),
+        t!("Đường dẫn: {0}", root),
+        t!("Nhóm: {0}", info.group.clone().unwrap_or_else(none)),
+        t!("Ghi chú: {0}", if info.notes.is_empty() { none() } else { info.notes.clone() }),
+        String::new(),
+        t!("Nhánh hiện tại: {0}", s.as_ref().map(|s| s.branch.clone()).unwrap_or_else(|| t!("Không đọc được"))),
+        t!("Nhánh đích: {0}", app.target_for(Some(root))),
+        t!(
+            "Upstream: {0} · ahead {1} / behind {2}",
+            branch.as_ref().map(|b| b.upstream.clone()).filter(|u| !u.is_empty()).unwrap_or_else(none),
+            branch.as_ref().map(|b| b.ahead).unwrap_or(0),
+            branch.as_ref().map(|b| b.behind).unwrap_or(0)
+        ),
+        t!("Working tree: {0}", working),
+        t!(
+            "Dữ liệu Git: {0}{1}",
+            if cached { "cache · " } else { "" },
+            s.as_ref().and_then(|s| s.read_at.clone()).map(|r| stamp(Some(&r))).unwrap_or_else(|| t!("chờ đọc Git"))
+        ),
+        format!("Local branches: {}", s.as_ref().map(|s| s.branches.len()).unwrap_or(0)),
+        t!("Remote: {0}", s.as_ref().map(|s| s.remotes.join(", ")).filter(|r| !r.is_empty()).unwrap_or_else(none)),
+        String::new(),
+        t!("Thêm lúc: {0}", stamp(Some(&info.added_at))),
+        t!("Sync thành công: {0}", stamp(info.last_sync_at.as_deref())),
+        t!("Merge thành công: {0}", stamp(info.last_merge_at.as_deref())),
+        t!("Kiểm tra kết nối: {0}", stamp(info.connection.as_ref().map(|c| c.checked_at.as_str()))),
+    ];
+    if let Some(connection) = &info.connection {
+        for remote in &connection.remotes {
+            lines.push(format!("  {}: {} · {}ms", remote.name, if remote.online { "ONLINE" } else { "OFFLINE" }, remote.latency_ms));
+            if let Some(error) = &remote.error {
+                lines.push(error.clone());
+            }
+        }
+    }
+    lines.push(String::new());
+    lines.push(t!("e: chỉnh sửa từ dashboard · g: Branch · L: log repo"));
+    app.message(&format!("REPO · {}", app.label(root)), &lines.join("\n"));
+}
+
+// ---- Branch page -------------------------------------------------------------------------
+
+pub async fn load_graph(app: &Shared, root: String, reference: Option<String>, limit: usize, preserve_commit: bool, fresh: bool) {
+    let revision = app.view_revision();
+    let flow_app = app.clone();
+    run(
+        app,
+        t!("Worker đang đọc Git graph…"),
+        async move {
+            let app = flow_app;
+            let file_path = app.graph().filter(|g| g.borrow().data.root.to_string_lossy() == root && !fresh).and_then(|g| g.borrow().data.file_path.clone());
+            // The repo bar shows this repo's status: read it alongside the graph.
+            let graph = app.work_as::<GraphData>(editing::graph(&root, reference.clone(), limit, file_path), 1);
+            let (data, _) = futures::join!(graph, refresh(&app, false, Some(vec![root.clone()])));
+            let data = data?;
+            if revision != app.view_revision() {
+                return Ok(());
+            }
+            let existing = app.graph().filter(|g| g.borrow().data.root.to_string_lossy() == root && !fresh);
+            match existing {
+                Some(browser) => browser.borrow_mut().replace(data, preserve_commit),
+                None => app.s.borrow_mut().graph = Some(Rc::new(RefCell::new(GraphBrowser::new(data)))),
+            }
+            app.set_modal(Some(screen(ModalKind::Graph)));
+            Ok(())
+        },
+        None,
+        true,
+    )
+    .await;
+}
+
+pub async fn switch_graph_repo(app: &Shared, root: String) {
+    if app.busy() || !app.config().repos.contains(&root) {
+        return;
+    }
+    if app.graph().is_some_and(|g| g.borrow().data.root.to_string_lossy() == root) {
+        return;
+    }
+    if let Some(browser) = app.graph() {
+        let key = browser.borrow().data.root.to_string_lossy().into_owned();
+        app.s.borrow_mut().graph_repos.insert(key, browser);
+    }
+    let revision = app.bump_revision();
+    let cached = app.s.borrow().graph_repos.get(&root).cloned();
+    let flow_app = app.clone();
+    run(
+        app,
+        t!("Đang chuyển repository…"),
+        async move {
+            let app = flow_app;
+            let (reference, limit, file_path) = cached
+                .as_ref()
+                .map(|c| {
+                    let d = &c.borrow().data;
+                    (d.reference.clone(), d.limit, d.file_path.clone())
+                })
+                .unwrap_or((None, 200, None));
+            let graph = app.work_as::<GraphData>(editing::graph(&root, reference, limit, file_path), 1);
+            let (data, _) = futures::join!(graph, refresh(&app, false, Some(vec![root.clone()])));
+            let data = data?;
+            if revision != app.view_revision() || !app.config().repos.contains(&root) {
+                return Ok(());
+            }
+            let browser = match cached {
+                Some(cached) => {
+                    cached.borrow_mut().replace(data, true);
+                    cached
+                }
+                None => Rc::new(RefCell::new(GraphBrowser::new(data))),
+            };
+            {
+                let mut s = app.s.borrow_mut();
+                s.graph = Some(browser.clone());
+                s.graph_repos.insert(root.clone(), browser);
+                s.repo_cursor = s.config.repos.iter().position(|r| *r == root).unwrap_or(0);
+                s.branch_cursor = 0;
+                s.comparison = None;
+                s.marked_ref = None;
+                s.modal = Some(screen(ModalKind::Graph));
+            }
+            save_context_soon(&app);
+            Ok(())
+        },
+        Some(ReturnTo::Graph),
+        false,
+    )
+    .await;
+}
+
+pub fn repo_picker_items(app: &Shared, query: &str, parent: &ModalRef) -> Vec<MenuItem> {
+    let matcher = Matcher::new(query);
+    let config = app.config();
+    let current = app.graph().map(|g| g.borrow().data.root.to_string_lossy().into_owned());
+    config
+        .repos
+        .iter()
+        .filter(|root| {
+            let info = repo_info(&config, root);
+            matcher.matches(&format!("{} {root} {} {}", safe(&info.name), info.notes, info.group.clone().unwrap_or_default()))
+        })
+        .map(|root| {
+            let (root, parent) = (root.clone(), parent.clone());
+            let label = format!("{} {} · {root}", if current.as_deref() == Some(root.as_str()) { "●" } else { "○" }, app.label(&root));
+            MenuItem::new(
+                label,
+                act(move |app| {
+                    let (root, parent) = (root.clone(), parent.clone());
+                    async move {
+                        app.set_modal(Some(parent));
+                        switch_graph_repo(&app, root).await;
+                        Ok(())
+                    }
+                }),
+            )
+        })
+        .collect()
+}
+
+pub fn choose_graph_repo(app: &Shared) {
+    let Some(browser) = app.graph() else { return };
+    let Some(parent) = app.modal().filter(|m| m.borrow().kind == Some(ModalKind::Graph)) else { return };
+    let root = browser.borrow().data.root.to_string_lossy().into_owned();
+    let offset = app.config().repos.iter().position(|r| *r == root).unwrap_or(0) as isize;
+    let menu = repo_picker_items(app, "", &parent);
+    app.set_modal(Some(modal(Modal {
+        title: t!("CHỌN REPO · danh sách Workspace"),
+        offset,
+        kind: Some(ModalKind::Menu),
+        parent: Some(parent),
+        query: Some(String::new()),
+        repo_picker: true,
+        menu,
+        ..Modal::default()
+    })));
+}
+
+async fn reload_graph(app: &Shared, browser: &Rc<RefCell<GraphBrowser>>, reference: Option<Option<String>>) -> R {
+    let (root, current_ref, limit, file_path) = {
+        let d = &browser.borrow().data;
+        (d.root.to_string_lossy().into_owned(), d.reference.clone(), d.limit, d.file_path.clone())
+    };
+    let data = app.work_as::<GraphData>(editing::graph(&root, reference.unwrap_or(current_ref), limit, file_path), 1).await?;
+    browser.borrow_mut().replace(data, true);
+    Ok(())
+}
+
+pub async fn apply_graph_tag(app: &Shared, task: Task) -> R {
+    let revision = app.view_revision();
+    app.work(task).await?;
+    let Some(browser) = app.graph() else { return Ok(()) };
+    let (root, reference, limit) = {
+        let d = &browser.borrow().data;
+        (d.root.to_string_lossy().into_owned(), d.reference.clone(), d.limit)
+    };
+    let data = app.work_as::<GraphData>(editing::graph(&root, reference, limit, None), 1).await?;
+    browser.borrow_mut().replace(data, true);
+    if revision == app.view_revision() {
+        app.set_modal(Some(screen(ModalKind::Graph)));
+    }
+    Ok(())
+}
+
+pub enum BranchRequest {
+    Create { root: String, name: String, sha: String },
+    Delete { root: String, branch: GraphBranch },
+}
+
+pub async fn apply_graph_branch(app: &Shared, request: BranchRequest) -> R {
+    let revision = app.view_revision();
+    let protected = app.protected();
+    match &request {
+        BranchRequest::Create { root, name, sha } => app.work(editing::branch_create(root, name, sha, protected)).await?,
+        BranchRequest::Delete { root, branch } => {
+            app.work(editing::branch_delete(root, BranchSelection { name: branch.name.clone(), sha: branch.sha.clone() }, protected)).await?
+        }
+    };
+    let Some(browser) = app.graph() else { return Ok(()) };
+    let (root, deleted_ref) = match &request {
+        BranchRequest::Create { root, .. } => (root.clone(), None),
+        BranchRequest::Delete { root, branch } => (root.clone(), Some(branch.reference.clone())),
+    };
+    let (current_ref, limit) = {
+        let d = &browser.borrow().data;
+        (d.reference.clone(), d.limit)
+    };
+    let reference = match &request {
+        BranchRequest::Create { .. } => None,
+        BranchRequest::Delete { .. } if current_ref == deleted_ref => None,
+        _ => current_ref,
+    };
+    let data = app.work_as::<GraphData>(editing::graph(&root, reference, limit, None), 1).await?;
+    {
+        let mut browser = browser.borrow_mut();
+        browser.replace(data, true);
+        if let BranchRequest::Create { name, sha, .. } = &request {
+            browser.branch_query.clear();
+            browser.branch_mode = kapygit_tui::views::graph::BranchMode::All;
+            browser.focus = 0;
+            let wanted = format!("refs/heads/{name}");
+            browser.branch_cursor = browser.options().iter().position(|o| o.branch.as_ref().is_some_and(|b| b.reference == wanted)).unwrap_or(0);
+            browser.commit_cursor = browser.data.commits.iter().position(|c| &c.sha == sha).unwrap_or(0);
+        }
+    }
+    if revision == app.view_revision() {
+        app.set_modal(Some(screen(ModalKind::Graph)));
+    }
+    Ok(())
+}
+
+pub fn delete_graph_branch(app: &Shared) {
+    let Some(browser) = app.graph() else { return };
+    let protected = app.protected();
+    let select = {
+        let browser = browser.clone();
+        let protected = protected.clone();
+        move |app: &Shared, branch: GraphBranch| {
+            let state = ActionState {
+                context: Some(Context::Graph),
+                has_repo: true,
+                local_branch: true,
+                protected: is_protected_branch(&branch.name, &protected),
+                current_branch: branch.current,
+                worktree: branch.worktree.clone(),
+                merged: branch.merged,
+                ..ActionState::default()
+            };
+            let reason = disabled_reason(App::find_action("branch.delete"), &state);
+            if !reason.is_empty() {
+                browser.borrow_mut().notice = reason;
+                return;
+            }
+            if is_protected_branch(&branch.name, &protected) {
+                browser.borrow_mut().notice = t!("{0} là nhánh được bảo vệ, không được xóa.", branch.name);
+                return;
+            }
+            if branch.current {
+                browser.borrow_mut().notice = t!("Không xóa branch đang checkout. Chọn branch local khác.");
+                return;
+            }
+            let root = browser.borrow().data.root.to_string_lossy().into_owned();
+            let action_branch = branch.clone();
+            let action_root = root.clone();
+            app.set_modal(Some(modal(Modal {
+                title: t!("XÓA BRANCH LOCAL"),
+                back_to_graph: true,
+                confirm: true,
+                primary: Some(t!("Xóa")),
+                danger: Some(true),
+                done: Some(t!("Đã xóa branch local {0}", branch.name)),
+                lines: vec![
+                    format!("Repo: {}", app.label(&root)),
+                    format!("Branch: {}", branch.name),
+                    format!("Commit: {}", branch.sha),
+                    String::new(),
+                    t!("Chỉ xóa branch local; nhánh remote được giữ nguyên."),
+                    t!("Git sẽ từ chối nếu branch chưa merge đầy đủ hoặc đang dùng ở worktree khác."),
+                ],
+                action: Some(act(move |app| {
+                    let request = BranchRequest::Delete { root: action_root.clone(), branch: action_branch.clone() };
+                    async move { apply_graph_branch(&app, request).await }
+                })),
+                ..Modal::default()
+            })));
+        }
+    };
+    let selected = browser.borrow_mut().selected_branch().branch;
+    if let Some(branch) = selected {
+        if branch.kind == BranchKind::Local {
+            select(app, branch);
+        } else {
+            browser.borrow_mut().notice = t!("Dòng R là branch remote. Chọn dòng L hoặc L/R để xóa branch local.");
+        }
+        return;
+    }
+    let candidates: Vec<GraphBranch> = browser
+        .borrow()
+        .data
+        .branches
+        .iter()
+        .filter(|b| b.kind == BranchKind::Local && !b.current && !is_protected_branch(&b.name, &protected))
+        .cloned()
+        .collect();
+    if candidates.is_empty() {
+        browser.borrow_mut().notice = t!("Không có branch local phù hợp để xóa.");
+        return;
+    }
+    let select = Rc::new(select);
+    let menu = candidates
+        .into_iter()
+        .map(|branch| {
+            let select = select.clone();
+            let label = format!("{} · {}", branch.name, &branch.sha[..8.min(branch.sha.len())]);
+            MenuItem::new(
+                label,
+                act(move |app| {
+                    select(&app, branch.clone());
+                    async { Ok(()) }
+                }),
+            )
+        })
+        .collect();
+    app.set_modal(Some(modal(Modal {
+        title: t!("XÓA BRANCH LOCAL · chọn branch"),
+        kind: Some(ModalKind::Menu),
+        back_to_graph: true,
+        menu,
+        ..Modal::default()
+    })));
+}
+
+pub type Reload = Rc<dyn Fn(Shared) -> Fut>;
+
+/// Pull/push preview shared by Workspace and Branch.
+pub async fn transfer_branch(
+    app: &Shared,
+    kind: TransferKind,
+    root: String,
+    branch: BranchSelection,
+    parent: Option<ModalRef>,
+    reload: Reload,
+    return_to: Option<ReturnTo>,
+) -> R {
+    let revision = app.view_revision();
+    let name = if kind == TransferKind::Pull { "pull" } else { "push" };
+    let preview: Rc<dyn Fn(Shared, Option<String>) -> Fut> = {
+        let (root, branch, parent, reload) = (root.clone(), branch.clone(), parent.clone(), reload.clone());
+        Rc::new(move |app: Shared, remote: Option<String>| {
+            let (root, branch, parent, reload) = (root.clone(), branch.clone(), parent.clone(), reload.clone());
+            Box::pin(async move {
+                let revision = app.view_revision();
+                let request = BranchTransfer { kind, branch: branch.clone(), remote };
+                let plan = app.work_as::<BranchTransferPlan>(editing::branch_transfer_plan(&root, request, app.protected()), 1).await?;
+                if revision != app.view_revision() {
+                    return Ok(());
+                }
+                let lines = plan.lines.clone();
+                let action_root = root.clone();
+                confirm_action(
+                    &app,
+                    &format!("{} BRANCH", name.to_uppercase()),
+                    lines,
+                    act(move |app| {
+                        let (root, plan, reload) = (action_root.clone(), plan.clone(), reload.clone());
+                        async move {
+                            app.work(editing::branch_transfer_apply(&root, plan, app.protected())).await?;
+                            reload(app.clone()).await
+                        }
+                    }),
+                    Some(parent),
+                    Some(if kind == TransferKind::Pull { "Pull".into() } else { "Push".into() }),
+                    None,
+                    Some(t!("Hoàn tất {0} · {1}", name, branch.name)),
+                );
+                Ok(())
+            })
+        })
+    };
+    if kind == TransferKind::Pull {
+        return preview(app.clone(), None).await;
+    }
+    let remotes = app.work_as::<Vec<TagRemote>>(editing::tag_remotes(&root), 1).await?;
+    if remotes.is_empty() {
+        return Err(t!("Repo chưa có remote. Cấu hình git remote add trước khi push."));
+    }
+    if revision != app.view_revision() {
+        return Ok(());
+    }
+    let menu = remotes
+        .into_iter()
+        .map(|remote| {
+            let preview = preview.clone();
+            let name = remote.name.clone();
+            MenuItem::new(
+                remote.name,
+                act(move |app| {
+                    let (preview, name) = (preview.clone(), name.clone());
+                    async move {
+                        let inner = app.clone();
+                        run(&app, t!("Đọc đích push…"), async move { preview(inner, Some(name)).await }, return_to, false).await;
+                        Ok(())
+                    }
+                }),
+            )
+        })
+        .collect();
+    app.set_modal(Some(modal(Modal { title: t!("PUSH {0} · chọn remote", branch.name), kind: Some(ModalKind::Menu), parent, menu, ..Modal::default() })));
+    Ok(())
+}
+
+pub async fn transfer_graph_branch(app: &Shared, kind: TransferKind) {
+    let Some(browser) = app.graph() else { return };
+    let parent = app.modal();
+    let id = if kind == TransferKind::Pull { "branch.pull" } else { "branch.push" };
+    let reason = disabled_reason(App::find_action(id), &app.action_state(Some("graph")));
+    if !reason.is_empty() {
+        browser.borrow_mut().notice = reason;
+        return;
+    }
+    let root = browser.borrow().data.root.to_string_lossy().into_owned();
+    let Some(picked) = browser.borrow_mut().selected_branch().branch else { return };
+    let branch = BranchSelection { name: picked.name.clone(), sha: picked.sha.clone() };
+    let reload: Reload = {
+        let browser = browser.clone();
+        Rc::new(move |app: Shared| {
+            let browser = browser.clone();
+            Box::pin(async move { reload_graph(&app, &browser, None).await })
+        })
+    };
+    let name = if kind == TransferKind::Pull { "pull" } else { "push" };
+    let flow_app = app.clone();
+    run(
+        app,
+        t!("Chuẩn bị {0} branch…", name),
+        async move { transfer_branch(&flow_app, kind, root, branch, parent, reload, Some(ReturnTo::Graph)).await },
+        Some(ReturnTo::Graph),
+        false,
+    )
+    .await;
+}
+
+pub fn choose_graph_tag(app: &Shared, delete: bool) {
+    let Some(browser) = app.graph() else { return };
+    let selected = browser.borrow().selected_commit().map(|c| c.sha.clone());
+    let tags: Vec<GraphTag> = browser.borrow().data.tags.iter().filter(|tag| Some(&tag.sha) == selected.as_ref()).cloned().collect();
+    if tags.is_empty() {
+        browser.borrow_mut().notice = t!("Commit đang chọn chưa có tag. Nhấn c để tạo tag.");
+        return;
+    }
+    let root = browser.borrow().data.root.to_string_lossy().into_owned();
+    let menu = tags
+        .into_iter()
+        .map(|tag| {
+            let root = root.clone();
+            let label = format!("{} · {} · {}", tag.name, tag.kind.as_str(), &tag.sha[..8]);
+            MenuItem::new(
+                label,
+                act(move |app| {
+                    let (root, tag) = (root.clone(), tag.clone());
+                    async move { select_graph_tag(&app, root, tag, delete).await }
+                }),
+            )
+        })
+        .collect();
+    let title = t!("{0} · chọn tag", if delete { t!("XÓA TAG LOCAL") } else { "PUSH TAG".into() });
+    app.set_modal(Some(modal(Modal { title, kind: Some(ModalKind::Menu), back_to_graph: true, menu, ..Modal::default() })));
+}
+
+async fn select_graph_tag(app: &Shared, root: String, tag: GraphTag, delete: bool) -> R {
+    let revision = app.view_revision();
+    let selection = TagSelection { name: tag.name.clone(), object_sha: tag.object_sha.clone() };
+    if delete {
+        let action_root = root.clone();
+        app.set_modal(Some(modal(Modal {
+            title: t!("XÓA TAG LOCAL"),
+            back_to_graph: true,
+            confirm: true,
+            primary: Some(t!("Xóa")),
+            danger: Some(true),
+            done: Some(t!("Đã xóa tag local {0}", tag.name)),
+            lines: vec![
+                format!("Repo: {}", app.label(&root)),
+                format!("Tag: {}", tag.name),
+                format!("Commit: {}", tag.sha),
+                String::new(),
+                t!("Chỉ xóa tag local. Tag trên remote được giữ nguyên."),
+            ],
+            action: Some(act(move |app| {
+                let task = editing::tag_delete(&action_root, selection.clone());
+                async move { apply_graph_tag(&app, task).await }
+            })),
+            ..Modal::default()
+        })));
+        return Ok(());
+    }
+    let flow_app = app.clone();
+    run(
+        app,
+        t!("Đang đọc remote để push tag…"),
+        async move {
+            let app = flow_app;
+            let remotes = app.work_as::<Vec<TagRemote>>(editing::tag_remotes(&root), 1).await?;
+            if revision != app.view_revision() {
+                return Ok(());
+            }
+            if remotes.is_empty() {
+                app.set_modal(Some(modal(Modal {
+                    title: "PUSH TAG".into(),
+                    back_to_graph: true,
+                    lines: vec![t!("Repo chưa có remote. Cấu hình remote bằng git remote add trước khi push tag.")],
+                    ..Modal::default()
+                })));
+                return Ok(());
+            }
+            let menu = remotes
+                .into_iter()
+                .map(|remote| {
+                    let (root, tag, selection) = (root.clone(), tag.clone(), selection.clone());
+                    let label = remote.name.clone();
+                    MenuItem::new(
+                        label,
+                        act(move |app| {
+                            let (root, tag, selection, remote) = (root.clone(), tag.clone(), selection.clone(), remote.clone());
+                            let mut lines = vec![
+                                format!("Repo: {}", app.label(&root)),
+                                format!("Tag: {}", tag.name),
+                                format!("Commit: {}", tag.sha),
+                                format!("Remote: {}", remote.name),
+                            ];
+                            lines.extend(remote.urls.iter().map(|url| t!("Đích push: {0}", url)));
+                            lines.push(String::new());
+                            lines.push(t!("Chỉ gửi tag này. Không force, không push branch hoặc các tag khác."));
+                            let remote_name = remote.name.clone();
+                            app.set_modal(Some(modal(Modal {
+                                title: "PUSH TAG".into(),
+                                back_to_graph: true,
+                                confirm: true,
+                                primary: Some("Push".into()),
+                                done: Some(t!("Đã push tag {0} → {1}", tag.name, remote.name)),
+                                lines,
+                                action: Some(act(move |app| {
+                                    let task = editing::tag_push(&root, selection.clone(), &remote_name);
+                                    async move { apply_graph_tag(&app, task).await }
+                                })),
+                                ..Modal::default()
+                            })));
+                            async { Ok(()) }
+                        }),
+                    )
+                })
+                .collect();
+            app.set_modal(Some(modal(Modal {
+                title: t!("PUSH {0} · chọn remote", tag.name),
+                kind: Some(ModalKind::Menu),
+                back_to_graph: true,
+                menu,
+                ..Modal::default()
+            })));
+            Ok(())
+        },
+        Some(ReturnTo::Graph),
+        false,
+    )
+    .await;
+    Ok(())
+}
+
+pub async fn transfer_workspace_branch(app: &Shared, kind: TransferKind) {
+    let root = app.current();
+    let name = if app.s.borrow().pane == 1 {
+        app.branches().get(app.s.borrow().branch_cursor).map(|b| b.name.clone())
+    } else {
+        root.as_ref().and_then(|r| app.s.borrow().snapshots.get(r).map(|s| s.branch.clone()))
+    };
+    let parent = app.modal();
+    let label = if kind == TransferKind::Pull { "pull" } else { "push" };
+    let (Some(root), Some(name)) = (root, name) else {
+        app.message(&label.to_uppercase(), &t!("Chọn repo và branch local trước."));
+        return;
+    };
+    let flow_app = app.clone();
+    let title = t!("Chuẩn bị {0} · {1}…", label, name);
+    run(
+        app,
+        title,
+        async move {
+            let app = flow_app;
+            let state = app.work_as::<RepoStatus>(jobs::fresh_status(&root), 1).await?;
+            let Some(branch) = state.branches.iter().find(|b| b.name == name) else { return Err(t!("Branch không còn tồn tại. Tải lại Workspace.")) };
+            if kind == TransferKind::Push && is_protected_branch(&branch.name, &app.protected()) {
+                return Err(t!("main/master và nhánh bảo vệ chỉ xem/pull, không được push."));
+            }
+            let selection = BranchSelection { name: branch.name.clone(), sha: branch.sha.clone() };
+            let reload: Reload = Rc::new(|app: Shared| Box::pin(async move { refresh_stale(&app).await }));
+            transfer_branch(&app, kind, root, selection, parent, reload, None).await
+        },
+        None,
+        false,
+    )
+    .await;
+}
+
+pub async fn load_commit(app: &Shared, root: String, sha: String) {
+    let revision = app.view_revision();
+    let parent = app.modal();
+    let flow_app = app.clone();
+    run(
+        app,
+        t!("Worker đang đọc commit và file thay đổi…"),
+        async move {
+            let app = flow_app;
+            let data = app.work_as::<CommitData>(editing::commit(&root, &sha), 1).await?;
+            let mut browser = CommitBrowser::new(data.clone());
+            if !data.files.is_empty() {
+                match app.work_as::<FileDiff>(editing::diff(&root, &sha, 0, false), 1).await {
+                    Ok(diff) => browser.load(0, diff),
+                    Err(error) => browser.fail(0, &error),
+                }
+            }
+            if revision != app.view_revision() {
+                return Ok(());
+            }
+            let mut s = app.s.borrow_mut();
+            s.comparison = None;
+            s.commit = Some(Rc::new(RefCell::new(browser)));
+            s.modal = Some(modal(Modal { title: "COMMIT".into(), kind: Some(ModalKind::Commit), parent, ..Modal::default() }));
+            Ok(())
+        },
+        Some(ReturnTo::Graph),
+        true,
+    )
+    .await;
+}
+
+pub async fn load_commit_file(app: &Shared, index: usize) {
+    let Some(browser) = app.commit_browser() else { return };
+    let revision = app.view_revision();
+    let parent = app.modal();
+    let flow_app = app.clone();
+    run(
+        app,
+        t!("Worker đang đọc diff của file…"),
+        async move {
+            let app = flow_app;
+            let (root, sha, word) = {
+                let b = browser.borrow();
+                (b.data.root.to_string_lossy().into_owned(), b.data.sha.clone(), b.word)
+            };
+            let comparison = app.s.borrow().comparison.clone();
+            let diff = match comparison {
+                Some(comparison) => app.work_as::<FileDiff>(editing::compare_diff(&root, comparison, index, word), 1).await?,
+                None => app.work_as::<FileDiff>(editing::diff(&root, &sha, index, word), 1).await?,
+            };
+            browser.borrow_mut().load(index, diff);
+            if revision == app.view_revision() {
+                app.set_modal(parent.or_else(|| Some(screen(ModalKind::Commit))));
+            }
+            Ok(())
+        },
+        Some(ReturnTo::Commit),
+        true,
+    )
+    .await;
+}
+
+pub async fn open_inspect(app: &Shared, view: InspectKind, root: Option<String>) {
+    let root = root.or_else(|| app.graph().map(|g| g.borrow().data.root.to_string_lossy().into_owned())).or_else(|| app.current());
+    let Some(root) = root else { return };
+    let revision = app.view_revision();
+    let parent = app.modal();
+    let flow_app = app.clone();
+    run(
+        app,
+        t!("Đang đọc {0}…", inspect_title(view)),
+        async move {
+            let app = flow_app;
+            let data = app.work_as::<InspectData>(editing::inspect(&root, view), 1).await?;
+            if revision != app.view_revision() {
+                return Ok(());
+            }
+            let browser = Rc::new(RefCell::new(InspectBrowser::new(data)));
+            let page = modal(Modal {
+                title: inspect_title(view).into(),
+                kind: Some(ModalKind::Inspect),
+                parent: parent.clone(),
+                browser: Some(browser.clone()),
+                ..Modal::default()
+            });
+            let mut s = app.s.borrow_mut();
+            s.inspect = Some(browser);
+            s.navigation.reset(parent);
+            s.navigation.push(page.clone());
+            s.modal = Some(page);
+            Ok(())
+        },
+        None,
+        false,
+    )
+    .await;
+}
+
+pub fn ask_value(app: &Shared, label: &str, value: &str, accept: Accept) {
+    app.set_prompt(Some(Prompt { accept: Some(accept), ..prompt("tool-value", label, value) }));
+}
+pub fn child_menu(app: &Shared, title: &str, menu: Vec<MenuItem>) {
+    let parent = app.modal();
+    app.set_modal(Some(modal(Modal { title: title.into(), kind: Some(ModalKind::Menu), parent, menu, ..Modal::default() })));
+}
+
+/// Every write: preview lines, an explicit primary button, then the action. `destination`
+/// `None` keeps the current modal; `Some(None)` closes to the page.
+#[allow(clippy::too_many_arguments)]
+pub fn confirm_action(
+    app: &Shared,
+    title: &str,
+    lines: Vec<String>,
+    action: Act,
+    destination: Option<Option<ModalRef>>,
+    primary: Option<String>,
+    danger: Option<bool>,
+    done: Option<String>,
+) {
+    let parent = app.modal();
+    let destination = destination.unwrap_or_else(|| parent.clone());
+    let wrapped = act(move |app| {
+        let (action, destination) = (action.clone(), destination.clone());
+        async move {
+            let revision = app.view_revision();
+            action(app.clone()).await?;
+            if revision == app.view_revision() {
+                app.set_modal(destination);
+            }
+            Ok(())
+        }
+    });
+    app.set_modal(Some(modal(Modal { title: title.into(), lines, parent, confirm: true, primary, danger, done, action: Some(wrapped), ..Modal::default() })));
+}
+
+fn operation_name(operation: &GitOperation) -> &'static str {
+    use GitOperation::*;
+    match operation {
+        Stage { .. } => "stage",
+        Unstage { .. } => "unstage",
+        Commit { .. } => "commit",
+        StashSave { .. } => "stashSave",
+        StashApply { .. } => "stashApply",
+        StashPop { .. } => "stashPop",
+        StashDrop { .. } => "stashDrop",
+        CherryPick { .. } => "cherryPick",
+        Revert { .. } => "revert",
+        Rebase { .. } => "rebase",
+        Squash { .. } => "squash",
+        Fixup { .. } => "fixup",
+        Continue => "continue",
+        Abort => "abort",
+        Skip => "skip",
+        BisectGood => "bisectGood",
+        BisectBad => "bisectBad",
+        BisectSkip => "bisectSkip",
+        BisectReset => "bisectReset",
+        BisectStart { .. } => "bisectStart",
+        WorktreeAdd { .. } => "worktreeAdd",
+        WorktreeRemove { .. } => "worktreeRemove",
+        SubmoduleUpdate { .. } => "submoduleUpdate",
+        StageHunk { .. } => "stageHunk",
+        StageLines { .. } => "stageLines",
+    }
+}
+
+/// The verb on a Git workflow's confirm button.
+pub fn operation_verb(operation: &GitOperation) -> String {
+    match operation_name(operation) {
+        "stage" | "stageHunk" | "stageLines" => "Stage".into(),
+        "unstage" => "Unstage".into(),
+        "commit" => "Commit".into(),
+        "stashSave" => "Stash".into(),
+        "stashApply" => "Apply".into(),
+        "stashPop" => "Pop".into(),
+        "stashDrop" | "worktreeRemove" => t!("Xóa"),
+        "cherryPick" => "Cherry-pick".into(),
+        "revert" => "Revert".into(),
+        "rebase" => "Rebase".into(),
+        "squash" => "Squash".into(),
+        "fixup" => "Fixup".into(),
+        "continue" => t!("Tiếp tục"),
+        "abort" => "Abort".into(),
+        "skip" => "Skip".into(),
+        "worktreeAdd" => t!("Tạo"),
+        "submoduleUpdate" => t!("Cập nhật"),
+        _ => "Bisect".into(),
+    }
+}
+
+pub async fn preview_operation(app: &Shared, operation: GitOperation, root: String) {
+    let parent = app.modal();
+    let revision = app.view_revision();
+    let mut owner = parent.clone();
+    while let Some(current) = owner.clone() {
+        let next = {
+            let c = current.borrow();
+            if c.kind == Some(ModalKind::Menu) { c.parent.clone() } else { None }
+        };
+        match next {
+            Some(next) => owner = Some(next),
+            None => break,
+        }
+    }
+    let flow_app = app.clone();
+    run(
+        app,
+        t!("Đọc Git và lập preview…"),
+        async move {
+            let app = flow_app;
+            let plan = app.work_as::<OperationPlan>(editing::operation_plan(&root, operation.clone(), app.protected()), 1).await?;
+            if revision != app.view_revision() {
+                return Ok(());
+            }
+            let lines = plan.lines.clone();
+            let action_owner = owner.clone();
+            let action_root = root.clone();
+            let label = operation.label();
+            let danger = matches!(operation_name(&operation), "stashDrop" | "abort" | "worktreeRemove" | "skip");
+            confirm_action(
+                &app,
+                &format!("GIT · {}", label.to_uppercase()),
+                lines,
+                act(move |app| {
+                    let (root, plan, owner) = (action_root.clone(), plan.clone(), action_owner.clone());
+                    async move {
+                        app.work(editing::operation_apply(&root, plan, app.protected())).await?;
+                        if let Some(browser) = owner.as_ref().and_then(|o| o.borrow().browser.clone()) {
+                            let kind = browser.borrow().data.kind;
+                            let data = app.work_as::<InspectData>(editing::inspect(&root, kind), 1).await?;
+                            browser.borrow_mut().replace(data);
+                        }
+                        if let Some(graph) = app.graph().filter(|g| g.borrow().data.root.to_string_lossy() == root) {
+                            let (limit, file_path) = {
+                                let d = &graph.borrow().data;
+                                (d.limit, d.file_path.clone())
+                            };
+                            let data = app.work_as::<GraphData>(editing::graph(&root, None, limit, file_path), 1).await?;
+                            graph.borrow_mut().replace(data, true);
+                        }
+                        Ok(())
+                    }
+                }),
+                Some(owner),
+                Some(operation_verb(&operation)),
+                Some(danger),
+                Some(t!("Hoàn tất: {0}", label)),
+            );
+            Ok(())
+        },
+        None,
+        false,
+    )
+    .await;
+}
+
+/// A confirm dialog without an explicit button still names its action.
+pub fn inferred_primary(title: &str) -> Option<String> {
+    let upper = title.to_uppercase();
+    if upper.starts_with("XÓA") || upper.starts_with("DELETE") || upper.starts_with("DROP") {
+        Some(t!("Xóa"))
+    } else if upper.starts_with("TẠO") || upper.starts_with("CREATE") {
+        Some(t!("Tạo"))
+    } else if upper.contains("PUSH") {
+        Some("Push".into())
+    } else if upper.contains("PULL") {
+        Some("Pull".into())
+    } else if upper.contains("MERGE") {
+        Some("Merge".into())
+    } else {
+        None
+    }
+}
+
+/// Gives the terminal to an external program and restores the TUI afterwards.
+pub async fn with_external_terminal(app: &Shared, action: impl FnOnce() -> R) -> R {
+    app.s.borrow_mut().external_active = true;
+    crate::terminal::suspend(app);
+    let result = action();
+    crate::terminal::resume(app);
+    {
+        let mut s = app.s.borrow_mut();
+        s.external_active = false;
+        s.previous_screen.clear();
+    }
+    result
+}
+
+// ---- Command palette, menus and help ----------------------------------------------------------
+
+/// Menu rows for actions: same keys, labels and blocked reasons as the footer and help.
+pub fn action_items(
+    app: &Shared,
+    list: &[&'static Action],
+    context: &'static str,
+    parent: Option<ModalRef>,
+    recent: &HashSet<String>,
+    remember: bool,
+) -> Vec<MenuItem> {
+    let state = app.action_state(Some(context));
+    list.iter()
+        .map(|action| {
+            let action: &'static Action = action;
+            let reason = disabled_reason(action, &state);
+            let label = format!(
+                "{}{:<8} {}{}",
+                if recent.contains(action.id) { "↺ " } else { "" },
+                app.effective_key(action),
+                action.label(),
+                if reason.is_empty() { String::new() } else { format!(" · {reason}") }
+            );
+            let parent = parent.clone();
+            MenuItem::new(
+                label,
+                act(move |app| {
+                    let parent = parent.clone();
+                    async move {
+                        app.set_modal(parent.clone());
+                        let fresh = disabled_reason(action, &app.action_state(Some(context)));
+                        if !fresh.is_empty() {
+                            app.set_modal(Some(modal(Modal { title: action.label().into(), lines: vec![fresh], parent, ..Modal::default() })));
+                            return Ok(());
+                        }
+                        if remember {
+                            remember_command(&app, action.id);
+                        }
+                        let key = app.effective_key(action);
+                        super::keys::press_key(&app, &key).await
+                    }
+                }),
+            )
+        })
+        .collect()
+}
+
+pub fn remember_command(app: &Shared, id: &str) {
+    let recent: Vec<String> = {
+        let mut s = app.s.borrow_mut();
+        let mut next = vec![id.to_string()];
+        next.extend(s.recent_commands.iter().filter(|item| *item != id).cloned());
+        next.truncate(RECENT_LIMIT);
+        s.recent_commands = next.clone();
+        next
+    };
+    let app = app.clone();
+    runtime::spawn(async move {
+        let result = persist(&app, move |current| {
+            if current.recent_commands.clone().unwrap_or_default() == recent {
+                Ok(current.clone())
+            } else {
+                Ok(Config { recent_commands: Some(recent.clone()), ..current.clone() })
+            }
+        })
+        .await;
+        if let Err(error) = result {
+            app.log(&t!("Không lưu được lệnh gần đây: {0}", error_string(&error)), LogContext::action("storage").level(Level::Error));
+        }
+    });
+}
+
+/// Page and app commands go last so the palette opens on what this screen can do.
+pub fn ordered_actions(context: Option<Context>, query: &str) -> Vec<&'static Action> {
+    let Some(context) = context else { return Vec::new() };
+    let list = context_actions(context, query);
+    let global = |a: &&Action| a.id.starts_with("page.") || a.id.starts_with("app.");
+    list.iter().filter(|a| !global(a)).copied().chain(list.iter().filter(|a| global(a)).copied()).collect()
+}
+
+fn static_context(context: Context) -> &'static str {
+    context.name()
+}
+
+pub fn command_items(app: &Shared, context: Context, query: &str, parent: Option<ModalRef>) -> Vec<MenuItem> {
+    let list: Vec<&'static Action> = ordered_actions(Some(context), query).into_iter().filter(|a| !["app.commands", "app.back"].contains(&a.id)).collect();
+    let recent_ids = app.s.borrow().recent_commands.clone();
+    let recent: Vec<&'static Action> =
+        if query.is_empty() { recent_ids.iter().filter_map(|id| list.iter().find(|a| a.id == id).copied()).collect() } else { Vec::new() };
+    let ids: HashSet<String> = recent.iter().map(|a| a.id.to_string()).collect();
+    let mut ordered = recent.clone();
+    ordered.extend(list.iter().filter(|a| !ids.contains(a.id)).copied());
+    let mut items = action_items(app, &ordered, static_context(context), parent.clone(), &ids, true);
+    if !query.trim().is_empty() && matches!(context, Context::Workspace | Context::Graph) {
+        items.extend(repo_items(app, query, context, parent));
+    }
+    items
+}
+
+pub fn repo_items(app: &Shared, query: &str, context: Context, parent: Option<ModalRef>) -> Vec<MenuItem> {
+    let repos = app.config().repos.clone();
+    app.repo_matches(query)
+        .into_iter()
+        .take(20)
+        .map(|index| {
+            let root = repos[index].clone();
+            let label = format!("{:<8} {} · {}", "repo", app.label(&root), short_path(&root, 60, &home()));
+            let parent = parent.clone();
+            MenuItem::new(
+                label,
+                act(move |app| {
+                    let (root, parent) = (root.clone(), parent.clone());
+                    async move {
+                        app.set_modal(parent);
+                        if context == Context::Graph {
+                            switch_graph_repo(&app, root).await;
+                        } else {
+                            app.move_repo_cursor(index);
+                        }
+                        Ok(())
+                    }
+                }),
+            )
+        })
+        .collect()
+}
+
+pub fn home() -> String {
+    std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap_or_default()
+}
+
+pub const REPO_MENU: [&str; 12] = [
+    "repo.merge",
+    "repo.sync",
+    "repo.connection",
+    "repo.info",
+    "repo.graph",
+    "repo.openFolder",
+    "repo.rename",
+    "repo.edit",
+    "repo.logs",
+    "repo.remove",
+    "repo.pull",
+    "repo.push",
+];
+
+/// Keys first, then notes only this screen needs.
+pub fn help_lines(app: &Shared, context: Option<Context>, notes: &[String]) -> Vec<String> {
+    let mut lines: Vec<String> = ordered_actions(context, "").into_iter().map(|a| format!("{:<8} {}", app.effective_key(a), a.label())).collect();
+    if !notes.is_empty() {
+        lines.push(String::new());
+        lines.push(t!("GHI CHÚ"));
+        lines.extend(notes.iter().cloned());
+    }
+    lines
+}
+
+pub fn workspace_notes() -> Vec<String> {
+    vec![
+        t!("Space bật/tắt repo trong batch hoặc nhánh nguồn; v chọn/bỏ tất cả trong cột."),
+        t!("Enter: Repo overview, Esc về danh sách repo. Chuột trái chọn, phải quay lại, nhấp đúp để mở."),
+        t!("m merge repo hiện tại, b các repo đã tích, B toàn bộ danh sách; luôn có preview và cần y để xác nhận."),
+        t!("Sync = fetch --all --prune, tạo nhánh local cho remote mới và fast-forward upstream; không reset, không push."),
+        t!("main/master và nhánh bảo vệ: chỉ xem/pull, không làm nguồn hay đích merge, không push."),
+        t!("Nhánh phân kỳ, upstream bị xóa hoặc working tree bẩn: dừng, không reset."),
+        t!("Xung đột dừng cả batch; merge thành công trước đó được giữ. A để abort merge đang chờ."),
+        t!("Không chạy Git ghi vào cùng repo từ ứng dụng khác trong lúc tác vụ chạy."),
+    ]
+}
+
+// ---- Settings ---------------------------------------------------------------------------------
+
+pub async fn use_workspace(app: &Shared, next: Config) -> R {
+    let parent = app.modal();
+    let revision = app.view_revision();
+    let mut roots = Vec::new();
+    for root in &next.repos {
+        roots.push(repository(Path::new(root)).map_err(e)?.to_string_lossy().into_owned());
+    }
+    if revision != app.view_revision() {
+        return Ok(());
+    }
+    let mut value = serde_json::to_value(&next).map_err(e)?;
+    let metadata: serde_json::Map<String, Value> = next
+        .repos
+        .iter()
+        .enumerate()
+        .filter_map(|(index, root)| {
+            next.metadata.as_ref().and_then(|m| m.get(root)).map(|info| (roots[index].clone(), serde_json::to_value(info).unwrap_or(Value::Null)))
+        })
+        .collect();
+    value["repos"] = Value::from(roots.clone());
+    value["metadata"] = Value::Object(metadata);
+    let active = next.active_repo.as_ref().and_then(|a| next.repos.iter().position(|r| r == a)).map(|i| roots[i].clone());
+    match active {
+        Some(active) => value["activeRepo"] = Value::from(active),
+        None => {
+            value.as_object_mut().map(|o| o.remove("activeRepo"));
+        }
+    }
+    let value = parse_config(&value).map_err(e)?;
+    let lines = vec![
+        format!("{} repo", roots.len()),
+        t!("Đích mặc định: {0}", value.target),
+        format!("Worker: {}", value.workers()),
+        t!("Thay cấu hình ứng dụng và ngữ cảnh repo; không đổi danh tính Git hoặc nội dung repo."),
+    ];
+    let current_modal = app.modal();
+    confirm_action(
+        app,
+        &t!("ÁP DỤNG WORKSPACE"),
+        lines,
+        act(move |app| {
+            let (value, parent) = (value.clone(), parent.clone());
+            async move {
+                let revision = app.view_revision();
+                let saved = value.clone();
+                persist(&app, move |_| Ok(saved.clone())).await?;
+                app.pool.resize(value.workers() as usize).map_err(e)?;
+                set_rendering_from(&value);
+                {
+                    let mut s = app.s.borrow_mut();
+                    s.checked.clear();
+                    s.selected.clear();
+                    s.known.clear();
+                    s.snapshots.clear();
+                    s.graph_repos.clear();
+                    s.read_epochs.clear();
+                    s.recent_commands = value.recent_commands.clone().unwrap_or_default();
+                    for root in &value.repos {
+                        let context = value.metadata.as_ref().and_then(|m| m.get(root)).and_then(|i| i.context.clone());
+                        if context.as_ref().is_none_or(|c| c.checked) {
+                            s.checked.insert(root.clone());
+                        }
+                        if let Some(context) = context {
+                            let protected = value.protected();
+                            s.selected.insert(root.clone(), context.selected.iter().filter(|n| !is_protected_branch(n, &protected)).cloned().collect());
+                            s.known.insert(root.clone(), context.known.iter().cloned().collect());
+                        }
+                    }
+                    s.repo_cursor = value.active_repo.as_ref().and_then(|a| value.repos.iter().position(|r| r == a)).unwrap_or(0);
+                    s.branch_cursor = 0;
+                }
+                configure_settings(&app);
+                crate::terminal::mouse_mode(&app, value.mouse_enabled != Some(false));
+                if revision == app.view_revision() {
+                    app.set_modal(parent);
+                }
+                Ok(())
+            }
+        }),
+        Some(current_modal),
+        Some(t!("Áp dụng")),
+        None,
+        None,
+    );
+    Ok(())
+}
+
+pub fn advanced_settings(app: &Shared) {
+    let config = app.config();
+    let mut items: Vec<MenuItem> = Vec::new();
+    for (name, label, fallback) in [("refreshSeconds", t!("Làm mới màn hình"), 15u32), ("autoFetchSeconds", t!("Auto-fetch repo đang xem"), 0)] {
+        let current = if name == "refreshSeconds" { config.refresh_seconds } else { config.auto_fetch_seconds }.unwrap_or(fallback);
+        let label_text = t!("{0}: {1}s (0 = tắt)", label, current);
+        let prompt_label = t!("{0} · số giây:", label);
+        items.push(MenuItem::new(
+            label_text,
+            act(move |app| {
+                let prompt_label = prompt_label.clone();
+                async move {
+                    ask_value(
+                        &app,
+                        &prompt_label,
+                        &current.to_string(),
+                        accept(move |app, value| async move {
+                            let inner = app.clone();
+                            run(
+                                &app,
+                                t!("Lưu thiết lập…"),
+                                async move {
+                                    let number: f64 = value.trim().parse().unwrap_or(f64::NAN);
+                                    persist(&inner, move |current| {
+                                        let mut data = Value::Object(kapygit_core::config::to_value(current));
+                                        data[name] = serde_json::Number::from_f64(number).map(Value::Number).unwrap_or(Value::Null);
+                                        parse_config(&data)
+                                    })
+                                    .await
+                                },
+                                Some(ReturnTo::Settings),
+                                false,
+                            )
+                            .await;
+                            Ok(())
+                        }),
+                    );
+                    Ok(())
+                }
+            }),
+        ));
+    }
+    let theme_items = |app: &Shared| -> Vec<MenuItem> {
+        let _ = app;
+        ["dark", "light", "contrast"]
+            .into_iter()
+            .map(|theme| {
+                MenuItem::new(
+                    theme,
+                    act(move |app| async move {
+                        persist(&app, move |current| Ok(Config { theme: Some(theme.into()), ..current.clone() })).await?;
+                        set_rendering_from(&app.config());
+                        Ok(())
+                    }),
+                )
+            })
+            .collect()
+    };
+    let icon_items: Vec<MenuItem> = IconSet::ALL
+        .into_iter()
+        .map(|set| {
+            MenuItem::new(
+                set.name(),
+                act(move |app| async move {
+                    persist(&app, move |current| Ok(Config { icons: Some(set.name().into()), ..current.clone() })).await?;
+                    set_rendering_from(&app.config());
+                    Ok(())
+                }),
+            )
+        })
+        .collect();
+    items.push(MenuItem::new(
+        t!("Icon: {0}", icon_set().name()),
+        act(move |app| {
+            let icon_items = icon_items.clone();
+            async move {
+                child_menu(&app, "ICONS", icon_items);
+                Ok(())
+            }
+        }),
+    ));
+    let themes = theme_items(app);
+    items.push(MenuItem::new(
+        format!("Theme: {}", config.theme.clone().unwrap_or_else(|| "dark".into())),
+        act(move |app| {
+            let themes = themes.clone();
+            async move {
+                child_menu(&app, "THEME", themes);
+                Ok(())
+            }
+        }),
+    ));
+    let side = config.side_panel_percent.map(|p| format!("{p}%")).unwrap_or_else(|| t!("mặc định từng màn hình"));
+    let side_value = config.side_panel_percent.map(|p| p.to_string()).unwrap_or_default();
+    items.push(MenuItem::new(
+        t!("Độ rộng cột trái: {0}", side),
+        act(move |app| {
+            let side_value = side_value.clone();
+            async move {
+                ask_value(
+                    &app,
+                    &t!("Cột trái 20–45%, trống = mặc định:"),
+                    &side_value,
+                    accept(|app, value| async move {
+                        persist(&app, move |current| {
+                            let mut data = Value::Object(kapygit_core::config::to_value(current));
+                            if value.trim().is_empty() {
+                                data.as_object_mut().map(|o| o.remove("sidePanelPercent"));
+                            } else {
+                                data["sidePanelPercent"] =
+                                    value.trim().parse::<f64>().ok().and_then(serde_json::Number::from_f64).map(Value::Number).unwrap_or(Value::Null);
+                            }
+                            parse_config(&data)
+                        })
+                        .await?;
+                        set_rendering_from(&app.config());
+                        Ok(())
+                    }),
+                );
+                Ok(())
+            }
+        }),
+    ));
+    items.push(MenuItem::new(
+        t!("Wrap diff: {0}", if config.wrap_diff == Some(true) { t!("BẬT") } else { t!("TẮT") }),
+        act(|app| async move {
+            persist(&app, |current| Ok(Config { wrap_diff: Some(current.wrap_diff != Some(true)), ..current.clone() })).await?;
+            set_rendering_from(&app.config());
+            Ok(())
+        }),
+    ));
+    child_menu(app, &t!("SETTINGS · giao diện / làm mới nền"), items);
+}
+
+pub fn configure_settings(app: &Shared) {
+    let Some(browser) = app.settings() else { return };
+    let config = app.config();
+    let current = app.current();
+    let settings = AppSettings {
+        worker_count: Some(config.workers()),
+        target: Some(config.target.clone()),
+        repo_target: current.as_ref().and_then(|r| config.metadata.as_ref().and_then(|m| m.get(r)).and_then(|i| i.target.clone())),
+        cache_enabled: config.cache_enabled,
+        mouse_enabled: config.mouse_enabled,
+        ask_push_after_merge_all: config.ask_push_after_merge_all,
+        return_after_merge: config.return_after_merge,
+        auto_select_new_branches: config.auto_select_new_branches,
+        import_remote_branches: config.import_remote_branches,
+        protected_branches: config.protected(),
+        language: Some(language()),
+    };
+    browser.borrow_mut().configure(&settings);
+}
+
+pub async fn open_settings(app: &Shared) {
+    let revision = app.view_revision();
+    let flow_app = app.clone();
+    run(
+        app,
+        t!("Worker đang đọc cấu hình Git…"),
+        async move {
+            let app = flow_app;
+            let data = app.work_as::<GitIdentity>(editing::identity(app.current()), 1).await?;
+            if revision != app.view_revision() {
+                return Ok(());
+            }
+            let existing = app.settings().filter(|b| b.borrow().data.root == data.root);
+            match existing {
+                Some(browser) => {
+                    let mut browser = browser.borrow_mut();
+                    browser.notice = data.local_error.clone().unwrap_or_default();
+                    if data.local.is_none() {
+                        browser.scope = IdentityScope::Global;
+                    }
+                    browser.data = data;
+                }
+                None => app.s.borrow_mut().settings = Some(Rc::new(RefCell::new(SettingsBrowser::new(data, &AppSettings::default())))),
+            }
+            configure_settings(&app);
+            app.set_modal(Some(screen(ModalKind::Settings)));
+            Ok(())
+        },
+        None,
+        false,
+    )
+    .await;
+}
+
+pub fn edit_app_setting(app: &Shared, index: Option<usize>) {
+    let Some(browser) = app.settings() else { return };
+    let index = index.unwrap_or(browser.borrow().app_cursor);
+    browser.borrow_mut().app_cursor = index;
+    let config = app.config();
+    let current = app.current();
+    match index {
+        0 => app.set_prompt(Some(prompt("worker-count", t!("Số worker (1–4):"), config.workers().to_string()))),
+        1 => app.set_prompt(Some(prompt("target", t!("Nhánh merge mặc định:"), config.target.clone()))),
+        2 if current.is_some() => {
+            let root = current.unwrap();
+            let target = config.metadata.as_ref().and_then(|m| m.get(&root)).and_then(|i| i.target.clone()).unwrap_or_default();
+            app.set_prompt(Some(Prompt { root: Some(root), ..prompt("repo-target", t!("Nhánh đích repo (trống = kế thừa):"), target) }));
+        }
+        2 => browser.borrow_mut().notice = t!("Thêm hoặc chọn một repo ở Workspace trước."),
+        5 => app.set_prompt(Some(prompt(
+            "protected-branches",
+            t!("Nhánh bảo vệ (phân cách bằng dấu phẩy):"),
+            protected_branch_names(&config.protected()).join(", "),
+        ))),
+        _ => {}
+    }
+}
+
+pub async fn set_worker_count(app: &Shared, size: f64) {
+    let revision = app.view_revision();
+    let flow_app = app.clone();
+    run(
+        app,
+        t!("Lưu số worker…"),
+        async move {
+            let app = flow_app;
+            if size.fract() != 0.0 || !(1.0..=4.0).contains(&size) {
+                return Err(t!("Số worker phải là số nguyên từ 1 đến 4."));
+            }
+            let size = size as u8;
+            persist(&app, move |current| Ok(Config { worker_count: Some(size), ..current.clone() })).await?;
+            app.pool.resize(size as usize).map_err(e)?;
+            if let Some(browser) = app.settings() {
+                let mut browser = browser.borrow_mut();
+                browser.worker_count = size;
+                browser.notice = t!("Đã lưu {0} worker. Worker dư hoàn tất job hiện tại rồi dừng.", size);
+            }
+            if revision == app.view_revision() {
+                app.set_modal(Some(screen(ModalKind::Settings)));
+            }
+            Ok(())
+        },
+        Some(ReturnTo::Settings),
+        false,
+    )
+    .await;
+}
+
+pub async fn adjust_workers(app: &Shared, delta: i8) -> R {
+    persist(app, move |current| Ok(Config { worker_count: Some((current.workers() as i8 + delta).clamp(1, 4) as u8), ..current.clone() })).await?;
+    let size = app.config().workers();
+    app.pool.resize(size as usize).map_err(e)?;
+    if let Some(browser) = app.settings() {
+        browser.borrow_mut().worker_count = size;
+    }
+    Ok(())
+}
+
+fn toggle_notice(key: Toggle) -> String {
+    match key {
+        Toggle::CacheEnabled => t!("Đã lưu thiết lập cache."),
+        Toggle::MouseEnabled => t!("Đã lưu thiết lập chuột. Dùng bàn phím để bật lại nếu đã tắt."),
+        Toggle::AskPushAfterMergeAll => t!("Chỉ hỏi push sau Merge all thành công; luôn cần xác nhận trước khi push."),
+        Toggle::AutoSelectNewBranches => {
+            t!("Nhánh mới có upstream remote (thường do sync import) chỉ được tự chọn để merge khi BẬT; nhánh tạo local vẫn được chọn.")
+        }
+        Toggle::ImportRemoteBranches => t!("Khi TẮT, sync chỉ fast-forward nhánh local đã có, không tạo nhánh local cho nhánh chỉ có trên remote."),
+        Toggle::ReturnAfterMerge => t!("Khi BẬT, merge xong mỗi repo quay lại nhánh đang làm; khi xung đột vẫn ở nhánh đích để xử lý."),
+    }
+}
+
+fn toggle_field(config: &mut Config, key: Toggle) -> &mut Option<bool> {
+    match key {
+        Toggle::CacheEnabled => &mut config.cache_enabled,
+        Toggle::MouseEnabled => &mut config.mouse_enabled,
+        Toggle::AskPushAfterMergeAll => &mut config.ask_push_after_merge_all,
+        Toggle::AutoSelectNewBranches => &mut config.auto_select_new_branches,
+        Toggle::ImportRemoteBranches => &mut config.import_remote_branches,
+        Toggle::ReturnAfterMerge => &mut config.return_after_merge,
+    }
+}
+
+pub fn toggle_value(config: &Config, key: Toggle) -> bool {
+    let mut copy = config.clone();
+    let value = *toggle_field(&mut copy, key);
+    if matches!(key, Toggle::AskPushAfterMergeAll | Toggle::AutoSelectNewBranches) { value == Some(true) } else { value != Some(false) }
+}
+
+pub async fn set_toggle(app: &Shared, key: Toggle, enabled: Option<bool>) -> R {
+    persist(app, move |current| {
+        let active = toggle_value(current, key);
+        let value = enabled.unwrap_or(!active);
+        if active == value {
+            return Ok(current.clone());
+        }
+        let mut next = current.clone();
+        *toggle_field(&mut next, key) = Some(value);
+        Ok(next)
+    })
+    .await?;
+    let config = app.config();
+    if let Some(browser) = app.settings() {
+        let mut browser = browser.borrow_mut();
+        let value = toggle_value(&config, key);
+        match key {
+            Toggle::CacheEnabled => browser.cache_enabled = value,
+            Toggle::MouseEnabled => browser.mouse_enabled = value,
+            Toggle::AskPushAfterMergeAll => browser.ask_push_after_merge_all = value,
+            Toggle::AutoSelectNewBranches => browser.auto_select_new_branches = value,
+            Toggle::ImportRemoteBranches => browser.import_remote_branches = value,
+            Toggle::ReturnAfterMerge => browser.return_after_merge = value,
+        }
+        browser.notice = toggle_notice(key);
+    }
+    if key == Toggle::MouseEnabled {
+        app.s.borrow_mut().last_click.2 = 0;
+        crate::terminal::mouse_mode(app, config.mouse_enabled != Some(false));
+    } else {
+        save_cache(app);
+    }
+    Ok(())
+}
+
+/// Switches the symbol set at once and saves it.
+pub async fn choose_icons(app: &Shared, next: IconSet) -> R {
+    persist(app, move |current| Ok(Config { icons: Some(next.name().into()), ..current.clone() })).await?;
+    set_rendering_from(&app.config());
+    // Cached dialog backgrounds were drawn with the old symbols.
+    language_changed(app);
+    if let Some(browser) = app.settings() {
+        browser.borrow_mut().notice = t!("Bộ icon: {0}", next.name());
+    }
+    Ok(())
+}
+
+pub async fn choose_language(app: &Shared, next: Language) -> R {
+    set_language(next);
+    language_changed(app);
+    persist(app, move |current| {
+        if current.language.as_deref() == Some(next.code()) {
+            Ok(current.clone())
+        } else {
+            Ok(Config { language: Some(next.code().into()), ..current.clone() })
+        }
+    })
+    .await?;
+    if let Some(browser) = app.settings() {
+        let mut browser = browser.borrow_mut();
+        browser.language = next;
+        browser.notice = t!("Ngôn ngữ hiển thị: {0}", next.name());
+    }
+    Ok(())
+}
+
+/// Every frame is rebuilt from translated text; cached dialog backdrops are dropped.
+pub fn language_changed(app: &Shared) {
+    let mut s = app.s.borrow_mut();
+    s.dialog_backdrop = None;
+    s.dialog_cache = DialogCache::default();
+    s.previous_screen.clear();
+    drop(s);
+    app.render_urgent();
+}
+
+pub fn edit_identity(app: &Shared, key: Option<IdentityKey>) {
+    let Some(browser) = app.settings() else { return };
+    let mut b = browser.borrow_mut();
+    if let Some(key) = key {
+        b.cursor = if key == IdentityKey::Name { 0 } else { 1 };
+    }
+    let selected = b.key();
+    let effective =
+        b.data.effective.as_ref().map(|v| if selected == IdentityKey::Name { v.name.value.clone() } else { v.email.value.clone() }).unwrap_or_default();
+    let own = b.value(selected).value;
+    let value = if !own.is_empty() {
+        own
+    } else if b.scope == IdentityScope::Local {
+        effective
+    } else {
+        String::new()
+    };
+    let scope = b.scope;
+    let root = b.data.root.as_ref().map(|r| r.to_string_lossy().into_owned());
+    drop(b);
+    app.set_prompt(Some(Prompt {
+        root,
+        scope: Some(scope),
+        identity_key: Some(selected),
+        ..prompt("identity", format!("{} · {}:", scope.as_str().to_uppercase(), selected.as_str()), value)
+    }));
+}
+
+// ---- Configuration persistence --------------------------------------------------------------
+
+/// Applies `update` to the newest saved configuration, one save at a time.
+pub async fn persist(app: &Shared, update: impl FnOnce(&Config) -> Result<Config, kapygit_core::Error>) -> R {
+    let _guard = app.config_lock.lock().await;
+    let (memory, known) = {
+        let s = app.s.borrow();
+        (s.config.clone(), s.saved_stamp)
+    };
+    let (result, stamp) = update_config_file(&app.file, &memory, known, update).map_err(e)?;
+    // Tests stretch the save to reproduce slow disks (Windows antivirus, network drives).
+    if app.test_save_delay > 0 {
+        sleep(Duration::from_millis(app.test_save_delay)).await;
+    }
+    app.s.borrow_mut().saved_stamp = stamp;
+    let changed = *app.s.borrow().config != result;
+    if changed {
+        // The cursor may have moved while the file was written: read the selected repo only now.
+        let (before, active) = {
+            let s = app.s.borrow();
+            (s.config.clone(), s.config.repos.get(s.repo_cursor).cloned())
+        };
+        app.s.borrow_mut().config = Rc::new(result);
+        adopt_saved_repos(app, &before, active);
+    }
+    Ok(())
+}
+
+/// Repos another session added or removed in the shared configuration join or leave this one.
+pub fn adopt_saved_repos(app: &Shared, before: &Config, active: Option<String>) {
+    let unread: Vec<String> = {
+        let mut s = app.s.borrow_mut();
+        let previous: HashSet<String> = before.repos.iter().cloned().collect();
+        let now: HashSet<String> = s.config.repos.iter().cloned().collect();
+        let added: Vec<String> =
+            s.config.repos.iter().filter(|r| !previous.contains(*r) && !s.selected.contains_key(*r) && !s.known.contains_key(*r)).cloned().collect();
+        let protected = s.config.protected();
+        for root in &added {
+            let context = s.config.metadata.as_ref().and_then(|m| m.get(root)).and_then(|i| i.context.clone());
+            if context.as_ref().is_none_or(|c| c.checked) {
+                s.checked.insert(root.clone());
+            }
+            if let Some(context) = context {
+                s.selected.insert(root.clone(), context.selected.iter().filter(|n| !is_protected_branch(n, &protected)).cloned().collect());
+                s.known.insert(root.clone(), context.known.iter().cloned().collect());
+            }
+        }
+        for root in &before.repos {
+            if !now.contains(root) {
+                s.checked.remove(root);
+                s.snapshots.remove(root);
+                s.selected.remove(root);
+                s.known.remove(root);
+                s.errors.remove(root);
+                s.read_epochs.remove(root);
+            }
+        }
+        // Only a changed repo list moves the cursor, and then it follows the repo it was on.
+        if before.repos == s.config.repos {
+            return;
+        }
+        if let Some(active) = active.filter(|a| now.contains(a)) {
+            s.repo_cursor = s.config.repos.iter().position(|r| *r == active).unwrap_or(0);
+        }
+        s.repo_cursor = s.repo_cursor.min(s.config.repos.len().saturating_sub(1));
+        added.into_iter().filter(|r| !s.snapshots.contains_key(r)).collect()
+    };
+    if !unread.is_empty() {
+        let app = app.clone();
+        runtime::spawn(async move {
+            refresh(&app, true, Some(unread)).await;
+            app.render();
+        });
+    }
+}
+
+pub fn workspace_context(app: &Shared) -> WorkspaceContext {
+    let s = app.s.borrow();
+    WorkspaceContext {
+        checked: s.checked.clone(),
+        selected: s.selected.clone(),
+        known: s.known.clone(),
+        active_repo: s.config.repos.get(s.repo_cursor).cloned(),
+        roots: Some(s.config.repos.iter().cloned().collect()),
+    }
+}
+
+pub async fn persist_context(app: &Shared) -> R {
+    let context = workspace_context(app);
+    persist(app, move |current| update_workspace_context(current, &context)).await
+}
+
+pub fn save_context_soon(app: &Shared) {
+    let token = {
+        let mut s = app.s.borrow_mut();
+        s.context_timer += 1;
+        s.context_timer
+    };
+    let app = app.clone();
+    runtime::spawn(async move {
+        sleep(Duration::from_millis(200)).await;
+        if app.s.borrow().context_timer != token || app.s.borrow().shutting_down {
+            return;
+        }
+        if let Err(error) = persist_context(&app).await {
+            app.log(&t!("Không lưu được ngữ cảnh: {0}", error_string(&error)), LogContext::action("storage.context").level(Level::Error));
+        }
+    });
+}
+
+pub fn save_cache(app: &Shared) {
+    let (enabled, snapshots, roots) = {
+        let s = app.s.borrow();
+        (s.config.cache_enabled != Some(false), s.snapshots.clone(), s.config.repos.clone())
+    };
+    if !enabled {
+        return;
+    }
+    if let Err(error) = save_status_cache(&app.file, &snapshots, &roots) {
+        app.log(&t!("Không ghi được cache: {0}", error_string(&error.to_string())), LogContext::action("cache").level(Level::Error));
+    }
+}
+
+/// Reports every failing repo of a parallel batch at once.
+pub fn failed_repos<T>(app: &Shared, title: &str, roots: &[String], results: &[R<T>]) -> R {
+    let failures: Vec<String> =
+        results.iter().enumerate().filter_map(|(i, r)| r.as_ref().err().map(|error| format!("{}: {error}", app.label(&roots[i])))).collect();
+    if failures.is_empty() {
+        return Ok(());
+    }
+    Err(t!("{0} · lỗi ở {1}/{2} repo:\n{3}", title, failures.len(), roots.len(), failures.join("\n")))
+}
+
+pub async fn fetch_all_repos(app: &Shared) -> R {
+    let roots = app.config().repos.clone();
+    if roots.is_empty() {
+        return Err(t!("Thêm repo trước khi Fetch all."));
+    }
+    let futures: Vec<_> =
+        roots.iter().map(|root| Box::pin(app.work(jobs::fetch(vec![root.clone()]))) as Pin<Box<dyn Future<Output = R<Output>> + '_>>).collect();
+    let results = runtime::join_all(futures).await;
+    failed_repos(app, &t!("Fetch thất bại"), &roots, &results)?;
+    app.log(&t!("Fetch all hoàn tất: {0} repo", roots.len()), LogContext::action("fetch.all").level(Level::Success));
+    Ok(())
+}
+
+pub async fn add_repos(app: &Shared, inputs: Vec<String>, check: bool) -> R {
+    let mut roots = Vec::new();
+    for input in &inputs {
+        roots.push(repository(Path::new(&expanded(input))).map_err(e)?.to_string_lossy().into_owned());
+    }
+    let added = roots.clone();
+    persist(app, move |current| {
+        let mut repos = current.repos.clone();
+        for root in &added {
+            if !repos.contains(root) {
+                repos.push(root.clone());
+            }
+        }
+        let next = Config { repos, ..current.clone() };
+        // An unchecked repo saves its context now: without one, the next start would check it.
+        let unchecked = |info: &mut RepoInfo| {
+            info.merge_all = Some(false);
+            info.context = Some(kapygit_core::config::RepoContext { checked: false, selected: Vec::new(), known: Vec::new() });
+        };
+        let nothing = |_: &mut RepoInfo| {};
+        let changes: Vec<kapygit_core::config::RepoChange> = added
+            .iter()
+            .map(|root| {
+                (root.clone(), if !check && !current.repos.contains(root) { &unchecked as &dyn Fn(&mut RepoInfo) } else { &nothing as &dyn Fn(&mut RepoInfo) })
+            })
+            .collect();
+        update_repo_infos(&next, &changes)
+    })
+    .await?;
+    if check {
+        let mut s = app.s.borrow_mut();
+        for root in &roots {
+            s.checked.insert(root.clone());
+        }
+    }
+    for root in &roots {
+        app.log(&t!("Đã thêm repo: {0}", root), LogContext::action("repo.add").repo(root).level(Level::Success));
+    }
+    if !app.start_with_logs && !app.start_with_settings {
+        check_repos(app, roots);
+    }
+    Ok(())
+}
+
+pub fn stale_roots(app: &Shared) -> Vec<String> {
+    let s = app.s.borrow();
+    s.config.repos.iter().filter(|root| s.read_epochs.get(*root).copied() != Some(app.pool.change_epoch(root))).cloned().collect()
+}
+
+pub async fn refresh_stale(app: &Shared) -> R {
+    let roots = stale_roots(app);
+    if !roots.is_empty() {
+        refresh(app, false, Some(roots)).await;
+    }
+    Ok(())
+}
+
+pub async fn refresh(app: &Shared, background: bool, only: Option<Vec<String>>) {
+    let current = app.current();
+    let config = app.config();
+    let mut roots: Vec<String> = only.unwrap_or_else(|| config.repos.clone()).into_iter().filter(|r| config.repos.contains(r)).collect();
+    roots.sort_by_key(|r| std::cmp::Reverse(Some(r) == current.as_ref()));
+    let futures: Vec<Pin<Box<dyn Future<Output = ()>>>> = roots
+        .into_iter()
+        .map(|root| {
+            let app = app.clone();
+            Box::pin(async move {
+                let epoch = app.pool.change_epoch(&root);
+                app.s.borrow_mut().status_reads += 1;
+                let read_target = app.target_for(Some(&root));
+                let result = app.work_as::<RepoStatus>(jobs::status(&root, &read_target), if background { -1 } else { 1 }).await;
+                if !app.config().repos.contains(&root) {
+                    return;
+                }
+                let target = app.target_for(Some(&root));
+                let mut s = app.s.borrow_mut();
+                s.read_epochs.insert(root.clone(), epoch);
+                match result {
+                    Ok(snapshot) => {
+                        app.pool.share_repository(&root, snapshot.common_dir.as_deref());
+                        s.errors.remove(&root);
+                        s.cached_roots.remove(&root);
+                        let protected = s.config.protected();
+                        let auto = s.config.auto_select_new_branches == Some(true);
+                        let (picks, known) = kapygit_core::workspace::update_branch_picks(
+                            s.snapshots.get(&root).map(|p| &**p),
+                            s.known.get(&root),
+                            s.selected.get(&root).cloned().unwrap_or_default(),
+                            &snapshot,
+                            &target,
+                            &protected,
+                            auto,
+                        );
+                        s.selected.insert(root.clone(), picks);
+                        s.known.insert(root.clone(), known);
+                        let mut snapshot = snapshot;
+                        if snapshot.read_at.is_none() {
+                            snapshot.read_at = Some(now_iso());
+                        }
+                        s.snapshots.insert(root.clone(), Rc::new(snapshot));
+                    }
+                    Err(error) => {
+                        s.errors.insert(root.clone(), error_string(&error));
+                        s.snapshots.remove(&root);
+                        s.cached_roots.remove(&root);
+                    }
+                }
+            }) as Pin<Box<dyn Future<Output = ()>>>
+        })
+        .collect();
+    runtime::join_all(futures).await;
+    {
+        let branches = app.branches().len();
+        let mut s = app.s.borrow_mut();
+        s.repo_cursor = s.repo_cursor.min(s.config.repos.len().saturating_sub(1));
+        s.branch_cursor = s.branch_cursor.min(branches.saturating_sub(1));
+    }
+    save_context_soon(app);
+    save_cache(app);
+    app.render();
+}
+
+/// Runs `action` with the busy indicator; errors become a dialog (or the form's error line).
+pub async fn run(app: &Shared, label: String, action: impl Future<Output = R>, return_to: Option<ReturnTo>, refresh_repos: bool) {
+    if app.busy() {
+        return;
+    }
+    let revision = app.view_revision();
+    let parent = app.modal();
+    let form = app.s.borrow().active_form.clone();
+    app.s.borrow_mut().busy = label;
+    app.render();
+    app.activity.set(app.activity.get() + 1);
+    let result = action.await;
+    app.activity.set(app.activity.get() - 1);
+    if let Err(text) = result {
+        app.log(&t!("Lỗi: {0}", text), LogContext::action("operation").level(Level::Error));
+        if revision == app.view_revision() {
+            match form {
+                Some(form) => {
+                    let mut s = app.s.borrow_mut();
+                    s.modal = form.parent.clone();
+                    form.prompt.borrow_mut().error = Some(redact(&text));
+                    s.prompt = Some(form.prompt.clone());
+                    s.dialog_focus = 0;
+                }
+                None => {
+                    app.message(&t!("Đã dừng · xem chi tiết"), &text);
+                    if let Some(m) = app.modal() {
+                        let mut m = m.borrow_mut();
+                        m.parent = parent;
+                        match return_to {
+                            Some(ReturnTo::Graph) => m.back_to_graph = true,
+                            Some(ReturnTo::Commit) => m.back_to_commit = true,
+                            Some(ReturnTo::Settings) => m.back_to_settings = true,
+                            None => {}
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Read-only screens and actions that already reloaded their repos skip the status pass.
+    if refresh_repos {
+        let _ = refresh_stale(app).await;
+    }
+    {
+        let mut s = app.s.borrow_mut();
+        s.busy.clear();
+        s.ignored_key.clear();
+    }
+    app.render();
+    if app.s.borrow().quit_pending {
+        let app = app.clone();
+        runtime::spawn(async move { shutdown(&app).await });
+    }
+}
+
+// ---- Merge ------------------------------------------------------------------------------------
+
+pub async fn offer_push_merged_targets(app: &Shared, merged: Vec<MergePlan>, revision: u64) {
+    let protected = app.protected();
+    let mut transfers: Vec<BranchTransferPlan> = Vec::new();
+    let prepared: R = async {
+        for item in &merged {
+            assert_merge_target(&item.target, &protected).map_err(e)?;
+            let root = item.path.to_string_lossy().into_owned();
+            let state = app.work_as::<RepoStatus>(jobs::fresh_status(&root), 1).await?;
+            let Some(branch) = state.branches.iter().find(|b| b.name == item.target).cloned() else {
+                return Err(t!("{0}: không tìm thấy nhánh đích {1}.", app.label(&root), item.target));
+            };
+            let remotes = app.work_as::<Vec<TagRemote>>(editing::tag_remotes(&root), 1).await?;
+            let remote = if !branch.upstream.is_empty() {
+                None
+            } else if remotes.len() == 1 {
+                Some(remotes[0].name.clone())
+            } else {
+                remotes.iter().find(|r| r.name == "origin").map(|r| r.name.clone())
+            };
+            if branch.upstream.is_empty() && remote.is_none() {
+                return Err(t!("{0}: chọn upstream hoặc remote origin trước khi push.", app.label(&root)));
+            }
+            let request = BranchTransfer { kind: TransferKind::Push, branch: BranchSelection { name: branch.name.clone(), sha: branch.sha.clone() }, remote };
+            transfers.push(app.work_as::<BranchTransferPlan>(editing::branch_transfer_plan(&root, request, protected.clone()), 1).await?);
+        }
+        Ok(())
+    }
+    .await;
+    if let Err(error) = prepared {
+        let error = error_string(&error);
+        app.log(&t!("Merge thành công; chưa thể lập preview push: {0}", error), LogContext::action("merge.push.preview").level(Level::Error));
+        if revision == app.view_revision() {
+            app.message(
+                &t!("MERGE ALL HOÀN TẤT · CHƯA PUSH"),
+                &t!("Các merge đã được giữ ở local. Chưa push repo nào.\n{0}\nCấu hình remote/upstream rồi dùng P trong Workspace để push.", error),
+            );
+        }
+        return;
+    }
+    if revision != app.view_revision() {
+        return;
+    }
+    let mut lines = vec![t!("Merge all đã thành công. Bạn có muốn push các nhánh đích vừa merge?")];
+    for plan in &transfers {
+        lines.push(String::new());
+        lines.extend(plan.lines.iter().cloned());
+    }
+    lines.extend([
+        String::new(),
+        t!("Chỉ gửi những nhánh đích này; không force, không push tag hoặc main/master."),
+        t!("Push tuần tự; nếu một repo lỗi thì dừng. Repo đã push thành công giữ kết quả."),
+        t!("Hủy: giữ các merge ở local và bỏ qua push."),
+    ]);
+    app.set_modal(Some(modal(Modal {
+        title: t!("MERGE ALL HOÀN TẤT · PUSH NHÁNH ĐÍCH?"),
+        confirm: true,
+        primary: Some("Push".into()),
+        lines,
+        action: Some(act(move |app| {
+            let transfers = transfers.clone();
+            async move {
+                let revision = app.view_revision();
+                let mut pushed: Vec<String> = Vec::new();
+                let result: R = async {
+                    // Validate every approved destination before sending the first repository.
+                    for plan in &transfers {
+                        let root = plan.root.to_string_lossy().into_owned();
+                        let fresh = app.work_as::<BranchTransferPlan>(editing::branch_transfer_plan(&root, plan.request.clone(), app.protected()), 1).await?;
+                        if fresh != *plan {
+                            return Err(t!("{0}: Git hoặc remote đã thay đổi sau xác nhận. Tạo preview mới bằng P.", app.label(&root)));
+                        }
+                    }
+                    for plan in &transfers {
+                        let root = plan.root.to_string_lossy().into_owned();
+                        app.work(editing::branch_transfer_apply(&root, plan.clone(), app.protected())).await?;
+                        pushed.push(format!("{} → {} ({})", app.label(&root), plan.request.branch.name, plan.remote));
+                    }
+                    refresh_stale(&app).await
+                }
+                .await;
+                match result {
+                    Ok(()) => {
+                        app.log(&t!("Push sau Merge all hoàn tất: {0} repo", pushed.len()), LogContext::action("merge.push").level(Level::Success));
+                        if revision == app.view_revision() {
+                            app.message(&t!("PUSH HOÀN TẤT"), &pushed.join("\n"));
+                        }
+                    }
+                    Err(error) => {
+                        let error = error_string(&error);
+                        app.log(&t!("Push sau Merge all dừng: {0}", error), LogContext::action("merge.push").level(Level::Error));
+                        if revision == app.view_revision() {
+                            let mut lines = vec![t!("Đã push {0}/{1} repo. Merge local được giữ nguyên.", pushed.len(), transfers.len())];
+                            lines.extend(pushed.iter().cloned());
+                            lines.push(error);
+                            lines.push(t!("Kiểm tra remote và dùng P để tạo preview mới cho repo còn lại."));
+                            app.message(&t!("PUSH ĐÃ DỪNG"), &lines.join("\n"));
+                        }
+                    }
+                }
+                Ok(())
+            }
+        })),
+        ..Modal::default()
+    })));
+}
+
+pub async fn prepare(app: &Shared, roots: Vec<String>, merge_all: bool, skipped: Vec<String>) -> R {
+    let revision = app.view_revision();
+    if roots.is_empty() {
+        return Err(t!("Chưa chọn repo. Dùng Space trong cột REPOSITORIES."));
+    }
+    let config = app.config();
+    let protected = config.protected();
+    let mut picks: HashMap<String, Vec<String>> = HashMap::new();
+    let mut known: HashMap<String, Vec<String>> = HashMap::new();
+    for root in &roots {
+        assert_merge_target(&app.target_for(Some(root)), &protected).map_err(e)?;
+        let s = app.s.borrow();
+        picks.insert(
+            root.clone(),
+            s.selected.get(root).map(|set| set.iter().filter(|n| !is_protected_branch(n, &protected)).cloned().collect()).unwrap_or_default(),
+        );
+        known.insert(root.clone(), s.known.get(root).map(|set| set.iter().cloned().collect()).unwrap_or_default());
+    }
+    // Check every repo first so a dirty tree stops the batch before anything is synced.
+    let cleans: Vec<_> = roots.iter().map(|root| Box::pin(app.work(jobs::clean(root))) as Pin<Box<dyn Future<Output = R<Output>> + '_>>).collect();
+    let results = runtime::join_all(cleans).await;
+    failed_repos(app, &t!("Chưa sync repo nào"), &roots, &results)?;
+    let prepares: Vec<_> = roots
+        .iter()
+        .map(|root| {
+            let request = jobs::PrepareRequest {
+                roots: vec![root.clone()],
+                target: config.target.clone(),
+                targets: [(root.clone(), app.target_for(Some(root)))].into_iter().collect(),
+                protected: protected.clone(),
+                selected: [(root.clone(), picks[root].clone())].into_iter().collect(),
+                known: [(root.clone(), known[root].clone())].into_iter().collect(),
+                auto_select_new_branches: config.auto_select_new_branches == Some(true),
+                import_remote_branches: config.import_remote_branches != Some(false),
+            };
+            Box::pin(app.work_as::<Vec<MergePlan>>(jobs::prepare(request), 1)) as Pin<Box<dyn Future<Output = R<Vec<MergePlan>>> + '_>>
+        })
+        .collect();
+    let results = runtime::join_all(prepares).await;
+    failed_repos(app, &t!("Không lập được kế hoạch merge"), &roots, &results)?;
+    let plans: Vec<MergePlan> = results.into_iter().flat_map(|r| r.unwrap_or_default()).collect();
+    wait_metadata(app).await;
+    refresh_stale(app).await?;
+    if revision != app.view_revision() {
+        return Ok(());
+    }
+    if plans.is_empty() {
+        app.message(
+            &t!("Không có nhánh nguồn"),
+            &t!("Dùng Space hoặc v trong cột BRANCHES để chọn nhánh.\nmain/master là PROTECTED (read only), không được dùng để merge."),
+        );
+        return Ok(());
+    }
+    let return_to_branch = config.return_after_merge != Some(false);
+    let skipped_names: Vec<String> = skipped.iter().map(|r| app.label(r)).collect();
+    let (title, lines) = merge_preview(&plans, return_to_branch, &skipped_names);
+    app.set_modal(Some(modal(Modal {
+        title,
+        lines,
+        confirm: true,
+        primary: Some("Merge".into()),
+        action: Some(act(move |app| {
+            let plans = plans.clone();
+            async move {
+                let revision = app.view_revision();
+                let config = app.config();
+                app.work(jobs::merge(plans.clone(), config.protected(), config.return_after_merge != Some(false))).await?;
+                wait_metadata(&app).await;
+                app.log(&t!("Hoàn tất merge {0} repo", plans.len()), LogContext::action("merge.batch").level(Level::Success));
+                if revision == app.view_revision() && merge_all && config.ask_push_after_merge_all == Some(true) {
+                    offer_push_merged_targets(&app, plans, revision).await;
+                    return Ok(());
+                }
+                if revision == app.view_revision() {
+                    let summary = plans
+                        .iter()
+                        .map(|p| format!("{} → {}", p.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), p.target))
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    app.message(
+                        &t!("Merge hoàn tất"),
+                        &t!("Đã merge vào nhánh đích của từng repo.\n{0}\nCác thay đổi hiện ở local. Có thể kiểm tra và push bằng Git khi cần.", summary),
+                    );
+                }
+                Ok(())
+            }
+        })),
+        ..Modal::default()
+    })));
+    Ok(())
+}
+
+// ---- Worker events and lifecycle -----------------------------------------------------------
+
+/// A worker reported a metadata change for `root` (last sync, connection…).
+pub fn metadata_event(app: &Shared, root: String, patch: Value) {
+    app.s.borrow_mut().metadata_pending += 1;
+    let app = app.clone();
+    runtime::spawn(async move {
+        let _guard = app.metadata_lock.lock().await;
+        if app.config().repos.contains(&root) {
+            let key = root.clone();
+            let result = persist(&app, move |current| {
+                update_repo_info(current, &key, |info| {
+                    let mut value = serde_json::to_value(&*info).unwrap_or(Value::Null);
+                    if let (Some(object), Some(patch)) = (value.as_object_mut(), patch.as_object()) {
+                        for (k, v) in patch {
+                            if v.is_null() {
+                                object.remove(k);
+                            } else {
+                                object.insert(k.clone(), v.clone());
+                            }
+                        }
+                    }
+                    if let Ok(next) = serde_json::from_value::<RepoInfo>(value) {
+                        *info = next;
+                    }
+                })
+            })
+            .await;
+            if let Err(error) = result {
+                app.log(&t!("Không lưu được thông tin repo: {0}", error_string(&error)), LogContext::action("storage").repo(&root).level(Level::Error));
+            }
+            app.render();
+        }
+        app.s.borrow_mut().metadata_pending -= 1;
+        app.render();
+    });
+}
+
+pub fn request_quit(app: &Shared) {
+    {
+        let s = app.s.borrow();
+        if s.shutting_down || s.quit_pending {
+            return;
+        }
+    }
+    app.s.borrow_mut().quit_pending = true;
+    if app.busy() {
+        app.log(&t!("Sẽ thoát sau tác vụ và dừng worker trong phiên."), LogContext::default());
+    } else {
+        let app = app.clone();
+        runtime::spawn(async move { shutdown(&app).await });
+    }
+}
+
+pub async fn shutdown(app: &Shared) {
+    if app.s.borrow().shutting_down {
+        return;
+    }
+    app.s.borrow_mut().shutting_down = true;
+    app.render();
+    app.s.borrow_mut().context_timer += 1;
+    while app.pool.has_work() {
+        sleep(Duration::from_millis(10)).await;
+    }
+    app.pool.close();
+    wait_metadata(app).await;
+    let _ = persist_context(app).await;
+    app.log(&t!("Đã dừng worker trong phiên"), LogContext::action("worker.stop"));
+    app.journal.borrow().flush();
+    crate::terminal::cleanup(app);
+    let error = app.journal.borrow().error();
+    if !error.is_empty() {
+        eprintln!("{error}");
+        crate::set_exit_code(1);
+    }
+    let _ = app.wake.send(crate::LoopEvent::Exit);
+}
+
+/// The Git repo the program was started in, when nothing else was asked for.
+pub fn start_repo(app: &Shared, args: &crate::args::CliArguments, start_directory: &Path) -> Option<String> {
+    if !args.paths.is_empty() || !args.scans.is_empty() || args.logs || args.settings || args.workspace {
+        return None;
+    }
+    let exe = std::env::current_exe().ok();
+    let app_root = exe.as_deref().and_then(kapygit_core::workspace::app_checkout);
+    kapygit_core::workspace::start_repository(start_directory, &app.config().repos, app_root.as_deref())
+}
+
+pub async fn startup(app: &Shared, args: crate::args::CliArguments, start_directory: PathBuf) {
+    let start_root: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
+    let flow_app = app.clone();
+    let flow_root = start_root.clone();
+    let flow_args = args.clone();
+    run(
+        app,
+        t!("Mở workspace…"),
+        async move {
+            let app = flow_app;
+            let args = flow_args;
+            let missing: Vec<String> = {
+                let config = app.config();
+                config.repos.iter().filter(|r| config.metadata.as_ref().is_none_or(|m| !m.contains_key(*r))).cloned().collect()
+            };
+            if !missing.is_empty() {
+                persist(&app, move |current| {
+                    let nothing = |_: &mut RepoInfo| {};
+                    let changes: Vec<kapygit_core::config::RepoChange> = missing.iter().map(|r| (r.clone(), &nothing as &dyn Fn(&mut RepoInfo))).collect();
+                    update_repo_infos(current, &changes)
+                })
+                .await?;
+            }
+            if !args.paths.is_empty() {
+                add_repos(&app, args.paths.clone(), true).await?;
+            }
+            for input in &args.scans {
+                let roots = scan_repos(Path::new(&expanded(input))).map_err(e)?;
+                add_repos(&app, roots, true).await?;
+            }
+            let root = start_repo(&app, &args, &start_directory);
+            *flow_root.borrow_mut() = root.clone();
+            if let Some(root) = &root
+                && !app.config().repos.contains(root)
+            {
+                add_repos(&app, vec![root.clone()], false).await?;
+                app.notify(
+                    &t!("Đã thêm {0} vào workspace · chưa chọn cho Merge các repo đã chọn (Space ở Workspace để chọn)", app.label(root)),
+                    NoticeLevel::Success,
+                );
+            }
+            if let Some(root) = &root {
+                let mut s = app.s.borrow_mut();
+                s.repo_cursor = s.config.repos.iter().position(|r| r == root).unwrap_or(0);
+                s.branch_cursor = 0;
+                drop(s);
+                save_context_soon(&app);
+            }
+            if !args.logs && !args.settings {
+                check_repos(&app, app.config().repos.clone());
+            }
+            app.log(&t!("Workspace sẵn sàng · đích {0}", app.config().target), LogContext::default());
+            Ok(())
+        },
+        None,
+        true,
+    )
+    .await;
+    let stopped = {
+        let s = app.s.borrow();
+        s.exiting || s.shutting_down
+    };
+    if stopped {
+        return;
+    }
+    let root = start_root.borrow().clone();
+    if args.logs {
+        show_logs(app, None);
+        app.render();
+    } else if args.settings {
+        open_settings(app).await;
+    } else if let Some(root) = root.filter(|r| app.config().repos.contains(r)) {
+        load_graph(app, root, None, 200, false, true).await;
+    }
+}
+
+/// Background refresh of the open page (every `refreshSeconds`) and auto-fetch.
+/// Reads the repositories the file watcher reported, once nothing else is running: the
+/// Workspace rows at once, and the open Git graph or inspector when it shows one of them.
+pub fn read_changed(app: &Shared) {
+    let roots: Vec<String> = {
+        let mut s = app.s.borrow_mut();
+        if s.changed_roots.is_empty() || s.exiting || s.shutting_down || !s.busy.is_empty() || s.prompt.is_some() || s.background_reading {
+            return;
+        }
+        std::mem::take(&mut s.changed_roots).into_iter().collect()
+    };
+    let view = app.modal();
+    let shown = match kind_of(&view) {
+        Some(ModalKind::Graph) => app.graph().map(|g| g.borrow().data.root.to_string_lossy().into_owned()),
+        Some(ModalKind::Inspect) => view.as_ref().and_then(|m| m.borrow().browser.clone()).map(|b| b.borrow().data.root.to_string_lossy().into_owned()),
+        _ => None,
+    };
+    if shown.as_ref().is_some_and(|root| roots.contains(root)) {
+        // The next refresh tick reloads the open view.
+        if let Some(long_ago) = std::time::Instant::now().checked_sub(Duration::from_secs(3600)) {
+            app.s.borrow_mut().last_refresh = long_ago;
+        }
+    }
+    app.s.borrow_mut().background_reading = true;
+    let app = app.clone();
+    runtime::spawn(async move {
+        refresh(&app, true, Some(roots)).await;
+        app.s.borrow_mut().background_reading = false;
+        app.render();
+    });
+}
+
+pub fn refresh_tick(app: &Shared) {
+    let (stop, busy, prompt, reading) = {
+        let s = app.s.borrow();
+        (s.exiting || s.shutting_down, !s.busy.is_empty(), s.prompt.is_some(), s.background_reading)
+    };
+    if stop || busy || prompt || reading {
+        return;
+    }
+    let config = app.config();
+    let seconds = config.refresh_seconds.unwrap_or(15) as u64;
+    let now = std::time::Instant::now();
+    let since = now.duration_since(app.s.borrow().last_refresh);
+    let view = app.modal();
+    if seconds > 0 && since >= Duration::from_secs(seconds) && (view.is_none() || matches!(kind_of(&view), Some(ModalKind::Graph | ModalKind::Inspect))) {
+        {
+            let mut s = app.s.borrow_mut();
+            s.last_refresh = now;
+            s.background_reading = true;
+        }
+        let revision = app.view_revision();
+        let app = app.clone();
+        runtime::spawn(async move {
+            let screen_view = view.clone();
+            let same = |app: &Shared| revision == app.view_revision() && app.modal().map(|m| Rc::as_ptr(&m)) == screen_view.as_ref().map(Rc::as_ptr);
+            let result: R = async {
+                match kind_of(&view) {
+                    Some(ModalKind::Graph) => {
+                        if let Some(browser) = app.graph() {
+                            let (root, reference, limit, file_path) = {
+                                let d = &browser.borrow().data;
+                                (d.root.to_string_lossy().into_owned(), d.reference.clone(), d.limit, d.file_path.clone())
+                            };
+                            let data = app.work_as::<GraphData>(editing::graph(&root, reference, limit, file_path), -1).await?;
+                            if same(&app) && app.graph().is_some_and(|g| Rc::ptr_eq(&g, &browser)) {
+                                browser.borrow_mut().replace(data, true);
+                            }
+                        }
+                    }
+                    Some(ModalKind::Inspect) => {
+                        if let Some(browser) = view.as_ref().and_then(|m| m.borrow().browser.clone()) {
+                            let (root, kind) = {
+                                let d = &browser.borrow().data;
+                                (d.root.to_string_lossy().into_owned(), d.kind)
+                            };
+                            let data = app.work_as::<InspectData>(editing::inspect(&root, kind), -1).await?;
+                            if same(&app) {
+                                browser.borrow_mut().replace(data);
+                            }
+                        }
+                    }
+                    _ => refresh(&app, true, None).await,
+                }
+                Ok(())
+            }
+            .await;
+            if let Err(error) = result {
+                if same(&app)
+                    && kind_of(&view) == Some(ModalKind::Graph)
+                    && let Some(browser) = app.graph()
+                {
+                    browser.borrow_mut().notice = t!("Giữ dữ liệu cũ · tải mới lỗi: {0}", error_string(&error));
+                }
+                app.log(&t!("Không làm mới được dữ liệu: {0}", error_string(&error)), LogContext::action("refresh").level(Level::Error));
+            }
+            app.s.borrow_mut().background_reading = false;
+            app.render();
+        });
+        return;
+    }
+    let fetch = config.auto_fetch_seconds.unwrap_or(0) as u64;
+    if fetch > 0
+        && let Some(root) = app.current()
+    {
+        let since = now.duration_since(app.s.borrow().last_fetch);
+        if since >= Duration::from_secs(fetch) && !app.pool.has_work() {
+            app.s.borrow_mut().last_fetch = now;
+            let app = app.clone();
+            runtime::spawn(async move {
+                if let Err(error) = app.work(jobs::fetch(vec![root])).await {
+                    app.log(&format!("Auto-fetch: {}", error_string(&error)), LogContext::action("fetch.auto").level(Level::Error));
+                }
+            });
+        }
+    }
+}
+
+// Re-exports used by keys.rs.
+pub fn export(file: &Path, config: &Config) -> R {
+    export_workspace(file, config).map_err(e)
+}
+pub fn import(file: &Path) -> R<Config> {
+    import_workspace(file).map_err(e)
+}
+pub fn presets(file: &Path) -> R<std::collections::BTreeMap<String, Config>> {
+    list_presets(file).map_err(e)
+}
+pub fn preset(file: &Path, name: &str, config: &Config) -> R {
+    save_preset(file, name, config).map_err(e)
+}
+pub fn rename_display(root: &str, value: &str) -> String {
+    display_name(root, value)
+}

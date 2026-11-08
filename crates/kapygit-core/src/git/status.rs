@@ -1,6 +1,7 @@
 //! Repository state: HEAD, changed paths, local branches with upstream tracking, remotes, the
 //! Git operation in progress, and the safeguards built on them.
 
+use super::fingerprint::{self, Layout};
 use super::runner::{git, git_read, git_read_raw};
 use crate::error::{Error, Result};
 use crate::t;
@@ -16,6 +17,10 @@ pub struct Branch {
     pub ahead: u32,
     pub behind: u32,
     pub current: bool,
+    /// Already contained in the repository's merge target: merging it would change nothing.
+    /// Only the Workspace read ([`status_for_display`]) fills it in.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub merged: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -117,20 +122,43 @@ pub fn read_working_state(cwd: &Path) -> Result<WorkingState> {
     )?)
 }
 
-const OPERATIONS: [&str; 6] = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "BISECT_LOG"];
+use fingerprint::OPERATIONS;
 
-/// The pending Git operation, and the Git directory that all linked worktrees share.
-pub fn operation_and_common_dir(cwd: &Path) -> Result<(String, Option<String>)> {
-    let mut args = vec!["rev-parse", "--path-format=absolute", "--git-common-dir"];
+/// Where Git keeps this work tree's state: read from `.git` (see [`fingerprint::read_layout`]),
+/// or else resolved by `git rev-parse`, and then cached. `None` when a path contains a newline
+/// and cannot be framed by lines.
+fn layout(cwd: &Path) -> Result<Option<Layout>> {
+    if let Some(layout) = fingerprint::layout(cwd) {
+        return Ok(Some(layout));
+    }
+    if let Some(layout) = fingerprint::read_layout(cwd) {
+        fingerprint::store_layout(cwd, layout.clone());
+        return Ok(Some(layout));
+    }
+    let mut args = vec!["rev-parse", "--path-format=absolute", "--git-common-dir", "--git-dir"];
     for name in OPERATIONS {
         args.push("--git-path");
         args.push(name);
     }
     let output = git_read(cwd, &args)?;
     let lines: Vec<&str> = output.lines().collect();
-    if lines.len() == OPERATIONS.len() + 1 {
-        let operation = OPERATIONS.iter().zip(&lines[1..]).find(|(_, location)| cwd.join(location).exists()).map(|(name, _)| name.to_string());
-        return Ok((operation.unwrap_or_default(), Some(lines[0].to_string())));
+    if lines.len() != OPERATIONS.len() + 2 {
+        return Ok(None);
+    }
+    let layout = Layout {
+        common_dir: cwd.join(lines[0]),
+        git_dir: cwd.join(lines[1]),
+        markers: OPERATIONS.iter().zip(&lines[2..]).map(|(name, location)| (*name, cwd.join(location))).collect(),
+    };
+    fingerprint::store_layout(cwd, layout.clone());
+    Ok(Some(layout))
+}
+
+/// The pending Git operation, and the Git directory that all linked worktrees share.
+pub fn operation_and_common_dir(cwd: &Path) -> Result<(String, Option<String>)> {
+    if let Some(layout) = layout(cwd)? {
+        let operation = layout.markers.iter().find(|(_, location)| location.exists()).map(|(name, _)| name.to_string());
+        return Ok((operation.unwrap_or_default(), Some(layout.common_dir.to_string_lossy().into_owned())));
     }
     // A worktree path may contain a newline: resolve each path without line framing.
     for name in OPERATIONS {
@@ -145,18 +173,156 @@ pub fn operation(cwd: &Path) -> Result<String> {
     Ok(operation_and_common_dir(cwd)?.0)
 }
 
+const REF_FORMAT: &str = "--format=%(refname)%09%(objectname)%09%(upstream)%09%(upstream:track,nobracket)";
+
+fn read_refs(cwd: &Path) -> Result<String> {
+    git_read(cwd, &["for-each-ref", REF_FORMAT, "refs/heads/"])
+}
+/// `name\0url` for each remote, in Git's order, from one `git remote -v`.
+fn read_remote_entries(cwd: &Path) -> Result<Vec<String>> {
+    let mut entries: Vec<String> = Vec::new();
+    let mut names: Vec<String> = Vec::new();
+    for line in git(cwd, &["remote", "-v"])?.lines() {
+        let Some((name, rest)) = line.split_once('\t') else { continue };
+        if names.iter().any(|known| known == name) {
+            continue;
+        }
+        let url = rest.strip_suffix(" (fetch)").or_else(|| rest.strip_suffix(" (push)")).unwrap_or(rest);
+        names.push(name.to_string());
+        entries.push(format!("{name}\0{url}"));
+    }
+    Ok(entries)
+}
+fn read_remotes(cwd: &Path) -> Result<Vec<String>> {
+    Ok(read_remote_entries(cwd)?.iter().map(|entry| entry.split('\0').next().unwrap_or_default().to_string()).collect())
+}
+fn cached_remote_entries(cwd: &Path) -> Result<Vec<String>> {
+    match layout(cwd)? {
+        Some(layout) => fingerprint::remotes(&layout, cwd, || read_remote_entries(cwd)),
+        None => read_remote_entries(cwd),
+    }
+}
+
+/// Names of the configured remotes; reused while the configuration files are unchanged.
+pub fn remote_names(cwd: &Path) -> Result<Vec<String>> {
+    Ok(cached_remote_entries(cwd)?.iter().map(|entry| entry.split('\0').next().unwrap_or_default().to_string()).collect())
+}
+
+/// `(name, fetch URL)` of each remote, cached like [`remote_names`].
+pub fn remote_urls(cwd: &Path) -> Result<Vec<(String, String)>> {
+    Ok(cached_remote_entries(cwd)?
+        .iter()
+        .map(|entry| {
+            let (name, url) = entry.split_once('\0').unwrap_or((entry, ""));
+            (name.to_string(), url.to_string())
+        })
+        .collect())
+}
+
 /// Branch name, SHA, upstream and ahead/behind of every local branch, plus remotes and state.
+/// Always reads everything from Git: use it before and during writes.
 pub fn status(cwd: &Path) -> Result<RepoStatus> {
     // Four independent reads; Git does the work, so run them side by side.
     let (state, refs, remotes, operation) = std::thread::scope(|scope| {
-        let refs =
-            scope.spawn(|| git_read(cwd, &["for-each-ref", "--format=%(refname)%09%(objectname)%09%(upstream)%09%(upstream:track,nobracket)", "refs/heads/"]));
-        let remotes = scope.spawn(|| git(cwd, &["remote"]));
+        let refs = scope.spawn(|| read_refs(cwd));
+        let remotes = scope.spawn(|| read_remotes(cwd));
         let operation = scope.spawn(|| operation_and_common_dir(cwd));
         let state = read_working_state(cwd);
         (state, refs.join().expect("thread"), remotes.join().expect("thread"), operation.join().expect("thread"))
     });
-    let (state, refs, remotes, (operation, common_dir)) = (state?, refs?, remotes?, operation?);
+    build_status(cwd, state?, refs?, remotes?, operation?)
+}
+
+/// The branch list with, as a fifth field, `ahead behind` against `refs/heads/<target>` (Git
+/// 2.41+): one process instead of [`read_refs`] plus [`read_merged`].
+fn read_refs_against(cwd: &Path, target: &str) -> Result<String> {
+    let format = format!("{REF_FORMAT}%09%(ahead-behind:refs/heads/{target})");
+    git_read(cwd, &["for-each-ref", &format, "refs/heads/"])
+}
+
+/// Marks the branches whose fifth field says they have no commit the target lacks, and drops
+/// that field.
+fn split_against(refs: &str) -> (String, String) {
+    let mut plain = String::with_capacity(refs.len());
+    let mut merged = String::new();
+    for line in refs.lines().filter(|line| !line.is_empty()) {
+        let (fields, counts) = line.rsplit_once('\t').unwrap_or((line, ""));
+        plain.push_str(fields);
+        plain.push('\n');
+        if counts.split(' ').next() == Some("0") {
+            merged.push_str(fields.split('\t').next().unwrap_or_default());
+            merged.push('\n');
+        }
+    }
+    (plain, merged)
+}
+
+/// Local branches whose tip is already reachable from `refs/heads/<target>`.
+fn read_merged(cwd: &Path, target: &str) -> Result<String> {
+    let reference = format!("--merged=refs/heads/{target}");
+    git_read(cwd, &["for-each-ref", &reference, "--format=%(refname)", "refs/heads/"])
+}
+
+/// Branches with commits to merge first, then those the target contains; natural order inside
+/// each group (`b2` before `b10`). Done once per read so frames do not sort.
+fn sort_for_display(status: &mut RepoStatus) {
+    status.branches.sort_by(|a, b| a.merged.cmp(&b.merged).then_with(|| crate::text::natural_cmp(&a.name, &b.name)));
+}
+
+fn mark_merged(status: &mut RepoStatus, merged: &str) {
+    let names: std::collections::HashSet<&str> = merged.lines().filter_map(|line| line.strip_prefix("refs/heads/")).collect();
+    for branch in &mut status.branches {
+        branch.merged = names.contains(branch.name.as_str());
+    }
+}
+
+/// The same answer as [`status`] for the periodic Workspace refresh, but reuses the branch list
+/// and remotes while nothing under the Git directory changed ([`fingerprint`]): usually one `git`
+/// process instead of four. With a `target`, each branch also says whether it is already
+/// [merged](Branch::merged) into that branch.
+pub fn status_for_display(cwd: &Path, target: Option<&str>) -> Result<RepoStatus> {
+    let result = (|| {
+        let Some(layout) = layout(cwd)? else {
+            let mut full = status(cwd)?;
+            if let Some(target) = target.filter(|t| full.branches.iter().any(|b| b.name == *t)) {
+                mark_merged(&mut full, &read_merged(cwd, target)?);
+            }
+            sort_for_display(&mut full);
+            return Ok(full);
+        };
+        // With a target that exists and a Git that knows `ahead-behind`, the branches and which
+        // of them the target contains come from one process.
+        let against = target.filter(|t| crate::git::runtime::has_ahead_behind() && fingerprint::branch_exists(&layout, t) == Some(true));
+        let (state, refs) = std::thread::scope(|scope| {
+            let refs = scope.spawn(|| match against {
+                Some(target) => fingerprint::refs(&layout, cwd, &format!("against:{target}"), || read_refs_against(cwd, target)).map(|refs| {
+                    let (plain, merged) = split_against(&refs);
+                    (plain, Some(merged))
+                }),
+                None => fingerprint::refs(&layout, cwd, "branches", || read_refs(cwd)).map(|refs| (refs, None)),
+            });
+            (read_working_state(cwd), refs.join().expect("thread"))
+        });
+        let (refs, merged) = refs?;
+        let remotes = remote_names(cwd)?;
+        let operation = layout.markers.iter().find(|(_, location)| location.exists()).map(|(name, _)| name.to_string()).unwrap_or_default();
+        let mut result = build_status(cwd, state?, refs, remotes, (operation, Some(layout.common_dir.to_string_lossy().into_owned())))?;
+        if let Some(merged) = merged {
+            mark_merged(&mut result, &merged);
+        } else if let Some(target) = target.filter(|t| result.branches.iter().any(|b| b.name == *t)) {
+            let merged = fingerprint::refs(&layout, cwd, &format!("merged:{target}"), || read_merged(cwd, target))?;
+            mark_merged(&mut result, &merged);
+        }
+        sort_for_display(&mut result);
+        Ok(result)
+    })();
+    if result.is_err() {
+        fingerprint::forget(cwd);
+    }
+    result
+}
+
+fn build_status(cwd: &Path, state: WorkingState, refs: String, remotes: Vec<String>, (operation, common_dir): (String, Option<String>)) -> Result<RepoStatus> {
     let branches = refs
         .lines()
         .filter(|line| !line.is_empty())
@@ -174,6 +340,7 @@ pub fn status(cwd: &Path) -> Result<RepoStatus> {
                 upstream,
                 ahead: count("ahead "),
                 behind: count("behind "),
+                merged: false,
             }
         })
         .collect();
@@ -184,7 +351,7 @@ pub fn status(cwd: &Path) -> Result<RepoStatus> {
         operation,
         common_dir,
         branches,
-        remotes: remotes.lines().filter(|line| !line.is_empty()).map(str::to_string).collect(),
+        remotes,
         read_at: Some(crate::time::now_iso()),
     })
 }

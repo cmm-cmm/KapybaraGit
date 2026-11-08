@@ -44,6 +44,9 @@ pub struct Task {
     pub read_key: String,
     /// Writes that cannot change branch or working-tree status (Git identity) skip the epoch.
     pub changes_status: bool,
+    /// Only talks to remotes (connection checks): takes no repository lock, and at most
+    /// `workers - 1` such jobs run at once so one worker always stays free for local work.
+    pub network: bool,
     pub priority: i32,
     pub work: Work,
 }
@@ -116,6 +119,7 @@ struct Pending {
     work: Option<Work>,
     roots: Vec<String>,
     priority: i32,
+    network: bool,
 }
 
 struct Slot {
@@ -134,6 +138,8 @@ struct Inner {
     epochs: HashMap<String, u64>,
     changes: HashMap<String, u64>,
     repositories: HashMap<String, String>,
+    /// Ids of running [`Task::network`] jobs.
+    running_network: HashSet<String>,
     next_id: u64,
 }
 
@@ -155,6 +161,7 @@ impl WorkerPool {
             epochs: HashMap::new(),
             changes: HashMap::new(),
             repositories: HashMap::new(),
+            running_network: HashSet::new(),
             next_id: 0,
         };
         let pool = WorkerPool { inner: Arc::new((Mutex::new(inner), Condvar::new())), events };
@@ -289,7 +296,7 @@ impl WorkerPool {
             if read {
                 inner.reads.insert(read_key, id.clone());
             }
-            inner.queue.push(Pending { job_index_id: id.clone(), work: Some(task.work), roots: task.roots, priority: task.priority });
+            inner.queue.push(Pending { job_index_id: id.clone(), work: Some(task.work), roots: task.roots, priority: task.priority, network: task.network });
             id
         };
         schedule(&self.inner, &self.events);
@@ -336,13 +343,17 @@ fn schedule(shared: &Arc<(Mutex<Inner>, Condvar)>, events: &Arc<dyn Fn(PoolEvent
     let count = inner.count;
     inner.slots.retain(|slot| !(slot.status.number > count && slot.pending.is_none()));
     let mut occupied: HashSet<String> = HashSet::new();
+    let mut network_running = 0;
     for slot in &inner.slots {
         if let Some(id) = &slot.pending {
-            if let Some(job) = inner.jobs.iter().find(|job| &job.id == id) {
+            if inner.running_network.contains(id) {
+                network_running += 1;
+            } else if let Some(job) = inner.jobs.iter().find(|job| &job.id == id) {
                 occupied.extend(lock_keys(&inner, &job.roots));
             }
         }
     }
+    let network_limit = inner.count.saturating_sub(1).max(1);
     let mut assignments: Vec<(usize, String, Work)> = Vec::new();
     for slot_index in 0..inner.slots.len() {
         let slot = &inner.slots[slot_index];
@@ -352,6 +363,13 @@ fn schedule(shared: &Arc<(Mutex<Inner>, Condvar)>, events: &Arc<dyn Fn(PoolEvent
         let mut best: Option<usize> = None;
         let mut earlier: HashSet<String> = HashSet::new();
         for (index, task) in inner.queue.iter().enumerate() {
+            if task.network {
+                // Remote checks change nothing locally: they need no lock and block no one.
+                if network_running < network_limit && best.map(|current| task.priority > inner.queue[current].priority).unwrap_or(true) {
+                    best = Some(index);
+                }
+                continue;
+            }
             let keys = lock_keys(&inner, &task.roots);
             let free = keys.iter().all(|key| !occupied.contains(key) && !earlier.contains(key));
             if free && best.map(|current| task.priority > inner.queue[current].priority).unwrap_or(true) {
@@ -361,7 +379,12 @@ fn schedule(shared: &Arc<(Mutex<Inner>, Condvar)>, events: &Arc<dyn Fn(PoolEvent
         }
         let Some(index) = best else { continue };
         let mut task = inner.queue.remove(index);
-        occupied.extend(lock_keys(&inner, &task.roots));
+        if task.network {
+            network_running += 1;
+            inner.running_network.insert(task.job_index_id.clone());
+        } else {
+            occupied.extend(lock_keys(&inner, &task.roots));
+        }
         let id = task.job_index_id.clone();
         let number = inner.slots[slot_index].status.number;
         if let Some(job) = inner.jobs.iter_mut().find(|job| job.id == id) {
@@ -413,6 +436,7 @@ fn worker_loop(number: usize, receiver: Receiver<(String, Work)>, shared: Arc<(M
         {
             let mut inner = shared.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             inner.reads.retain(|_, job| job != &id);
+            inner.running_network.remove(&id);
             if let Some(job) = inner.jobs.iter_mut().find(|job| job.id == id) {
                 job.ended_at = Some(now_millis());
                 job.status = if result.is_ok() { JobStatus::Success } else { JobStatus::Failed };
@@ -469,6 +493,7 @@ mod tests {
             read,
             read_key: format!("{kind}{root}"),
             changes_status: true,
+            network: false,
             priority: 0,
             work: Box::new(move |_| {
                 thread::sleep(Duration::from_millis(millis));
@@ -498,6 +523,22 @@ mod tests {
     }
 
     #[test]
+    fn network_jobs_leave_a_worker_free_and_take_no_repository_lock() {
+        let (pool, finished) = pool(2);
+        let order = Arc::new(Mutex::new(Vec::new()));
+        let network = |kind: &'static str| Task { network: true, ..sleeper(kind, "/a", 200, true, order.clone()) };
+        pool.submit(network("check1")).unwrap();
+        pool.submit(network("check2")).unwrap();
+        // A write on the same repository does not wait for the checks.
+        pool.submit(sleeper("write", "/a", 10, false, order.clone())).unwrap();
+        for _ in 0..3 {
+            let _ = finished.recv_timeout(Duration::from_secs(5)).unwrap();
+        }
+        let order = order.lock().unwrap().clone();
+        assert_eq!(order, vec!["write", "check1", "check2"], "one check at a time, the write ran beside it");
+    }
+
+    #[test]
     fn identical_reads_share_one_run_and_writes_start_a_new_epoch() {
         let (pool, finished) = pool(1);
         let runs = Arc::new(AtomicUsize::new(0));
@@ -507,6 +548,7 @@ mod tests {
             read: true,
             read_key: "/r".into(),
             changes_status: false,
+            network: false,
             priority: 0,
             work: Box::new(move |_| {
                 thread::sleep(Duration::from_millis(50));
@@ -540,6 +582,7 @@ mod tests {
             read: false,
             read_key: String::new(),
             changes_status: true,
+            network: false,
             priority: 5,
             work: Box::new(|_| Err(Error::refused("nope"))),
         };

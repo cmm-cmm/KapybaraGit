@@ -2,6 +2,9 @@
 //! Files are written whole (temp file + rename, owner-only) and every save applies its change
 //! to the newest file, so several sessions sharing one configuration keep each other's edits.
 
+pub mod cache;
+pub mod profiles;
+
 use crate::actions::{self, validate_bindings};
 use crate::error::{Error, Result};
 use crate::git::connection::Connection;
@@ -86,6 +89,9 @@ pub struct Config {
     pub custom_commands: Option<Vec<CustomCommand>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theme: Option<String>,
+    /// Symbol set: `unicode` (default), `nerd`, `ascii` or `classic`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icons: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side_panel_percent: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -227,6 +233,13 @@ pub fn parse_config(data: &Value) -> Result<Config> {
     if let Some(value) = object.get("customCommands") {
         config.custom_commands = Some(validate_custom_commands(value)?);
     }
+    if let Some(value) = object.get("icons") {
+        let icons = value
+            .as_str()
+            .filter(|icons| ["unicode", "nerd", "ascii", "classic"].contains(icons))
+            .ok_or_else(|| invalid(t!("Icons cần unicode/nerd/ascii/classic.")))?;
+        config.icons = Some(icons.to_string());
+    }
     if let Some(value) = object.get("theme") {
         let theme =
             value.as_str().filter(|theme| ["dark", "light", "contrast"].contains(theme)).ok_or_else(|| invalid(t!("Theme cần dark/light/contrast.")))?;
@@ -319,11 +332,16 @@ pub fn load_config(file: &Path) -> Result<Config> {
 
 /// Writes the whole file through a temporary file and a rename, readable by the owner only.
 pub fn save_config(config: &Config, file: &Path) -> Result<()> {
+    let text = serde_json::to_string_pretty(config).map_err(|error| Error::Io(error.to_string()))? + "\n";
+    write_private(file, &text)
+}
+
+/// Replaces `file` atomically (temporary file + rename); the owner alone can read it.
+pub fn write_private(file: &Path, text: &str) -> Result<()> {
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir)?;
     }
     let temp = file.with_file_name(format!("{}.{}.tmp", file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), std::process::id()));
-    let text = serde_json::to_string_pretty(config).map_err(|error| Error::Io(error.to_string()))? + "\n";
     {
         use std::io::Write;
         let mut options = std::fs::OpenOptions::new();
@@ -372,6 +390,28 @@ pub fn update_config_file(
     }
     save_config(&next, file)?;
     Ok((next, config_stamp(file)))
+}
+
+/// Workers when the configuration sets none: one per CPU core, between 2 and 4 (the limit the
+/// Settings page allows). Reads still queue per repository; this only lets independent
+/// repositories run side by side on bigger machines.
+pub fn default_worker_count() -> u8 {
+    std::thread::available_parallelism().map(|cores| cores.get()).unwrap_or(2).clamp(2, 4) as u8
+}
+
+impl Config {
+    /// The configured worker count, or [`default_worker_count`].
+    pub fn workers(&self) -> u8 {
+        self.worker_count.unwrap_or_else(default_worker_count)
+    }
+}
+
+/// The display name of `root` without copying its metadata (frames ask for it many times).
+pub fn repo_name<'a>(config: &'a Config, root: &'a str) -> std::borrow::Cow<'a, str> {
+    match config.metadata.as_ref().and_then(|metadata| metadata.get(root)) {
+        Some(info) => std::borrow::Cow::Borrowed(info.name.as_str()),
+        None => Path::new(root).file_name().map(|name| name.to_string_lossy()).unwrap_or(std::borrow::Cow::Borrowed(root)),
+    }
 }
 
 pub fn repo_info(config: &Config, root: &str) -> RepoInfo {

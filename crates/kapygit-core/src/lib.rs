@@ -11,5 +11,7 @@ pub mod journal;
 pub mod search;
 pub mod text;
 pub mod time;
+pub mod tools;
+pub mod workspace;
 
 pub use error::{Error, Result};

@@ -8,6 +8,8 @@ use serde_json::{Value, json};
 #[test]
 fn dialogs_match_the_typescript_output() {
     screen::init_color(&["--no-color".to_string()]);
+    // The recorded output is the 1.x look.
+    kapygit_tui::render::icons::set_icon_set(kapygit_tui::render::icons::IconSet::Classic);
     let golden: Value = serde_json::from_str(include_str!("golden/dialog.json")).unwrap();
     let background: Vec<String> = golden["background"].as_array().unwrap().iter().map(|l| l.as_str().unwrap().to_string()).collect();
     let mut failures = Vec::new();
