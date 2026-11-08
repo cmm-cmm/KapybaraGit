@@ -11,7 +11,10 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 - **Hiệu năng** (đo trên 40 repo, xem `docs/improvements.md`):
   - làm mới định kỳ chỉ còn 1 tiến trình `git` mỗi repo khi không có gì đổi (160 → 40 mỗi lần);
   - CPU khi rảnh giảm hơn một nửa;
-  - mỗi phím tốn 1,8 ms thay vì 5,2 ms vì frame không còn sao chép cấu hình và snapshot.
+  - mỗi phím tốn 1,8 ms thay vì 5,2 ms vì frame không còn sao chép cấu hình và snapshot;
+  - khởi động bớt 2 tiến trình `git` mỗi repo (202 → 162 với 40 repo): vị trí thư mục Git đọc thẳng từ `.git`, còn nhánh đã có trong đích lấy cùng lệnh đọc danh sách nhánh (`%(ahead-behind)`, Git 2.41+).
+- **Chạy được ở terminal 80 × 24** (cỡ mặc định của phần lớn terminal): tối thiểu giảm từ 74 × 26 xuống 74 × 24; ở cửa sổ hẹp, số liệu trên header bỏ bớt mục ít quan trọng để nằm cùng dòng tab thay vì chiếm thêm một dòng.
+- **Windows:** thoát bằng `q` không còn bị treo khi stdin là pipe (chỉ hỏi stdin có phải terminal một lần, lúc khởi động).
 - **Workflow phát hành** `release.yml`: tag `v*` build, test và đóng gói cho Linux, macOS và Windows, kèm `SHA256SUMS.txt`, vào một release nháp.
 - **Đánh giá và đề xuất** cải thiện xử lý, hiệu năng và giao diện trong `docs/improvements.md`; các đề xuất đã được thực hiện (trạng thái từng mục ghi trong tài liệu đó):
   - không tự chọn nhánh mà nhánh đích đã chứa; nhánh đó hiện mờ `✓ đã có trong đích` và xếp cuối; thứ tự nhánh tự nhiên; đếm nhánh có commit mới;

@@ -100,7 +100,7 @@ Menu phím tắt chạy từ trái sang phải với khoảng cách gọn, tự 
 
 ## Dialog nhập liệu và xác nhận
 
-Thêm/sửa dữ liệu, chọn thao tác, preview và xác nhận hiển thị trong dialog giữa màn hình. Nền phía sau được làm mờ; click vào nền và phím chuyển tab không tác động xuống màn hình trước. Dialog co giãn theo cửa sổ và hỗ trợ terminal 74×26.
+Thêm/sửa dữ liệu, chọn thao tác, preview và xác nhận hiển thị trong dialog giữa màn hình. Nền phía sau được làm mờ; click vào nền và phím chuyển tab không tác động xuống màn hình trước. Dialog co giãn theo cửa sổ và hỗ trợ terminal 74×24 (cỡ mặc định 80×24 dùng được).
 
 Ví dụ trong **Branch**, nhấn `b` mở ô nhập tên branch mới, kèm repo và commit gốc. Nhập tên rồi Enter hoặc click **Tiếp tục** để xem xác nhận trước khi tạo. Lỗi nhập liệu hiển thị ngay trong dialog và giữ nội dung đã nhập.
 

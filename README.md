@@ -37,7 +37,7 @@ Nếu mở `kapygit` trong một thư mục Git (kể cả thư mục con), ứn
 Cần có:
 
 - **Git ≥ 2.38.2**;
-- terminal ANSI/UTF-8 rộng tối thiểu 74 × 26 ký tự (nên từ 110 × 36);
+- terminal ANSI/UTF-8 rộng tối thiểu 74 × 24 ký tự, chạy được ở cỡ mặc định 80 × 24 (nên từ 110 × 36);
 - để build từ mã nguồn: **Rust ≥ 1.85** (edition 2024).
 
 ```bash

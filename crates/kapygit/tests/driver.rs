@@ -222,3 +222,36 @@ fn the_unicode_icon_set_draws_boxes_tabs_and_states() {
     let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
     assert_eq!(saved["icons"], "classic");
 }
+
+#[test]
+fn the_common_80_by_24_terminal_gets_the_full_interface() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-small-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let root = dir.0.join("repo");
+    std::fs::create_dir_all(&root).unwrap();
+    git(&root, &["init", "-q", "--initial-branch=dev"]);
+    std::fs::write(root.join("a.txt"), "base\n").unwrap();
+    git(&root, &["add", "a.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+    git(&root, &["switch", "-q", "-c", "topic"]);
+    std::fs::write(root.join("b.txt"), "b\n").unwrap();
+    git(&root, &["add", "b.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "topic"]);
+    git(&root, &["switch", "-q", "dev"]);
+    let config = dir.0.join("config.json");
+    let repo = root.to_string_lossy().replace('\\', "/");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
+
+    let mut app = App::start_with(&config, &dir.0, &[("KAPYGIT_ICONS", "unicode"), ("KAPYGIT_TEST_COLS", "80"), ("KAPYGIT_TEST_ROWS", "24")]);
+    let frame = app.wait("the Workspace at 80 × 24", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "topic"));
+    let all = lines(&frame);
+    assert_eq!(all.len(), 23, "every row but the last is drawn");
+    // The counts share the tab row instead of taking a third header row.
+    assert!(all[1].contains("1 ⌂ Workspace") && all[1].contains("1 repo · 0 online"), "{}", all[1]);
+    assert!(all[2].starts_with('╭'), "{}", all[2]);
+    app.send("m");
+    app.wait("the merge confirmation", |f| f["confirm"] == true && shows(f, "MERGE 1 REPO"));
+    app.send("\x1b");
+    app.wait("the Workspace again", |f| f["confirm"] == false);
+    assert_eq!(app.quit(), 0);
+}

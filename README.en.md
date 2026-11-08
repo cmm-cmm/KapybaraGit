@@ -37,7 +37,7 @@ Started inside a Git folder (or one of its subfolders), `kapygit` opens that rep
 You need:
 
 - **Git ≥ 2.38.2**;
-- an ANSI/UTF-8 terminal of at least 74 × 26 characters (110 × 36 or larger recommended);
+- an ANSI/UTF-8 terminal of at least 74 × 24 characters, so the common 80 × 24 default works (110 × 36 or larger recommended);
 - **Rust ≥ 1.85** (edition 2024), to build from source.
 
 ```bash

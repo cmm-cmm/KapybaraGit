@@ -612,7 +612,7 @@ pub fn render_now(app: &Shared) {
         }
     }
     let (cols, rows) = app.size.get();
-    if cols < 74 || rows < 26 {
+    if cols < 74 || rows < 24 {
         app.terminal.borrow_mut().reset();
         {
             let mut s = app.s.borrow_mut();
@@ -621,7 +621,7 @@ pub fn render_now(app: &Shared) {
         }
         let busy = app.s.borrow().busy.clone();
         let text = t!(
-            "\x1b[H\x1b[2J{0} {1}\r\nCần terminal ít nhất 74 × 26 (hiện {2} × {3}).\r\n{4}\r\n",
+            "\x1b[H\x1b[2J{0} {1}\r\nCần terminal ít nhất 74 × 24 (hiện {2} × {3}).\r\n{4}\r\n",
             c::cyan("Kapybara Git"),
             c::dim(&format!("v{}", app_version())),
             cols,

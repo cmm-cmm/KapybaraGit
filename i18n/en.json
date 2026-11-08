@@ -1,6 +1,6 @@
 {
  "\nKapybara Git · {0}\nGõ exit hoặc Ctrl+D để quay lại TUI.\n\n": "\nKapybara Git · {0}\nType exit or press Ctrl+D to return to the TUI.\n\n",
- "\u001b[H\u001b[2J{0} {1}\r\nCần terminal ít nhất 74 × 26 (hiện {2} × {3}).\r\n{4}\r\n": "\u001b[H\u001b[2J{0} {1}\r\nThe terminal must be at least 74 × 26 (now {2} × {3}).\r\n{4}\r\n",
+ "\u001b[H\u001b[2J{0} {1}\r\nCần terminal ít nhất 74 × 24 (hiện {2} × {3}).\r\n{4}\r\n": "\u001b[H\u001b[2J{0} {1}\r\nThe terminal must be at least 74 × 24 (now {2} × {3}).\r\n{4}\r\n",
  "   CHỌN  NHÁNH NGUỒN": "   PICK   SOURCE BRANCH",
  "   Nguồn: {0}": "   Source: {0}",
  "  01  Thêm repository của bạn": "  01  Add your repositories",

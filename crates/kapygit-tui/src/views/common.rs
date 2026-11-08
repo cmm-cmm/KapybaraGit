@@ -327,15 +327,22 @@ pub struct HeaderState {
 
 /// "4 repo · 4 online · 4 chọn · 0 chạy/0 chờ" for the compact header.
 fn compact_stats(state: &HeaderState) -> String {
+    compact_stats_within(state, usize::MAX)
+}
+
+/// [`compact_stats`] in at most `room` cells: the job counts go first while nothing runs, then
+/// the number of picked repos (while jobs run, the other way round). Repos and online always stay.
+fn compact_stats_within(state: &HeaderState, room: usize) -> String {
     let dot = c::dim(" · ");
-    let busy: c::Paint = if state.active > 0 || state.queued > 0 { c::yellow } else { c::muted };
-    format!(
-        "{}{dot}{}{dot}{}{dot}{}",
-        c::cyan(&format!("{} repo", state.repos)),
-        c::green(&format!("{} online", state.online)),
-        c::muted(&t!("{0} chọn", state.checked)),
-        busy(&t!("{0} chạy/{1} chờ", state.active, state.queued))
-    )
+    let running = state.active > 0 || state.queued > 0;
+    let busy: c::Paint = if running { c::yellow } else { c::muted };
+    let checked = c::muted(&t!("{0} chọn", state.checked));
+    let jobs = busy(&t!("{0} chạy/{1} chờ", state.active, state.queued));
+    let base = [c::cyan(&format!("{} repo", state.repos)), c::green(&format!("{} online", state.online))];
+    let kept = if running { &jobs } else { &checked };
+    let candidates: [Vec<&String>; 3] = [vec![&base[0], &base[1], &checked, &jobs], vec![&base[0], &base[1], kept], vec![&base[0], &base[1]]];
+    let join = |parts: &Vec<&String>| parts.iter().map(|part| part.as_str()).collect::<Vec<_>>().join(&dot);
+    candidates.iter().map(join).find(|text| width(text) <= room).unwrap_or_else(|| join(&candidates[2]))
 }
 
 pub fn header(size: usize, compact: bool, state: &HeaderState, mouse: Option<&mut dyn Areas>) -> Vec<String> {
@@ -384,7 +391,8 @@ pub fn header(size: usize, compact: bool, state: &HeaderState, mouse: Option<&mu
         .join("  ");
     if compact {
         // Stats share the tab row when it fits, so compact pages spend two rows on chrome instead of four.
-        let stats = compact_stats(state);
+        // Decorated sets drop the least useful counts before giving the stats a row of their own.
+        let stats = if icons.decorated { compact_stats_within(state, size.saturating_sub(width(&nav) + 2)) } else { compact_stats(state) };
         return if width(&nav) + 2 + width(&stats) <= size {
             vec![line, format!("{nav}{}{stats}", " ".repeat(size - width(&nav) - width(&stats)))]
         } else {
