@@ -85,4 +85,16 @@ Số đo hiện tại (bản TS, 501 branch): đọc trạng thái 1 repo 10,9 m
 
 ## Khác biệt có chủ đích
 
-(chưa có)
+Từ khi bản TypeScript được giao cho nhóm khác (11/2026), bản Rust là nơi phát triển chính. Các khác biệt dưới đây có chủ đích; dữ liệu golden của các trường hợp liên quan được ghi lại từ output Rust (`KAPYGIT_BLESS=<file> cargo test -p kapygit-tui --test golden_views`). Các test E2E của bản TS còn giả định hành vi cũ, nên 4 test sau trượt là đúng; hành vi mới có test riêng bên Rust.
+
+| Khác biệt | Lý do | Test bên Rust | Test E2E TS trượt |
+| --- | --- | --- | --- |
+| Không tự chọn nhánh mà nhánh đích đã chứa (cả lần đầu, nhánh mới và trong Merge all); nhánh đó hiện mờ `✓ đã có trong đích`, xếp cuối | Tránh lập kế hoạch hàng trăm merge rỗng | `workspace::update_branch_picks`, `tests/status_cache.rs`, `crates/kapygit/tests/driver.rs` | `a new branch tracking a remote is selected only with auto-select new…` (2 subtest), `Merge all checks every repo before syncing any…` |
+| Thứ tự nhánh tự nhiên (`b2` trước `b10`), nhánh có commit mới lên đầu | Dễ đọc | `text::natural_cmp`, `driver.rs` | — |
+| Danh sách repo một dòng khi dài hơn khung | Thấy 13 thay vì 6 repo ở 30 dòng | golden `repositoryRows` | — |
+| Activity gộp các dòng "remote online" liên tiếp | Không bị 40 dòng kết nối lấp | — | — |
+| Footer tối đa 2 dòng, `?` → "tất cả phím" | Gọn, ổn định | — | — |
+| Ngày tương đối trong Git graph (7 ngày gần nhất) | Dễ đọc | golden graph (đồng hồ cố định) | — |
+| Dòng trạng thái ghi "đọc lúc …" hoặc "cache" | Biết dữ liệu mới tới đâu | — | — |
+| Số worker mặc định theo CPU (2–4) | Nhanh hơn trên máy nhiều nhân | `Config::workers` | — |
+| Theo dõi thư mục `.git` (notify) | Cập nhật ngay, không tốn tài nguyên khi rảnh | `watch.rs` | — (tắt trong test driver) |

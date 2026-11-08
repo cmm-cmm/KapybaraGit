@@ -6,7 +6,7 @@ Kapybara Git là ứng dụng terminal (TUI) để quản lý nhiều Git repo c
 
 ![Workspace của Kapybara Git](docs/screenshots/dashboard.png)
 
-> **Trạng thái: 2.0.0-alpha.1.** Toàn bộ ứng dụng đã chạy bằng Rust. Bộ E2E 60 test của bản TypeScript đạt với binary Rust, nhưng chưa được kiểm tra trên Windows/macOS thật và chưa có bản phát hành đóng gói nào được công bố. Bản TypeScript 1.0.9 vẫn có ở [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript). Tiến độ ghi ở [docs/rust-migration.md](docs/rust-migration.md).
+> **Trạng thái: 2.0.0-alpha.1.** Toàn bộ ứng dụng đã chạy bằng Rust. Bộ E2E 60 test của bản TypeScript đạt với binary Rust (trừ 4 test giả định hành vi cũ đã được đổi có chủ đích), nhưng chưa được kiểm tra trên Windows/macOS thật và chưa có bản phát hành đóng gói nào được công bố. Bản TypeScript 1.0.9 vẫn có ở [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript). Tiến độ ghi ở [docs/rust-migration.md](docs/rust-migration.md).
 
 ## Tính năng
 
@@ -57,7 +57,13 @@ kapygit --config ./my-workspace.json --lang en --color
 kapygit --help
 ```
 
-Khi có tag `v*`, workflow phát hành build file chạy cho Linux x86_64, macOS (Apple Silicon/Intel) và Windows x86_64 và đính kèm vào [GitHub Releases](https://github.com/cmm-cmm/kapybara-git/releases). Tải gói cho máy bạn, giải nén rồi đặt `kapygit` vào một thư mục trong `PATH`. Đối chiếu file với `SHA256SUMS.txt` trước khi chạy.
+Khi có tag `v*`, workflow phát hành build file chạy cho Linux (x86_64, ARM64), macOS (Apple Silicon/Intel) và Windows x86_64 và đính kèm vào [GitHub Releases](https://github.com/cmm-cmm/kapybara-git/releases), kèm `kapygit.rb` (Homebrew) và `kapygit.json` (Scoop). Tải gói cho máy bạn, giải nén rồi đặt `kapygit` vào một thư mục trong `PATH`. Đối chiếu file với `SHA256SUMS.txt` trước khi chạy.
+
+Hoặc build và cài thẳng bằng Cargo (cần quyền đọc repo):
+
+```bash
+cargo install --locked --git https://github.com/cmm-cmm/kapybara-git kapygit
+```
 
 **Cấu hình:**
 
@@ -115,7 +121,7 @@ node scripts/rust-oracle/input-golden.ts
 cd ../kapybara-git && cargo fmt && cargo test
 ```
 
-Bộ E2E `test/tui.test.ts` của bản TypeScript điều khiển ứng dụng qua giao thức JSON frame và chạy với binary Rust: `KAPYGIT_TEST_ENTRY=../kapybara-git/target/release/kapygit node scripts/test.ts test/tui.test.ts` (60/60 đạt).
+Bộ E2E `test/tui.test.ts` của bản TypeScript điều khiển ứng dụng qua giao thức JSON frame và chạy với binary Rust: `KAPYGIT_TEST_ENTRY=../kapybara-git/target/release/kapygit node scripts/test.ts test/tui.test.ts` (56/60 đạt; 4 test còn lại giả định hành vi cũ, xem [docs/rust-migration.md](docs/rust-migration.md#khác-biệt-có-chủ-đích)).
 
 **Chuỗi hiển thị.** Viết câu tiếng Việt trong `t!("…")`, kèm `{0}`, `{1}` cho giá trị, rồi thêm bản dịch vào `i18n/en.json`. `cargo test` báo nếu thiếu bản dịch hoặc placeholder lệch.
 

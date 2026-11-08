@@ -49,7 +49,7 @@ Khi không có gì thay đổi và không có job nào chạy, ứng dụng khô
    - Đẩy tag `v*` thì CI build và test bản release cho Linux x86_64, macOS (Apple Silicon và Intel) và Windows x86_64.
    - Sau đó nó đóng gói `.tar.gz`/`.zip` kèm `SHA256SUMS.txt` và tạo một **bản nháp** release (tag có `-` được đánh dấu pre-release). Bản nháp chỉ công bố khi bạn bấm tay.
 
-## Đề xuất còn lại
+## Đề xuất
 
 Mỗi mục ghi: vấn đề, đề xuất, lợi ích, rủi ro và công sức (S nhỏ · M vừa · L lớn).
 
@@ -87,7 +87,7 @@ Ghi chú dựa trên các frame đã chụp ở 100 × 30 và 140 × 40.
 | C5 | Graph ghi ngày tuyệt đối (`2026-11-08`). | Dùng thời gian tương đối cho commit gần (`5 phút`, `hôm qua`); ngày đầy đủ vẫn có trong Commit preview. | S |
 | C6 | Dòng "500/500 nhánh được chọn" không cho biết bao nhiêu nhánh thật sự có gì để merge. | Hiện thêm `· 12 có commit mới`, đi kèm A1. | S |
 | C7 | Thanh trạng thái không cho thấy lần làm mới gần nhất. | Thêm `làm mới 3 s trước`; khi cache trạng thái từ đĩa đang hiện thì ghi `(cache)`. | S |
-| C8 | Chưa có giao diện sáng và độ tương phản cao để chọn. | Thêm theme `light` và `high-contrast` vào Settings; bộ màu đã tách trong `render/screen.rs`. | M |
+| C8 | ~~Chưa có giao diện sáng và độ tương phản cao.~~ Đã có sẵn (theme `light`/`contrast`), xem trạng thái bên dưới. | — | — |
 
 ### D. Phát hành và vận hành
 
@@ -98,12 +98,40 @@ Ghi chú dựa trên các frame đã chụp ở 100 × 30 và 140 × 40.
 | D3 | Thêm cách cài bằng `cargo install --git` và, sau bản ổn định, Homebrew tap và Scoop manifest. | S–M |
 | D4 | Ký hoặc notarize binary macOS để Gatekeeper không chặn. | M |
 
-## Thứ tự đề xuất
+## Trạng thái thực hiện (11/2026)
 
-1. **A1 + C6 + C1** (chọn nhánh thông minh, xếp tự nhiên): giảm rủi ro merge nhầm, công sức nhỏ.
-2. **C3 + C4 + C2** (gọn Activity, footer, danh sách repo): giao diện dễ đọc hơn ngay.
-3. **A2 + A3** (kết nối theo host, làn mạng riêng): khởi động nhanh trên mạng thật.
-4. **B1** (theo dõi file): cập nhật tức thì, gần như không tốn tài nguyên khi rảnh.
-5. **D1 → bỏ nhãn alpha → tag `v2.0.0`** bằng workflow phát hành.
+Sau khi được yêu cầu "thực hiện tất cả", các đề xuất trên được làm như sau. Khác biệt giao diện và hành vi so với bản TypeScript được ghi ở [rust-migration.md](rust-migration.md#khác-biệt-có-chủ-đích).
 
-Nhóm A1, C1–C6 thay đổi hành vi và giao diện so với bản TypeScript. Khi làm cần sửa dữ liệu golden và test E2E tương ứng trong repo này.
+| # | Trạng thái | Ghi chú |
+| --- | --- | --- |
+| A1 | ✅ | Lần đọc Workspace đánh dấu nhánh đã có trong đích (`for-each-ref --merged`, cache theo chữ ký ref). Quy tắc chọn nằm trong `workspace::update_branch_picks`; Merge all áp cùng quy tắc. |
+| A2 | ✅ | Một máy chủ vừa trả lời trong 2 phút thì được coi là online cho các remote khác cùng máy chủ; lỗi luôn kiểm tra riêng. URL lấy từ `git remote -v` đã cache. |
+| A3 | ✅ | Job mạng không giữ khóa repo, chạy tối đa *số worker − 1* job cùng lúc. Có test `network_jobs_leave_a_worker_free…`. |
+| A4 | ✅ | `Config::workers()`: một worker mỗi nhân, trong khoảng 2–4. |
+| A5 | ✅ | Chữ ký cache gồm cả file `include.path` / `includeIf.*.path` (sâu một cấp). |
+| A6 | ✅ | Git graph dùng lại kết quả khi ref, cấu hình, HEAD và worktree không đổi; trạng thái working tree vẫn đọc mỗi lần. |
+| B1 | ✅ | `crates/kapygit/src/watch.rs` (crate `notify`) theo dõi `.git`; commit/checkout/fetch từ nơi khác hiện sau khoảng 0,1 s. Không theo dõi working tree (tốn một watch cho mỗi thư mục), nên lần làm mới định kỳ vẫn cần cho file sửa trong working tree. |
+| B2 | ⏸ không làm | Sau A6/B1, làm mới chỉ còn 1 tiến trình `git status` mỗi repo. `gix` chỉ tiết kiệm khoảng 2,4 ms × 40 repo mỗi 15 s, nhưng phải thêm một thư viện Git thứ hai và rủi ro khác biệt với `git`. Chỉ đáng làm khi workspace có hàng trăm repo. |
+| B3 | ⏸ không làm | Mỗi phím khoảng 2 ms; vẽ theo vùng không đáng độ phức tạp. Thay vào đó, danh sách nhánh được sắp xếp một lần mỗi lần đọc và cache theo snapshot, còn Activity chỉ quét các bản ghi mới nhất. |
+| B4 | ✅ | `App::branches()` trả về `Rc<Vec<Branch>>`, cache theo snapshot và nhánh đích. |
+| B5 | ✅ | `scripts/bench/make-workspace.sh` và `scripts/bench/measure.py`. |
+| C1 | ✅ | Xếp tự nhiên ở Workspace và Branch; nhánh có commit mới lên đầu. |
+| C2 | ✅ | Một dòng mỗi repo khi danh sách dài hơn khung; tên repo không bị cắt vì phần chi tiết. |
+| C3 | ✅ | Gộp các dòng "remote online" liên tiếp; lỗi và repo local vẫn hiện riêng. |
+| C4 | ✅ | Footer tối đa 2 dòng; `?` → "tất cả phím" khi đã bỏ bớt thao tác. |
+| C5 | ✅ | Thời gian tương đối trong 7 ngày; test golden dùng đồng hồ cố định (`time::set_fixed_now`). |
+| C6 | ✅ | `0/500 nhánh được chọn · 0 có commit mới`. |
+| C7 | ✅ | `đọc lúc HH:MM:SS` hoặc `cache`. Dùng giờ cụ thể thay cho "3 s trước" để chữ trên màn hình không bị cũ. |
+| C8 | ✅ đã có sẵn | Theme `light` và `contrast` đã có trong Settings (`v` → Theme). Đề xuất ban đầu đánh giá sai mục này. |
+| D1 | 🔶 một phần | `crates/kapygit/tests/driver.rs` chạy binary thật ở chế độ test driver trên Linux, macOS và Windows trong CI. Thử bằng tay trên Windows Terminal và iTerm2 vẫn cần người làm. |
+| D2 | ✅ | `aarch64-unknown-linux-gnu` được build chéo trên `ubuntu-latest`; đã thử build chéo thành công trên Linux. |
+| D3 | ✅ | Release tạo `kapygit.rb` (Homebrew) và `kapygit.json` (Scoop) từ `scripts/release/manifests.py`; README có `cargo install --git`. Tap và bucket chỉ dùng được khi file release tải được công khai (repo hiện là private). |
+| D4 | ✅ có điều kiện | Bước ký và notarize macOS chỉ chạy khi có secret `MACOS_CERTIFICATE`, `MACOS_CERTIFICATE_PASSWORD`, `MACOS_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`. Bước này chưa chạy thật vì chưa có chứng chỉ. |
+
+**Số đo sau tất cả thay đổi** (cùng workspace mẫu, `scripts/bench/measure.py`):
+
+- khởi động: 242 tiến trình `git`, vì có thêm một lần đọc `--merged` mỗi repo, và CPU khoảng 0,3 s;
+- rảnh 46 s: 120 tiến trình `git` (40 `git status` mỗi lần làm mới) và CPU khoảng 0,46 s;
+- mỗi phím: khoảng 2,1 ms;
+- bộ nhớ: khoảng 18 MB;
+- commit từ terminal khác hiện sau 0,1 s.
