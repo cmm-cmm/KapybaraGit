@@ -135,3 +135,20 @@ Sau khi được yêu cầu "thực hiện tất cả", các đề xuất trên 
 - mỗi phím: khoảng 2,1 ms;
 - bộ nhớ: khoảng 18 MB;
 - commit từ terminal khác hiện sau 0,1 s.
+
+## Vòng tiếp theo (11/2026)
+
+| # | Thay đổi | Kết quả |
+| --- | --- | --- |
+| E1 | Vị trí thư mục Git (`git_dir`, `common_dir`, file đánh dấu merge/rebase…) đọc thẳng từ `.git` và file `commondir`, không chạy `git rev-parse`. Trường hợp lạ (`GIT_DIR`, đường dẫn tương đối, không có `HEAD`) vẫn hỏi Git. Test so khớp với `rev-parse` cho repo thường, linked worktree và `.git` kiểu submodule. | −40 tiến trình lúc khởi động. |
+| E2 | Với Git 2.41+ và nhánh đích có thật (loose ref hoặc `packed-refs`), danh sách nhánh đọc kèm `%(ahead-behind:refs/heads/<đích>)`: nhánh có `ahead = 0` là đã có trong đích. Git cũ hơn và reftable vẫn dùng `--merged`. Test chạy cả hai cách. | −40 tiến trình lúc khởi động và mỗi lần ref đổi. |
+| E3 | Kích thước tối thiểu 74 × 26 → 74 × 24, nên terminal mặc định 80 × 24 dùng được. Mọi trang, xác nhận merge, Help và `Ctrl+P` đều vừa (dialog cuộn). Test driver chạy binary ở 80 × 24. | Trước đây 80 × 24 chỉ hiện "terminal quá nhỏ". |
+| E4 | Header hẹp: bộ icon có trang trí bỏ bớt số job (khi rảnh), rồi số repo đã chọn, để số liệu nằm cùng dòng tab. Bộ `classic` giữ nguyên. | Header 2 dòng thay vì 3 ở 80 cột. |
+| E5 | `measure.py` in số tiến trình `git` theo từng lệnh. | Dễ thấy lệnh nào tốn. |
+
+Số đo (40 repo): khởi động 202 → 162 tiến trình `git` (mỗi repo: `status`, `for-each-ref`, `remote -v`, `ls-remote`), CPU khởi động 0,38 → 0,27 s; rảnh và mỗi phím không đổi (40 `git status` mỗi lần làm mới, khoảng 2,2 ms mỗi phím).
+
+Còn có thể làm:
+
+- Gom các nhánh đã có trong đích thành một dòng gập được (repo mẫu có 500 nhánh đều đã merge). Việc này đổi cách con trỏ và đếm nhánh, nên cần thống nhất trước.
+- `git remote -v` có thể thay bằng đọc cấu hình, nhưng phải tự xử lý `include`, `insteadOf` và `pushurl`; lợi 40 tiến trình lúc khởi động, rủi ro sai URL. Chưa làm.
