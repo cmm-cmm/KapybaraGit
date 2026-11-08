@@ -21,6 +21,7 @@
 
 mod catalog;
 mod changes;
+mod clients;
 mod history;
 mod workspace;
 
@@ -500,6 +501,20 @@ const INSTRUCTIONS: &str = "Kapybara Git manages a workspace of local Git reposi
 
 /// `kapygit mcp`: answers JSON-RPC requests, one per line on stdin, until stdin closes.
 pub fn serve_mcp(argv: &[String]) -> i32 {
+    match argv.first().map(String::as_str) {
+        Some("config") => return clients::print_config(&argv[1..]),
+        Some("install") => return clients::install(&argv[1..]),
+        Some("--help" | "-h" | "help") => {
+            println!(
+                "{}",
+                t!(
+                    "kapygit mcp [--config FILE]: máy chủ MCP qua stdio.\nkapygit mcp config <client> [--project] [--config FILE] [--command kapygit]: in mục cấu hình cho client.\nkapygit mcp install <client> [--project] [--config FILE] [--command kapygit] [--dry-run]: ghi mục đó vào tệp cấu hình của client.\nClient: codex, opencode, claude-code, claude-desktop."
+                )
+            );
+            return 0;
+        }
+        _ => {}
+    }
     let config = argv.iter().position(|arg| arg == "--config").and_then(|index| argv.get(index + 1)).map(|value| crate::args_absolute(value));
     let mut session = Session::new(config.unwrap_or_else(config_file));
     let stdin = std::io::stdin();

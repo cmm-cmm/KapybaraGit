@@ -177,20 +177,64 @@ Nếu repo thay đổi giữa lúc preview và lúc chạy, lệnh `*-apply` bá
 - Mỗi tool có `inputSchema` và annotation: `readOnlyHint`, `destructiveHint` (các lệnh cần xác nhận) và `openWorldHint` (các lệnh dùng mạng). Nhờ đó client biết tool nào cần hỏi người dùng.
 - Kết quả nằm ở `structuredContent`, kèm bản JSON dạng chữ trong `content`. Khi lỗi, `isError` là `true`.
 
-Thêm vào Claude Code:
+### Cài vào MCP client
+
+`kapygit mcp install <client>` tự ghi mục `kapybara-git` vào tệp cấu hình của client. Lệnh giữ nguyên mọi mục khác, chỉ thay mục `kapybara-git`, và lưu bản cũ thành `<tệp>.bak`. Chạy lại nhiều lần không thay đổi gì thêm. `kapygit mcp config <client>` chỉ in mục đó ra để bạn tự thêm.
+
+| Client | `install` (người dùng) | `install --project` (thư mục hiện tại) |
+| --- | --- | --- |
+| `codex` | `$CODEX_HOME/config.toml`, mặc định `~/.codex/config.toml` | `.codex/config.toml` (Codex chỉ đọc tệp này trong project đã tin cậy) |
+| `opencode` | `$XDG_CONFIG_HOME/opencode/opencode.json`, mặc định `~/.config/opencode/opencode.json` | `opencode.json` |
+| `claude-code` | — (in lệnh `claude mcp add --scope user …` để chạy) | `.mcp.json` |
+| `claude-desktop` | `claude_desktop_config.json` trong thư mục của ứng dụng | — |
 
 ```sh
-claude mcp add kapybara-git -- kapygit mcp
+kapygit mcp install codex
+kapygit mcp install opencode
+kapygit mcp install claude-code --project
+kapygit mcp install codex --dry-run       # chỉ xem tệp sẽ thành thế nào
 ```
 
-Thêm vào Claude Desktop (`claude_desktop_config.json`):
+Các tùy chọn:
+
+- `--config FILE`: agent dùng một workspace riêng; đường dẫn này được thêm vào lệnh chạy máy chủ.
+- `--command kapygit`: ghi tên lệnh thay vì đường dẫn tuyệt đối của file chạy. Mặc định dùng đường dẫn tuyệt đối, vì client mở từ giao diện đồ họa thường không có `PATH` của shell.
+- `--dry-run`: in nội dung tệp sẽ ghi, không ghi gì.
+
+Tệp không đọc được an toàn sẽ không bị sửa, và lệnh in mục cấu hình ra để bạn thêm tay. Đó là các trường hợp: JSON có chú thích, `opencode.jsonc`, hoặc JSON không hợp lệ. Sau khi cài, khởi động lại client.
+
+Mục được ghi trông như sau.
+
+Codex (`config.toml`). `tool_timeout_sec = 600` cho phép sync/fetch nhiều repo chạy lâu hơn mức mặc định 60 giây của Codex:
+
+```toml
+[mcp_servers.kapybara-git]
+command = "/usr/local/bin/kapygit"
+args = ["mcp"]
+tool_timeout_sec = 600
+```
+
+Lệnh tương đương của Codex: `codex mcp add kapybara-git -- kapygit mcp`.
+
+opencode (`opencode.json`):
 
 ```json
 {
-  "mcpServers": {
-    "kapybara-git": {"command": "kapygit", "args": ["mcp"]}
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "kapybara-git": {"type": "local", "command": ["/usr/local/bin/kapygit", "mcp"], "enabled": true}
   }
 }
 ```
 
-Muốn agent dùng một workspace riêng thì thêm `"--config", "/đường/dẫn/config.json"` vào `args`.
+Claude Code (`.mcp.json`) và Claude Desktop (`claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "kapybara-git": {"command": "/usr/local/bin/kapygit", "args": ["mcp"]}
+  }
+}
+```
+
+Lệnh tương đương của Claude Code: `claude mcp add kapybara-git -- kapygit mcp`.

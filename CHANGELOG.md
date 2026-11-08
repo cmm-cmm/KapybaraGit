@@ -12,6 +12,7 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
   - `kapygit mcp` là máy chủ MCP qua stdio với cùng các lệnh làm tool (input schema, annotation đọc/ghi/mạng); danh sách lệnh, tham số CLI, tool MCP và `kapygit ai help` sinh từ một bảng chung;
   - lệnh ghi repo hoặc remote cần `--yes` / `"confirm": true`; merge, pull/push một nhánh và thao tác working tree/lịch sử đi qua `*-plan` → `*-apply`, bị từ chối nếu repo đổi sau preview; nhánh được bảo vệ không bao giờ bị ghi; không force; chỉ `tag-push` và `transfer-apply` push;
   - dùng chung cấu hình và log với TUI.
+- **Cài máy chủ MCP vào client:** `kapygit mcp install codex|opencode|claude-code|claude-desktop [--project]` ghi mục `kapybara-git` vào tệp cấu hình của client. Lệnh giữ các mục khác, tạo `.bak`, và chạy lại không đổi gì; JSON có chú thích không bị sửa. `kapygit mcp config <client>` in mục đó ra.
 - **TUI thấy việc AI làm:** log do tiến trình khác ghi hiện trong Activity và Logs sau khoảng 1 giây; mục của AI agent có icon `✦`, và header hiện `✦ AI · … phút trước` trong 10 phút sau lần cuối agent làm việc.
 - **Giao diện mới với icon.**
   - Tab, tiêu đề panel, trạng thái repo (`✓ ✎ ⇅ ⚑ ✗`), ô chọn `[✓]`/`[ ]`, nhánh (`◉ ≡ ↑↓ ◌`), log, job, toggle (`◉ BẬT`/`○ TẮT`) và dialog đều có icon; panel bo góc.

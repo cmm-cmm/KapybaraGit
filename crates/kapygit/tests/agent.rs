@@ -365,3 +365,58 @@ fn the_workspace_list_and_settings_change_through_the_configuration() {
     let (_, plan) = ai(&ws, &["merge-plan", "--target", "release"]);
     assert!(!plan["data"]["errors"].as_array().unwrap().is_empty(), "{plan}");
 }
+
+#[test]
+fn mcp_install_registers_the_server_with_codex_and_opencode() {
+    let ws = workspace("clients");
+    let home = ws.dir.join("home");
+    std::fs::create_dir_all(home.join("codex")).unwrap();
+    std::fs::write(home.join("codex/config.toml"), "model = \"gpt-5\"\n").unwrap();
+    let run = |args: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_kapygit"))
+            .arg("mcp")
+            .args(args)
+            .args(["--config", ws.config.to_str().unwrap(), "--command", "kapygit", "--lang", "en"])
+            .current_dir(&ws.dir)
+            .env("HOME", &home)
+            .env("CODEX_HOME", home.join("codex"))
+            .env("XDG_CONFIG_HOME", home.join("xdg"))
+            .output()
+            .unwrap();
+        (output.status.code().unwrap_or(-1), String::from_utf8_lossy(&output.stdout).into_owned())
+    };
+    let config = ws.config.to_string_lossy().replace('\\', "\\\\");
+    for _ in 0..2 {
+        assert_eq!(run(&["install", "codex"]).0, 0);
+    }
+    let toml = std::fs::read_to_string(home.join("codex/config.toml")).unwrap();
+    assert_eq!(
+        toml,
+        format!(
+            "model = \"gpt-5\"\n\n[mcp_servers.kapybara-git]\ncommand = \"kapygit\"\nargs = [\"mcp\", \"--config\", \"{config}\"]\ntool_timeout_sec = 600\n"
+        )
+    );
+    assert!(home.join("codex/config.toml.bak").exists());
+
+    assert_eq!(run(&["install", "opencode"]).0, 0);
+    let opencode: Value = serde_json::from_str(&std::fs::read_to_string(home.join("xdg/opencode/opencode.json")).unwrap()).unwrap();
+    assert_eq!(
+        opencode["mcp"]["kapybara-git"],
+        json!({"type": "local", "command": ["kapygit", "mcp", "--config", ws.config.to_string_lossy()], "enabled": true})
+    );
+    assert_eq!(run(&["install", "opencode", "--project"]).0, 0);
+    assert!(ws.dir.join("opencode.json").exists());
+    assert_eq!(run(&["install", "claude-code", "--project"]).0, 0);
+    let claude: Value = serde_json::from_str(&std::fs::read_to_string(ws.dir.join(".mcp.json")).unwrap()).unwrap();
+    assert_eq!(claude["mcpServers"]["kapybara-git"]["command"], "kapygit");
+
+    // A file with comments is left alone.
+    std::fs::write(ws.dir.join("opencode.json"), "{ // mine\n}").unwrap();
+    let (code, printed) = run(&["install", "opencode", "--project"]);
+    assert_eq!(code, 1);
+    assert!(printed.contains("\"kapybara-git\""), "the entry is printed instead: {printed}");
+    assert_eq!(std::fs::read_to_string(ws.dir.join("opencode.json")).unwrap(), "{ // mine\n}");
+    let (code, snippet) = run(&["config", "codex"]);
+    assert_eq!(code, 0);
+    assert!(snippet.contains("[mcp_servers.kapybara-git]") && snippet.contains("codex mcp add kapybara-git -- kapygit mcp --config"), "{snippet}");
+}

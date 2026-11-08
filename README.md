@@ -17,7 +17,7 @@ Kapybara Git là ứng dụng terminal (TUI) để quản lý nhiều Git repo c
 - **Logs và Workers.** Log JSONL xoay vòng có bộ lọc. Worker chạy song song, nhưng xếp hàng theo repo và theo thư mục Git chung của các worktree.
 - **Giao diện có icon.** Tab, panel, trạng thái repo, nhánh, log và job đều có icon; chọn bộ `unicode`, `nerd` (Nerd Font), `ascii` hoặc `classic` trong Settings.
 - **Song ngữ.** Có tiếng Việt và English, đổi ngay trong Settings. Chuột, command palette (`Ctrl+P`) và phím tắt đổi được.
-- **Mọi chức năng dùng được từ AI agent.** `kapygit ai <lệnh>` chạy không cần terminal và in JSON: workspace, sync, merge, branch, graph, commit, diff, tag, working tree, stash, rebase, bisect, worktree, pull/push từng nhánh, thiết lập… `kapygit mcp` cung cấp cùng các lệnh làm tool MCP cho Claude và các MCP client khác. Lệnh ghi vẫn cần preview và xác nhận. TUI đang mở hiện việc AI làm với icon `✦`. Xem [docs/ai.md](docs/ai.md).
+- **Mọi chức năng dùng được từ AI agent.** `kapygit ai <lệnh>` chạy không cần terminal và in JSON: workspace, sync, merge, branch, graph, commit, diff, tag, working tree, stash, rebase, bisect, worktree, pull/push từng nhánh, thiết lập… `kapygit mcp` cung cấp cùng các lệnh làm tool MCP cho Claude và các MCP client khác. Lệnh ghi vẫn cần preview và xác nhận. TUI đang mở hiện việc AI làm với icon `✦`. Cài cho Codex, opencode, Claude Code hoặc Claude Desktop bằng `kapygit mcp install <client>`. Xem [docs/ai.md](docs/ai.md).
 
 Hướng dẫn đầy đủ từng màn hình, phím và luồng xử lý nằm ở [docs/usage.md](docs/usage.md). Bảng phím tắt nằm ở [docs/keybindings.md](docs/keybindings.md).
 
