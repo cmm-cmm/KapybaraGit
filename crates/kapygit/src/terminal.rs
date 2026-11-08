@@ -41,9 +41,15 @@ pub fn write_line(text: &str) {
     let _ = out.flush();
 }
 
+/// Whether stdin and stdout are a terminal, asked once before the stdin thread starts.
+///
+/// On Windows, asking about a synchronous pipe handle (`is_terminal` reads its file name) waits
+/// for a `ReadFile` another thread has pending on it. With piped input the stdin thread is
+/// always in such a read, so asking again at exit would hang until the next key arrives.
 pub fn is_tty() -> bool {
     use std::io::IsTerminal;
-    std::io::stdin().is_terminal() && std::io::stdout().is_terminal()
+    static TTY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *TTY.get_or_init(|| std::io::stdin().is_terminal() && std::io::stdout().is_terminal())
 }
 
 pub fn enter(test_driver: bool, mouse: bool) {
