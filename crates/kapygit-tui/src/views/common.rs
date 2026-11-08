@@ -392,17 +392,19 @@ pub fn activity(entries: &[LogEntry], size: usize, height: usize, label: &dyn Fn
     }
     // Only "remote answered" lines fold; "local repo, no remote" and failures stay visible.
     let quiet = |entry: &LogEntry| entry.action == "connection" && entry.level == Level::Success && entry.message.contains(": online (");
+    // Newest first, stopping once the panel is full (the journal keeps up to 2000 entries).
+    let wanted = height.saturating_sub(3);
     let mut items: Vec<Item> = Vec::new();
-    for entry in entries {
+    for entry in entries.iter().rev() {
+        let full = items.len() > wanted;
         match items.last_mut() {
-            Some(Item::Online { last, count }) if quiet(entry) => {
-                *last = entry;
-                *count += 1;
-            }
+            Some(Item::Online { count, .. }) if quiet(entry) => *count += 1,
+            _ if full => break,
             _ if quiet(entry) => items.push(Item::Online { last: entry, count: 1 }),
             _ => items.push(Item::Entry(entry)),
         }
     }
+    items.reverse();
     let row = |entry: &LogEntry, repo: String, message: String| {
         let time = parse_iso(&entry.timestamp).map(format_time).unwrap_or_default();
         let (severity, icon): (c::Paint, &str) = match entry.level {

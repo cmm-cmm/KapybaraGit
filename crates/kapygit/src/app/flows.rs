@@ -2453,6 +2453,37 @@ pub async fn startup(app: &Shared, args: crate::args::CliArguments, start_direct
 }
 
 /// Background refresh of the open page (every `refreshSeconds`) and auto-fetch.
+/// Reads the repositories the file watcher reported, once nothing else is running: the
+/// Workspace rows at once, and the open Git graph or inspector when it shows one of them.
+pub fn read_changed(app: &Shared) {
+    let roots: Vec<String> = {
+        let mut s = app.s.borrow_mut();
+        if s.changed_roots.is_empty() || s.exiting || s.shutting_down || !s.busy.is_empty() || s.prompt.is_some() || s.background_reading {
+            return;
+        }
+        std::mem::take(&mut s.changed_roots).into_iter().collect()
+    };
+    let view = app.modal();
+    let shown = match kind_of(&view) {
+        Some(ModalKind::Graph) => app.graph().map(|g| g.borrow().data.root.to_string_lossy().into_owned()),
+        Some(ModalKind::Inspect) => view.as_ref().and_then(|m| m.borrow().browser.clone()).map(|b| b.borrow().data.root.to_string_lossy().into_owned()),
+        _ => None,
+    };
+    if shown.as_ref().is_some_and(|root| roots.contains(root)) {
+        // The next refresh tick reloads the open view.
+        if let Some(long_ago) = std::time::Instant::now().checked_sub(Duration::from_secs(3600)) {
+            app.s.borrow_mut().last_refresh = long_ago;
+        }
+    }
+    app.s.borrow_mut().background_reading = true;
+    let app = app.clone();
+    runtime::spawn(async move {
+        refresh(&app, true, Some(roots)).await;
+        app.s.borrow_mut().background_reading = false;
+        app.render();
+    });
+}
+
 pub fn refresh_tick(app: &Shared) {
     let (stop, busy, prompt, reading) = {
         let s = app.s.borrow();

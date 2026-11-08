@@ -240,9 +240,14 @@ pub struct State {
     pub last_refresh: std::time::Instant,
     pub last_fetch: std::time::Instant,
     pub background_reading: bool,
+    /// Repositories the file watcher saw change, waiting for a quiet moment to be read.
+    pub changed_roots: BTreeSet<String>,
 }
 
 /// The application: state, the journal, the worker pool and terminal output.
+/// `((snapshot address, target), branches)` remembered by [`App::branches`].
+pub type BranchCache = ((usize, String), Rc<Vec<Branch>>);
+
 pub struct App {
     pub s: RefCell<State>,
     pub journal: RefCell<Journal>,
@@ -263,6 +268,9 @@ pub struct App {
     pub metadata_lock: futures::lock::Mutex<()>,
     pub wake: Sender<crate::LoopEvent>,
     pub size: Cell<(usize, usize)>,
+    /// [`App::branches`] for (snapshot address, target), and the snapshot that address belongs to.
+    pub branch_cache: RefCell<Option<BranchCache>>,
+    pub branch_cache_snapshot: RefCell<Option<Rc<RepoStatus>>>,
 }
 
 pub const SCREEN_TITLES: [(ModalKind, &str); 5] = [
@@ -331,12 +339,25 @@ impl App {
     /// Local branches of the current repo except its merge target: those with commits to merge
     /// first, then those the target already contains, each group in natural order (`b2` before
     /// `b10`).
-    pub fn branches(&self) -> Vec<Branch> {
+    ///
+    /// Shared and cached per snapshot and target: frames and key handlers ask for it several
+    /// times per key, and a repo can have hundreds of branches.
+    pub fn branches(&self) -> Rc<Vec<Branch>> {
         let target = self.target_for(None);
         let current = self.current().unwrap_or_default();
-        let mut list: Vec<Branch> =
-            self.s.borrow().snapshots.get(&current).map(|s| s.branches.iter().filter(|b| b.name != target).cloned().collect()).unwrap_or_default();
-        list.sort_by(|a, b| a.merged.cmp(&b.merged).then_with(|| kapygit_core::text::natural_cmp(&a.name, &b.name)));
+        let snapshot = self.s.borrow().snapshots.get(&current).cloned();
+        let Some(snapshot) = snapshot else { return Rc::default() };
+        let key = (Rc::as_ptr(&snapshot) as usize, target.clone());
+        if let Some((cached_key, list)) = self.branch_cache.borrow().as_ref()
+            && *cached_key == key
+        {
+            return list.clone();
+        }
+        // The Workspace read already sorted them (`status_for_display`).
+        let list: Rc<Vec<Branch>> = Rc::new(snapshot.branches.iter().filter(|b| b.name != target).cloned().collect());
+        // The snapshot is kept alive with the cache so its address cannot be reused by another.
+        *self.branch_cache.borrow_mut() = Some((key, list.clone()));
+        *self.branch_cache_snapshot.borrow_mut() = Some(snapshot);
         list
     }
     pub fn protected(&self) -> Vec<String> {

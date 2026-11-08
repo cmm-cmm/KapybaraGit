@@ -27,8 +27,10 @@ fn age(dir: &Path) {
 fn same(cwd: &Path) -> RepoStatus {
     let fresh = status(cwd).unwrap();
     let cached = status_for_display(cwd, None).unwrap();
+    // The display read also orders branches for the Workspace; compare as sets.
     let strip = |mut s: RepoStatus| {
         s.read_at = None;
+        s.branches.sort_by(|a, b| a.name.cmp(&b.name));
         s
     };
     assert_eq!(strip(cached.clone()), strip(fresh));

@@ -5,6 +5,7 @@ mod app;
 mod args;
 mod runtime;
 mod terminal;
+mod watch;
 
 use app::{App, NoticeLevel, State, flows, frame, keys};
 use kapygit_core::config::cache::load_status_cache_now;
@@ -37,6 +38,8 @@ pub enum LoopEvent {
     InputClosed,
     Pool(PoolEvent),
     Render,
+    /// The file watcher saw these repositories change.
+    Changed(Vec<String>),
     Exit,
 }
 
@@ -250,6 +253,7 @@ fn main() {
         last_refresh: Instant::now(),
         last_fetch: Instant::now(),
         background_reading: false,
+        changed_roots: Default::default(),
     };
     let app: app::Shared = Rc::new(App {
         s: RefCell::new(state),
@@ -270,6 +274,8 @@ fn main() {
         metadata_lock: futures::lock::Mutex::new(()),
         wake: sender.clone(),
         size: Cell::new(terminal::size(test_driver)),
+        branch_cache: RefCell::new(None),
+        branch_cache_snapshot: RefCell::new(None),
     });
     kapygit_tui::views::common::set_app_version(version);
     terminal::enter(test_driver, mouse_enabled);
@@ -279,6 +285,31 @@ fn main() {
         let app = app.clone();
         runtime::spawn(async move { flows::startup(&app, parsed, start_directory).await });
     }
+    // The test driver keeps exact control over reads unless a test asks for the watcher.
+    let watch_enabled = std::env::var_os("KAPYGIT_NO_WATCH").is_none() && (!test_driver || std::env::var_os("KAPYGIT_WATCH").is_some());
+    let mut watcher = if watch_enabled {
+        let watch_sender = sender.clone();
+        watch::RepoWatcher::new(move |roots| {
+            let _ = watch_sender.send(LoopEvent::Changed(roots));
+        })
+        .ok()
+    } else {
+        None
+    };
+    let sync_watcher = |watcher: &mut Option<watch::RepoWatcher>, app: &app::Shared| {
+        if let Some(watcher) = watcher.as_mut() {
+            let repos = app
+                .config()
+                .repos
+                .iter()
+                .filter_map(|root| {
+                    let layout = kapygit_core::git::fingerprint::layout(std::path::Path::new(root))?;
+                    Some(watch::Watched { root: root.clone(), git_dir: layout.git_dir, common_dir: layout.common_dir })
+                })
+                .collect();
+            watcher.sync(repos);
+        }
+    };
     let mut input = TerminalInput::default();
     let mut last_tick = Instant::now();
     let mut last_refresh_tick = Instant::now();
@@ -322,6 +353,7 @@ fn main() {
                 LoopEvent::InputClosed => {}
                 LoopEvent::Pool(event) => pool_event(&app, event),
                 LoopEvent::Render => app.render_requested.set(true),
+                LoopEvent::Changed(roots) => app.s.borrow_mut().changed_roots.extend(roots),
                 LoopEvent::Exit => exiting = true,
             }
         }
@@ -345,9 +377,11 @@ fn main() {
                 app.render_requested.set(true);
             }
         }
+        flows::read_changed(&app);
         if now.duration_since(last_refresh_tick) >= Duration::from_secs(1) {
             last_refresh_tick = now;
             flows::refresh_tick(&app);
+            sync_watcher(&mut watcher, &app);
         }
         if now.duration_since(last_size_check) >= Duration::from_millis(250) {
             last_size_check = now;

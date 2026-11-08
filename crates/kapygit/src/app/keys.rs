@@ -1250,7 +1250,7 @@ async fn workspace_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
             && let Some(root) = root.clone()
         {
             let protected = app.protected();
-            let allowed: BTreeSet<String> = app.branches().into_iter().filter(|b| !is_protected_branch(&b.name, &protected)).map(|b| b.name).collect();
+            let allowed: BTreeSet<String> = app.branches().iter().filter(|b| !is_protected_branch(&b.name, &protected)).map(|b| b.name.clone()).collect();
             let mut s = app.s.borrow_mut();
             let all = s.selected.get(&root).map(|p| p.len()) == Some(allowed.len());
             s.selected.insert(root, if all { BTreeSet::new() } else { allowed });

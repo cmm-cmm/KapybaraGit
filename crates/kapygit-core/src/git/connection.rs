@@ -56,9 +56,9 @@ pub fn remote_host(url: &str) -> Option<String> {
 /// remote is checked itself.
 pub fn check_connection(cwd: &Path) -> Result<Connection> {
     let mut remotes = Vec::new();
-    for name in super::status::remote_names(cwd)? {
+    for (name, url) in super::status::remote_urls(cwd)? {
         let name = name.as_str();
-        let host = super::runner::git(cwd, &["remote", "get-url", "--", name]).ok().and_then(|url| remote_host(&url));
+        let host = remote_host(&url);
         let reused = host.as_ref().and_then(|host| {
             let guard = HOSTS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             guard.as_ref()?.get(host).filter(|(at, _)| at.elapsed() < HOST_REUSE).map(|(_, latency)| *latency)

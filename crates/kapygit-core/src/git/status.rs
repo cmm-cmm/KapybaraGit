@@ -173,16 +173,45 @@ const REF_FORMAT: &str = "--format=%(refname)%09%(objectname)%09%(upstream)%09%(
 fn read_refs(cwd: &Path) -> Result<String> {
     git_read(cwd, &["for-each-ref", REF_FORMAT, "refs/heads/"])
 }
+/// `name\0url` for each remote, in Git's order, from one `git remote -v`.
+fn read_remote_entries(cwd: &Path) -> Result<Vec<String>> {
+    let mut entries: Vec<String> = Vec::new();
+    let mut names: Vec<String> = Vec::new();
+    for line in git(cwd, &["remote", "-v"])?.lines() {
+        let Some((name, rest)) = line.split_once('\t') else { continue };
+        if names.iter().any(|known| known == name) {
+            continue;
+        }
+        let url = rest.strip_suffix(" (fetch)").or_else(|| rest.strip_suffix(" (push)")).unwrap_or(rest);
+        names.push(name.to_string());
+        entries.push(format!("{name}\0{url}"));
+    }
+    Ok(entries)
+}
 fn read_remotes(cwd: &Path) -> Result<Vec<String>> {
-    Ok(git(cwd, &["remote"])?.lines().filter(|line| !line.is_empty()).map(str::to_string).collect())
+    Ok(read_remote_entries(cwd)?.iter().map(|entry| entry.split('\0').next().unwrap_or_default().to_string()).collect())
+}
+fn cached_remote_entries(cwd: &Path) -> Result<Vec<String>> {
+    match layout(cwd)? {
+        Some(layout) => fingerprint::remotes(&layout, cwd, || read_remote_entries(cwd)),
+        None => read_remote_entries(cwd),
+    }
 }
 
 /// Names of the configured remotes; reused while the configuration files are unchanged.
 pub fn remote_names(cwd: &Path) -> Result<Vec<String>> {
-    match layout(cwd)? {
-        Some(layout) => fingerprint::remotes(&layout, cwd, || read_remotes(cwd)),
-        None => read_remotes(cwd),
-    }
+    Ok(cached_remote_entries(cwd)?.iter().map(|entry| entry.split('\0').next().unwrap_or_default().to_string()).collect())
+}
+
+/// `(name, fetch URL)` of each remote, cached like [`remote_names`].
+pub fn remote_urls(cwd: &Path) -> Result<Vec<(String, String)>> {
+    Ok(cached_remote_entries(cwd)?
+        .iter()
+        .map(|entry| {
+            let (name, url) = entry.split_once('\0').unwrap_or((entry, ""));
+            (name.to_string(), url.to_string())
+        })
+        .collect())
 }
 
 /// Branch name, SHA, upstream and ahead/behind of every local branch, plus remotes and state.
@@ -205,6 +234,12 @@ fn read_merged(cwd: &Path, target: &str) -> Result<String> {
     git_read(cwd, &["for-each-ref", &reference, "--format=%(refname)", "refs/heads/"])
 }
 
+/// Branches with commits to merge first, then those the target contains; natural order inside
+/// each group (`b2` before `b10`). Done once per read so frames do not sort.
+fn sort_for_display(status: &mut RepoStatus) {
+    status.branches.sort_by(|a, b| a.merged.cmp(&b.merged).then_with(|| crate::text::natural_cmp(&a.name, &b.name)));
+}
+
 fn mark_merged(status: &mut RepoStatus, merged: &str) {
     let names: std::collections::HashSet<&str> = merged.lines().filter_map(|line| line.strip_prefix("refs/heads/")).collect();
     for branch in &mut status.branches {
@@ -223,19 +258,21 @@ pub fn status_for_display(cwd: &Path, target: Option<&str>) -> Result<RepoStatus
             if let Some(target) = target.filter(|t| full.branches.iter().any(|b| b.name == *t)) {
                 mark_merged(&mut full, &read_merged(cwd, target)?);
             }
+            sort_for_display(&mut full);
             return Ok(full);
         };
         let (state, refs) = std::thread::scope(|scope| {
             let refs = scope.spawn(|| fingerprint::refs(&layout, cwd, "branches", || read_refs(cwd)));
             (read_working_state(cwd), refs.join().expect("thread"))
         });
-        let remotes = fingerprint::remotes(&layout, cwd, || read_remotes(cwd))?;
+        let remotes = remote_names(cwd)?;
         let operation = layout.markers.iter().find(|(_, location)| location.exists()).map(|(name, _)| name.to_string()).unwrap_or_default();
         let mut result = build_status(cwd, state?, refs?, remotes, (operation, Some(layout.common_dir.to_string_lossy().into_owned())))?;
         if let Some(target) = target.filter(|t| result.branches.iter().any(|b| b.name == *t)) {
             let merged = fingerprint::refs(&layout, cwd, &format!("merged:{target}"), || read_merged(cwd, target))?;
             mark_merged(&mut result, &merged);
         }
+        sort_for_display(&mut result);
         Ok(result)
     })();
     if result.is_err() {
