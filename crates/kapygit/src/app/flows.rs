@@ -850,7 +850,7 @@ pub async fn transfer_workspace_branch(app: &Shared, kind: TransferKind) {
         title,
         async move {
             let app = flow_app;
-            let state = app.work_as::<RepoStatus>(jobs::status(&root), 1).await?;
+            let state = app.work_as::<RepoStatus>(jobs::fresh_status(&root), 1).await?;
             let Some(branch) = state.branches.iter().find(|b| b.name == name) else { return Err(t!("Branch không còn tồn tại. Tải lại Workspace.")) };
             if kind == TransferKind::Push && is_protected_branch(&branch.name, &app.protected()) {
                 return Err(t!("main/master và nhánh bảo vệ chỉ xem/pull, không được push."));
@@ -1980,7 +1980,8 @@ pub async fn refresh(app: &Shared, background: bool, only: Option<Vec<String>>) 
             Box::pin(async move {
                 let epoch = app.pool.change_epoch(&root);
                 app.s.borrow_mut().status_reads += 1;
-                let result = app.work_as::<RepoStatus>(jobs::status(&root), if background { -1 } else { 1 }).await;
+                let read_target = app.target_for(Some(&root));
+                let result = app.work_as::<RepoStatus>(jobs::status(&root, &read_target), if background { -1 } else { 1 }).await;
                 if !app.config().repos.contains(&root) {
                     return;
                 }
@@ -1992,30 +1993,19 @@ pub async fn refresh(app: &Shared, background: bool, only: Option<Vec<String>>) 
                         app.pool.share_repository(&root, snapshot.common_dir.as_deref());
                         s.errors.remove(&root);
                         s.cached_roots.remove(&root);
-                        let before = s.known.get(&root).cloned();
-                        let names: BTreeSet<String> = snapshot.branches.iter().map(|b| b.name.clone()).collect();
-                        let mut picks = s.selected.get(&root).cloned().unwrap_or_default();
-                        // A saved but empty `known` list means never read: first sight selects all.
-                        let first_sight = before.as_ref().is_none_or(|b| b.is_empty());
                         let protected = s.config.protected();
                         let auto = s.config.auto_select_new_branches == Some(true);
-                        for branch in &snapshot.branches {
-                            if is_protected_branch(&branch.name, &protected)
-                                || before.as_ref().is_some_and(|b| b.contains(&branch.name))
-                                || branch.name == target
-                            {
-                                continue;
-                            }
-                            // A new branch tracking a remote branch normally came from sync importing
-                            // someone else's work: leave it for review unless auto-select is on.
-                            if !branch.upstream.is_empty() && !first_sight && !auto {
-                                continue;
-                            }
-                            picks.insert(branch.name.clone());
-                        }
-                        picks.retain(|name| !is_protected_branch(name, &protected) && names.contains(name) && *name != target);
+                        let (picks, known) = kapygit_core::workspace::update_branch_picks(
+                            s.snapshots.get(&root).map(|p| &**p),
+                            s.known.get(&root),
+                            s.selected.get(&root).cloned().unwrap_or_default(),
+                            &snapshot,
+                            &target,
+                            &protected,
+                            auto,
+                        );
                         s.selected.insert(root.clone(), picks);
-                        s.known.insert(root.clone(), names);
+                        s.known.insert(root.clone(), known);
                         let mut snapshot = snapshot;
                         if snapshot.read_at.is_none() {
                             snapshot.read_at = Some(now_iso());
@@ -2108,7 +2098,7 @@ pub async fn offer_push_merged_targets(app: &Shared, merged: Vec<MergePlan>, rev
         for item in &merged {
             assert_merge_target(&item.target, &protected).map_err(e)?;
             let root = item.path.to_string_lossy().into_owned();
-            let state = app.work_as::<RepoStatus>(jobs::status(&root), 1).await?;
+            let state = app.work_as::<RepoStatus>(jobs::fresh_status(&root), 1).await?;
             let Some(branch) = state.branches.iter().find(|b| b.name == item.target).cloned() else {
                 return Err(t!("{0}: không tìm thấy nhánh đích {1}.", app.label(&root), item.target));
             };

@@ -235,10 +235,13 @@ pub fn branch_row(branch: &Branch, checked: bool, cursor: bool, active: bool, si
     } else {
         format!("{} {}", c::green(&format!("↑{}", branch.ahead)), c::yellow(&format!("↓{}", branch.behind)))
     };
-    let row = format!(
-        "{prefix}{}",
-        align(&branch_label(&branch.name, branch, dirty, protected_branch, plain_tint, false), &status, size.saturating_sub(width(&prefix)))
-    );
+    // A branch the merge target already contains is dimmed: merging it would change nothing.
+    let (label, status) = if branch.merged && !protected_branch {
+        (c::dim(&safe(&branch.name)), format!("{}  {status}", c::dim(&t!("✓ đã có trong đích"))))
+    } else {
+        (branch_label(&branch.name, branch, dirty, protected_branch, plain_tint, false), status)
+    };
+    let row = format!("{prefix}{}", align(&label, &status, size.saturating_sub(width(&prefix))));
     if active { surface(&row, 24) } else { row }
 }
 

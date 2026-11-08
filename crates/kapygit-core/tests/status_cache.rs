@@ -26,7 +26,7 @@ fn age(dir: &Path) {
 
 fn same(cwd: &Path) -> RepoStatus {
     let fresh = status(cwd).unwrap();
-    let cached = status_for_display(cwd).unwrap();
+    let cached = status_for_display(cwd, None).unwrap();
     let strip = |mut s: RepoStatus| {
         s.read_at = None;
         s
@@ -47,7 +47,7 @@ fn display_reads_follow_every_change_to_refs_remotes_and_operations() {
     // Unchanged: answered from the cache with `git status` alone, still identical.
     same(&f.local);
     take_thread_metrics();
-    status_for_display(&f.local).unwrap();
+    status_for_display(&f.local, None).unwrap();
     assert_eq!(take_thread_metrics().0, 1, "only `git status` runs when nothing under .git changed");
 
     // A new local branch and its upstream appear even after aging the timestamps again.
@@ -104,4 +104,29 @@ fn linked_worktrees_share_the_branch_list_of_their_repository() {
     run(&other, &["branch", "feature/x"]);
     age(f.dir.path());
     assert!(same(&f.local).branches.iter().any(|b| b.name == "feature/x"));
+}
+
+#[test]
+fn branches_already_in_the_target_are_marked_merged() {
+    let f = fixture();
+    run(&f.local, &["branch", "same-as-dev"]);
+    run(&f.local, &["switch", "-c", "feature/new"]);
+    commit(&f.local, "new.txt", "new\n");
+    run(&f.local, &["switch", "-c", "feature/merged"]);
+    run(&f.local, &["switch", "dev"]);
+    run(&f.local, &["merge", "--no-ff", "-m", "merge", "feature/merged"]);
+    run(&f.local, &["switch", "-c", "feature/later", "HEAD~1"]);
+    commit(&f.local, "later.txt", "later\n");
+    run(&f.local, &["switch", "dev"]);
+    for _ in 0..2 {
+        let state = status_for_display(&f.local, Some("dev")).unwrap();
+        let merged = |name: &str| state.branches.iter().find(|b| b.name == name).unwrap().merged;
+        assert!(merged("same-as-dev"));
+        assert!(merged("feature/merged"));
+        assert!(merged("feature/new"), "feature/new is part of feature/merged, which dev merged");
+        assert!(!merged("feature/later"));
+        age(&f.local.join(".git"));
+    }
+    // A target that does not exist marks nothing.
+    assert!(status_for_display(&f.local, Some("missing")).unwrap().branches.iter().all(|b| !b.merged));
 }

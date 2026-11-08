@@ -790,6 +790,7 @@
  "{0}/{1} mục": "{0}/{1} items",
  "{0}/{1} mục{2}": "{0}/{1} items{2}",
  "{0}/{1} nhánh được chọn": "{0}/{1} branches selected",
+ "{0}/{1} nhánh được chọn · {2} có commit mới": "{0}/{1} branches selected · {2} with new commits",
  "{0}: Git hoặc remote đã thay đổi sau xác nhận. Tạo preview mới bằng P.": "{0}: Git or the remote changed after confirmation. Build a new preview with P.",
  "{0}: Git operation {1} đang diễn ra. Hoàn tất hoặc hủy trước.": "{0}: Git operation {1} is in progress. Finish or abort it first.",
  "{0}: chỉ đọc; chọn branch không được bảo vệ trước khi ghi.": "{0}: read-only; choose an unprotected branch before writing.",
@@ -925,5 +926,6 @@
  "↑↓ cuộn · {0}–{1}/{2} dòng": "↑↓ scroll · {0}–{1}/{2} lines",
  "↩ {0} · quay lại {1}": "↩ {0} · back on {1}",
  "● Sẵn sàng": "● Ready",
- "✓ {0} · đã có trong {1}": "✓ {0} · already in {1}"
+ "✓ {0} · đã có trong {1}": "✓ {0} · already in {1}",
+ "✓ đã có trong đích": "✓ already in target"
 }

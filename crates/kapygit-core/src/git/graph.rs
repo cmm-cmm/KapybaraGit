@@ -233,6 +233,8 @@ pub fn read_graph(root: &Path, reference: Option<&str>, requested_limit: usize, 
             upstream_ref,
         });
     }
+    // `b2` before `b10`; local refs still come before remote ones (`refs/heads/` < `refs/remotes/`).
+    branches.sort_by(|a, b| crate::text::natural_cmp(&a.reference, &b.reference));
     if let Some(reference) = reference
         && !branches.iter().any(|branch| branch.reference == reference)
     {

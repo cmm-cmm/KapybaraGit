@@ -31,9 +31,18 @@ fn log(context: &JobContext, root: &str, action: &str, level: Option<Level>, mes
     context.log(message, LogContext { repo: Some(root.to_string()), action: Some(action.to_string()), level });
 }
 
-pub fn status(root: &str) -> Task {
+/// The Workspace read: reuses unchanged parts and marks branches already merged into `target`.
+pub fn status(root: &str, target: &str) -> Task {
     let path = PathBuf::from(root);
-    task("status", vec![root.to_string()], true, root.to_string(), Box::new(move |_| done::<RepoStatus>(git::status_for_display(&path)?)))
+    let target = target.to_string();
+    let key = format!("{root}\u{0}{target}");
+    task("status", vec![root.to_string()], true, key, Box::new(move |_| done::<RepoStatus>(git::status_for_display(&path, Some(&target))?)))
+}
+
+/// A full read for decisions right before a write (pull/push one branch, push merge targets).
+pub fn fresh_status(root: &str) -> Task {
+    let path = PathBuf::from(root);
+    task("status", vec![root.to_string()], true, format!("fresh\u{0}{root}"), Box::new(move |_| done::<RepoStatus>(git::status(&path)?)))
 }
 
 pub fn clean(root: &str) -> Task {

@@ -17,6 +17,10 @@ pub struct Branch {
     pub ahead: u32,
     pub behind: u32,
     pub current: bool,
+    /// Already contained in the repository's merge target: merging it would change nothing.
+    /// Only the Workspace read ([`status_for_display`]) fills it in.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub merged: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -195,19 +199,44 @@ pub fn status(cwd: &Path) -> Result<RepoStatus> {
     build_status(cwd, state?, refs?, remotes?, operation?)
 }
 
+/// Local branches whose tip is already reachable from `refs/heads/<target>`.
+fn read_merged(cwd: &Path, target: &str) -> Result<String> {
+    let reference = format!("--merged=refs/heads/{target}");
+    git_read(cwd, &["for-each-ref", &reference, "--format=%(refname)", "refs/heads/"])
+}
+
+fn mark_merged(status: &mut RepoStatus, merged: &str) {
+    let names: std::collections::HashSet<&str> = merged.lines().filter_map(|line| line.strip_prefix("refs/heads/")).collect();
+    for branch in &mut status.branches {
+        branch.merged = names.contains(branch.name.as_str());
+    }
+}
+
 /// The same answer as [`status`] for the periodic Workspace refresh, but reuses the branch list
 /// and remotes while nothing under the Git directory changed ([`fingerprint`]): usually one `git`
-/// process instead of four.
-pub fn status_for_display(cwd: &Path) -> Result<RepoStatus> {
+/// process instead of four. With a `target`, each branch also says whether it is already
+/// [merged](Branch::merged) into that branch.
+pub fn status_for_display(cwd: &Path, target: Option<&str>) -> Result<RepoStatus> {
     let result = (|| {
-        let Some(layout) = layout(cwd)? else { return status(cwd) };
+        let Some(layout) = layout(cwd)? else {
+            let mut full = status(cwd)?;
+            if let Some(target) = target.filter(|t| full.branches.iter().any(|b| b.name == *t)) {
+                mark_merged(&mut full, &read_merged(cwd, target)?);
+            }
+            return Ok(full);
+        };
         let (state, refs) = std::thread::scope(|scope| {
-            let refs = scope.spawn(|| fingerprint::refs(&layout, cwd, || read_refs(cwd)));
+            let refs = scope.spawn(|| fingerprint::refs(&layout, cwd, "branches", || read_refs(cwd)));
             (read_working_state(cwd), refs.join().expect("thread"))
         });
         let remotes = fingerprint::remotes(&layout, cwd, || read_remotes(cwd))?;
         let operation = layout.markers.iter().find(|(_, location)| location.exists()).map(|(name, _)| name.to_string()).unwrap_or_default();
-        build_status(cwd, state?, refs?, remotes, (operation, Some(layout.common_dir.to_string_lossy().into_owned())))
+        let mut result = build_status(cwd, state?, refs?, remotes, (operation, Some(layout.common_dir.to_string_lossy().into_owned())))?;
+        if let Some(target) = target.filter(|t| result.branches.iter().any(|b| b.name == *t)) {
+            let merged = fingerprint::refs(&layout, cwd, &format!("merged:{target}"), || read_merged(cwd, target))?;
+            mark_merged(&mut result, &merged);
+        }
+        Ok(result)
     })();
     if result.is_err() {
         fingerprint::forget(cwd);
@@ -233,6 +262,7 @@ fn build_status(cwd: &Path, state: WorkingState, refs: String, remotes: Vec<Stri
                 upstream,
                 ahead: count("ahead "),
                 behind: count("behind "),
+                merged: false,
             }
         })
         .collect();

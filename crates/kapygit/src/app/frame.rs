@@ -369,12 +369,13 @@ fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_he
         branch_lines.push(String::new());
     }
     let selected_count = picks.map(|p| p.len()).unwrap_or(0);
-    branch_lines.push(t!(
-        "{0}   {1}  {2}",
-        c::violet(&format!("↳ {}", safe(&target))),
-        c::muted(&t!("{0}/{1} nhánh được chọn", selected_count, list.len())),
-        c::cyan("m merge")
-    ));
+    let pending = list.iter().filter(|b| !b.merged).count();
+    let counts = if pending == list.len() {
+        t!("{0}/{1} nhánh được chọn", selected_count, list.len())
+    } else {
+        t!("{0}/{1} nhánh được chọn · {2} có commit mới", selected_count, list.len(), pending)
+    };
+    branch_lines.push(t!("{0}   {1}  {2}", c::violet(&format!("↳ {}", safe(&target))), c::muted(&counts), c::cyan("m merge")));
     if current.is_none() {
         branch_lines = vec![
             c::cyan(&c::bold(&t!("  Git gọn gàng. Tất cả ở một nơi."))),
@@ -736,6 +737,7 @@ pub fn render_now(app: &Shared) {
                                     ahead: b.ahead,
                                     behind: b.behind,
                                     current: b.current,
+                                    merged: false,
                                 })
                                 .collect(),
                             remotes: Vec::new(),

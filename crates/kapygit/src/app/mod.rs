@@ -328,11 +328,16 @@ impl App {
         let current = s.config.repos.get(s.repo_cursor).cloned();
         kapygit_core::config::merge_target(&s.config, root.or(current.as_deref()))
     }
-    /// Local branches of the current repo except its merge target.
+    /// Local branches of the current repo except its merge target: those with commits to merge
+    /// first, then those the target already contains, each group in natural order (`b2` before
+    /// `b10`).
     pub fn branches(&self) -> Vec<Branch> {
         let target = self.target_for(None);
         let current = self.current().unwrap_or_default();
-        self.s.borrow().snapshots.get(&current).map(|s| s.branches.iter().filter(|b| b.name != target).cloned().collect()).unwrap_or_default()
+        let mut list: Vec<Branch> =
+            self.s.borrow().snapshots.get(&current).map(|s| s.branches.iter().filter(|b| b.name != target).cloned().collect()).unwrap_or_default();
+        list.sort_by(|a, b| a.merged.cmp(&b.merged).then_with(|| kapygit_core::text::natural_cmp(&a.name, &b.name)));
+        list
     }
     pub fn protected(&self) -> Vec<String> {
         self.s.borrow().config.protected()

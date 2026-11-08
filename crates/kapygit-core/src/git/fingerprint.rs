@@ -144,7 +144,8 @@ struct Entry {
     /// What the work tree's `.git` entry was when the layout was resolved.
     layout: Option<(String, Layout)>,
     remotes: Option<Cached<Vec<String>>>,
-    refs: Option<Cached<String>>,
+    /// Keyed by what was asked (`for-each-ref` arguments).
+    refs: HashMap<String, Cached<String>>,
 }
 
 static CACHE: Mutex<Option<HashMap<PathBuf, Entry>>> = Mutex::new(None);
@@ -200,17 +201,24 @@ pub fn remotes(layout: &Layout, cwd: &Path, read: impl FnOnce() -> crate::Result
     Ok(value)
 }
 
-/// `for-each-ref` output reused while refs and configuration are unchanged. The signature is
-/// taken before the read, so a change during the read invalidates the stored answer next time.
-pub fn refs(layout: &Layout, cwd: &Path, read: impl FnOnce() -> crate::Result<String>) -> crate::Result<String> {
+/// Ref listing output (`key` names the question) reused while refs and configuration are
+/// unchanged. The signature is taken before the read, so a change during the read invalidates
+/// the stored answer next time.
+pub fn refs(layout: &Layout, cwd: &Path, key: &str, read: impl FnOnce() -> crate::Result<String>) -> crate::Result<String> {
     let (files, trees) = layout.ref_files();
     let signature = Signature::capture(&files, &trees);
-    if let Some(value) = with_entry(cwd, |entry| entry.refs.as_ref().and_then(|cached| cached.get(&signature))) {
+    if let Some(value) = with_entry(cwd, |entry| entry.refs.get(key).and_then(|cached| cached.get(&signature))) {
         return Ok(value);
     }
     let value = read()?;
     if let Some(signature) = signature {
-        with_entry(cwd, |entry| entry.refs = Some(Cached { signature, at: Instant::now(), value: value.clone() }));
+        with_entry(cwd, |entry| {
+            // Targets change rarely; keep the map from growing without bound.
+            if entry.refs.len() > 8 {
+                entry.refs.clear();
+            }
+            entry.refs.insert(key.to_string(), Cached { signature, at: Instant::now(), value: value.clone() })
+        });
     }
     Ok(value)
 }

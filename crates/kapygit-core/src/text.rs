@@ -56,6 +56,38 @@ pub fn visible_chars(text: &str, mut visit: impl FnMut(char)) {
     }
 }
 
+/// Orders names the way people read them: runs of digits compare as numbers (`b2` < `b10`),
+/// other text compares without case first; ties fall back to plain byte order.
+pub fn natural_cmp(left: &str, right: &str) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    fn chunks(text: &str) -> Vec<(bool, &str)> {
+        let mut result = Vec::new();
+        let mut start = 0;
+        let bytes = text.as_bytes();
+        for index in 1..=bytes.len() {
+            if index == bytes.len() || bytes[index].is_ascii_digit() != bytes[start].is_ascii_digit() {
+                result.push((bytes[start].is_ascii_digit(), &text[start..index]));
+                start = index;
+            }
+        }
+        result
+    }
+    let (a, b) = (chunks(left), chunks(right));
+    for ((a_digits, a_text), (b_digits, b_text)) in a.iter().zip(b.iter()) {
+        let order = match (a_digits, b_digits) {
+            (true, true) => {
+                let (a_trim, b_trim) = (a_text.trim_start_matches('0'), b_text.trim_start_matches('0'));
+                a_trim.len().cmp(&b_trim.len()).then_with(|| a_trim.cmp(b_trim))
+            }
+            _ => a_text.to_lowercase().cmp(&b_text.to_lowercase()),
+        };
+        if order != Ordering::Equal {
+            return order;
+        }
+    }
+    a.len().cmp(&b.len()).then_with(|| left.cmp(right))
+}
+
 /// Without ANSI escape sequences and control characters.
 pub fn plain(text: &str) -> String {
     if !text.bytes().any(|byte| byte < 0x20 || byte == 0x7f || byte == 0xc2) {
@@ -93,6 +125,14 @@ pub fn clean(message: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn natural_order_compares_numbers_by_value() {
+        let mut names = vec!["feature/b10", "feature/b2", "Feature/b1", "feature/b100", "dev", "feature/b02", "release-9", "release-10"];
+        names.sort_by(|a, b| natural_cmp(a, b));
+        assert_eq!(names, vec!["dev", "Feature/b1", "feature/b02", "feature/b2", "feature/b10", "feature/b100", "release-9", "release-10"]);
+        assert_eq!(natural_cmp("a", "a"), std::cmp::Ordering::Equal);
+    }
 
     #[test]
     fn plain_matches_the_pattern_based_definition() {

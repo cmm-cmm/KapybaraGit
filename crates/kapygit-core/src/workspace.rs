@@ -191,9 +191,102 @@ pub fn app_checkout(executable: &Path) -> Option<PathBuf> {
         .map(Path::to_path_buf)
 }
 
+/// Which source branches a fresh read leaves selected, and the branch names now known.
+///
+/// - Protected branches and the merge target are never selected.
+/// - A branch the target already contains ([`merged`](crate::git::status::Branch::merged)) has
+///   nothing to merge and is never selected on its own.
+/// - The first read of a repo selects every branch with commits to merge.
+/// - Later, a new local branch is selected; a new branch tracking a remote (sync imported someone
+///   else's work) waits for review unless `auto` is on.
+/// - A known branch that was merged in the `previous` read and now has commits of its own counts
+///   as new.
+pub fn update_branch_picks(
+    previous: Option<&RepoStatus>,
+    known: Option<&std::collections::BTreeSet<String>>,
+    mut picks: std::collections::BTreeSet<String>,
+    snapshot: &RepoStatus,
+    target: &str,
+    protected: &[String],
+    auto: bool,
+) -> (std::collections::BTreeSet<String>, std::collections::BTreeSet<String>) {
+    use crate::git::status::is_protected_branch;
+    // A saved but empty `known` list means never read.
+    let first_sight = known.is_none_or(|k| k.is_empty());
+    let was_merged = |name: &str| previous.is_some_and(|p| p.branches.iter().any(|b| b.name == name && b.merged));
+    for branch in &snapshot.branches {
+        if is_protected_branch(&branch.name, protected) || branch.name == target || branch.merged {
+            continue;
+        }
+        let new = known.is_none_or(|k| !k.contains(&branch.name)) || was_merged(&branch.name);
+        if !new || (!branch.upstream.is_empty() && !first_sight && !auto) {
+            continue;
+        }
+        picks.insert(branch.name.clone());
+    }
+    let names: std::collections::BTreeSet<String> = snapshot.branches.iter().map(|b| b.name.clone()).collect();
+    picks.retain(|name| !is_protected_branch(name, protected) && names.contains(name) && name != target);
+    (picks, names)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn branch_picks_skip_merged_branches_and_take_them_once_they_have_commits() {
+        use crate::git::status::Branch;
+        use std::collections::BTreeSet;
+        let branch = |name: &str, upstream: &str, merged: bool| Branch {
+            name: name.into(),
+            sha: "a".repeat(40),
+            upstream: upstream.into(),
+            ahead: 0,
+            behind: 0,
+            current: false,
+            merged,
+        };
+        let repo = |branches: Vec<Branch>| RepoStatus {
+            path: "/r".into(),
+            branch: "dev".into(),
+            dirty: 0,
+            operation: String::new(),
+            common_dir: None,
+            branches,
+            remotes: Vec::new(),
+            read_at: None,
+        };
+        let set = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<BTreeSet<String>>();
+        // First read: only branches with commits to merge; never the target or main.
+        let first = repo(vec![
+            branch("dev", "", false),
+            branch("main", "", false),
+            branch("old", "origin/old", true),
+            branch("work", "origin/work", false),
+            branch("local", "", false),
+        ]);
+        let (picks, known) = update_branch_picks(None, None, BTreeSet::new(), &first, "dev", &[], false);
+        assert_eq!(picks, set(&["local", "work"]));
+        assert_eq!(known, set(&["dev", "local", "main", "old", "work"]));
+        // Later: a new tracked branch waits for review, a new local branch is picked, and a merged
+        // tracked branch that gets commits counts as new (waits too unless auto).
+        let second = repo(vec![
+            branch("dev", "", false),
+            branch("old", "origin/old", false),
+            branch("fetched", "origin/fetched", false),
+            branch("mine", "", false),
+            branch("same", "", true),
+        ]);
+        let (picks2, _) = update_branch_picks(Some(&first), Some(&known), picks.clone(), &second, "dev", &[], false);
+        assert_eq!(picks2, set(&["mine"]));
+        let (auto, _) = update_branch_picks(Some(&first), Some(&known), picks, &second, "dev", &[], true);
+        assert_eq!(auto, set(&["fetched", "mine", "old"]));
+        // A local branch that was merged and now has commits is picked again.
+        let merged_local = repo(vec![branch("topic", "", true)]);
+        let (_, known3) = update_branch_picks(None, Some(&set(&["x"])), BTreeSet::new(), &merged_local, "dev", &[], false);
+        let (picks4, _) = update_branch_picks(Some(&merged_local), Some(&known3), BTreeSet::new(), &repo(vec![branch("topic", "", false)]), "dev", &[], false);
+        assert_eq!(picks4, set(&["topic"]));
+    }
     use crate::git::status::Branch;
 
     fn status(dirty: u32, ahead: u32) -> RepoStatus {
@@ -203,7 +296,7 @@ mod tests {
             dirty,
             operation: String::new(),
             common_dir: None,
-            branches: vec![Branch { name: "dev".into(), sha: "a".repeat(40), upstream: String::new(), ahead, behind: 0, current: true }],
+            branches: vec![Branch { name: "dev".into(), sha: "a".repeat(40), upstream: String::new(), ahead, behind: 0, current: true, merged: false }],
             remotes: Vec::new(),
             read_at: None,
         }
