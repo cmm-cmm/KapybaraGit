@@ -166,8 +166,20 @@ pub fn footer_actions(in_modal: bool, graph: bool, focus: Option<usize>) -> Vec<
 }
 
 pub fn selection_indicator(checked: bool) -> String {
-    let icons = crate::render::icons::icons();
-    surface(&if checked { c::bold(&c::green(icons.checked)) } else { c::muted(icons.unchecked) }, if checked { 22 } else { 238 })
+    selection_box(crate::render::icons::icons(), checked)
+}
+
+/// The selection box of `icons`. Icon sets draw it on the row's own background: a filled mark
+/// in green when picked, a dim empty box otherwise. `classic` keeps the 1.x tinted cell.
+pub fn selection_box(icons: &crate::render::icons::Icons, checked: bool) -> String {
+    let mark = if checked { c::bold(&c::green(icons.checked)) } else { c::muted(icons.unchecked) };
+    if icons.decorated { mark } else { surface(&mark, if checked { 22 } else { 238 }) }
+}
+
+/// The box of a protected branch, which can never be picked.
+fn protected_box(icons: &crate::render::icons::Icons) -> String {
+    let mark = c::yellow(icons.protected);
+    if icons.decorated { mark } else { surface(&mark, 238) }
 }
 
 /// The symbol for a repository's state, matching the color [`repository_state`] picks.
@@ -289,7 +301,7 @@ pub fn plain_tint(text: &str) -> String {
 pub fn branch_row(branch: &Branch, checked: bool, cursor: bool, active: bool, size: usize, protected: &[String], dirty: u32) -> String {
     let protected_branch = is_protected_branch(&branch.name, protected);
     let icons = crate::render::icons::icons();
-    let indicator = if protected_branch { surface(&c::yellow(icons.protected), 238) } else { selection_indicator(checked) };
+    let indicator = if protected_branch { protected_box(icons) } else { selection_indicator(checked) };
     let prefix = format!("{} {indicator} {} ", if cursor { "›" } else { " " }, if branch.current { c::cyan(icons.current) } else { " ".into() });
     let status = if branch.upstream.is_empty() {
         c::dim(&with_icon(icons.local, "local"))

@@ -28,8 +28,8 @@ The interface is available in **Vietnamese** and **English**. Pick it in Setting
 | `↑`, `↓`, `j`, `k` | Di chuyển |
 | `Space` | Chọn/bỏ repo cho batch hoặc nhánh nguồn |
 | `v` | Chọn/bỏ tất cả trong cột đang mở |
-| `a` | Thêm đường dẫn repo; hỗ trợ `~/...` |
-| `s` | Quét thư mục, tối đa 2 cấp, không đi theo symlink |
+| `a` | Thêm repo: gõ đường dẫn (hỗ trợ `~/...`) hoặc duyệt thư mục ngay trong hộp thoại, xem [Duyệt thư mục](#duyệt-thư-mục) |
+| `s` | Quét thư mục, tối đa 2 cấp, không đi theo symlink; chọn thư mục bằng cùng trình duyệt |
 | `f` | Fetch và đồng bộ tất cả nhánh của repo đang chọn |
 | `p`, `P` | Pull fast-forward / Push một branch: danh sách branch dùng dòng đang chọn; danh sách repo/overview dùng HEAD. Có preview và xác nhận; Push chọn remote trước |
 | `F` | Fetch tất cả remote của mọi repo, giữ nguyên nhánh local và working tree |
@@ -67,9 +67,27 @@ Trong Workspace, **Enter/nhấp đúp repo → Repo overview → Esc/chuột ph�
 
 Ứng dụng xử lý trọn mã phím ANSI/SS3, CSI-u và Win32/ConPTY, kể cả khi chia nhỏ qua SSH; mã điều khiển không hỗ trợ không được hiểu thành phím chuyển tab. Khi dán từ terminal hỗ trợ bracketed paste, nội dung chỉ đi vào ô nhập/tìm kiếm đang mở; xuống dòng trong nội dung dán không tự xác nhận thao tác.
 
+### Duyệt thư mục
+
+Hộp thoại **Thêm repo** (`a`) và **Quét thư mục** (`s`) mở sẵn thư mục chứa repo đang chọn (hoặc thư mục đang chạy `kapygit`) và liệt kê các thư mục con ngay dưới ô nhập. Thư mục là repository Git có dấu `⎇` và nhãn `repo Git`; thư mục ẩn chỉ hiện khi gõ tên bắt đầu bằng `.`.
+
+| Phím / chuột | Tác dụng |
+| --- | --- |
+| Gõ chữ | Lọc thư mục con theo tên (không phân biệt hoa thường) |
+| `↑`, `↓`, PageUp/PageDown, cuộn chuột | Chọn thư mục trong danh sách; đi lên khỏi dòng đầu để quay về dùng chữ đã gõ |
+| `Tab`, `→` (khi con trỏ ở cuối) | Mở thư mục đang chọn; chưa chọn thì Tab hoàn thành tên đang gõ |
+| `..` | Lên thư mục cha |
+| `Enter`, nút **Enter · Tiếp tục** | Thêm (hoặc quét) thư mục đang chọn; chưa chọn thì dùng đường dẫn đã gõ |
+| Click một dòng | Chọn thư mục; click lần nữa hoặc nhấp đúp để mở |
+| `Ctrl+U` | Xóa ô nhập |
+
+Đường dẫn không tồn tại hoặc không phải repository Git được báo ngay trong hộp thoại.
+
 ## Thao tác bằng chuột
 
-Trong terminal hỗ trợ chuột SGR, **chuột trái chọn/thực hiện**, **chuột phải quay lại như Esc**: đóng menu, hủy ô nhập hoặc về danh sách/màn hình con trước. Click tab để chuyển màn hình, click dòng để chọn repo/nhánh. Cả hai danh sách dùng nút **`●` nền xanh** khi đã chọn và **`○` nền xám** khi bỏ qua; click nút hoặc nhấn Space để đổi. Tổng số repo đã chọn nằm cuối danh sách, ví dụ `2/4 repo đã chọn`. Các nhánh vẫn hiển thị dấu `*` cho nhánh hiện tại và số commit ahead/behind hoặc `local`. Nhấp đúp tên repo để chuyển sang overview; dùng `o` mở menu. Nhấp đúp branch/commit trong Branch để mở. Click file trong màn hình commit để xem diff. Cuộn chuột trên từng cột để di chuyển danh sách hoặc cuộn nội dung; các nút ở cuối màn hình cũng click được. Chuột không ghi vào ô nhập liệu. Merge vẫn cần preview và click nút `y xác nhận` hoặc nhấn `y`.
+Trong terminal hỗ trợ chuột SGR, **chuột trái chọn/thực hiện**, **chuột phải quay lại như Esc**: đóng menu, hủy ô nhập hoặc về danh sách/màn hình con trước. Click tab để chuyển màn hình, click dòng để chọn repo/nhánh. Cả hai danh sách dùng ô **`[■]` xanh lá** khi đã chọn và **`[ ]`** khi bỏ qua (bộ icon `classic`: `●`/`○`); click nút hoặc nhấn Space để đổi. Tổng số repo đã chọn nằm cuối danh sách, ví dụ `2/4 repo đã chọn`. Các nhánh vẫn hiển thị dấu `*` cho nhánh hiện tại và số commit ahead/behind hoặc `local`. Nhấp đúp tên repo để chuyển sang overview; dùng `o` mở menu. Nhấp đúp branch/commit trong Branch để mở. Click file trong màn hình commit để xem diff. Cuộn chuột trên từng cột để di chuyển danh sách hoặc cuộn nội dung; các nút ở cuối màn hình cũng click được. Chuột không ghi vào ô nhập liệu, nhưng chọn được thư mục trong hộp thoại thêm/quét repo. Merge vẫn cần preview và click nút `y xác nhận` hoặc nhấn `y`.
+
+Trên Windows (Windows Terminal, PowerShell, cmd), Kapybara bật chế độ VT input của console để nhận chuột và phím đặc biệt, đồng thời tắt QuickEdit (chế độ bôi đen bằng chuột trái) trong lúc chạy; chế độ cũ của console được trả lại khi thoát hoặc khi mở shell/editor.
 
 Danh sách repo dùng **chấm màu ngay trước tên**: xanh lá khi sạch/đồng nhất, vàng khi có file thay đổi hoặc ahead/behind, đỏ khi lỗi/đang có Git workflow, xám khi chưa đọc hoặc đang dùng cache. Nút ●/○ trong nền riêng vẫn dùng chọn repo cho batch. Cột bên phải hiển thị **số file thay đổi**, ví dụ `0`, `3`; `—` nếu chưa có dữ liệu. Tính cả staged/unstaged/untracked, mỗi file đổi tên chỉ tính một lần; không tính file ignored. Tên dài được rút gọn để không lấn bộ đếm hay đường viền.
 
@@ -81,7 +99,7 @@ Branch có thay đổi working tree trên HEAD hoặc chưa đồng nhất local
 
 ### Icon
 
-Giao diện dùng icon để nhận ra trạng thái nhanh hơn: `⌂ Workspace`, `⎇ Branch`, `≣ Logs`, `⟳ Workers`, `⚙ Settings` trên tab và tiêu đề panel, `[✓]`/`[ ]` cho repo và nhánh được chọn, `[⊘]` cho nhánh bảo vệ. Trạng thái repo: `✓` sạch, `✎` có thay đổi, `⇅` lệch remote, `⚑` đang có operation, `✗` lỗi, `◌` đang đọc. Nhánh: `◉` đang checkout, `≡` khớp upstream, `↑2 ↓1` lệch, `◌ local` chưa có upstream. Log và job: `✓` thành công, `✗` lỗi, `•` thông tin, `▸` đang chạy, `◷` đang chờ. Panel có góc bo tròn.
+Giao diện dùng icon để nhận ra trạng thái nhanh hơn: `⌂ Workspace`, `⎇ Branch`, `≣ Logs`, `◐ Workers`, `☼ Settings` trên tab và tiêu đề panel, `[■]`/`[ ]` cho repo và nhánh được chọn, `[⊘]` cho nhánh bảo vệ. Trạng thái repo: `✓` sạch, `✎` có thay đổi, `⇅` lệch remote, `⚑` đang có operation, `✗` lỗi, `◌` đang đọc. Nhánh: `◉` đang checkout, `≡` khớp upstream, `↑2 ↓1` lệch, `◌ local` chưa có upstream. Log và job: `✓` thành công, `✗` lỗi, `•` thông tin, `▸` đang chạy, `◷` đang chờ. Panel có góc bo tròn.
 
 Chọn bộ icon ở **Settings → Bộ icon** (←/→ hoặc Enter), trong cấu hình (`"icons"`) hoặc bằng biến `KAPYGIT_ICONS`:
 
@@ -108,7 +126,7 @@ Ví dụ trong **Branch**, nhấn `b` mở ô nhập tên branch mới, kèm rep
 
 - `Tab` / `Shift+Tab` chuyển giữa ô nhập và các nút. Trong ô nhập: `←`/`→`, `Home`/`End`, Backspace/Delete để sửa; `Ctrl+U` xóa nội dung.
 - Dialog xác nhận có nút chính và **Hủy**, mặc định chọn Hủy. `←`/`→` hoặc Tab chọn nút, Enter thực hiện nút đang chọn; `y` xác nhận trực tiếp. Click nút để thao tác bằng chuột.
-- `Esc`, chuột phải hoặc nút `×` hủy/đóng dialog. `Ctrl+C` thoát ứng dụng và chờ tác vụ Git đang chạy như bình thường.
+- `Esc`, chuột phải, nút **Esc · Hủy** hoặc nút `×` hủy/đóng dialog. `Ctrl+C` thoát ứng dụng và chờ tác vụ Git đang chạy như bình thường.
 - Trong menu: click một dòng để chọn, Enter/nút **Chọn** hoặc nhấp đúp để thực hiện. `↑↓`, PageUp/PageDown và cuộn chuột xem nội dung dài.
 
 Danh sách dialog giữ nguyên vị trí cho đến khi lựa chọn chạm mép khung; vùng click cập nhật theo nội dung cuộn. Nền được giữ yên trong lúc nhập/chọn và làm mới khi đóng dialog. Preview dài tái sử dụng kết quả ngắt dòng; phím nhập và đổi focus được ưu tiên so với cập nhật worker/log. [Ảnh menu đang cuộn](screenshots/dialog-menu.png).

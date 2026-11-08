@@ -138,11 +138,101 @@ pub struct Prompt {
     pub identity_key: Option<kapygit_core::git::identity::IdentityKey>,
     pub origin: Option<usize>,
     pub accept: Option<Accept>,
+    /// Path prompts (`add`, `scan`) browse the folders the value points into.
+    pub folders: Option<FolderBrowser>,
 }
 pub type PromptRef = Rc<RefCell<Prompt>>;
 
 pub fn prompt(kind: &'static str, label: impl Into<String>, value: impl Into<String>) -> Prompt {
     Prompt { kind, label: label.into(), value: value.into(), ..Prompt::default() }
+}
+
+/// The folders under a path prompt: listed again whenever the value changes.
+#[derive(Clone, Default)]
+pub struct FolderBrowser {
+    /// The value `listing` was read for.
+    pub listed: Option<String>,
+    pub listing: kapygit_core::folders::Listing,
+    /// The highlighted row; `None` while Enter takes the typed text.
+    pub selected: Option<usize>,
+}
+
+/// A prompt for a folder, starting next to the current repository (else the working folder)
+/// with its folders listed.
+pub fn path_prompt(kind: &'static str, label: impl Into<String>, current: Option<&str>) -> Prompt {
+    let start = current
+        .and_then(|root| std::path::Path::new(root).parent().map(std::path::Path::to_path_buf))
+        .or_else(|| std::env::current_dir().ok())
+        .map(|dir| {
+            let mut text = dir.to_string_lossy().into_owned();
+            if !text.ends_with(['/', std::path::MAIN_SEPARATOR]) {
+                text.push(std::path::MAIN_SEPARATOR);
+            }
+            text
+        })
+        .unwrap_or_default();
+    Prompt { folders: Some(FolderBrowser::default()), ..prompt(kind, label, start) }
+}
+
+impl Prompt {
+    /// Lists the folders for the current value if it changed since the last listing.
+    pub fn refresh_folders(&mut self) {
+        let Some(browser) = self.folders.as_mut() else { return };
+        if browser.listed.as_deref() == Some(self.value.as_str()) {
+            return;
+        }
+        let cwd = std::env::current_dir().unwrap_or_default();
+        let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(std::path::PathBuf::from);
+        browser.listing = kapygit_core::folders::list(&self.value, &cwd, home.as_deref());
+        browser.listed = Some(self.value.clone());
+        browser.selected = None;
+    }
+    /// Moves the highlight by `delta` rows; above the first row, Enter takes the typed text again.
+    pub fn step_folder(&mut self, delta: isize) {
+        self.refresh_folders();
+        let Some(browser) = self.folders.as_mut() else { return };
+        let count = browser.listing.folders.len() as isize;
+        if count == 0 {
+            return;
+        }
+        let current = browser.selected.map(|index| index as isize).unwrap_or(-1);
+        let next = (current + delta).clamp(-1, count - 1);
+        browser.selected = (next >= 0).then_some(next as usize);
+    }
+    /// Opens folder `index` (or the highlighted one): its path becomes the value.
+    pub fn open_folder(&mut self, index: Option<usize>) -> bool {
+        self.refresh_folders();
+        let Some(browser) = self.folders.as_ref() else { return false };
+        let Some(folder) = index.or(browser.selected).and_then(|index| browser.listing.folders.get(index)) else { return false };
+        self.value = folder.value.clone();
+        self.cursor = None;
+        self.error = None;
+        self.refresh_folders();
+        true
+    }
+    /// Tab without a highlight: completes the name being typed as far as the matches agree, or
+    /// opens the only match.
+    pub fn complete_folder(&mut self) -> bool {
+        self.refresh_folders();
+        let Some(browser) = self.folders.as_ref() else { return false };
+        let matches: Vec<usize> = browser.listing.folders.iter().enumerate().filter(|(_, folder)| !folder.up).map(|(index, _)| index).collect();
+        match matches.as_slice() {
+            [] => false,
+            [only] => self.open_folder(Some(*only)),
+            _ => {
+                let names: Vec<&str> = matches.iter().map(|index| browser.listing.folders[*index].name.as_str()).collect();
+                let shared = kapygit_core::folders::common_prefix(&names);
+                let head_end = self.value.rfind(['/', std::path::MAIN_SEPARATOR]).map(|index| index + 1).unwrap_or(0);
+                let typed = &self.value[head_end..];
+                if shared.chars().count() <= typed.chars().count() {
+                    return false;
+                }
+                self.value = format!("{}{shared}", &self.value[..head_end]);
+                self.cursor = None;
+                true
+            }
+        }
+    }
 }
 
 /// What owns the dialog on screen: a prompt or a modal, compared by identity.

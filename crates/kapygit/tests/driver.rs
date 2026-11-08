@@ -73,10 +73,10 @@ impl App {
         let (sender, frames) = channel();
         std::thread::spawn(move || {
             for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-                if let Ok(frame) = serde_json::from_str::<Value>(&line) {
-                    if sender.send(frame).is_err() {
-                        return;
-                    }
+                if let Ok(frame) = serde_json::from_str::<Value>(&line)
+                    && sender.send(frame).is_err()
+                {
+                    return;
                 }
             }
         });
@@ -209,9 +209,11 @@ fn the_unicode_icon_set_draws_boxes_tabs_and_states() {
     let mut app = App::start_with(&config, &dir.0, &[("KAPYGIT_ICONS", "unicode")]);
     let frame = app.wait("the Workspace with icons", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "topic"));
     let all = lines(&frame).join("\n");
-    for expected in ["1 ⌂ Workspace", "╭", "╰", "⌂ REPOSITORIES", "⎇ BRANCHES", "[✓]", "✎ repo"] {
+    for expected in ["1 ⌂ Workspace", "╭", "╰", "⌂ REPOSITORIES", "⎇ BRANCHES", "[■]", "✎ repo"] {
         assert!(all.contains(expected), "missing {expected:?} in:\n{all}");
     }
+    // The box no longer repeats the ✓ that marks a clean repository next to it.
+    assert!(!all.contains("[✓]"), "{all}");
     // Branches the target contains sit under a divider that counts them.
     let rows = lines(&frame);
     let divider = rows.iter().position(|l| l.contains("── ✓ 1 nhánh đã có trong dev ──")).expect("divider");
@@ -318,4 +320,79 @@ fn a_task_that_panics_is_reported_and_the_tui_keeps_working() {
     assert_eq!(app.quit(), 0);
     let log = std::fs::read_to_string(dir.0.join("config.logs").join("crash.log")).unwrap();
     assert!(log.contains("test panic") && log.contains("thread main"), "{log}");
+}
+
+/// Presses and releases a mouse button at a 0-based cell, as an SGR mouse report.
+fn click(app: &mut App, button: u8, x: usize, y: usize) {
+    app.send(&format!("\x1b[<{button};{};{}M\x1b[<{button};{};{}m", x + 1, y + 1, x + 1, y + 1));
+}
+/// The 0-based cell where `text` starts on the first row showing it.
+fn cell(frame: &Value, text: &str) -> (usize, usize) {
+    let all = lines(frame);
+    let y = all.iter().position(|line| line.contains(text)).unwrap_or_else(|| panic!("no {text:?} in:\n{}", all.join("\n")));
+    let x = all[y].chars().count() - all[y].split_once(text).unwrap().1.chars().count() - text.chars().count();
+    (x, y)
+}
+
+#[test]
+fn adding_a_repository_browses_folders_with_keys_and_mouse() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-browse-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let root = dir.0.join("repo");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::create_dir_all(dir.0.join("notes")).unwrap();
+    git(&root, &["init", "-q", "--initial-branch=dev"]);
+    std::fs::write(root.join("a.txt"), "base\n").unwrap();
+    git(&root, &["add", "a.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+    let config = dir.0.join("config.json");
+    std::fs::write(&config, r#"{"version":1,"target":"dev","refreshSeconds":0,"repos":[]}"#).unwrap();
+    let mut app = App::start_with(&config, &dir.0, &[("KAPYGIT_ICONS", "unicode")]);
+    app.wait("the empty Workspace", |f| !f["busy"].as_bool().unwrap_or(true) && f["view"] == "workspace");
+    let open = |app: &mut App| {
+        app.send("a");
+        app.wait("the folders of the working folder", |f| f["prompt"] == "add" && shows(f, "⎇ repo") && shows(f, "▸ notes"))
+    };
+    let closed = |app: &mut App, what: &str| {
+        app.wait(what, |f| f["prompt"].is_null() && f["dialog"].is_null());
+    };
+
+    // The field is one rounded box; the folders start next to it.
+    let frame = open(&mut app);
+    assert!(shows(&frame, "╭──") && shows(&frame, "repo Git"), "{}", lines(&frame).join("\n"));
+    // Esc, right click and the Esc · Hủy button all close the dialog.
+    app.send("\x1b");
+    closed(&mut app, "Esc to close the dialog");
+    let frame = open(&mut app);
+    let (x, y) = cell(&frame, "notes");
+    click(&mut app, 2, x, y);
+    closed(&mut app, "a right click to close the dialog");
+    let frame = open(&mut app);
+    let (x, y) = cell(&frame, "Esc · Hủy");
+    click(&mut app, 0, x, y);
+    closed(&mut app, "the cancel button to close the dialog");
+
+    // Tab completes a typed name; a missing folder says so instead of a Git error.
+    open(&mut app);
+    app.send("no");
+    app.wait("the typed filter", |f| shows(f, "▸ notes") && !shows(f, "⎇ repo"));
+    app.send("\t");
+    let frame = app.wait("the notes folder opened", |f| shows(f, "Không có thư mục con phù hợp"));
+    assert!(lines(&frame).iter().any(|l| l.contains(&format!("notes{}", std::path::MAIN_SEPARATOR))), "{}", lines(&frame).join("\n"));
+    app.send("\x15nope\r");
+    app.wait("the missing folder error", |f| f["prompt"] == "add" && shows(f, "Không tìm thấy thư mục"));
+    app.send("\x1b");
+    closed(&mut app, "Esc after an error");
+
+    // A click highlights the repository, the primary button adds it.
+    let frame = open(&mut app);
+    let (x, y) = cell(&frame, "⎇ repo");
+    click(&mut app, 0, x, y);
+    let frame = app.wait("the highlighted repository", |f| shows(f, "› ⎇ repo"));
+    let (x, y) = cell(&frame, "Enter · Tiếp tục");
+    click(&mut app, 0, x, y);
+    app.wait("the added repository", |f| f["prompt"].is_null() && shows(f, "1/1 repo"));
+    assert_eq!(app.quit(), 0);
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
+    assert_eq!(saved["repos"].as_array().map(Vec::len), Some(1), "{saved}");
 }

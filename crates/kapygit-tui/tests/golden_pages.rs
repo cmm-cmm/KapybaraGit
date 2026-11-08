@@ -191,6 +191,7 @@ fn settings(value: &Value) -> AppSettings {
 #[test]
 fn pages_match_the_typescript_output() {
     screen::init_color(&["--no-color".to_string()]);
+    screen::use_utc_times(true);
     // The recorded output is the 1.x look.
     kapygit_tui::render::icons::set_icon_set(kapygit_tui::render::icons::IconSet::Classic);
     let golden: Value = serde_json::from_str(include_str!("golden/pages.json")).unwrap();

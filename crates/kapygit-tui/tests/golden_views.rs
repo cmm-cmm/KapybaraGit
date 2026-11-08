@@ -64,6 +64,7 @@ fn job(value: &Value) -> Job {
 #[test]
 fn views_match_the_typescript_output_in_both_languages() {
     screen::init_color(&["--no-color".to_string()]);
+    screen::use_utc_times(true);
     // The recorded output is the 1.x look.
     kapygit_tui::render::icons::set_icon_set(kapygit_tui::render::icons::IconSet::Classic);
     set_app_version("1.0.9");

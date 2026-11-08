@@ -18,8 +18,10 @@ fn age(dir: &Path) {
         if let Ok(entries) = std::fs::read_dir(&path) {
             stack.extend(entries.filter_map(|entry| entry.ok()).map(|entry| entry.path()));
         }
-        if let Ok(file) = std::fs::File::open(&path) {
-            let _ = file.set_modified(old);
+        // A path Git removed meanwhile (a lock file) is fine to miss; anything else must age.
+        match common::set_modified(&path, old) {
+            Err(error) if path.exists() => panic!("aging {}: {error}", path.display()),
+            _ => {}
         }
     }
 }

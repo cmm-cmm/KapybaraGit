@@ -192,11 +192,11 @@ impl Journal {
                     break;
                 }
                 // An incomplete or corrupt record is skipped; the others are kept.
-                if let Ok(mut entry) = serde_json::from_str::<LogEntry>(line) {
-                    if parse_iso(&entry.timestamp).is_some() {
-                        entry.message = clean(&entry.message);
-                        entries.push(entry);
-                    }
+                if let Ok(mut entry) = serde_json::from_str::<LogEntry>(line)
+                    && parse_iso(&entry.timestamp).is_some()
+                {
+                    entry.message = clean(&entry.message);
+                    entries.push(entry);
                 }
             }
         }

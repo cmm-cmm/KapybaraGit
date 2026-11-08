@@ -136,8 +136,8 @@ impl LogBrowser {
 
 /// `HH:MM:SS DD/MM` in local time.
 fn stamp(timestamp: &str) -> String {
-    use chrono::{Datelike, Local, TimeZone};
-    match parse_iso(timestamp).and_then(|millis| Local.timestamp_millis_opt(millis).single()) {
+    use chrono::Datelike;
+    match parse_iso(timestamp).and_then(crate::render::screen::display_time) {
         Some(time) => format!("{} {:02}/{:02}", time.format("%H:%M:%S"), time.day(), time.month()),
         None => String::new(),
     }

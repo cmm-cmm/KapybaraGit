@@ -34,6 +34,26 @@ pub struct DialogModel {
     pub focus: usize,
     pub primary: Option<String>,
     pub danger: bool,
+    /// An input dialog for a path lists the folders it points into.
+    pub folders: Option<FolderList>,
+}
+
+/// The folder browser under a path field, as read by the application.
+#[derive(Clone, Debug, Default)]
+pub struct FolderList {
+    pub folder: String,
+    pub rows: Vec<FolderRow>,
+    /// The highlighted row; `None` while the typed text is what Enter uses.
+    pub selected: Option<usize>,
+    pub truncated: bool,
+    pub unreadable: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct FolderRow {
+    pub name: String,
+    pub repository: bool,
+    pub up: bool,
 }
 
 impl DialogModel {
@@ -54,8 +74,66 @@ impl DialogModel {
             focus: 0,
             primary: None,
             danger: false,
+            folders: None,
         }
     }
+}
+
+/// How many folder rows fit under the field when the dialog may be `max_height` tall.
+fn folder_rows(max_height: usize) -> usize {
+    // Title (3), field block (7), folder header (1), buttons (3), hint (1) and the frame (2).
+    max_height.saturating_sub(17).clamp(1, 8)
+}
+
+/// The field box: corners of the current icon set, colored by focus, with the text on a
+/// background inside the frame only. `classic` keeps the 1.x box on a tinted band.
+fn field_box(value: &str, cursor: usize, inner: usize, focused: bool) -> [String; 3] {
+    let icons = crate::render::icons::icons();
+    let size = inner.saturating_sub(2);
+    let rule = "─".repeat(size);
+    let text = input_text(value, cursor, size, focused);
+    if !icons.decorated {
+        return [surface(&format!("┌{rule}┐"), 236), surface(&format!("│{text}│"), if focused { 24 } else { 236 }), surface(&format!("└{rule}┘"), 236)];
+    }
+    let border: c::Paint = if focused { c::cyan } else { c::edge };
+    let [top_left, top_right, bottom_left, bottom_right] = icons.corners;
+    [
+        border(&format!("{top_left}{rule}{top_right}")),
+        format!("{}{}{}", border("│"), surface(&text, if focused { 237 } else { 236 }), border("│")),
+        border(&format!("{bottom_left}{rule}{bottom_right}")),
+    ]
+}
+
+/// The folder list rows: header, `visible` folder rows (from `start`), all `inner` wide.
+fn folder_lines(list: &FolderList, inner: usize, visible: usize, start: usize) -> Vec<String> {
+    let icons = crate::render::icons::icons();
+    let count = list.rows.iter().filter(|row| !row.up).count();
+    let total = if list.truncated { format!("{count}+") } else { count.to_string() };
+    let mut lines = vec![crate::render::screen::align(&c::muted(&safe(&list.folder)), &c::dim(&t!("{0} thư mục", total)), inner)];
+    // `classic` has no icon for some of these; the list still needs a mark in that column.
+    let or = |icon: &'static str, fallback: &'static str| if icon.is_empty() { fallback } else { icon };
+    for (index, row) in list.rows.iter().enumerate().skip(start).take(visible) {
+        let selected = list.selected == Some(index);
+        let marker = if selected { "›" } else { " " };
+        let line = if row.up {
+            format!("{marker} {} {}", c::muted(or(icons.ahead, "^")), c::muted(".."))
+        } else if row.repository {
+            let left = format!("{marker} {} {}", c::green(or(icons.branch, "*")), c::bold(&safe(&row.name)));
+            crate::render::screen::align(&left, &c::green(&t!("repo Git")), inner)
+        } else {
+            format!("{marker} {} {}", c::muted(or(icons.running, ">")), safe(&row.name))
+        };
+        lines.push(if selected { surface(&fit(&line, inner), 24) } else { fit(&line, inner) });
+    }
+    if list.unreadable {
+        lines.push(c::yellow(&t!("Không đọc được thư mục này.")));
+    } else if count == 0 {
+        lines.push(c::muted(&t!("Không có thư mục con phù hợp.")));
+    }
+    while lines.len() < visible + 1 {
+        lines.push(String::new());
+    }
+    lines
 }
 
 #[derive(Clone, Debug, Default)]
@@ -197,18 +275,14 @@ pub fn render_dialog(
     let mut content: Vec<String> = Vec::new();
     let (mut field_row, mut list_row, mut list_start, mut visible_rows, mut offset): (Option<usize>, Option<usize>, usize, usize, usize) =
         (None, None, 0, 0, 0);
+    let mut folder_row: Option<usize> = None;
     match model.kind {
         DialogKind::Input => {
             content.push(String::new());
             content.push(c::bold(&safe(model.field.as_deref().unwrap_or(&t!("Giá trị")))));
             field_row = Some(intro.len() + content.len());
             let cursor = model.cursor.unwrap_or_else(|| model.value.chars().count());
-            content.push(surface(&format!("┌{}┐", "─".repeat(inner.saturating_sub(2))), 236));
-            content.push(surface(
-                &format!("│{}│", input_text(&model.value, cursor, inner.saturating_sub(2), model.focus == 0)),
-                if model.focus == 0 { 24 } else { 236 },
-            ));
-            content.push(surface(&format!("└{}┘", "─".repeat(inner.saturating_sub(2))), 236));
+            content.extend(field_box(&model.value, cursor, inner, model.focus == 0));
             let mut detail: Vec<String> = match &model.error {
                 Some(error) => wrap_text(&format!("! {error}"), inner, 2).iter().map(|line| c::red(line)).collect(),
                 None => model.lines.iter().flat_map(|line| wrap_text(line, inner, 2)).take(2).map(|line| c::muted(&line)).collect(),
@@ -217,6 +291,13 @@ pub fn render_dialog(
                 detail.push(String::new());
             }
             content.extend(detail);
+            if let Some(list) = &model.folders {
+                visible_rows = folder_rows(max_height);
+                // Keep the highlighted row in view, as low as it can go.
+                list_start = list.selected.map(|selected| selected.saturating_sub(visible_rows - 1)).unwrap_or(0);
+                folder_row = Some(intro.len() + content.len() + 1);
+                content.extend(folder_lines(list, inner, visible_rows, list_start));
+            }
         }
         DialogKind::Menu => {
             match &model.query {
@@ -275,6 +356,7 @@ pub fn render_dialog(
         button_row.push_str(&surface(&if model.focus == 2 { c::bold(&c::cyan(&cancel)) } else { c::muted(&cancel) }, if model.focus == 2 { 24 } else { 238 }));
     }
     let hint = match model.kind {
+        DialogKind::Input if model.folders.is_some() => t!("↑↓ chọn thư mục · Tab / → mở · Enter chọn · Esc / chuột phải hủy"),
         DialogKind::Input => t!("Tab đổi mục · Enter tiếp tục · Esc / chuột phải hủy"),
         DialogKind::Confirm => t!("y xác nhận · Tab / ←→ chọn nút · Esc / chuột phải hủy"),
         _ => t!("Esc / chuột phải quay lại"),
@@ -311,6 +393,12 @@ pub fn render_dialog(
         mouse.add_area(x + dialog_width.saturating_sub(5), y + 1, 3, 1, Some(Hit::Target { name: "dialog.cancel", index: 0 }), None);
         if let Some(row) = field_row {
             mouse.add_area(x + 3, y + 1 + row, inner, 3, Some(Hit::Target { name: "dialog.focus", index: 0 }), None);
+        }
+        if let (Some(row), Some(list)) = (folder_row, &model.folders) {
+            let count = visible_rows.min(list.rows.len().saturating_sub(list_start));
+            for line in 0..count {
+                mouse.add_area(x + 3, y + 1 + row + line, inner, 1, Some(Hit::Row { list: "dialog-folders", index: list_start + line }), None);
+            }
         }
         if let Some(list) = list_row {
             let count = visible_rows.min(model.items.len());

@@ -111,10 +111,10 @@ pub fn synchronize(cwd: &Path, log: Log, import_remote: bool) -> Result<()> {
         if !ancestor(cwd, &branch.sha, &remote_sha)? {
             return Err(Error::refused(t!("{0} phân kỳ với {1}. Hãy rebase/merge thủ công trước.", branch.name, upstream)));
         }
-        if let Some(location) = occupied.get(&branch.name) {
-            if !same_path(location, cwd) {
-                return Err(Error::refused(t!("{0} đang được dùng tại worktree {1}", branch.name, location.display())));
-            }
+        if let Some(location) = occupied.get(&branch.name)
+            && !same_path(location, cwd)
+        {
+            return Err(Error::refused(t!("{0} đang được dùng tại worktree {1}", branch.name, location.display())));
         }
         updates.push(Update { name: branch.name.clone(), sha: remote_sha, old: branch.sha.clone(), upstream });
     }

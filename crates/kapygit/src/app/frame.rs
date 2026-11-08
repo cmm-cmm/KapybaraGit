@@ -15,7 +15,7 @@ use kapygit_tui::views::commit::render_commit;
 use kapygit_tui::views::common::{
     Button, HeaderState, Page, activity, ago, app_version, branch_label, branch_row, button, flow_buttons, footer_actions, header, repository_rows, worker_view,
 };
-use kapygit_tui::views::dialog::{DialogKind, DialogModel, render_dialog};
+use kapygit_tui::views::dialog::{DialogKind, DialogModel, FolderList, FolderRow, render_dialog};
 use kapygit_tui::views::graph::{render_graph, render_repo_switcher};
 use kapygit_tui::views::inspect::{inspect_buttons, inspect_title, multi_select, render_inspect};
 use kapygit_tui::views::logs::render_logs;
@@ -142,6 +142,7 @@ fn dialog_model(app: &Shared) -> DialogModel {
         (s.dialog_focus, s.dialog_offset)
     };
     if let Some(prompt) = prompt {
+        prompt.borrow_mut().refresh_folders();
         let p = prompt.borrow();
         let title = match p.kind {
             "branch-name" => t!("Thêm branch mới"),
@@ -180,13 +181,20 @@ fn dialog_model(app: &Shared) -> DialogModel {
                     String::new()
                 },
             ]
+        } else if p.kind == "add" {
+            vec![t!("Gõ đường dẫn hoặc chọn thư mục bên dưới. Ctrl+U xóa ô nhập.")]
+        } else if p.kind == "scan" {
+            vec![t!("Chọn thư mục chứa các repo; Kapybara tìm trong 2 cấp thư mục con.")]
         } else {
-            vec![if p.kind == "add" {
-                t!("Nhập đường dẫn repository Git, ví dụ D:\\projects\\api.")
-            } else {
-                t!("Ctrl+U xóa ô nhập · ←→ di chuyển con trỏ")
-            }]
+            vec![t!("Ctrl+U xóa ô nhập · ←→ di chuyển con trỏ")]
         };
+        let folders = p.folders.as_ref().map(|browser| FolderList {
+            folder: browser.listing.folder.clone(),
+            rows: browser.listing.folders.iter().map(|f| FolderRow { name: f.name.clone(), repository: f.repository, up: f.up }).collect(),
+            selected: browser.selected,
+            truncated: browser.listing.truncated,
+            unreadable: browser.listing.unreadable,
+        });
         return DialogModel {
             subtitle,
             field: Some(p.label.clone()),
@@ -195,6 +203,7 @@ fn dialog_model(app: &Shared) -> DialogModel {
             error: p.error.clone(),
             focus,
             lines,
+            folders,
             ..DialogModel::new(DialogKind::Input, &title)
         };
     }

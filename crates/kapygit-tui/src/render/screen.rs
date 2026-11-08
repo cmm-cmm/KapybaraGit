@@ -28,13 +28,27 @@ pub fn locale() -> &'static str {
     if language() == Language::En { "en-GB" } else { "vi-VN" }
 }
 
+static UTC_TIMES: AtomicBool = AtomicBool::new(false);
+
+/// Shows times in UTC instead of the machine's time zone. The golden data was recorded in UTC,
+/// and Windows ignores `TZ`, so golden tests switch this on rather than relying on the runner.
+pub fn use_utc_times(on: bool) {
+    UTC_TIMES.store(on, Ordering::Relaxed);
+}
+
+/// `millis` as a date and time in the displayed time zone: local, or UTC after [`use_utc_times`].
+pub fn display_time(millis: i64) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+    use chrono::{Local, TimeZone, Utc};
+    if UTC_TIMES.load(Ordering::Relaxed) {
+        Utc.timestamp_millis_opt(millis).single().map(|time| time.fixed_offset())
+    } else {
+        Local.timestamp_millis_opt(millis).single().map(|time| time.fixed_offset())
+    }
+}
+
 /// `HH:MM:SS` in local time, 24-hour (the same in both locales).
 pub fn format_time(millis: i64) -> String {
-    use chrono::{Local, TimeZone};
-    match Local.timestamp_millis_opt(millis).single() {
-        Some(time) => time.format("%H:%M:%S").to_string(),
-        None => String::new(),
-    }
+    display_time(millis).map(|time| time.format("%H:%M:%S").to_string()).unwrap_or_default()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -362,12 +376,12 @@ pub fn fit(text: &str, size: usize) -> String {
     while let Some(ch) = rest.chars().next() {
         if ch == '\x1b' && rest[1..].starts_with('[') {
             let end = rest[2..].find(|c: char| !(c.is_ascii_digit() || c == ';')).map(|i| i + 2);
-            if let Some(end) = end {
-                if rest[end..].starts_with('m') {
-                    result.push_str(&rest[..=end]);
-                    rest = &rest[end + 1..];
-                    continue;
-                }
+            if let Some(end) = end
+                && rest[end..].starts_with('m')
+            {
+                result.push_str(&rest[..=end]);
+                rest = &rest[end + 1..];
+                continue;
             }
         }
         let w = char_width(ch);

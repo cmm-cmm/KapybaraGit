@@ -180,10 +180,10 @@ pub fn parse_config(data: &Value) -> Result<Config> {
     config.return_after_merge = bool_field("returnAfterMerge", t!("Thiết lập quay lại nhánh sau merge không hợp lệ."))?;
     config.auto_select_new_branches = bool_field("autoSelectNewBranches", t!("Thiết lập tự chọn nhánh mới không hợp lệ."))?;
     config.import_remote_branches = bool_field("importRemoteBranches", t!("Thiết lập import nhánh remote không hợp lệ."))?;
-    if let Some(active) = object.get("activeRepo").and_then(Value::as_str) {
-        if config.repos.iter().any(|root| root == active) {
-            config.active_repo = Some(active.to_string());
-        }
+    if let Some(active) = object.get("activeRepo").and_then(Value::as_str)
+        && config.repos.iter().any(|root| root == active)
+    {
+        config.active_repo = Some(active.to_string());
     }
     if let Some(value) = object.get("metadata") {
         let metadata = value.as_object().ok_or_else(|| invalid(t!("Metadata không hợp lệ.")))?;

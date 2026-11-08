@@ -2,6 +2,22 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
+## Chưa phát hành
+
+- **Chuột và phím trên Windows:** console được đặt ở chế độ VT input và tắt QuickEdit trong lúc chạy, nên click chuột trái/phải, phím mũi tên và các nút trong hộp thoại hoạt động trong Windows Terminal, PowerShell và cmd. Chế độ cũ được trả lại khi thoát, khi mở shell/editor và khi gặp lỗi nội bộ.
+- **Thêm repo / Quét thư mục có trình duyệt thư mục:** hộp thoại mở sẵn thư mục cạnh repo đang chọn và liệt kê thư mục con, đánh dấu repo Git (`⎇ repo Git`). `↑↓` chọn, `Tab`/`→` mở thư mục (Tab hoàn thành tên đang gõ), `..` lên thư mục cha, `Enter` chọn; click để chọn, click lần nữa hoặc nhấp đúp để mở, cuộn chuột để di chuyển.
+- **Icon Settings** của bộ `unicode` đổi từ `⚙` sang `☼`. `⚙` có thuộc tính Emoji nên Windows Terminal vẽ bằng font emoji; `☼` có sẵn trong Cascadia Mono/Code và CaskaydiaCove Nerd Font như `⌂` và `≣`, nên cùng nét với các tab khác. Test bộ icon nay từ chối mọi ký tự có thuộc tính Emoji.
+- **Icon Workers** của bộ `unicode` đổi từ `⟳` sang `◐` (đang xử lý). `⟳` không có trong Cascadia Mono/Code và CaskaydiaCove nên được vẽ bằng font khác; các font này không có mũi tên vòng nào, còn `◐` cùng nhóm hình học với `◈ ◉ ◷`.
+- **Ô nhập** là một khung bo góc, viền cyan khi đang nhập; trước đây viền và nền tách thành ba dải màu lệch nhau.
+- **Đường dẫn sai** báo "Không tìm thấy thư mục" hoặc "Không phải repository Git" thay vì lỗi hệ điều hành của Git (cả trong `kapygit ai`).
+- **Clippy với Rust 1.88:** gộp các `if` lồng nhau thành let-chain theo gợi ý `collapsible_if` (bật khi `rust-version` ≥ 1.88).
+- **Ô chọn mới:** repo và nhánh được chọn hiện `[■]` màu xanh lá, chưa chọn là `[ ]` mờ, nhánh bảo vệ là `[⊘]`. Ô chọn không còn nền màu riêng và không lặp lại dấu `✓` của repo sạch đứng ngay cạnh (bộ `nerd` dùng ô vuông đặc thay cho dấu check; bộ `classic` giữ nguyên giao diện 1.x).
+- **Rust tối thiểu là 1.88** (trước là 1.85), cho phép dùng let-chain của edition 2024. Đã chạy toàn bộ test với Rust 1.88.
+- **Test chạy được trên Windows và ở mọi múi giờ** (chỉ sửa test, code ứng dụng không đổi):
+  - test đổi thời gian của file hoặc thư mục (`git::fingerprint`, `status_cache`) mở chúng với quyền ghi thuộc tính và backup semantics. Trước đây `status_cache` bỏ qua lỗi này, và CI chưa từng chạy tới nó vì dừng ở lỗi trước;
+  - đường dẫn tuyệt đối trong `include.path` được so theo cách Windows nối đường dẫn (giữ ổ đĩa);
+  - golden test hiển thị giờ theo UTC (`screen::use_utc_times`), nên không còn hỏng trên máy có múi giờ khác UTC. Windows bỏ qua biến `TZ`.
+
 ## 2.0.0-alpha.2 · 2026-11-08
 
 Bản alpha.1 chưa từng được phát hành; mọi thay đổi của nó nằm trong mục này.

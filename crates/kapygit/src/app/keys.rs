@@ -241,6 +241,20 @@ fn scroll(app: &Shared, list: &str, delta: isize) {
 
 async fn row(app: &Shared, list: &str, index: usize, double: bool) -> R {
     match list {
+        // A click highlights a folder; a second click on it (or a double click) opens it.
+        "dialog-folders" => {
+            if let Some(prompt) = app.prompt() {
+                let mut p = prompt.borrow_mut();
+                p.refresh_folders();
+                let again = p.folders.as_ref().is_some_and(|b| b.selected == Some(index));
+                if double || again {
+                    p.open_folder(Some(index));
+                } else if let Some(browser) = p.folders.as_mut() {
+                    browser.selected = Some(index);
+                }
+            }
+            app.s.borrow_mut().dialog_focus = 0;
+        }
         "ws-repos" => {
             let focused = {
                 let s = app.s.borrow();
@@ -431,7 +445,10 @@ async fn target(app: &Shared, target: &str, index: usize, double: bool) -> R {
 
 /// Dialog wheel: the menu selection or the dialog text.
 pub fn dialog_scroll(app: &Shared, delta: isize) {
-    if let Some(m) = app.modal().filter(|m| m.borrow().kind == Some(ModalKind::Menu)) {
+    if let Some(prompt) = app.prompt().filter(|p| p.borrow().folders.is_some()) {
+        // The wheel moves through the folders one row per notch.
+        prompt.borrow_mut().step_folder(delta.signum());
+    } else if let Some(m) = app.modal().filter(|m| m.borrow().kind == Some(ModalKind::Menu)) {
         let mut m = m.borrow_mut();
         let len = m.menu.len().max(1) as isize;
         m.offset = (m.offset + delta).clamp(0, len - 1);
@@ -518,6 +535,11 @@ fn dialog_key(app: &Shared, text: &Option<String>, key: &Key) -> Handled {
         &[1]
     };
     let k = name(key);
+    // In a path field Tab browses folders (`prompt_keys`); it moves to the buttons from there.
+    let browsing = app.prompt().is_some_and(|p| p.borrow().folders.is_some());
+    if browsing && k == "tab" && !key.shift && app.s.borrow().dialog_focus == 0 {
+        return Handled::No;
+    }
     if k == "tab" || (!prompt && (k == "left" || k == "right")) {
         let delta: isize = if key.shift || k == "left" { -1 } else { 1 };
         let mut s = app.s.borrow_mut();
@@ -1269,9 +1291,9 @@ async fn workspace_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
     } else if t_ == "V" {
         flows::cycle_repo_filter(app);
     } else if t_ == "a" {
-        app.set_prompt(Some(prompt("add", t!("Đường dẫn repo:"), "")));
+        app.set_prompt(Some(path_prompt("add", t!("Đường dẫn repo:"), app.current().as_deref())));
     } else if t_ == "s" {
-        app.set_prompt(Some(prompt("scan", t!("Thư mục quét:"), "")));
+        app.set_prompt(Some(path_prompt("scan", t!("Thư mục quét:"), app.current().as_deref())));
     } else if t_ == "t" {
         match app.current() {
             Some(current) => app
@@ -1414,6 +1436,47 @@ fn utf16_chars(value: &str) -> Vec<char> {
     value.chars().collect()
 }
 
+/// Keys for the folder list of a path prompt; `false` leaves the key to the text field.
+/// ↑↓ and PgUp/PgDn highlight a folder, Tab (or → at the end of the text) opens it, and Enter
+/// takes the highlighted folder as the value before the prompt is submitted.
+fn folder_keys(app: &Shared, prompt: &PromptRef, key: &Key, at_end: bool) -> bool {
+    let k = name(key);
+    let mut p = prompt.borrow_mut();
+    p.refresh_folders();
+    let highlighted = p.folders.as_ref().and_then(|b| b.selected.and_then(|index| b.listing.folders.get(index)).cloned());
+    match k {
+        "up" | "down" | "pageup" | "pagedown" => {
+            p.step_folder(match k {
+                "up" => -1,
+                "down" => 1,
+                "pageup" => -8,
+                _ => 8,
+            });
+            true
+        }
+        "tab" if !key.shift => {
+            let moved = if highlighted.is_some() { p.open_folder(None) } else { p.complete_folder() };
+            if !moved {
+                // Nothing to open or complete: Tab goes on to the buttons, as in other prompts.
+                drop(p);
+                app.s.borrow_mut().dialog_focus = 1;
+            }
+            true
+        }
+        "right" if at_end && highlighted.is_some() => p.open_folder(None),
+        // `..` is for moving up, never an answer.
+        "return" if highlighted.as_ref().is_some_and(|folder| folder.up) => p.open_folder(None),
+        "return" => {
+            if let Some(folder) = highlighted {
+                p.value = folder.value;
+                p.cursor = None;
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
 /// Keys while a prompt (dialog field or inline search) is open.
 async fn prompt_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
     let Some(prompt_ref) = app.prompt() else { return Ok(()) };
@@ -1424,6 +1487,10 @@ async fn prompt_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
         let cursor = p.cursor.unwrap_or(chars.len()).min(chars.len());
         (chars, cursor, p.value.clone(), p.kind)
     };
+    if prompt_ref.borrow().folders.is_some() && folder_keys(app, &prompt_ref, key, cursor >= chars.len()) {
+        app.render();
+        return Ok(());
+    }
     if k == "escape" {
         let origin = prompt_ref.borrow().origin;
         if kind == "repo-search"

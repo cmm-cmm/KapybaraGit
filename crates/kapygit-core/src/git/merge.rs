@@ -41,10 +41,10 @@ fn commits_ahead(cwd: &Path, base: &str, branches: &[&Branch]) -> Result<HashMap
                 let parts: Vec<&str> = line.split('\t').collect();
                 let name = parts[0].trim_start_matches("refs/heads/");
                 let ahead = parts.get(2).and_then(|value| value.split(' ').next()).and_then(|value| value.parse().ok());
-                if let (Some(&sha), Some(ahead)) = (expected.get(name), ahead) {
-                    if parts.get(1) == Some(&sha) {
-                        counts.insert(name.to_string(), ahead);
-                    }
+                if let (Some(&sha), Some(ahead)) = (expected.get(name), ahead)
+                    && parts.get(1) == Some(&sha)
+                {
+                    counts.insert(name.to_string(), ahead);
                 }
             }
         }
@@ -70,10 +70,10 @@ pub fn plan_merge(cwd: &Path, target: &str, selected: Option<&HashSet<String>>, 
     let Some(target_branch) = state.branches.iter().find(|branch| branch.name == target) else {
         return Err(Error::refused(t!("Không có nhánh local {0}. Tạo nhánh hoặc kiểm tra remote.", target)));
     };
-    if let Some(location) = occupied_branches(cwd)?.get(target) {
-        if !same_path(location, cwd) {
-            return Err(Error::refused(t!("{0} đang mở tại worktree {1}", target, location.display())));
-        }
+    if let Some(location) = occupied_branches(cwd)?.get(target)
+        && !same_path(location, cwd)
+    {
+        return Err(Error::refused(t!("{0} đang mở tại worktree {1}", target, location.display())));
     }
     let chosen: Vec<&Branch> = state
         .branches
@@ -118,10 +118,10 @@ pub fn validate_plan(plan: &MergePlan, protected: &[String]) -> Result<()> {
             return Err(Error::refused(t!("{0} đã thay đổi. Hãy tạo preview mới.", source.name)));
         }
     }
-    if let Some(location) = occupied_branches(&plan.path)?.get(&plan.target) {
-        if !same_path(location, &plan.path) {
-            return Err(Error::refused(t!("{0} đang mở tại worktree {1}", plan.target, location.display())));
-        }
+    if let Some(location) = occupied_branches(&plan.path)?.get(&plan.target)
+        && !same_path(location, &plan.path)
+    {
+        return Err(Error::refused(t!("{0} đang mở tại worktree {1}", plan.target, location.display())));
     }
     Ok(())
 }

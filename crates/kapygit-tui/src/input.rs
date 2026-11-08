@@ -169,13 +169,12 @@ pub fn terminal_key(sequence: &str) -> Option<KeyEvent> {
         let modifiers = if letter == 'Z' { 1 + ((value - 1) | 1) } else { value };
         return Some(result(sequence, nav(letter)?, modifiers, None));
     }
-    if let Some(caps) = numbered.captures(sequence) {
-        if caps.get(3).map(|m| m.as_str()) != Some("3") {
-            if let Some(name) = tilde(number(caps.get(1))) {
-                let modifiers = number(caps.get(2));
-                return Some(result(sequence, name, if modifiers == 0 { 1 } else { modifiers }, None));
-            }
-        }
+    if let Some(caps) = numbered.captures(sequence)
+        && caps.get(3).map(|m| m.as_str()) != Some("3")
+        && let Some(name) = tilde(number(caps.get(1)))
+    {
+        let modifiers = number(caps.get(2));
+        return Some(result(sequence, name, if modifiers == 0 { 1 } else { modifiers }, None));
     }
     if let Some(caps) = modern.captures(sequence) {
         if caps.get(4).map(|m| m.as_str()) == Some("3") {
@@ -188,12 +187,12 @@ pub fn terminal_key(sequence: &str) -> Option<KeyEvent> {
         let shifted_code: u32 = caps.get(2).and_then(|m| m.as_str().split(':').next()).and_then(|n| n.parse().ok()).unwrap_or(0);
         let code = if (modifiers - 1) & 1 != 0 && shifted_code != 0 { shifted_code } else { number(caps.get(1)) };
         let mut event = unicode(sequence, code, modifiers);
-        if let (Some(event), Some(points)) = (event.as_mut(), caps.get(5)) {
-            if event.text.is_some() {
-                let points: Vec<Option<u32>> = points.as_str().split(':').map(|p| p.parse().ok()).collect();
-                if points.len() <= 64 && points.iter().all(|p| p.map(|p| (32..=0x10ffff).contains(&p) && !(0xd800..=0xdfff).contains(&p)).unwrap_or(false)) {
-                    event.text = Some(points.iter().filter_map(|p| p.and_then(char::from_u32)).collect());
-                }
+        if let (Some(event), Some(points)) = (event.as_mut(), caps.get(5))
+            && event.text.is_some()
+        {
+            let points: Vec<Option<u32>> = points.as_str().split(':').map(|p| p.parse().ok()).collect();
+            if points.len() <= 64 && points.iter().all(|p| p.map(|p| (32..=0x10ffff).contains(&p) && !(0xd800..=0xdfff).contains(&p)).unwrap_or(false)) {
+                event.text = Some(points.iter().filter_map(|p| p.and_then(char::from_u32)).collect());
             }
         }
         return event;
@@ -247,12 +246,12 @@ pub fn decode_text(text: &str) -> Vec<KeyEvent> {
             index += 1;
             ch = next;
             sequence.push(ch);
-            if ch == '\x1b' {
-                if let Some(&next) = chars.get(index) {
-                    index += 1;
-                    ch = next;
-                    sequence.push(ch);
-                }
+            if ch == '\x1b'
+                && let Some(&next) = chars.get(index)
+            {
+                index += 1;
+                ch = next;
+                sequence.push(ch);
             }
         }
         let mut key = Key { sequence: sequence.clone(), ..Key::default() };

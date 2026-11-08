@@ -14,7 +14,7 @@ The TypeScript version (1.x) lives in `cmm-cmm/Kapybara-Git-Type-Stript`, mainta
 
 ## Build, Test, and Development Commands
 
-Use Rust ≥ 1.85 and Git ≥ 2.38.2.
+Use Rust ≥ 1.88 and Git ≥ 2.38.2.
 
 - `cargo build --release`: build `target/release/kapygit`.
 - `cargo test`: unit tests, Git integration tests and golden parity tests.
