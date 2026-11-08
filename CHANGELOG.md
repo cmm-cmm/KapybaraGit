@@ -2,7 +2,9 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
-## 2.0.0-alpha.1 · chưa phát hành
+## 2.0.0-alpha.2 · 2026-11-08
+
+Bản alpha.1 chưa từng được phát hành; mọi thay đổi của nó nằm trong mục này.
 
 - **Ổn định:**
   - panic trong một tác vụ, một frame hoặc một phím chỉ dừng việc đó: TUI hiện hộp thoại "Lỗi nội bộ", ghi log, bỏ trạng thái bận và vẫn dùng được (lệnh thoát đang chờ vẫn được thực hiện);
