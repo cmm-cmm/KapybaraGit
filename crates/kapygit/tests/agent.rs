@@ -420,3 +420,38 @@ fn mcp_install_registers_the_server_with_codex_and_opencode() {
     assert_eq!(code, 0);
     assert!(snippet.contains("[mcp_servers.kapybara-git]") && snippet.contains("codex mcp add kapybara-git -- kapygit mcp --config"), "{snippet}");
 }
+
+#[test]
+fn mcp_install_registers_the_server_with_antigravity() {
+    let ws = workspace("antigravity");
+    let run = |home: &Path, args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_kapygit"))
+            .arg("mcp")
+            .args(args)
+            .args(["--command", "kapygit", "--lang", "en"])
+            .current_dir(&ws.dir)
+            .env("HOME", home)
+            .env("USERPROFILE", home)
+            .status()
+            .unwrap()
+            .code()
+    };
+    let home = ws.dir.join("home");
+    assert_eq!(run(&home, &["install", "antigravity"]), Some(0));
+    let file = home.join(".gemini/config/mcp_config.json");
+    let value: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(value, json!({"mcpServers": {"kapybara-git": {"command": "kapygit", "args": ["mcp"]}}}));
+    assert_eq!(run(&home, &["install", "antigravity", "--project"]), Some(0));
+    assert!(ws.dir.join(".agents/mcp_config.json").exists());
+
+    // Older versions read ~/.gemini/antigravity/: used when it is the only file there.
+    let older_home = ws.dir.join("older");
+    let older = older_home.join(".gemini/antigravity/mcp_config.json");
+    std::fs::create_dir_all(older.parent().unwrap()).unwrap();
+    std::fs::write(&older, r#"{"mcpServers": {"other": {"command": "o"}}}"#).unwrap();
+    assert_eq!(run(&older_home, &["install", "agy"]), Some(0));
+    let value: Value = serde_json::from_str(&std::fs::read_to_string(&older).unwrap()).unwrap();
+    assert_eq!(value["mcpServers"]["other"]["command"], "o");
+    assert_eq!(value["mcpServers"]["kapybara-git"]["command"], "kapygit");
+    assert!(!older_home.join(".gemini/config/mcp_config.json").exists());
+}

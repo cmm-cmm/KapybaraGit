@@ -187,11 +187,13 @@ Nếu repo thay đổi giữa lúc preview và lúc chạy, lệnh `*-apply` bá
 | `opencode` | `$XDG_CONFIG_HOME/opencode/opencode.json`, mặc định `~/.config/opencode/opencode.json` | `opencode.json` |
 | `claude-code` | — (in lệnh `claude mcp add --scope user …` để chạy) | `.mcp.json` |
 | `claude-desktop` | `claude_desktop_config.json` trong thư mục của ứng dụng | — |
+| `antigravity` (hoặc `agy`) | `~/.gemini/config/mcp_config.json`. Bản Antigravity cũ đọc `~/.gemini/antigravity/mcp_config.json`; nếu chỉ có tệp cũ thì lệnh ghi vào đó | `.agents/mcp_config.json` |
 
 ```sh
 kapygit mcp install codex
 kapygit mcp install opencode
 kapygit mcp install claude-code --project
+kapygit mcp install antigravity
 kapygit mcp install codex --dry-run       # chỉ xem tệp sẽ thành thế nào
 ```
 
@@ -227,7 +229,7 @@ opencode (`opencode.json`):
 }
 ```
 
-Claude Code (`.mcp.json`) và Claude Desktop (`claude_desktop_config.json`):
+Claude Code (`.mcp.json`), Claude Desktop (`claude_desktop_config.json`) và Antigravity (`mcp_config.json`):
 
 ```json
 {
@@ -237,4 +239,4 @@ Claude Code (`.mcp.json`) và Claude Desktop (`claude_desktop_config.json`):
 }
 ```
 
-Lệnh tương đương của Claude Code: `claude mcp add kapybara-git -- kapygit mcp`.
+Lệnh tương đương của Claude Code: `claude mcp add kapybara-git -- kapygit mcp`. Trong Antigravity, bạn có thể kiểm tra tệp đang dùng bằng menu "…" ở khung agent → Manage MCP Servers → View raw config, rồi bấm Refresh để nạp lại máy chủ.

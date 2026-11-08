@@ -508,7 +508,7 @@ pub fn serve_mcp(argv: &[String]) -> i32 {
             println!(
                 "{}",
                 t!(
-                    "kapygit mcp [--config FILE]: máy chủ MCP qua stdio.\nkapygit mcp config <client> [--project] [--config FILE] [--command kapygit]: in mục cấu hình cho client.\nkapygit mcp install <client> [--project] [--config FILE] [--command kapygit] [--dry-run]: ghi mục đó vào tệp cấu hình của client.\nClient: codex, opencode, claude-code, claude-desktop."
+                    "kapygit mcp [--config FILE]: máy chủ MCP qua stdio.\nkapygit mcp config <client> [--project] [--config FILE] [--command kapygit]: in mục cấu hình cho client.\nkapygit mcp install <client> [--project] [--config FILE] [--command kapygit] [--dry-run]: ghi mục đó vào tệp cấu hình của client.\nClient: codex, opencode, claude-code, claude-desktop, antigravity."
                 )
             );
             return 0;

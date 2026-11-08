@@ -7,6 +7,7 @@
 //! | `opencode` | `$XDG_CONFIG_HOME/opencode/opencode.json` (`~/.config/opencode/opencode.json`) | `opencode.json` |
 //! | `claude-code` | — (`claude mcp add --scope user`, printed) | `.mcp.json` |
 //! | `claude-desktop` | `claude_desktop_config.json` in the app's folder | — |
+//! | `antigravity` | `~/.gemini/config/mcp_config.json` (older versions: `~/.gemini/antigravity/`) | `.agents/mcp_config.json` |
 //!
 //! Installing keeps everything else in the file, replaces only the `kapybara-git` entry, saves
 //! the previous file as `<file>.bak`, and gives the same file when run again. A file the edit
@@ -27,22 +28,25 @@ enum Client {
     OpenCode,
     ClaudeCode,
     ClaudeDesktop,
+    Antigravity,
 }
 
 impl Client {
-    const ALL: [Client; 4] = [Client::Codex, Client::OpenCode, Client::ClaudeCode, Client::ClaudeDesktop];
+    const ALL: [Client; 5] = [Client::Codex, Client::OpenCode, Client::ClaudeCode, Client::ClaudeDesktop, Client::Antigravity];
     fn name(self) -> &'static str {
         match self {
             Client::Codex => "codex",
             Client::OpenCode => "opencode",
             Client::ClaudeCode => "claude-code",
             Client::ClaudeDesktop => "claude-desktop",
+            Client::Antigravity => "antigravity",
         }
     }
     fn parse(value: &str) -> Option<Client> {
         let value = value.to_ascii_lowercase();
         match value.as_str() {
             "claude" => Some(Client::ClaudeCode),
+            "agy" | "google-antigravity" => Some(Client::Antigravity),
             _ => Client::ALL.into_iter().find(|client| client.name() == value),
         }
     }
@@ -74,7 +78,18 @@ fn target(client: Client, project: bool) -> Option<PathBuf> {
         (Client::ClaudeCode, false) => None,
         (Client::ClaudeDesktop, false) => Some(claude_desktop_dir().join("claude_desktop_config.json")),
         (Client::ClaudeDesktop, true) => None,
+        (Client::Antigravity, false) => Some(antigravity_file()),
+        (Client::Antigravity, true) => Some(cwd.join(".agents").join("mcp_config.json")),
     }
+}
+
+/// `~/.gemini/config/mcp_config.json`; versions of Antigravity from before that path read
+/// `~/.gemini/antigravity/mcp_config.json`, which is used when it is the only one there.
+fn antigravity_file() -> PathBuf {
+    let gemini = home().join(".gemini");
+    let current = gemini.join("config").join("mcp_config.json");
+    let older = gemini.join("antigravity").join("mcp_config.json");
+    if !current.exists() && older.exists() { older } else { current }
 }
 
 fn claude_desktop_dir() -> PathBuf {
@@ -455,5 +470,11 @@ mod tests {
         assert_eq!(client_command(Client::OpenCode, &server(), false), None);
         assert_eq!(Client::parse("Claude"), Some(Client::ClaudeCode));
         assert_eq!(Client::parse("OpenCode"), Some(Client::OpenCode));
+        assert_eq!(Client::parse("agy"), Some(Client::Antigravity));
+        assert_eq!(client_command(Client::Antigravity, &server(), false), None);
+        let antigravity = upsert_json("{\"mcpServers\": {\"other\": {\"command\": \"o\", \"disabled\": true}}}", Client::Antigravity, &server()).unwrap();
+        let value: Value = serde_json::from_str(&antigravity).unwrap();
+        assert_eq!(value["mcpServers"]["other"]["disabled"], true);
+        assert_eq!(value["mcpServers"]["kapybara-git"]["args"], json!(["mcp", "--config", "/w/a b.json"]));
     }
 }

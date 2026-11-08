@@ -44,7 +44,7 @@ Merge checked); --workspace starts on Workspace instead.
 Language: --lang vi|en or KAPYGIT_LANG for this run; Settings → n switches and saves it (default vi).
 AI agents and scripts: kapygit ai <command> prints JSON (kapygit ai help lists the commands);
 kapygit mcp serves them as MCP tools over stdio; kapygit mcp install codex|opencode|claude-code|
-claude-desktop adds it to that client's configuration. Writes need --yes; see docs/ai.md."#;
+claude-desktop|antigravity adds it to that client's configuration. Writes need --yes; see docs/ai.md."#;
 
 const VI: &str = r#"Kapybara Git · Quản lý nhiều repository Git
 
@@ -84,7 +84,7 @@ tích); --workspace để vẫn mở Workspace.
 Ngôn ngữ: --lang vi|en hoặc KAPYGIT_LANG cho lần chạy này; Settings → n đổi và lưu (mặc định vi).
 AI agent và script: kapygit ai <lệnh> in JSON (kapygit ai help liệt kê các lệnh);
 kapygit mcp phục vụ chúng dưới dạng tool MCP qua stdio; kapygit mcp install codex|opencode|claude-code|
-claude-desktop thêm nó vào cấu hình của client đó. Lệnh ghi cần --yes; xem docs/ai.md."#;
+claude-desktop|antigravity thêm nó vào cấu hình của client đó. Lệnh ghi cần --yes; xem docs/ai.md."#;
 
 pub fn help_text(language: Language) -> &'static str {
     match language {
