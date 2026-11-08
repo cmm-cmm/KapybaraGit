@@ -1226,10 +1226,6 @@ pub fn remember_command(app: &Shared, id: &str) {
     });
 }
 
-pub fn context_by_name(name: &str) -> Option<Context> {
-    Context::ALL.into_iter().find(|c| c.name() == name)
-}
-
 /// Page and app commands go last so the palette opens on what this screen can do.
 pub fn ordered_actions(context: Option<Context>, query: &str) -> Vec<&'static Action> {
     let Some(context) = context else { return Vec::new() };
@@ -2555,7 +2551,6 @@ pub fn refresh_tick(app: &Shared) {
 }
 
 // Re-exports used by keys.rs.
-pub use kapygit_core::config::profiles::read_bundle;
 pub fn export(file: &Path, config: &Config) -> R {
     export_workspace(file, config).map_err(e)
 }

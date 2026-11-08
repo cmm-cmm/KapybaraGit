@@ -14,6 +14,19 @@ pub const PASTE_OFF: &str = "\x1b[?2004l";
 
 /// While set, the stdin thread leaves input to the external program.
 static PAUSED: AtomicBool = AtomicBool::new(false);
+/// Set by the stdin thread once it has seen [`PAUSED`] and stopped reading.
+static PAUSE_SEEN: AtomicBool = AtomicBool::new(false);
+
+/// Stops the stdin thread and waits until it is no longer reading, so bytes typed for the
+/// external program are not taken by the TUI.
+fn pause_reader() {
+    PAUSE_SEEN.store(false, Ordering::SeqCst);
+    PAUSED.store(true, Ordering::SeqCst);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(300);
+    while !PAUSE_SEEN.load(Ordering::SeqCst) && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+}
 
 pub fn write_plain(text: &str) {
     let mut out = std::io::stdout().lock();
@@ -50,7 +63,7 @@ pub fn mouse_mode(app: &Shared, on: bool) {
 
 /// Gives the terminal to an external program.
 pub fn suspend(app: &Shared) {
-    PAUSED.store(true, Ordering::SeqCst);
+    pause_reader();
     if is_tty() {
         let _ = crossterm::terminal::disable_raw_mode();
     }
@@ -118,10 +131,12 @@ pub fn spawn_reader(sender: Sender<LoopEvent>) {
             let mut stdin = std::io::stdin();
             let mut buffer = [0u8; 8192];
             loop {
-                if PAUSED.load(Ordering::SeqCst) || !readable(50) {
-                    if PAUSED.load(Ordering::SeqCst) {
-                        std::thread::sleep(std::time::Duration::from_millis(20));
-                    }
+                if PAUSED.load(Ordering::SeqCst) {
+                    PAUSE_SEEN.store(true, Ordering::SeqCst);
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                    continue;
+                }
+                if !readable(20) || PAUSED.load(Ordering::SeqCst) {
                     continue;
                 }
                 match stdin.read(&mut buffer) {

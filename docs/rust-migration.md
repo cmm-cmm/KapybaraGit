@@ -15,29 +15,29 @@ Các module giao diện (`screen`, `views`, `*-view`) được port sát từng 
 | `git.ts` (runner, paths, status, sync, merge, connection) | `core::git::{runner,paths,status,sync,merge,connection}` | ✅ đã port |
 | `i18n.ts`, `i18n-en.ts` | `core::i18n`, `i18n/en.json` | ✅ |
 | — | `core::time` | ✅ |
-| `store.ts` | `core::config` | ✅ đã port (cache, profiles ⏳) |
-| `cache.ts`, `profiles.ts` | `core::config::{cache,profiles}` | ⏳ |
+| `store.ts` | `core::config` | ✅ |
+| `cache.ts`, `profiles.ts` | `core::config::{cache,profiles}` | ✅ |
 | `journal.ts` | `core::journal`, `core::text` (redact/plain/safe) | ✅ |
 | `pool.ts`, `worker.ts`, `work.ts` | `core::jobs::{pool, mod}` | ✅ pool + status/clean/check/fetch/sync/prepare/merge/abort (các job còn lại theo từng module Git) |
-| `git-graph.ts`, `git-branches.ts`, `git-branch-transfer.ts`, `git-tags.ts` | `core::git::{graph,branches,transfer,tags}` | ⏳ |
+| `git-graph.ts`, `git-branches.ts`, `git-branch-transfer.ts`, `git-tags.ts` | `core::git::{graph,refs,transfer}` | ✅ (9 test tích hợp trong `tests/git_editing.rs`) |
 | `custom-commands.ts` | `core::git::custom` | ✅ |
-| `git-operations.ts`, `git-inspect.ts`, `git-identity.ts`, `git-runtime.ts` | `core::git::{operations,inspect,identity,runtime}` | ⏳ |
-| `external-tools.ts` | `core::tools` | ⏳ |
+| `git-operations.ts`, `git-inspect.ts`, `git-identity.ts`, `git-runtime.ts` | `core::git::{operations,inspect,identity,runtime}` | ✅ |
+| `external-tools.ts` | `core::tools` | ✅ |
 | `search.ts` | `core::search` | ✅ |
-| `repo-state.ts`, `merge-preview.ts` | `core::workspace` | ⏳ |
+| `repo-state.ts`, `merge-preview.ts` | `core::workspace` | ✅ |
 | `screen.ts` | `tui::render::screen` (golden: 163 trường hợp khớp bản TS) | ✅ |
 | `terminal-render.ts` (TerminalFrame) | `tui::render::terminal` (golden: từng byte) | ✅ |
 | `mouse.ts` (MouseMap) | `tui::mouse` (vùng click trả về `Hit`) | ✅ |
 | `terminal-keys.ts`, `mouse.ts` (TerminalInput), readline | `tui::input` (golden: 54 chuỗi byte, so với TerminalInput + readline thật) | ✅ |
 | `actions.ts`, `ui-text.ts` | `core::actions` (bảng sinh bằng `scripts/rust-oracle/rust-tables.ts` của repo TS) | ✅ |
-| `navigation.ts`, `help-text.ts` | `tui::{navigation,help}` | ⏳ |
+| `navigation.ts`, `help-text.ts` | `tui::{navigation,help}` | ✅ |
 | `views.ts` | `tui::views::common` (golden: 142 trường hợp, vi + en) | ✅ |
 | `dialog-view.ts` | `tui::views::dialog` (golden: 48 trường hợp) | ✅ |
 | `log-view.ts` | `tui::views::logs` (golden: 36 trường hợp) | ✅ |
-| `graph-view.ts`, `commit-view.ts`, `inspect-view.ts`, `inspect-controller.ts`, `settings-view.ts` | `tui::views::*` | ⏳ |
-| `cli.ts`, `cli-args.ts`, `startup.ts`, `version.ts`, `bin/kapygit.js` | `kapygit` (bin) | ⏳ |
+| `graph-view.ts`, `commit-view.ts`, `inspect-view.ts`, `inspect-controller.ts`, `settings-view.ts` | `tui::views::{graph,commit,inspect,settings}` (golden: 198 trường hợp trong `pages.json`) | ✅ |
+| `cli.ts`, `cli-args.ts`, `startup.ts`, `version.ts`, `bin/kapygit.js` | `kapygit` (bin): `app::{flows,keys,frame}`, `runtime`, `terminal`, `args` | ✅ |
 | `test/*.test.ts` (unit, tích hợp Git) | `#[test]` trong từng crate | ⏳ theo từng module |
-| `test/tui.test.ts` (E2E) | giữ ở repo TS, chạy với binary Rust qua `KAPYGIT_TEST_ENTRY` | ⏳ (driver đã hỗ trợ binary) |
+| `test/tui.test.ts` (E2E) | giữ ở repo TS, chạy với binary Rust qua `KAPYGIT_TEST_ENTRY` | ✅ 60/60 với binary Rust |
 | `scripts/package-smoke.ts`, `acceptance.ts`, `screenshots.ts` | dùng binary Rust | ⏳ |
 | `.github/workflows/*` | CI Rust trên 3 hệ điều hành + Git 2.38.2 | ✅; release đính kèm binary ⏳ |
 | tách repo TS / Rust | `cmm-cmm/Kapybara-Git-Type-Stript` / repo này | ✅ |
@@ -45,7 +45,7 @@ Các module giao diện (`screen`, `views`, `*-view`) được port sát từng 
 ## Tiêu chí hoàn tất
 
 - [ ] `cargo test`, `cargo clippy --all-targets` (không cảnh báo) và `cargo fmt --check` đạt trên Linux, Windows, macOS.
-- [ ] Toàn bộ `test/tui.test.ts` đạt với binary Rust.
+- [x] Toàn bộ `test/tui.test.ts` đạt với binary Rust (60/60, Linux).
 - [ ] `npm run acceptance` và ảnh `docs/` tạo lại từ binary Rust giống bản TS.
 - [ ] Release đính kèm binary Linux/macOS/Windows; README cập nhật cách cài đặt.
 - [x] Mã TS tách sang repo riêng; repo này chỉ còn Rust.

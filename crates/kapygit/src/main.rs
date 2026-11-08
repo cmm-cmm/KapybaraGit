@@ -270,7 +270,6 @@ fn main() {
         metadata_lock: futures::lock::Mutex::new(()),
         wake: sender.clone(),
         size: Cell::new(terminal::size(test_driver)),
-        mouse_enabled_output: Cell::new(Some(mouse_enabled)),
     });
     kapygit_tui::views::common::set_app_version(version);
     terminal::enter(test_driver, mouse_enabled);

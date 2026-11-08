@@ -721,7 +721,8 @@ async fn input_inner(app: &Shared, mut text: Option<String>, key: Key, canonical
                     app.message("BRANCH", &t!("Thêm repository bằng phím a để xem lịch sử commit."));
                 }
             }
-            _ => flows::open_settings(app).await,
+            "5" | "," => flows::open_settings(app).await,
+            _ => {}
         }
         app.render();
         return Ok(());
@@ -1231,10 +1232,9 @@ async fn workspace_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
             let mut s = app.s.borrow_mut();
             if let (Some(name), Some(picks)) = (name, s.selected.get_mut(&root))
                 && !is_protected_branch(&name, &protected)
+                && !picks.remove(&name)
             {
-                if !picks.remove(&name) {
-                    picks.insert(name);
-                }
+                picks.insert(name);
             }
         }
     } else if t_ == "v" {
@@ -2712,11 +2712,12 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
                 b.selected_branch().reference
             };
             flows::load_graph(app, root, selected_ref, limit, false, false).await;
-        } else if let Some(commit) = {
+        } else {
+            // The borrow ends here, before the awaited load repaints.
             let commit = browser.borrow().selected_commit().cloned();
-            commit
-        } {
-            flows::load_commit(app, root, commit.sha).await;
+            if let Some(commit) = commit {
+                flows::load_commit(app, root, commit.sha).await;
+            }
         }
     } else if t_ == "?" {
         let notes = vec![

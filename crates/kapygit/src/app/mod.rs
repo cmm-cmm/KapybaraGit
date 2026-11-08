@@ -162,6 +162,7 @@ impl Owner {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(dead_code)] // Error mirrors the TypeScript levels; no flow raises it yet.
 pub enum NoticeLevel {
     Info,
     Success,
@@ -260,7 +261,6 @@ pub struct App {
     pub metadata_lock: futures::lock::Mutex<()>,
     pub wake: Sender<crate::LoopEvent>,
     pub size: Cell<(usize, usize)>,
-    pub mouse_enabled_output: Cell<Option<bool>>,
 }
 
 pub const SCREEN_TITLES: [(ModalKind, &str); 5] = [

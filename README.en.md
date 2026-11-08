@@ -6,7 +6,7 @@ Kapybara Git is a terminal dashboard (TUI) for managing many Git repositories at
 
 ![Kapybara Git dashboard in English](docs/screenshots/dashboard-en.png)
 
-> **Status: 2.0.0-alpha.1, migration in progress.** The Git core, configuration, logging, workers and most of the renderer are ported and checked against the TypeScript version. The `kapygit` binary does not start the interface yet; for now it only prints its version. For daily use, install the TypeScript version 1.0.9 from [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript). Per-module progress is tracked in [docs/rust-migration.md](docs/rust-migration.md) (Vietnamese).
+> **Status: 2.0.0-alpha.1.** The whole application runs in Rust. The TypeScript version's 60 E2E tests pass against the Rust binary, but it has not been tried on real Windows/macOS terminals and there is no packaged release yet. The TypeScript version 1.0.9 remains at [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript). Progress is tracked in [docs/rust-migration.md](docs/rust-migration.md) (Vietnamese).
 
 ## Features
 
@@ -46,7 +46,7 @@ cargo build --release
 ./target/release/kapygit --version
 ```
 
-Once the binary is complete it takes the same options as the TypeScript version: repository paths, `--scan`, `--logs`, `--settings`, `--workspace`, `--config`, `--lang`, `--color`/`--no-color`, `--help`. Releases will attach binaries for Linux, macOS and Windows.
+It takes the same options as the TypeScript version: repository paths, `--scan`, `--logs`, `--settings`, `--workspace`, `--config`, `--lang`, `--color`/`--no-color`, `--help`. Releases will attach binaries for Linux, macOS and Windows.
 
 **Configuration:**
 
@@ -94,6 +94,6 @@ CI runs these commands on Linux, Windows and macOS. It also runs the integration
 - `crates/kapygit-core/src/actions/table.rs`;
 - `i18n/en.json`.
 
-`cargo test` then compares the Rust output with it cell for cell. Its E2E suite `test/tui.test.ts` will drive the Rust binary through `KAPYGIT_TEST_ENTRY`.
+`cargo test` then compares the Rust output with it cell for cell. Its E2E suite `test/tui.test.ts` drives the Rust binary through `KAPYGIT_TEST_ENTRY` (60/60 pass).
 
 **UI text.** Write the Vietnamese sentence in `t!("…")`, with `{0}`, `{1}` for values, and add the English translation to `i18n/en.json`. `cargo test` fails when a translation is missing or its placeholders differ.

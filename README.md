@@ -6,7 +6,7 @@ Kapybara Git là ứng dụng terminal (TUI) để quản lý nhiều Git repo c
 
 ![Workspace của Kapybara Git](docs/screenshots/dashboard.png)
 
-> **Trạng thái: 2.0.0-alpha.1, đang chuyển đổi.** Lõi Git, cấu hình, log, worker và phần lớn bộ vẽ giao diện đã port và được kiểm tra với bản TypeScript. File chạy `kapygit` chưa mở giao diện: hiện nó chỉ in phiên bản. Cần dùng hằng ngày thì cài bản TypeScript 1.0.9 ở [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript). Tiến độ từng module ghi ở [docs/rust-migration.md](docs/rust-migration.md).
+> **Trạng thái: 2.0.0-alpha.1.** Toàn bộ ứng dụng đã chạy bằng Rust. Bộ E2E 60 test của bản TypeScript đạt với binary Rust, nhưng chưa được kiểm tra trên Windows/macOS thật và chưa có bản phát hành đóng gói. Bản TypeScript 1.0.9 vẫn có ở [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript). Tiến độ ghi ở [docs/rust-migration.md](docs/rust-migration.md).
 
 ## Tính năng
 
@@ -46,7 +46,7 @@ cargo build --release
 ./target/release/kapygit --version
 ```
 
-Khi file chạy hoàn tất, bản Rust nhận cùng tham số như bản TypeScript:
+Bản Rust nhận cùng tham số như bản TypeScript:
 
 ```bash
 kapygit                                  # mở Workspace, hoặc Branch nếu đang ở trong repo Git
@@ -115,7 +115,7 @@ node scripts/rust-oracle/input-golden.ts
 cd ../kapybara-git && cargo fmt && cargo test
 ```
 
-Bộ E2E `test/tui.test.ts` của bản TypeScript điều khiển ứng dụng qua giao thức JSON frame. Khi file chạy hoàn tất, bộ này chạy với binary Rust bằng `KAPYGIT_TEST_ENTRY=…/target/release/kapygit`.
+Bộ E2E `test/tui.test.ts` của bản TypeScript điều khiển ứng dụng qua giao thức JSON frame và chạy với binary Rust: `KAPYGIT_TEST_ENTRY=../kapybara-git/target/release/kapygit node scripts/test.ts test/tui.test.ts` (60/60 đạt).
 
 **Chuỗi hiển thị.** Viết câu tiếng Việt trong `t!("…")`, kèm `{0}`, `{1}` cho giá trị, rồi thêm bản dịch vào `i18n/en.json`. `cargo test` báo nếu thiếu bản dịch hoặc placeholder lệch.
 

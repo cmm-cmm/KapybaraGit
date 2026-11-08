@@ -69,7 +69,7 @@ fn page_name(page: Page) -> &'static str {
 fn breadcrumb(app: &Shared, view: &Option<ModalRef>, page: Page) -> Vec<String> {
     let mut crumbs = vec![page_name(page).to_string()];
     let repos = app.config().repos;
-    let mut repo = |root: Option<String>, crumbs: &mut Vec<String>| {
+    let repo = |root: Option<String>, crumbs: &mut Vec<String>| {
         if let Some(root) = root.filter(|r| repos.contains(r)) {
             crumbs.push(app.label(&root));
         }
