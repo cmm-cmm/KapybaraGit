@@ -223,6 +223,11 @@ pub fn repository_rows(
     cached: bool,
 ) -> Vec<String> {
     let (tint, count) = repository_state(snapshot, error, cached);
+    // With icons the row's ✎ already says "changes": the number stays, a clean tree's 0 goes.
+    let count = match snapshot {
+        Some(s) if crate::render::icons::icons().decorated && s.dirty == 0 => String::new(),
+        _ => count,
+    };
     let prefix = format!("{} {} {} ", if cursor { "›" } else { " " }, selection_indicator(checked), tint(repository_icon(snapshot, error, cached)));
     let detail = if error {
         t!("không đọc được repo")

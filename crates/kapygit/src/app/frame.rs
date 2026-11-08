@@ -346,10 +346,23 @@ fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_he
         c::dim(&t!("   CHỌN  NHÁNH NGUỒN")),
     ];
     let list = app.branches();
-    let range = app.s.borrow_mut().branch_viewport.show(list.len(), branch_cursor, branch_height.saturating_sub(7).max(1));
+    // Branches the target already contains come last; with icons a divider row says where they
+    // start and how many there are, so a long tail of merged branches reads as one group.
+    let decorated = kapygit_tui::render::icons::icons().decorated;
+    let first_merged = list.iter().position(|b| b.merged).filter(|_| decorated && list.iter().any(|b| b.merged));
+    let reserve = usize::from(first_merged.is_some());
+    let range = app.s.borrow_mut().branch_viewport.show(list.len(), branch_cursor, branch_height.saturating_sub(7 + reserve).max(1));
     let picks = current.as_ref().and_then(|r| app.s.borrow().selected.get(r).cloned());
+    let mut shift = 0;
     for (row, index) in range.enumerate() {
         let branch = &list[index];
+        if Some(index) == first_merged {
+            let merged = list.len() - index;
+            let label = t!("{0} {1} nhánh đã có trong {2}", kapygit_tui::render::icons::icons().merged, merged, safe(&target));
+            branch_lines.push(c::dim(&format!("   ── {label} ──")));
+            shift = 1;
+        }
+        let row = row + shift;
         branch_lines.push(branch_row(
             branch,
             picks.as_ref().is_some_and(|p| p.contains(&branch.name)),
@@ -393,6 +406,11 @@ fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_he
             String::new(),
             keycap("a", &t!("Thêm repo đầu tiên")),
         ];
+        let agent = kapygit_tui::render::icons::icons().agent;
+        if !agent.is_empty() {
+            branch_lines.push(String::new());
+            branch_lines.push(c::violet(&t!("  {0} Dùng với AI agent: kapygit mcp install <client>", agent)));
+        }
     }
     let filter = app.s.borrow().repo_filter.clone();
     let title = if filter == RepoFilter::All {

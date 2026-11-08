@@ -4,6 +4,16 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 
 ## 2.0.0-alpha.1 · chưa phát hành
 
+- **Ổn định:**
+  - panic trong một tác vụ, một frame hoặc một phím chỉ dừng việc đó: TUI hiện hộp thoại "Lỗi nội bộ", ghi log, bỏ trạng thái bận và vẫn dùng được (lệnh thoát đang chờ vẫn được thực hiện);
+  - panic không bắt được trả terminal về bình thường (raw mode, màn hình phụ, chuột, paste) trước khi thoát;
+  - mọi panic, kể cả của worker, ghi kèm backtrace vào `crash.log` cạnh log thay vì in đè lên màn hình;
+  - `kapygit ai` và `kapygit mcp` biến lệnh bị panic thành lỗi `internal`, máy chủ MCP vẫn chạy tiếp.
+- **Hiệu năng:** tính độ rộng ô theo byte và dùng lại bố cục footer giữa các frame, mỗi phím từ khoảng 2,2 ms còn 2,0 ms (40 repo).
+- **Giao diện:**
+  - nhánh đã có trong đích đứng dưới dòng `── ✓ N nhánh đã có trong dev ──`;
+  - dòng repo không còn hiện số `0` khi không có thay đổi;
+  - màn hình trống gợi ý `kapygit mcp install`.
 - **Lệnh cho AI agent và script, phủ mọi chức năng** ([docs/ai.md](docs/ai.md)):
   - `kapygit ai <lệnh>` chạy không cần terminal và in một object JSON. Có 47 lệnh:
     - workspace: repo, status, check, fetch, sync, merge, log, thêm/gỡ/sửa repo, thiết lập;

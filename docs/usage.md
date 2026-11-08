@@ -305,6 +305,8 @@ Bảng log hiển thị **thời gian, mức, repo, tác vụ, nội dung** và 
 
 Trong lúc tạm dừng hiển thị, ứng dụng vẫn tiếp tục ghi log xuống đĩa. Khi thoát TUI, ứng dụng chờ ghi log hoàn tất. Lỗi ghi log xuất hiện trong TUI và được báo khi thoát.
 
+Nếu một thao tác gặp lỗi nội bộ (panic), ứng dụng hiện hộp thoại "Lỗi nội bộ", ghi lỗi vào log và vẫn tiếp tục chạy. Chi tiết kèm backtrace nằm trong `crash.log` cùng thư mục với log; hãy gửi tệp này khi báo lỗi.
+
 Log mà tiến trình khác ghi vào cùng tệp (một TUI khác, `kapygit ai`, `kapygit mcp`) hiện trong Activity và bảng log sau khoảng 1 giây. Việc AI agent làm có icon `✦` trước tên repo; trong 10 phút sau lần cuối agent làm việc, header hiện `✦ AI · … phút trước`. Bộ icon `classic` không có các dấu này. Cách để AI dùng Kapybara Git nằm ở [docs/ai.md](ai.md).
 
 ## Worker và kết nối Git

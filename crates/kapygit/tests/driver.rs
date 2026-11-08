@@ -195,6 +195,7 @@ fn the_unicode_icon_set_draws_boxes_tabs_and_states() {
     std::fs::write(root.join("a.txt"), "base\n").unwrap();
     git(&root, &["add", "a.txt"]);
     git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+    git(&root, &["branch", "same-as-dev"]);
     git(&root, &["switch", "-q", "-c", "topic"]);
     std::fs::write(root.join("b.txt"), "b\n").unwrap();
     git(&root, &["add", "b.txt"]);
@@ -211,6 +212,10 @@ fn the_unicode_icon_set_draws_boxes_tabs_and_states() {
     for expected in ["1 ⌂ Workspace", "╭", "╰", "⌂ REPOSITORIES", "⎇ BRANCHES", "[✓]", "✎ repo"] {
         assert!(all.contains(expected), "missing {expected:?} in:\n{all}");
     }
+    // Branches the target contains sit under a divider that counts them.
+    let rows = lines(&frame);
+    let divider = rows.iter().position(|l| l.contains("── ✓ 1 nhánh đã có trong dev ──")).expect("divider");
+    assert!(rows[divider - 1].contains("topic") && rows[divider + 1].contains("same-as-dev"), "{all}");
     // Settings lists the set and can switch to ASCII on the spot.
     app.send("5");
     app.wait("Settings", |f| f["view"] == "settings" && shows(f, "Bộ icon"));
