@@ -1146,7 +1146,10 @@ async fn workspace_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
             app.s.borrow_mut().pane = 2;
         } else if pane == 2 {
             flows::details(app, &root);
-        } else if let Some(branch) = app.branches().get(app.s.borrow().branch_cursor).cloned() {
+        } else if let Some(branch) = {
+            let cursor = app.s.borrow().branch_cursor;
+            app.branches().get(cursor).cloned()
+        } {
             let protected = is_protected_branch(&branch.name, &app.protected());
             let lines = [
                 format!("Repo: {}", app.label(&root)),
@@ -2709,7 +2712,10 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
                 b.selected_branch().reference
             };
             flows::load_graph(app, root, selected_ref, limit, false, false).await;
-        } else if let Some(commit) = browser.borrow().selected_commit().cloned() {
+        } else if let Some(commit) = {
+            let commit = browser.borrow().selected_commit().cloned();
+            commit
+        } {
             flows::load_commit(app, root, commit.sha).await;
         }
     } else if t_ == "?" {
