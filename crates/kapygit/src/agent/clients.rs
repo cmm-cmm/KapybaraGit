@@ -7,6 +7,10 @@
 //! | `opencode` | `$XDG_CONFIG_HOME/opencode/opencode.json` (`~/.config/opencode/opencode.json`) | `opencode.json` |
 //! | `claude-code` | — (`claude mcp add --scope user`, printed) | `.mcp.json` |
 //! | `claude-desktop` | `claude_desktop_config.json` in the app's folder | — |
+//! | `cursor` | `~/.cursor/mcp.json` | `.cursor/mcp.json` |
+//! | `vscode` | `mcp.json` in the VS Code user profile folder | `.vscode/mcp.json` |
+//! | `gemini` (Gemini CLI) | `~/.gemini/settings.json` | `.gemini/settings.json` |
+//! | `windsurf` | `~/.codeium/windsurf/mcp_config.json` | — |
 //! | `antigravity` | `~/.gemini/config/mcp_config.json` (older versions: `~/.gemini/antigravity/`) | `.agents/mcp_config.json` |
 //!
 //! Installing keeps everything else in the file, replaces only the `kapybara-git` entry, saves
@@ -29,10 +33,24 @@ enum Client {
     ClaudeCode,
     ClaudeDesktop,
     Antigravity,
+    Cursor,
+    VsCode,
+    Gemini,
+    Windsurf,
 }
 
 impl Client {
-    const ALL: [Client; 5] = [Client::Codex, Client::OpenCode, Client::ClaudeCode, Client::ClaudeDesktop, Client::Antigravity];
+    const ALL: [Client; 9] = [
+        Client::Codex,
+        Client::OpenCode,
+        Client::ClaudeCode,
+        Client::ClaudeDesktop,
+        Client::Antigravity,
+        Client::Cursor,
+        Client::VsCode,
+        Client::Gemini,
+        Client::Windsurf,
+    ];
     fn name(self) -> &'static str {
         match self {
             Client::Codex => "codex",
@@ -40,6 +58,10 @@ impl Client {
             Client::ClaudeCode => "claude-code",
             Client::ClaudeDesktop => "claude-desktop",
             Client::Antigravity => "antigravity",
+            Client::Cursor => "cursor",
+            Client::VsCode => "vscode",
+            Client::Gemini => "gemini",
+            Client::Windsurf => "windsurf",
         }
     }
     fn parse(value: &str) -> Option<Client> {
@@ -47,6 +69,8 @@ impl Client {
         match value.as_str() {
             "claude" => Some(Client::ClaudeCode),
             "agy" | "google-antigravity" => Some(Client::Antigravity),
+            "code" | "vs-code" | "visual-studio-code" | "copilot" => Some(Client::VsCode),
+            "gemini-cli" => Some(Client::Gemini),
             _ => Client::ALL.into_iter().find(|client| client.name() == value),
         }
     }
@@ -80,6 +104,14 @@ fn target(client: Client, project: bool) -> Option<PathBuf> {
         (Client::ClaudeDesktop, true) => None,
         (Client::Antigravity, false) => Some(antigravity_file()),
         (Client::Antigravity, true) => Some(cwd.join(".agents").join("mcp_config.json")),
+        (Client::Cursor, false) => Some(home().join(".cursor").join("mcp.json")),
+        (Client::Cursor, true) => Some(cwd.join(".cursor").join("mcp.json")),
+        (Client::VsCode, false) => Some(vscode_user_dir().join("mcp.json")),
+        (Client::VsCode, true) => Some(cwd.join(".vscode").join("mcp.json")),
+        (Client::Gemini, false) => Some(home().join(".gemini").join("settings.json")),
+        (Client::Gemini, true) => Some(cwd.join(".gemini").join("settings.json")),
+        (Client::Windsurf, false) => Some(home().join(".codeium").join("windsurf").join("mcp_config.json")),
+        (Client::Windsurf, true) => None,
     }
 }
 
@@ -90,6 +122,17 @@ fn antigravity_file() -> PathBuf {
     let current = gemini.join("config").join("mcp_config.json");
     let older = gemini.join("antigravity").join("mcp_config.json");
     if !current.exists() && older.exists() { older } else { current }
+}
+
+/// VS Code's user profile folder, which holds the user `mcp.json`.
+fn vscode_user_dir() -> PathBuf {
+    if cfg!(target_os = "macos") {
+        home().join("Library").join("Application Support").join("Code").join("User")
+    } else if cfg!(windows) {
+        env_dir("APPDATA").unwrap_or_else(|| home().join("AppData").join("Roaming")).join("Code").join("User")
+    } else {
+        env_dir("XDG_CONFIG_HOME").unwrap_or_else(|| home().join(".config")).join("Code").join("User")
+    }
 }
 
 fn claude_desktop_dir() -> PathBuf {
@@ -179,6 +222,10 @@ fn json_entry(client: Client, server: &Server) -> (&'static str, Value) {
             command.extend(server.args.iter().cloned());
             ("mcp", json!({"type": "local", "command": command, "enabled": true}))
         }
+        // VS Code names the list `servers` and wants the transport.
+        Client::VsCode => ("servers", json!({"type": "stdio", "command": server.command, "args": server.args})),
+        // Gemini CLI cuts a tool call off after `timeout` milliseconds (10 minutes for long syncs).
+        Client::Gemini => ("mcpServers", json!({"command": server.command, "args": server.args, "timeout": CODEX_TOOL_TIMEOUT * 1000})),
         _ => ("mcpServers", json!({"command": server.command, "args": server.args})),
     }
 }
@@ -415,6 +462,35 @@ fn backup(file: &Path) -> PathBuf {
     file.with_file_name(name)
 }
 
+/// Whether `file` already holds the kapybara-git entry of `client`.
+fn installed(client: Client, file: &Path) -> Option<bool> {
+    let text = std::fs::read_to_string(file).ok()?;
+    Some(match client {
+        Client::Codex => text.lines().any(|line| [format!("[mcp_servers.{NAME}]"), format!("[mcp_servers.\"{NAME}\"]")].contains(&line.trim().to_string())),
+        _ => {
+            let key = json_entry(client, &Server { command: String::new(), args: Vec::new() }).0;
+            serde_json::from_str::<Value>(&text).ok().is_some_and(|value| value.get(key).and_then(|servers| servers.get(NAME)).is_some())
+        }
+    })
+}
+
+/// `kapygit mcp status`: every client, its files, and whether kapybara-git is in them.
+pub fn status(_argv: &[String]) -> i32 {
+    for client in Client::ALL {
+        for project in [false, true] {
+            let Some(file) = target(client, project) else { continue };
+            let state = match installed(client, &file) {
+                Some(true) => t!("đã cài"),
+                Some(false) => t!("chưa có kapybara-git"),
+                None => t!("chưa có tệp"),
+            };
+            let scope = if project { t!("project") } else { t!("người dùng") };
+            println!("{:<15} {:<11} {:<22} {}", client.name(), scope, state, file.display());
+        }
+    }
+    0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -471,6 +547,11 @@ mod tests {
         assert_eq!(Client::parse("Claude"), Some(Client::ClaudeCode));
         assert_eq!(Client::parse("OpenCode"), Some(Client::OpenCode));
         assert_eq!(Client::parse("agy"), Some(Client::Antigravity));
+        assert_eq!(Client::parse("code"), Some(Client::VsCode));
+        let vscode: Value = serde_json::from_str(&upsert_json("", Client::VsCode, &server()).unwrap()).unwrap();
+        assert_eq!(vscode["servers"]["kapybara-git"]["type"], "stdio");
+        let gemini: Value = serde_json::from_str(&upsert_json("{\"theme\": \"x\"}", Client::Gemini, &server()).unwrap()).unwrap();
+        assert_eq!((gemini["theme"].clone(), gemini["mcpServers"]["kapybara-git"]["timeout"].clone()), (json!("x"), json!(600000)));
         assert_eq!(client_command(Client::Antigravity, &server(), false), None);
         let antigravity = upsert_json("{\"mcpServers\": {\"other\": {\"command\": \"o\", \"disabled\": true}}}", Client::Antigravity, &server()).unwrap();
         let value: Value = serde_json::from_str(&antigravity).unwrap();

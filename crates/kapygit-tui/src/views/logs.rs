@@ -113,8 +113,15 @@ impl LogBrowser {
         self.filter.errors_only = false;
         self.cursor = 0;
     }
+    /// All sessions → this session → AI agents (when they wrote anything) → all sessions.
     pub fn toggle_session(&mut self, journal: &Journal) {
-        self.filter.session = if self.filter.session.is_some() { None } else { Some(journal.session.clone()) };
+        let agent = kapygit_core::journal::AGENT_SESSION_PREFIX;
+        let agents_wrote = journal.entries.iter().any(LogEntry::from_agent);
+        self.filter.session = match self.filter.session.as_deref() {
+            None => Some(journal.session.clone()),
+            Some(session) if session != agent && agents_wrote => Some(agent.to_string()),
+            _ => None,
+        };
         self.cursor = 0;
     }
     pub fn search(&mut self, query: &str) {
@@ -215,7 +222,11 @@ pub fn render_logs(
             "Repo: {0} · Mức: {1} · Phiên: {2}",
             filter.repo.as_deref().map(repo_label).unwrap_or_else(|| all.clone()),
             filter.level.map(|level| level_name(level).to_string()).unwrap_or_else(|| all.clone()),
-            if filter.session.is_some() { t!("HIỆN TẠI") } else { all.clone() }
+            match filter.session.as_deref() {
+                Some(kapygit_core::journal::AGENT_SESSION_PREFIX) => "AI".to_string(),
+                Some(_) => t!("HIỆN TẠI"),
+                None => all.clone(),
+            }
         )
     };
     let query = filter.query.clone().filter(|q| !q.is_empty()).unwrap_or_else(|| t!("(không lọc)"));

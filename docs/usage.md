@@ -297,7 +297,7 @@ Bảng log hiển thị **thời gian, mức, repo, tác vụ, nội dung** và 
 | `v` | Lần lượt lọc tất cả / error / success / info |
 | `e` | Bật/tắt lọc lỗi |
 | `/` | Tìm nội dung, tác vụ hoặc đường dẫn repo; Enter áp dụng |
-| `s` | Chuyển giữa phiên hiện tại và tất cả phiên |
+| `s` | Lần lượt: tất cả phiên → phiên hiện tại → chỉ các phiên AI (`kapygit ai` / `kapygit mcp`, khi đã có) |
 | `f` | Bật/tắt LIVE; bật lại sẽ trở về log mới nhất |
 | `0` | Bỏ toàn bộ bộ lọc |
 | `p` | Xem đường dẫn tệp log, dung lượng xoay vòng và trạng thái ghi |

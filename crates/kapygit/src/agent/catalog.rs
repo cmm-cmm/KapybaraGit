@@ -12,6 +12,8 @@ pub enum Effect {
     Network,
     /// Changes the workspace configuration only (repository list, names, settings).
     Config,
+    /// Replaces the whole workspace (its repositories and settings) with another one.
+    Replace,
     /// Changes a repository: branches, HEAD, the work tree, the index or its Git configuration.
     Git,
     /// Sends something to a remote (push).
@@ -20,7 +22,7 @@ pub enum Effect {
 
 impl Effect {
     pub fn needs_confirmation(self) -> bool {
-        matches!(self, Effect::Git | Effect::Remote)
+        matches!(self, Effect::Replace | Effect::Git | Effect::Remote)
     }
     pub fn changes(self) -> bool {
         !matches!(self, Effect::Read)
@@ -30,6 +32,7 @@ impl Effect {
             Effect::Read => "read",
             Effect::Network => "network-read",
             Effect::Config => "workspace-config",
+            Effect::Replace => "workspace-replace",
             Effect::Git => "repository-write",
             Effect::Remote => "remote-write",
         }
@@ -133,6 +136,11 @@ pub const COMMANDS: &[Command] = &[
             REPOS,
             param("target", Kind::Text, "Merge target for every repository. Default: each repository's configured target."),
             param("branches", Kind::TextList, "Only these source branches. Default: every branch with new commits."),
+            param(
+                "selection",
+                Kind::Flag,
+                "Use what the user picked in the TUI (see `selection`): the checked repositories and the branches selected in each.",
+            ),
         ],
     },
     Command {
@@ -190,6 +198,62 @@ pub const COMMANDS: &[Command] = &[
             param("group", Kind::Text, "Group used by the Workspace filter; empty clears it."),
             param("target", Kind::Text, "Merge target of this repository; empty inherits the workspace target."),
         ],
+    },
+    Command {
+        name: "selection",
+        group: "workspace",
+        effect: Effect::Read,
+        description: "What the user picked in the TUI's Workspace: the repositories checked for Merge checked and the source branches selected in each (saved by the TUI as it changes).",
+        params: &[REPOS],
+    },
+    Command {
+        name: "workspace_export",
+        group: "workspace",
+        effect: Effect::Config,
+        description: "Export the workspace (repositories, names, notes, groups, targets, settings; never connection results) to a JSON bundle, like Settings → x.",
+        params: &[needed("file", Kind::Text, "Where to write the bundle.")],
+    },
+    Command {
+        name: "workspace_import",
+        group: "workspace",
+        effect: Effect::Replace,
+        description: "Replace the workspace with an exported bundle, like Settings → I. Every repository in it must exist on this machine.",
+        params: &[needed("file", Kind::Text, "The bundle to read."), CONFIRM],
+    },
+    Command {
+        name: "presets",
+        group: "workspace",
+        effect: Effect::Read,
+        description: "The saved workspace presets with their repositories and target.",
+        params: &[],
+    },
+    Command {
+        name: "preset_save",
+        group: "workspace",
+        effect: Effect::Config,
+        description: "Save the current workspace as a named preset (Settings → s); an existing preset of that name is replaced.",
+        params: &[needed("name", Kind::Text, "Preset name, 1–80 characters.")],
+    },
+    Command {
+        name: "preset_load",
+        group: "workspace",
+        effect: Effect::Replace,
+        description: "Replace the workspace with a saved preset (Settings → l).",
+        params: &[needed("name", Kind::Text, "The preset."), CONFIRM],
+    },
+    Command {
+        name: "keybindings",
+        group: "workspace",
+        effect: Effect::Read,
+        description: "Every TUI action with its default key, its current key, label and screens, and which ones can be remapped.",
+        params: &[],
+    },
+    Command {
+        name: "keybindings_set",
+        group: "workspace",
+        effect: Effect::Config,
+        description: "Remap TUI keys (Settings → K): an object of action id → key; an empty key restores the default. Validated like the configuration.",
+        params: &[needed("bindings", Kind::Object, "Action id → key, e.g. {\"repo.merge\": \"M\"}; \"\" restores the default.")],
     },
     Command { name: "settings", group: "workspace", effect: Effect::Read, description: "Read every application setting with its current value.", params: &[] },
     Command {
@@ -427,6 +491,13 @@ pub const COMMANDS: &[Command] = &[
         effect: Effect::Git,
         description: "Run a plan of operation_plan after the user approved it. Refused when HEAD, the branch, the index, the work tree or the stash changed since the preview.",
         params: &[needed("plan", Kind::Object, "The `plan` returned by operation_plan, unchanged."), CONFIRM],
+    },
+    Command {
+        name: "identity_inherit",
+        group: "changes",
+        effect: Effect::Git,
+        description: "Remove the local user.name and user.email of a repository so it uses the global identity.",
+        params: &[REPO, CONFIRM],
     },
     Command {
         name: "identity_set",

@@ -87,7 +87,8 @@ pub fn filter_entries<'a>(entries: &'a [LogEntry], filter: &LogFilter) -> Vec<&'
             filter.repo.as_ref().map(|repo| entry.repo.as_ref() == Some(repo)).unwrap_or(true)
                 && (!filter.errors_only || entry.level == Level::Error)
                 && filter.level.map(|level| entry.level == level).unwrap_or(true)
-                && filter.session.as_ref().map(|session| &entry.session == session).unwrap_or(true)
+                // The bare agent prefix stands for every AI agent session.
+                && filter.session.as_ref().map(|session| if session == AGENT_SESSION_PREFIX { entry.from_agent() } else { &entry.session == session }).unwrap_or(true)
                 && query
                     .as_ref()
                     .map(|query| format!("{} {} {}", entry.message, entry.action, entry.repo.as_deref().unwrap_or("")).to_lowercase().contains(query))

@@ -43,8 +43,9 @@ Started inside a Git folder: opens that repo in Branch and adds it to the worksp
 Merge checked); --workspace starts on Workspace instead.
 Language: --lang vi|en or KAPYGIT_LANG for this run; Settings → n switches and saves it (default vi).
 AI agents and scripts: kapygit ai <command> prints JSON (kapygit ai help lists the commands);
-kapygit mcp serves them as MCP tools over stdio; kapygit mcp install codex|opencode|claude-code|
-claude-desktop|antigravity adds it to that client's configuration. Writes need --yes; see docs/ai.md."#;
+kapygit mcp serves them as MCP tools over stdio; kapygit mcp install <client> adds it to Codex,
+opencode, Claude Code/Desktop, Antigravity, Cursor, VS Code, Gemini CLI or Windsurf; kapygit ai guide
+and kapygit ai skill install explain the commands to an agent. Writes need --yes; see docs/ai.md."#;
 
 const VI: &str = r#"Kapybara Git · Quản lý nhiều repository Git
 
@@ -83,8 +84,9 @@ Mở trong thư mục Git: mở repo đó ở Branch và thêm vào workspace (k
 tích); --workspace để vẫn mở Workspace.
 Ngôn ngữ: --lang vi|en hoặc KAPYGIT_LANG cho lần chạy này; Settings → n đổi và lưu (mặc định vi).
 AI agent và script: kapygit ai <lệnh> in JSON (kapygit ai help liệt kê các lệnh);
-kapygit mcp phục vụ chúng dưới dạng tool MCP qua stdio; kapygit mcp install codex|opencode|claude-code|
-claude-desktop|antigravity thêm nó vào cấu hình của client đó. Lệnh ghi cần --yes; xem docs/ai.md."#;
+kapygit mcp phục vụ chúng dưới dạng tool MCP qua stdio; kapygit mcp install <client> thêm nó vào Codex,
+opencode, Claude Code/Desktop, Antigravity, Cursor, VS Code, Gemini CLI hoặc Windsurf; kapygit ai guide
+và kapygit ai skill install hướng dẫn agent dùng các lệnh. Lệnh ghi cần --yes; xem docs/ai.md."#;
 
 pub fn help_text(language: Language) -> &'static str {
     match language {

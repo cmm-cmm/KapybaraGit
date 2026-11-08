@@ -24,6 +24,49 @@ fn expanded(input: &str) -> String {
     }
 }
 
+/// `(checked, selected branches, known branches)` of a repository as the TUI saved them. A
+/// repository the TUI never saw a context for counts as checked with nothing picked.
+fn context(config: &Config, root: &str) -> (bool, Vec<String>, Vec<String>) {
+    match config.metadata.as_ref().and_then(|m| m.get(root)).and_then(|info| info.context.as_ref()) {
+        Some(context) => (context.checked, context.selected.clone(), context.known.clone()),
+        None => (true, Vec::new(), Vec::new()),
+    }
+}
+
+/// `next` with every repository resolved to its work tree on this machine, as the TUI applies an
+/// imported workspace or a preset.
+fn on_this_machine(next: &Config) -> Result<Config, Failure> {
+    let mut roots = Vec::new();
+    for root in &next.repos {
+        roots.push(
+            git::repository(Path::new(root))
+                .map_err(|_| Failure::new("refused", t!("Repo trong workspace không có trên máy này: {0}", root)))?
+                .to_string_lossy()
+                .into_owned(),
+        );
+    }
+    let mut value = serde_json::to_value(next).map_err(|error| Failure::new("io", error.to_string()))?;
+    let metadata: serde_json::Map<String, Value> = next
+        .repos
+        .iter()
+        .enumerate()
+        .filter_map(|(index, root)| {
+            next.metadata.as_ref().and_then(|m| m.get(root)).map(|info| (roots[index].clone(), serde_json::to_value(info).unwrap_or(Value::Null)))
+        })
+        .collect();
+    value["repos"] = Value::from(roots.clone());
+    value["metadata"] = Value::Object(metadata);
+    match next.active_repo.as_ref().and_then(|active| next.repos.iter().position(|root| root == active)) {
+        Some(index) => value["activeRepo"] = Value::from(roots[index].clone()),
+        None => {
+            if let Some(object) = value.as_object_mut() {
+                object.remove("activeRepo");
+            }
+        }
+    }
+    parse_config(&value).map_err(Failure::from)
+}
+
 /// Settings parameters and the configuration keys they set.
 const SETTINGS: [(&str, &str); 14] = [
     ("target", "target"),
@@ -227,13 +270,26 @@ impl Session {
     pub(super) fn merge_plan(&mut self, params: &Params) -> Outcome {
         let config = self.config()?;
         let protected = config.protected();
-        let roots = resolve(&config, &params.texts("repos")?)?;
+        let mut roots = resolve(&config, &params.texts("repos")?)?;
         let target = params.text("target")?;
         let branches = params.texts("branches")?;
-        let picked: Option<HashSet<String>> = (!branches.is_empty()).then(|| branches.iter().cloned().collect());
+        let from_selection = params.flag("selection")? == Some(true);
+        if from_selection && !branches.is_empty() {
+            return Err(Failure::usage(t!("Dùng selection hoặc branches, không dùng cả hai.")));
+        }
+        if from_selection {
+            roots.retain(|root| context(&config, root).0);
+        }
+        let given: Option<HashSet<String>> = (!branches.is_empty()).then(|| branches.iter().cloned().collect());
         let (mut plans, mut nothing, mut errors) = (Vec::new(), Vec::new(), Vec::new());
         for root in &roots {
             let target = target.clone().unwrap_or_else(|| merge_target(&config, Some(root)));
+            // The TUI's picks of this repository, when asked for.
+            let picked: Option<HashSet<String>> = if from_selection { Some(context(&config, root).1.into_iter().collect()) } else { given.clone() };
+            if picked.as_ref().is_some_and(HashSet::is_empty) {
+                nothing.push(json!({"path": root, "target": target}));
+                continue;
+            }
             match git::plan_merge(Path::new(root), &target, picked.as_ref(), &protected) {
                 Ok(mut plan) => {
                     if let Some(picked) = &picked {
@@ -478,5 +534,105 @@ impl Session {
         Ok(
             json!({"settings": settings_value(&saved), "note": "A running TUI picks up the new settings when it next reads the configuration (on its next save or restart)."}),
         )
+    }
+}
+
+impl Session {
+    pub(super) fn selection(&self, params: &Params) -> Outcome {
+        let config = self.config()?;
+        let names = params.texts("repos")?;
+        let roots = if names.is_empty() { config.repos.clone() } else { resolve(&config, &names)? };
+        let repos: Vec<Value> = roots
+            .iter()
+            .map(|root| {
+                let (checked, selected, known) = context(&config, root);
+                json!({"path": root, "name": repo_name(&config, root), "checked": checked, "selectedBranches": selected, "knownBranches": known})
+            })
+            .collect();
+        Ok(json!({"repos": repos, "note": "merge_plan with selection: true merges exactly these picks."}))
+    }
+
+    pub(super) fn workspace_export(&mut self, params: &Params) -> Outcome {
+        let file = crate::args_absolute(&expanded(&params.required("file")?));
+        let config = self.config()?;
+        kapygit_core::config::profiles::export_workspace(&file, &config)?;
+        self.log(&t!("Đã xuất workspace: {0}", file.display()), "workspace.export", None, Level::Success);
+        Ok(json!({"file": file, "repos": config.repos.len()}))
+    }
+
+    fn replace_workspace(&mut self, next: Config, source: &str) -> Outcome {
+        let next = on_this_machine(&next)?;
+        let applied = next.clone();
+        let saved = self.save(move |_| Ok(applied.clone()))?;
+        self.log(&t!("Đã áp dụng workspace: {0}", source), "workspace.apply", None, Level::Success);
+        Ok(json!({"source": source, "repos": saved.repos, "target": saved.target, "note": "A running TUI shows the new workspace after a restart."}))
+    }
+
+    pub(super) fn workspace_import(&mut self, params: &Params) -> Outcome {
+        let file = crate::args_absolute(&expanded(&params.required("file")?));
+        let next = kapygit_core::config::profiles::import_workspace(&file)?;
+        self.replace_workspace(next, &file.to_string_lossy())
+    }
+
+    pub(super) fn presets(&self) -> Outcome {
+        let presets = kapygit_core::config::profiles::list_presets(&self.file)?;
+        let list: Vec<Value> = presets.iter().map(|(name, config)| json!({"name": name, "repos": config.repos, "target": config.target})).collect();
+        Ok(json!({"presets": list}))
+    }
+
+    pub(super) fn preset_save(&mut self, params: &Params) -> Outcome {
+        let name = params.required("name")?;
+        kapygit_core::config::profiles::save_preset(&self.file, &name, &self.config()?)?;
+        self.log(&t!("Đã lưu preset {0}.", name), "preset.save", None, Level::Success);
+        Ok(json!({"saved": name}))
+    }
+
+    pub(super) fn preset_load(&mut self, params: &Params) -> Outcome {
+        let name = params.required("name")?;
+        let mut presets = kapygit_core::config::profiles::list_presets(&self.file)?;
+        let Some(next) = presets.remove(&name) else { return Err(Failure::usage(t!("Không có preset {0}.", name))) };
+        self.replace_workspace(next, &name)
+    }
+
+    pub(super) fn keybindings(&self) -> Outcome {
+        let custom = self.config()?.keybindings.unwrap_or_default();
+        let actions: Vec<Value> = kapygit_core::actions::all()
+            .iter()
+            .map(|action| {
+                let fixed = action.group == kapygit_core::actions::Group::Navigate || ["app.quit", "app.commands"].contains(&action.id);
+                json!({
+                    "id": action.id,
+                    "label": action.label(),
+                    "defaultKey": action.key,
+                    "key": custom.get(action.id).map(String::as_str).unwrap_or(action.key),
+                    "screens": action.contexts.iter().map(|c| format!("{c:?}").to_lowercase()).collect::<Vec<_>>(),
+                    "remappable": !fixed,
+                })
+            })
+            .collect();
+        Ok(json!({"actions": actions}))
+    }
+
+    pub(super) fn keybindings_set(&mut self, params: &Params) -> Outcome {
+        let Some(Value::Object(changes)) = params.get("bindings").cloned() else {
+            return Err(Failure::usage(t!("bindings phải là object action → phím.")));
+        };
+        let mut next = self.config()?.keybindings.unwrap_or_default();
+        for (id, key) in &changes {
+            match key.as_str() {
+                Some("") => {
+                    next.remove(id);
+                }
+                Some(key) => {
+                    next.insert(id.clone(), key.to_string());
+                }
+                None => return Err(Failure::usage(t!("Phím của {0} phải là chuỗi.", id))),
+            }
+        }
+        let validated = kapygit_core::actions::validate_bindings(&serde_json::to_value(&next).unwrap_or(Value::Null))?;
+        let saved = validated.clone();
+        self.save(move |current| Ok(Config { keybindings: Some(saved.clone()), ..current.clone() }))?;
+        self.log(&t!("Đã lưu phím; menu và footer dùng cùng action."), "keybindings", None, Level::Success);
+        Ok(json!({"keybindings": validated}))
     }
 }

@@ -22,6 +22,7 @@
 mod catalog;
 mod changes;
 mod clients;
+mod guide;
 mod history;
 mod workspace;
 
@@ -197,6 +198,15 @@ impl Session {
             "operation_plan" => self.operation_plan(&p),
             "operation_apply" => self.operation_apply(&p),
             "identity_set" => self.identity_set(&p),
+            "identity_inherit" => self.identity_inherit(&p),
+            "selection" => self.selection(&p),
+            "workspace_export" => self.workspace_export(&p),
+            "workspace_import" => self.workspace_import(&p),
+            "presets" => self.presets(),
+            "preset_save" => self.preset_save(&p),
+            "preset_load" => self.preset_load(&p),
+            "keybindings" => self.keybindings(),
+            "keybindings_set" => self.keybindings_set(&p),
             other => unreachable!("no handler for {other}"),
         }
     }
@@ -337,6 +347,13 @@ pub fn run_cli(argv: &[String]) -> i32 {
         let _ = writeln!(out, "{text}");
         let _ = out.flush();
     };
+    if name == "guide" {
+        print!("{}", guide::markdown());
+        return 0;
+    }
+    if name == "skill" {
+        return guide::skill_command(&rest);
+    }
     if matches!(name.as_str(), "help" | "--help" | "-h") {
         compact = rest.iter().any(|arg| arg == "--compact");
         // The first word that is not an option or the value of --config / --lang.
@@ -504,11 +521,12 @@ pub fn serve_mcp(argv: &[String]) -> i32 {
     match argv.first().map(String::as_str) {
         Some("config") => return clients::print_config(&argv[1..]),
         Some("install") => return clients::install(&argv[1..]),
+        Some("status") => return clients::status(&argv[1..]),
         Some("--help" | "-h" | "help") => {
             println!(
                 "{}",
                 t!(
-                    "kapygit mcp [--config FILE]: máy chủ MCP qua stdio.\nkapygit mcp config <client> [--project] [--config FILE] [--command kapygit]: in mục cấu hình cho client.\nkapygit mcp install <client> [--project] [--config FILE] [--command kapygit] [--dry-run]: ghi mục đó vào tệp cấu hình của client.\nClient: codex, opencode, claude-code, claude-desktop, antigravity."
+                    "kapygit mcp [--config FILE]: máy chủ MCP qua stdio.\nkapygit mcp config <client> [--project] [--config FILE] [--command kapygit]: in mục cấu hình cho client.\nkapygit mcp install <client> [--project] [--config FILE] [--command kapygit] [--dry-run]: ghi mục đó vào tệp cấu hình của client.\nkapygit mcp status: client nào đã có kapybara-git.\nClient: codex, opencode, claude-code, claude-desktop, antigravity, cursor, vscode, gemini, windsurf.\nkapygit ai skill install <claude-code|codex> [--project]: cài hướng dẫn dùng Kapybara Git làm skill cho agent."
                 )
             );
             return 0;
@@ -551,12 +569,17 @@ fn answer(session: &mut Session, message: &Value) -> Option<Value> {
             let version = PROTOCOL_VERSIONS.iter().find(|v| **v == asked).copied().unwrap_or(PROTOCOL_VERSIONS[0]);
             Ok(json!({
                 "protocolVersion": version,
-                "capabilities": {"tools": {"listChanged": false}},
+                "capabilities": {"tools": {"listChanged": false}, "prompts": {"listChanged": false}, "resources": {"listChanged": false, "subscribe": false}},
                 "serverInfo": {"name": "kapybara-git", "title": "Kapybara Git", "version": env!("CARGO_PKG_VERSION")},
                 "instructions": INSTRUCTIONS,
             }))
         }
         "ping" => Ok(json!({})),
+        "prompts/list" => Ok(guide::prompt_list()),
+        "prompts/get" => guide::prompt_get(&params).map_err(|message| (-32602, message)),
+        "resources/list" => Ok(guide::resource_list()),
+        "resources/templates/list" => Ok(json!({"resourceTemplates": []})),
+        "resources/read" => guide::resource_read(session, &params).map_err(|message| (-32602, message)),
         "tools/list" => Ok(json!({"tools": COMMANDS.iter().map(catalog::tool).collect::<Vec<_>>()})),
         "tools/call" => {
             let name = params.get("name").and_then(Value::as_str).unwrap_or_default();

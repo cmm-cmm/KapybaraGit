@@ -455,3 +455,128 @@ fn mcp_install_registers_the_server_with_antigravity() {
     assert_eq!(value["mcpServers"]["kapybara-git"]["command"], "kapygit");
     assert!(!older_home.join(".gemini/config/mcp_config.json").exists());
 }
+
+#[test]
+fn presets_bundles_keys_identity_and_the_tui_selection() {
+    let ws = workspace("more");
+    // The TUI's picks: only feature/a is selected in this repository.
+    let mut saved: Value = serde_json::from_str(&std::fs::read_to_string(&ws.config).unwrap()).unwrap();
+    let root = saved["repos"][0].as_str().unwrap().to_string();
+    saved["metadata"] = json!({ root.clone(): {"name": "repo", "notes": "", "addedAt": "2026-01-01T00:00:00.000Z", "context": {"checked": true, "selected": ["feature/a"], "known": ["feature/a", "old"]}} });
+    std::fs::write(&ws.config, saved.to_string()).unwrap();
+    assert_eq!(data(&ws, &["selection"])["repos"][0]["selectedBranches"], json!(["feature/a"]));
+    let plan = data(&ws, &["merge-plan", "--selection"]);
+    let sources: Vec<&str> = plan["plans"][0]["sources"].as_array().unwrap().iter().map(|s| s["name"].as_str().unwrap()).collect();
+    assert_eq!(sources, ["feature/a"]);
+    let (code, both) = ai(&ws, &["merge-plan", "--selection", "--branch", "old"]);
+    assert_eq!(code, 2, "{both}");
+
+    // Export, change, import back (confirmed).
+    let bundle = ws.dir.join("bundle.json");
+    data(&ws, &["workspace-export", "--file", bundle.to_str().unwrap()]);
+    data(&ws, &["settings-set", "--target", "main-line"]);
+    let (code, refused) = ai(&ws, &["workspace-import", "--file", bundle.to_str().unwrap()]);
+    assert_eq!((code, refused["error"]["kind"].as_str()), (2, Some("confirmation_required")));
+    data(&ws, &["workspace-import", "--file", bundle.to_str().unwrap(), "--yes"]);
+    assert_eq!(data(&ws, &["settings"])["settings"]["target"], "dev");
+    data(&ws, &["preset-save", "--name", "daily"]);
+    assert_eq!(data(&ws, &["presets"])["presets"][0]["name"], "daily");
+    data(&ws, &["settings-set", "--target", "other"]);
+    data(&ws, &["preset-load", "--name", "daily", "--yes"]);
+    assert_eq!(data(&ws, &["settings"])["settings"]["target"], "dev");
+
+    // Keys: remap, restore, refuse fixed ones.
+    let keys = data(&ws, &["keybindings"]);
+    let action = keys["actions"].as_array().unwrap().iter().find(|a| a["remappable"] == true).unwrap()["id"].as_str().unwrap().to_string();
+    let set = data(&ws, &["keybindings-set", "--bindings", &json!({ action.clone(): "%" }).to_string()]);
+    assert_eq!(set["keybindings"][&action], "%");
+    assert!(data(&ws, &["keybindings-set", "--bindings", &json!({ action.clone(): "" }).to_string()])["keybindings"].get(&action).is_none());
+    let (code, _) = ai(&ws, &["keybindings-set", "--bindings", r#"{"app.quit": "x"}"#]);
+    assert_eq!(code, 1);
+
+    // A local identity removed in favor of the global one.
+    git(&ws.repo, &["config", "user.name", "Local Name"]);
+    data(&ws, &["identity-inherit", "--repo", "repo", "--yes"]);
+    assert!(Command::new("git").args(["config", "--local", "user.name"]).current_dir(&ws.repo).output().unwrap().stdout.is_empty());
+}
+
+#[test]
+fn the_mcp_server_offers_prompts_resources_and_the_guide() {
+    let ws = workspace("prompts");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_kapygit"))
+        .args(["mcp", "--config", ws.config.to_str().unwrap(), "--lang", "en"])
+        .current_dir(&ws.dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    {
+        let mut stdin = child.stdin.take().unwrap();
+        for message in [
+            json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}),
+            json!({"jsonrpc": "2.0", "id": 2, "method": "prompts/list"}),
+            json!({"jsonrpc": "2.0", "id": 3, "method": "prompts/get", "params": {"name": "commit_changes", "arguments": {"repo": "repo"}}}),
+            json!({"jsonrpc": "2.0", "id": 4, "method": "resources/list"}),
+            json!({"jsonrpc": "2.0", "id": 5, "method": "resources/read", "params": {"uri": "kapygit://status"}}),
+            json!({"jsonrpc": "2.0", "id": 6, "method": "resources/read", "params": {"uri": "kapygit://guide"}}),
+            json!({"jsonrpc": "2.0", "id": 7, "method": "prompts/get", "params": {"name": "commit_changes", "arguments": {}}}),
+        ] {
+            writeln!(stdin, "{message}").unwrap();
+        }
+    }
+    let output = child.wait_with_output().unwrap();
+    let replies: Vec<Value> = String::from_utf8_lossy(&output.stdout).lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+    assert!(replies[0]["result"]["capabilities"]["prompts"].is_object() && replies[0]["result"]["capabilities"]["resources"].is_object());
+    assert!(replies[1]["result"]["prompts"].as_array().unwrap().iter().any(|p| p["name"] == "merge_new_branches"));
+    assert!(replies[2]["result"]["messages"][0]["content"]["text"].as_str().unwrap().contains("repository repo"));
+    assert_eq!(replies[3]["result"]["resources"].as_array().unwrap().len(), 5);
+    let status: Value = serde_json::from_str(replies[4]["result"]["contents"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(status["data"]["repos"][0]["branch"], "dev");
+    assert!(replies[5]["result"]["contents"][0]["text"].as_str().unwrap().starts_with("# Kapybara Git for AI agents"));
+    assert_eq!(replies[6]["error"]["code"], -32602, "a missing required argument");
+}
+
+#[test]
+fn skills_and_the_other_clients_install_into_their_folders() {
+    let ws = workspace("skills");
+    let home = ws.dir.join("home");
+    let run = |args: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_kapygit"))
+            .args(args)
+            .args(["--lang", "en"])
+            .current_dir(&ws.dir)
+            .env("HOME", &home)
+            .env("USERPROFILE", &home)
+            .env("CODEX_HOME", home.join(".codex"))
+            .env("XDG_CONFIG_HOME", home.join(".config"))
+            .env("APPDATA", home.join("AppData"))
+            .output()
+            .unwrap();
+        (output.status.code(), String::from_utf8_lossy(&output.stdout).into_owned())
+    };
+    let (code, guide) = run(&["ai", "guide"]);
+    assert_eq!(code, Some(0));
+    assert!(guide.contains("kapygit ai merge-plan"));
+    assert_eq!(run(&["ai", "skill", "install", "claude-code"]).0, Some(0));
+    let skill = std::fs::read_to_string(home.join(".claude/skills/kapybara-git/SKILL.md")).unwrap();
+    assert!(skill.starts_with("---\nname: kapybara-git\n"));
+    assert_eq!(run(&["ai", "skill", "install", "codex", "--project"]).0, Some(0));
+    assert!(ws.dir.join(".agents/skills/kapybara-git/SKILL.md").exists());
+    assert_eq!(run(&["ai", "skill", "install", "codex"]).0, Some(0));
+    assert!(home.join(".codex/skills/kapybara-git/SKILL.md").exists());
+
+    for (client, file) in [("cursor", ".cursor/mcp.json"), ("gemini", ".gemini/settings.json"), ("windsurf", ".codeium/windsurf/mcp_config.json")] {
+        assert_eq!(run(&["mcp", "install", client, "--command", "kapygit"]).0, Some(0), "{client}");
+        let value: Value = serde_json::from_str(&std::fs::read_to_string(home.join(file)).unwrap()).unwrap();
+        assert_eq!(value["mcpServers"]["kapybara-git"]["command"], "kapygit", "{client}");
+    }
+    assert_eq!(run(&["mcp", "install", "vscode", "--project", "--command", "kapygit"]).0, Some(0));
+    let vscode: Value = serde_json::from_str(&std::fs::read_to_string(ws.dir.join(".vscode/mcp.json")).unwrap()).unwrap();
+    assert_eq!(vscode["servers"]["kapybara-git"], json!({"type": "stdio", "command": "kapygit", "args": ["mcp"]}));
+    let (code, status) = run(&["mcp", "status"]);
+    assert_eq!(code, Some(0));
+    let line = |client: &str, scope: &str| status.lines().find(|l| l.starts_with(client) && l.contains(scope)).unwrap_or_default().to_string();
+    assert!(line("cursor", "user").contains("installed"), "{status}");
+    assert!(line("vscode", "project").contains("installed"), "{status}");
+    assert!(line("codex ", "user").contains("no file"), "{status}");
+}

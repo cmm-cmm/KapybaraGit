@@ -7,7 +7,15 @@ Mọi chức năng của TUI đều có lệnh tương ứng không cần termin
 
 Cả hai dùng chung cấu hình, workspace và log với TUI. Việc AI làm hiện ngay trong Activity và trang Logs của TUI đang mở, có icon riêng để phân biệt (`✦` trong bộ `unicode`). Workspace cũng tự cập nhật vì ứng dụng theo dõi thư mục `.git`.
 
-`kapygit ai help` liệt kê mọi lệnh kèm tham số (JSON schema). `kapygit ai help <lệnh>` mô tả một lệnh.
+`kapygit ai help` liệt kê mọi lệnh kèm tham số (JSON schema). `kapygit ai help <lệnh>` mô tả một lệnh. `kapygit ai guide` in hướng dẫn cho agent dạng Markdown, gồm quy tắc, quy trình mẫu và mọi lệnh; nội dung này sinh từ cùng bảng lệnh.
+
+Cách nhanh nhất để bắt đầu:
+
+```sh
+kapygit mcp install codex        # hoặc opencode, claude-code, cursor, vscode, gemini, windsurf, antigravity, claude-desktop
+kapygit mcp status               # client nào đã có kapybara-git
+kapygit ai skill install claude-code   # agent chỉ dùng shell: cài hướng dẫn làm skill
+```
 
 ## An toàn
 
@@ -20,6 +28,7 @@ Các quy tắc của TUI vẫn giữ nguyên:
   | `read` | Chỉ đọc, không thay đổi gì | không |
   | `network-read` | Liên lạc remote (`ls-remote`, fetch vào remote-tracking ref); nhánh local giữ nguyên | không |
   | `workspace-config` | Chỉ đổi cấu hình Kapybara Git (danh sách repo, tên, thiết lập) | không |
+  | `workspace-replace` | Thay cả workspace bằng một bundle hoặc preset | có |
   | `repository-write` | Đổi repo: nhánh, HEAD, working tree, index, cấu hình Git | có |
   | `remote-write` | Push lên remote | có |
 
@@ -52,6 +61,10 @@ Tên lệnh CLI dùng gạch ngang (`merge-plan`), tên tool MCP dùng gạch d�
 | `repo-remove` | Gỡ repo khỏi workspace; file vẫn giữ nguyên | workspace-config |
 | `repo-edit` | Đổi tên hiển thị, ghi chú, nhóm, nhánh đích riêng | workspace-config |
 | `settings` / `settings-set` | Đọc và đổi thiết lập của trang Settings: nhánh đích, nhánh bảo vệ, worker, các công tắc, ngôn ngữ, icon, theme, chu kỳ làm mới/fetch | read / workspace-config |
+| `selection` | Repo được tích và nhánh được chọn trong Workspace của TUI. `merge-plan --selection` merge đúng các lựa chọn đó | read |
+| `workspace-export` / `workspace-import` | Xuất workspace ra bundle JSON (Settings → `x`) / thay workspace bằng một bundle (Settings → `I`) | workspace-config / workspace-replace |
+| `presets` / `preset-save` / `preset-load` | Liệt kê, lưu và mở preset (Settings → `s`, `l`) | read / workspace-config / workspace-replace |
+| `keybindings` / `keybindings-set` | Mọi action của TUI với phím mặc định và phím đang dùng; đổi phím, chuỗi rỗng để trả về mặc định (Settings → `K`) | read / workspace-config |
 
 ### Lịch sử và trạng thái (trang Branch, chỉ đọc)
 
@@ -82,6 +95,7 @@ Tên lệnh CLI dùng gạch ngang (`merge-plan`), tên tool MCP dùng gạch d�
 | `transfer-plan` / `transfer-apply` | Pull (chỉ fast-forward) hoặc push một nhánh, như phím `p`/`P` ở Workspace và `f`/`I` ở Branch |
 | `operation-plan` / `operation-apply` | Thao tác trên nhánh đang checkout. Xem danh sách ngay dưới bảng |
 | `identity-set` | Đặt `user.name` / `user.email` (global hoặc local) |
+| `identity-inherit` | Xóa `user.name` / `user.email` local để repo dùng danh tính global |
 
 `--operation` nhận một object JSON có trường `kind`, kèm các trường riêng của từng loại:
 
@@ -176,6 +190,19 @@ Nếu repo thay đổi giữa lúc preview và lúc chạy, lệnh `*-apply` bá
 
 - Mỗi tool có `inputSchema` và annotation: `readOnlyHint`, `destructiveHint` (các lệnh cần xác nhận) và `openWorldHint` (các lệnh dùng mạng). Nhờ đó client biết tool nào cần hỏi người dùng.
 - Kết quả nằm ở `structuredContent`, kèm bản JSON dạng chữ trong `content`. Khi lỗi, `isError` là `true`.
+- **Prompts** (`prompts/list`, `prompts/get`) là các quy trình mẫu để client hiện thành lệnh nhanh:
+  - `workspace_report`: báo cáo trạng thái mọi repo;
+  - `merge_new_branches` (tùy chọn `target`, `repos`): merge các nhánh có commit mới, có preview;
+  - `merge_my_selection`: merge đúng những gì đã chọn trong TUI;
+  - `commit_changes` (`repo`, tùy chọn `message`): stage rồi commit, có preview từng bước;
+  - `review_branch` (`repo`, `branch`, tùy chọn `target`): review một nhánh, chỉ đọc;
+  - `sync_workspace`: đưa mọi repo lên mới nhất, chỉ fast-forward.
+- **Resources** (`resources/list`, `resources/read`):
+  - `kapygit://guide`: hướng dẫn;
+  - `kapygit://workspace`: danh sách repo;
+  - `kapygit://status`: trạng thái mọi repo;
+  - `kapygit://selection`: lựa chọn trong TUI;
+  - `kapygit://logs`: 50 log mới nhất.
 
 ### Cài vào MCP client
 
@@ -187,6 +214,10 @@ Nếu repo thay đổi giữa lúc preview và lúc chạy, lệnh `*-apply` bá
 | `opencode` | `$XDG_CONFIG_HOME/opencode/opencode.json`, mặc định `~/.config/opencode/opencode.json` | `opencode.json` |
 | `claude-code` | — (in lệnh `claude mcp add --scope user …` để chạy) | `.mcp.json` |
 | `claude-desktop` | `claude_desktop_config.json` trong thư mục của ứng dụng | — |
+| `cursor` | `~/.cursor/mcp.json` | `.cursor/mcp.json` |
+| `vscode` (GitHub Copilot) | `mcp.json` trong thư mục profile người dùng của VS Code (`~/.config/Code/User`, `~/Library/Application Support/Code/User`, `%APPDATA%\Code\User`); mục dùng khóa `servers` và `"type": "stdio"` | `.vscode/mcp.json` |
+| `gemini` (Gemini CLI) | `~/.gemini/settings.json`, với `timeout` 600000 ms cho lệnh chạy lâu | `.gemini/settings.json` |
+| `windsurf` | `~/.codeium/windsurf/mcp_config.json` | — |
 | `antigravity` (hoặc `agy`) | `~/.gemini/config/mcp_config.json`. Bản Antigravity cũ đọc `~/.gemini/antigravity/mcp_config.json`; nếu chỉ có tệp cũ thì lệnh ghi vào đó | `.agents/mcp_config.json` |
 
 ```sh
@@ -240,3 +271,27 @@ Claude Code (`.mcp.json`), Claude Desktop (`claude_desktop_config.json`) và Ant
 ```
 
 Lệnh tương đương của Claude Code: `claude mcp add kapybara-git -- kapygit mcp`. Trong Antigravity, bạn có thể kiểm tra tệp đang dùng bằng menu "…" ở khung agent → Manage MCP Servers → View raw config, rồi bấm Refresh để nạp lại máy chủ.
+
+## Skill cho agent chỉ dùng shell
+
+Agent không dùng MCP vẫn gọi được `kapygit ai`. `kapygit ai skill install <client>` cài hướng dẫn (`kapygit ai guide`) dưới dạng skill `SKILL.md`, để agent tự biết dùng lệnh nào và lúc nào:
+
+| Client | Người dùng | `--project` |
+| --- | --- | --- |
+| `claude-code` | `~/.claude/skills/kapybara-git/SKILL.md` | `.claude/skills/kapybara-git/SKILL.md` |
+| `codex` | `$CODEX_HOME/skills/kapybara-git/SKILL.md` (mặc định `~/.codex/skills`) | `.agents/skills/kapybara-git/SKILL.md` |
+
+Một số tùy chọn khác:
+
+- `kapygit ai skill show <client>` in nội dung skill.
+- `--dry-run` cho biết tệp sẽ thành thế nào mà không ghi gì.
+- Cài lại chỉ ghi đè khi nội dung khác đi, và giữ bản cũ thành `SKILL.md.bak`.
+
+Với agent khác, có thể thêm hướng dẫn vào tệp chỉ dẫn của project, ví dụ `kapygit ai guide >> AGENTS.md`.
+
+## Trong TUI
+
+- Log do AI ghi hiện trong Activity và trang Logs sau khoảng 1 giây, có icon `✦` trước tên repo.
+- Header hiện `✦ AI · … phút trước` khi agent vừa làm việc trong 10 phút gần nhất.
+- Ở trang Logs, phím `s` lần lượt lọc: tất cả phiên → phiên hiện tại → chỉ các phiên AI (khi đã có).
+- Thiết lập, preset hay workspace mà agent đổi được lưu vào tệp cấu hình. TUI đang chạy nhận thiết lập mới ở lần lưu kế tiếp hoặc khi mở lại. Workspace hay preset mới thì cần mở lại TUI.

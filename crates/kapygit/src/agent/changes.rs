@@ -162,6 +162,13 @@ impl Session {
         }))
     }
 
+    pub(super) fn identity_inherit(&mut self, params: &Params) -> Outcome {
+        let root = self.repo(params)?;
+        let identity = kapygit_core::git::identity::inherit_global_identity(Path::new(&root))?;
+        self.log(&t!("Repo dùng lại danh tính Git global"), "identity", Some(&root), Level::Success);
+        Ok(serde_json::to_value(identity).unwrap_or_default())
+    }
+
     pub(super) fn identity_set(&mut self, params: &Params) -> Outcome {
         let scope = match params.required("scope")?.as_str() {
             "global" => IdentityScope::Global,
