@@ -40,6 +40,10 @@ struct App {
 
 impl App {
     fn start(config: &Path, cwd: &Path) -> App {
+        App::start_with(config, cwd, &[])
+    }
+
+    fn start_with(config: &Path, cwd: &Path, env: &[(&str, &str)]) -> App {
         let mut child = Command::new(env!("CARGO_BIN_EXE_kapygit"))
             .args(["--no-color", "--config", config.to_str().unwrap()])
             .current_dir(cwd)
@@ -48,6 +52,7 @@ impl App {
             .env("KAPYGIT_TEST_ROWS", "36")
             .env("KAPYGIT_LANG", "vi")
             .env("GIT_CONFIG_NOSYSTEM", "1")
+            .envs(env.iter().copied())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -161,4 +166,42 @@ fn workspace_skips_branches_the_target_already_contains_and_quits_cleanly() {
     app.send("1");
     app.wait("the Workspace", |f| f["view"] == "workspace");
     assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn the_unicode_icon_set_draws_boxes_tabs_and_states() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-icons-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let root = dir.0.join("repo");
+    std::fs::create_dir_all(&root).unwrap();
+    git(&root, &["init", "-q", "--initial-branch=dev"]);
+    std::fs::write(root.join("a.txt"), "base\n").unwrap();
+    git(&root, &["add", "a.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+    git(&root, &["switch", "-q", "-c", "topic"]);
+    std::fs::write(root.join("b.txt"), "b\n").unwrap();
+    git(&root, &["add", "b.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "topic"]);
+    git(&root, &["switch", "-q", "dev"]);
+    std::fs::write(root.join("a.txt"), "changed\n").unwrap();
+    let config = dir.0.join("config.json");
+    let repo = root.to_string_lossy().replace('\\', "/");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
+
+    let mut app = App::start_with(&config, &dir.0, &[("KAPYGIT_ICONS", "unicode")]);
+    let frame = app.wait("the Workspace with icons", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "topic"));
+    let all = lines(&frame).join("\n");
+    for expected in ["1 ⌂ Workspace", "╭", "╰", "⌂ REPOSITORIES", "⎇ BRANCHES", "[✓]", "✎ repo"] {
+        assert!(all.contains(expected), "missing {expected:?} in:\n{all}");
+    }
+    // Settings lists the set and can switch to ASCII on the spot.
+    app.send("5");
+    app.wait("Settings", |f| f["view"] == "settings" && shows(f, "Bộ icon"));
+    app.send(&"j".repeat(11));
+    app.wait("the icon row", |f| f["selection"]["settings"] == 11);
+    app.send("\x1b[D");
+    app.wait("the classic set", |f| shows(f, "Bộ icon") && shows(f, "classic") && shows(f, "┌"));
+    assert_eq!(app.quit(), 0);
+    let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
+    assert_eq!(saved["icons"], "classic");
 }

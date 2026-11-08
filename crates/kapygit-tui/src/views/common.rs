@@ -1,6 +1,7 @@
 //! Shared page chrome and list rows, ported from `src/views.ts`.
 
 use crate::mouse::{Areas, Hit};
+use crate::render::icons::with_icon;
 use crate::render::screen::{align, color as c, fit, format_time, join_columns, keycap, panel, surface, width};
 use kapygit_core::actions::{Context, action_buttons, context_actions};
 use kapygit_core::git::{Branch, RepoStatus, is_protected_branch};
@@ -165,7 +166,23 @@ pub fn footer_actions(in_modal: bool, graph: bool, focus: Option<usize>) -> Vec<
 }
 
 pub fn selection_indicator(checked: bool) -> String {
-    surface(&if checked { c::bold(&c::green(" ● ")) } else { c::muted(" ○ ") }, if checked { 22 } else { 238 })
+    let icons = crate::render::icons::icons();
+    surface(&if checked { c::bold(&c::green(icons.checked)) } else { c::muted(icons.unchecked) }, if checked { 22 } else { 238 })
+}
+
+/// The symbol for a repository's state, matching the color [`repository_state`] picks.
+pub fn repository_icon(snapshot: Option<&RepoStatus>, error: bool, cached: bool) -> &'static str {
+    let icons = crate::render::icons::icons();
+    let pending = snapshot.map(|s| s.branches.iter().any(|b| b.ahead > 0 || b.behind > 0)).unwrap_or(false);
+    match snapshot {
+        _ if error => icons.error,
+        _ if cached => icons.loading,
+        None => icons.loading,
+        Some(s) if !s.operation.is_empty() => icons.operation,
+        Some(s) if s.dirty > 0 => icons.changes,
+        Some(_) if pending => icons.pending,
+        Some(_) => icons.clean,
+    }
 }
 
 /// The dot color and change count of a repository row.
@@ -206,7 +223,7 @@ pub fn repository_rows(
     cached: bool,
 ) -> Vec<String> {
     let (tint, count) = repository_state(snapshot, error, cached);
-    let prefix = format!("{} {} {} ", if cursor { "›" } else { " " }, selection_indicator(checked), tint("●"));
+    let prefix = format!("{} {} {} ", if cursor { "›" } else { " " }, selection_indicator(checked), tint(repository_icon(snapshot, error, cached)));
     let detail = if error {
         t!("không đọc được repo")
     } else {
@@ -266,16 +283,27 @@ pub fn plain_tint(text: &str) -> String {
 
 pub fn branch_row(branch: &Branch, checked: bool, cursor: bool, active: bool, size: usize, protected: &[String], dirty: u32) -> String {
     let protected_branch = is_protected_branch(&branch.name, protected);
-    let indicator = if protected_branch { surface(&c::yellow(" ○ "), 238) } else { selection_indicator(checked) };
-    let prefix = format!("{} {indicator} {} ", if cursor { "›" } else { " " }, if branch.current { c::cyan("*") } else { " ".into() });
+    let icons = crate::render::icons::icons();
+    let indicator = if protected_branch { surface(&c::yellow(icons.protected), 238) } else { selection_indicator(checked) };
+    let prefix = format!("{} {indicator} {} ", if cursor { "›" } else { " " }, if branch.current { c::cyan(icons.current) } else { " ".into() });
     let status = if branch.upstream.is_empty() {
-        c::dim("local")
+        c::dim(&with_icon(icons.local, "local"))
+    } else if branch.ahead == 0 && branch.behind == 0 && !icons.in_sync.is_empty() {
+        // In step with its upstream: one quiet mark instead of "↑0 ↓0".
+        c::dim(icons.in_sync)
+    } else if !icons.in_sync.is_empty() {
+        [(branch.ahead, icons.ahead, c::green as c::Paint), (branch.behind, icons.behind, c::yellow as c::Paint)]
+            .into_iter()
+            .filter(|(count, _, _)| *count > 0)
+            .map(|(count, icon, paint)| paint(&format!("{icon}{count}")))
+            .collect::<Vec<_>>()
+            .join(" ")
     } else {
-        format!("{} {}", c::green(&format!("↑{}", branch.ahead)), c::yellow(&format!("↓{}", branch.behind)))
+        format!("{} {}", c::green(&format!("{}{}", icons.ahead, branch.ahead)), c::yellow(&format!("{}{}", icons.behind, branch.behind)))
     };
     // A branch the merge target already contains is dimmed: merging it would change nothing.
     let (label, status) = if branch.merged && !protected_branch {
-        (c::dim(&safe(&branch.name)), format!("{}  {status}", c::dim(&t!("✓ đã có trong đích"))))
+        (c::dim(&safe(&branch.name)), format!("{}  {status}", c::dim(&with_icon(icons.merged, &t!("đã có trong đích")))))
     } else {
         (branch_label(&branch.name, branch, dirty, protected_branch, plain_tint, false), status)
     };
@@ -297,6 +325,19 @@ pub struct HeaderState {
     pub crumbs: Vec<String>,
 }
 
+/// "4 repo · 4 online · 4 chọn · 0 chạy/0 chờ" for the compact header.
+fn compact_stats(state: &HeaderState) -> String {
+    let dot = c::dim(" · ");
+    let busy: c::Paint = if state.active > 0 || state.queued > 0 { c::yellow } else { c::muted };
+    format!(
+        "{}{dot}{}{dot}{}{dot}{}",
+        c::cyan(&format!("{} repo", state.repos)),
+        c::green(&format!("{} online", state.online)),
+        c::muted(&t!("{0} chọn", state.checked)),
+        busy(&t!("{0} chạy/{1} chờ", state.active, state.queued))
+    )
+}
+
 pub fn header(size: usize, compact: bool, state: &HeaderState, mouse: Option<&mut dyn Areas>) -> Vec<String> {
     let name = c::bold(&format!("{}{}{}{} {}", c::cyan("Ka"), c::blue("py"), c::violet("ba"), c::red("ra"), c::yellow("Git")));
     // Breadcrumb: where you are (page › repo › item), the same shape on every screen.
@@ -313,38 +354,37 @@ pub fn header(size: usize, compact: bool, state: &HeaderState, mouse: Option<&mu
     };
     let brand = format!(" {name} {}  {}  {crumbs}", c::dim(&format!("v{}", app_version())), c::dim("/"));
     let line = align(&brand, &format!("{}  {} {}", c::violet(&format!("↳ {}", safe(&state.target))), c::green("●"), c::muted("LOCAL")), size);
+    let icons = crate::render::icons::icons();
     let tabs = [
-        (Page::Workspace, "1", "Workspace"),
-        (Page::Graph, "2", "Branch"),
-        (Page::Logs, "3", "Logs"),
-        (Page::Workers, "4", "Workers"),
-        (Page::Settings, "5", "Settings"),
+        (Page::Workspace, "1", with_icon(icons.workspace, "Workspace")),
+        (Page::Graph, "2", with_icon(icons.branch, "Branch")),
+        (Page::Logs, "3", with_icon(icons.logs, "Logs")),
+        (Page::Workers, "4", with_icon(icons.workers, "Workers")),
+        (Page::Settings, "5", with_icon(icons.settings, "Settings")),
     ];
-    let mut tab_x = 0;
     let mut mouse = mouse;
+    // Inactive tabs shrink to key + icon when the full row would not leave room for the stats.
+    let full_width: usize = tabs.iter().map(|(_, key, text)| width(&format!(" {key} {text} "))).sum::<usize>() + 2 * (tabs.len() - 1);
+    let stats_width = if compact { width(&compact_stats(state)) } else { 0 };
+    let short = icons.decorated && compact && full_width + 2 + stats_width > size;
+    let mut tab_x = 0;
     let nav = tabs
         .iter()
         .map(|(page, key, text)| {
-            let label = format!(" {key} {text} ");
+            let active = state.page == Some(*page);
+            let shown = if short && !active { text.split(' ').next().unwrap_or(text).to_string() } else { text.clone() };
+            let label = format!(" {key} {shown} ");
             if let Some(mouse) = mouse.as_deref_mut() {
                 mouse.add_area(tab_x, 1, width(&label), 1, Some(Hit::Key(key.to_string())), None);
             }
             tab_x += width(&label) + 2;
-            if state.page == Some(*page) { surface(&label, 24) } else { format!(" {} {} ", c::dim(key), c::muted(text)) }
+            if active { surface(&c::bold(&label), 24) } else { format!(" {} {} ", c::dim(key), c::muted(&shown)) }
         })
         .collect::<Vec<_>>()
         .join("  ");
     if compact {
         // Stats share the tab row when it fits, so compact pages spend two rows on chrome instead of four.
-        let dot = c::dim(" · ");
-        let busy: c::Paint = if state.active > 0 || state.queued > 0 { c::yellow } else { c::muted };
-        let stats = format!(
-            "{}{dot}{}{dot}{}{dot}{}",
-            c::cyan(&format!("{} repo", state.repos)),
-            c::green(&format!("{} online", state.online)),
-            c::muted(&t!("{0} chọn", state.checked)),
-            busy(&t!("{0} chạy/{1} chờ", state.active, state.queued))
-        );
+        let stats = compact_stats(state);
         return if width(&nav) + 2 + width(&stats) <= size {
             vec![line, format!("{nav}{}{stats}", " ".repeat(size - width(&nav) - width(&stats)))]
         } else {
@@ -407,10 +447,11 @@ pub fn activity(entries: &[LogEntry], size: usize, height: usize, label: &dyn Fn
     items.reverse();
     let row = |entry: &LogEntry, repo: String, message: String| {
         let time = parse_iso(&entry.timestamp).map(format_time).unwrap_or_default();
+        let icons = crate::render::icons::icons();
         let (severity, icon): (c::Paint, &str) = match entry.level {
-            Level::Error => (c::red, "!"),
-            Level::Success => (c::green, "✓"),
-            Level::Info => (c::blue, "·"),
+            Level::Error => (c::red, icons.failure),
+            Level::Success => (c::green, icons.success),
+            Level::Info => (c::blue, icons.info),
         };
         format!("{}  {} {} {}", c::dim(&time), severity(icon), c::muted(&fit(&repo, 16.min(size / 5))), safe(&message))
     };
@@ -426,7 +467,8 @@ pub fn activity(entries: &[LogEntry], size: usize, height: usize, label: &dyn Fn
     if rows.is_empty() {
         rows.push(c::muted(&t!("Chưa có tác vụ. Nhấn a để thêm repo đầu tiên.")));
     }
-    panel(&if error.is_empty() { "ACTIVITY".to_string() } else { t!("ACTIVITY · LỖI GHI LOG") }, &rows, size, height, false)
+    let title = if error.is_empty() { "ACTIVITY".to_string() } else { t!("ACTIVITY · LỖI GHI LOG") };
+    panel(&with_icon(crate::render::icons::icons().activity, &title), &rows, size, height, false)
 }
 
 /// `Number.prototype.toFixed`: halves round away from zero (Rust's `{:.1}` rounds to even).
@@ -483,7 +525,15 @@ pub fn worker_view(
                 panel(
                     &format!("WORKER {} · T{}", w.number, w.thread_id),
                     &[
-                        tint(&c::bold(&format!("● {}", worker_name(w.status)))),
+                        tint(&c::bold(&format!(
+                            "{} {}",
+                            if w.status == WorkerState::Busy && !crate::render::icons::icons().running.is_empty() {
+                                crate::render::icons::icons().running
+                            } else {
+                                crate::render::icons::icons().online
+                            },
+                            worker_name(w.status)
+                        ))),
                         c::muted(&if w.retiring { t!("Đang dừng sau job") } else { t!("heartbeat {0} · {1} hoàn tất", age, w.completed) }),
                         c::muted(&match &w.job {
                             Some(job) => format!("Job {}", job.chars().take(8).collect::<String>()),
@@ -521,10 +571,18 @@ pub fn worker_view(
             let seconds = (job.ended_at.unwrap_or(now) - job.started_at.unwrap_or(job.created_at)) as f64 / 1000.0;
             let roots = job.roots.iter().map(|root| label(root)).collect::<Vec<_>>().join(", ");
             let worker = job.worker.map(|n| format!("W{n}")).unwrap_or_else(|| "—".into());
+            let icons = crate::render::icons::icons();
+            let icon = match job.status {
+                JobStatus::Failed => icons.failure,
+                JobStatus::Success => icons.success,
+                JobStatus::Running => icons.running,
+                JobStatus::Queued => icons.queued,
+            };
+            let status = if !icons.decorated { fit(status_name(job.status), 8) } else { fit(&format!("{icon} {}", status_name(job.status)), 10) };
             let text = format!(
                 "{} {} {} {} {}  {}",
                 if index == cursor { "›" } else { " " },
-                tint(&fit(status_name(job.status), 8)),
+                tint(&status),
                 c::blue(&fit(job.kind, 9)),
                 fit(&roots, 10.max(size / 5)),
                 c::dim(&format!("{worker} {}s", to_fixed(seconds, 1))),
@@ -544,6 +602,6 @@ pub fn worker_view(
     let queued = jobs.iter().filter(|job| job.status == JobStatus::Queued).count();
     let mut lines = vec![c::muted(&t!("{0} đang chạy · {1} đang chờ · worker trong phiên TUI", running, queued))];
     lines.extend(rows);
-    out.extend(panel("JOB QUEUE", &lines, size, table_height, true));
+    out.extend(panel(&with_icon(crate::render::icons::icons().workers, "JOB QUEUE"), &lines, size, table_height, true));
     out
 }

@@ -23,7 +23,7 @@ use kapygit_tui::mouse::{Button, Hit, MouseEvent};
 use kapygit_tui::views::commit::CommitBrowser;
 use kapygit_tui::views::graph::BranchMode;
 use kapygit_tui::views::inspect::{inspect_context, multi_select};
-use kapygit_tui::views::settings::{LANGUAGE_ROW, LAST_APP_ROW, Section, SettingsChange, next_language, toggle_row};
+use kapygit_tui::views::settings::{ICONS_ROW, LANGUAGE_ROW, LAST_APP_ROW, Section, SettingsChange, next_icons, next_language, toggle_row};
 use serde_json::Value;
 use std::path::Path;
 
@@ -2088,6 +2088,7 @@ async fn settings_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
             match change {
                 Some(SettingsChange::WorkerCount(_)) => flows::adjust_workers(app, direction).await?,
                 Some(SettingsChange::Language(next)) => flows::choose_language(app, next).await?,
+                Some(SettingsChange::Icons(next)) => flows::choose_icons(app, next).await?,
                 Some(SettingsChange::Toggle(toggle, value)) => flows::set_toggle(app, toggle, Some(value)).await?,
                 None => {}
             }
@@ -2112,6 +2113,8 @@ async fn settings_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
         } else if t_ == "n" || (k == "return" && cursor == LANGUAGE_ROW) {
             browser.borrow_mut().app_cursor = LANGUAGE_ROW;
             flows::choose_language(app, next_language(language(), 1)).await?;
+        } else if k == "return" && cursor == ICONS_ROW {
+            flows::choose_icons(app, next_icons(kapygit_tui::render::icons::icon_set(), 1)).await?;
         } else if k == "return" && toggle_row(cursor).is_some() {
             flows::set_toggle(app, toggle_row(cursor).unwrap(), None).await?;
         } else if k == "return" {

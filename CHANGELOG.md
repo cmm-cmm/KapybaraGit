@@ -4,6 +4,10 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 
 ## 2.0.0-alpha.1 · chưa phát hành
 
+- **Giao diện mới với icon.**
+  - Tab, tiêu đề panel, trạng thái repo (`✓ ✎ ⇅ ⚑ ✗`), ô chọn `[✓]`/`[ ]`, nhánh (`◉ ≡ ↑↓ ◌`), log, job, toggle (`◉ BẬT`/`○ TẮT`) và dialog đều có icon; panel bo góc.
+  - Bộ icon chọn được: `unicode` (mặc định), `nerd`, `ascii`, `classic` (giao diện 1.x), trong Settings, cấu hình `icons` hoặc `KAPYGIT_ICONS`.
+  - Ảnh trong `docs/screenshots/` tạo lại từ binary Rust bằng `scripts/screenshots/all.sh`.
 - **Hiệu năng** (đo trên 40 repo, xem `docs/improvements.md`):
   - làm mới định kỳ chỉ còn 1 tiến trình `git` mỗi repo khi không có gì đổi (160 → 40 mỗi lần);
   - CPU khi rảnh giảm hơn một nửa;

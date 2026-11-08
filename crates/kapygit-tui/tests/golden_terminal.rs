@@ -5,6 +5,7 @@ use serde_json::Value;
 
 #[test]
 fn frame_updates_match_the_typescript_terminal_renderer() {
+    kapygit_tui::render::icons::set_icon_set(kapygit_tui::render::icons::IconSet::Classic);
     let cases: Vec<Value> = serde_json::from_str(include_str!("golden/terminal.json")).unwrap();
     for case in &cases {
         let canvas = case["canvas"].as_str().unwrap();

@@ -79,6 +79,19 @@ Branch có thay đổi working tree trên HEAD hoặc chưa đồng nhất local
 
 **`main` và `master` luôn là nhánh được bảo vệ (read only)**: chỉ xem và pull fast-forward; không được chọn làm nguồn hoặc đích merge. Vì vậy không có thao tác `main → dev` hay `master → dev`. Hai nhánh vẫn hiển thị bình thường với tên và nút chọn màu vàng, không thêm nhãn `PROTECTED`. Space, click và chọn tất cả đều bỏ qua chúng. Branch/commit/diff vẫn xem bình thường. Push chỉ gửi nhánh không được bảo vệ sau preview và xác nhận; cả nhánh local lẫn đích remote đều được kiểm tra. Cấu hình cũ và preview cũ cũng được kiểm tra lại trước khi merge.
 
+### Icon
+
+Giao diện dùng icon để nhận ra trạng thái nhanh hơn: `⌂ Workspace`, `⎇ Branch`, `≣ Logs`, `⟳ Workers`, `⚙ Settings` trên tab và tiêu đề panel, `[✓]`/`[ ]` cho repo và nhánh được chọn, `[⊘]` cho nhánh bảo vệ. Trạng thái repo: `✓` sạch, `✎` có thay đổi, `⇅` lệch remote, `⚑` đang có operation, `✗` lỗi, `◌` đang đọc. Nhánh: `◉` đang checkout, `≡` khớp upstream, `↑2 ↓1` lệch, `◌ local` chưa có upstream. Log và job: `✓` thành công, `✗` lỗi, `•` thông tin, `▸` đang chạy, `◷` đang chờ. Panel có góc bo tròn.
+
+Chọn bộ icon ở **Settings → Bộ icon** (←/→ hoặc Enter), trong cấu hình (`"icons"`) hoặc bằng biến `KAPYGIT_ICONS`:
+
+| Bộ | Khi nào dùng |
+| --- | --- |
+| `unicode` (mặc định) | Mọi terminal có font Unicode thường; mỗi icon đúng 1 ô, không dùng emoji |
+| `nerd` | Terminal dùng [Nerd Font](https://www.nerdfonts.com/) (icon thư mục, nhánh Git…) |
+| `ascii` | Console không có font Unicode |
+| `classic` | Giao diện của bản 1.x (chấm `●`/`○`, góc vuông) |
+
 Footer là nơi duy nhất liệt kê phím của màn hình đang mở (Workspace, Branch, Commit, Logs, Workers, Settings, Inspector đều lấy từ cùng action registry với Ctrl+P và `?`); panel không lặp lại gợi ý phím. Header hiển thị breadcrumb vị trí, ví dụ `Branch › web › d393460`. Mọi thao tác ghi dùng chung một hộp xác nhận: nút chính ghi rõ hành động (`y · Tạo`, `y · Xóa`, `y · Push`…), `y` xác nhận, Esc/chuột phải hủy; xong việc dòng trạng thái báo `✓`. Thông báo của mọi màn hình hiện trên dòng trạng thái và tự xóa ở phím kế tiếp.
 
 Menu phím tắt chạy từ trái sang phải với khoảng cách gọn, tự xuống dòng khi hết chiều rộng và tự bố trí lại khi đổi kích thước cửa sổ. Footer tối đa **2 dòng**: khi không đủ chỗ, các thao tác ít dùng nhất được bỏ khỏi footer và `?` đổi thành **tất cả phím** (mọi phím vẫn có trong `?` và `Ctrl+P`). Nút **Fetch all** (`F`) nằm ngay trong menu. Các tab 1–5 chỉ nằm ở header (click được) nên footer không lặp lại chúng; chiều cao footer giữ nguyên khi đổi cột để bố cục không nhảy. Khung **ACTIVITY** chỉ hiện ở Workspace (5 dòng nội dung khi cửa sổ cao từ 40 dòng, 3 dòng từ 30 dòng); một loạt kết quả "remote online" liên tiếp được gộp thành một dòng `N repo đã kiểm tra: remote online`, còn lỗi và repo local vẫn hiện riêng; Branch, commit, Logs, Workers và Settings dành chỗ đó cho nội dung, còn dòng trạng thái hiện repo · nhánh và bản ghi log mới nhất (click để mở Logs). Thẻ tổng quan chỉ hiện ở Workspace khi cửa sổ từ 90 × 40; các trường hợp khác dùng header gọn hai dòng.

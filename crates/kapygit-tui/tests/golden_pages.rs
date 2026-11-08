@@ -191,13 +191,17 @@ fn settings(value: &Value) -> AppSettings {
 #[test]
 fn pages_match_the_typescript_output() {
     screen::init_color(&["--no-color".to_string()]);
+    // The recorded output is the 1.x look.
+    kapygit_tui::render::icons::set_icon_set(kapygit_tui::render::icons::IconSet::Classic);
     let golden: Value = serde_json::from_str(include_str!("golden/pages.json")).unwrap();
     let graph = graph_data(&golden["graph"]);
     let commit = commit_data(&golden["commit"]);
     let diff = file_diff(&golden["diff"]);
     let inspect = inspect_data(&golden["inspect"]);
     let mut failures = Vec::new();
-    for case in golden["cases"].as_array().unwrap() {
+    // `KAPYGIT_BLESS=<file>` writes `[index, out]` for differing cases (see golden_views.rs).
+    let mut blessed: Vec<Value> = Vec::new();
+    for (case_index, case) in golden["cases"].as_array().unwrap().iter().enumerate() {
         set_language(Language::parse(case["lang"].as_str().unwrap()).unwrap());
         let (size, height) = (case["size"].as_u64().unwrap() as usize, case["height"].as_u64().unwrap_or(0) as usize);
         let scenario = s(&case["scenario"]);
@@ -351,6 +355,7 @@ fn pages_match_the_typescript_output() {
             other => strings(other),
         };
         if out != expected {
+            blessed.push(serde_json::json!([case_index, out.clone()]));
             failures.push(format!("{} {} {} {size}x{height}", case["page"], case["lang"], scenario));
             if failures.len() <= 3 {
                 for (index, (got, want)) in out.iter().zip(expected.iter()).enumerate() {
@@ -365,5 +370,9 @@ fn pages_match_the_typescript_output() {
         }
     }
     set_language(Language::Vi);
+    if let Ok(file) = std::env::var("KAPYGIT_BLESS") {
+        std::fs::write(file, serde_json::to_string(&blessed).unwrap()).unwrap();
+        return;
+    }
     assert!(failures.is_empty(), "{} of {} cases differ:\n{}", failures.len(), golden["cases"].as_array().unwrap().len(), failures.join("\n"));
 }

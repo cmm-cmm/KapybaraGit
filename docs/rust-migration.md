@@ -97,4 +97,6 @@ Từ khi bản TypeScript được giao cho nhóm khác (11/2026), bản Rust l�
 | Ngày tương đối trong Git graph (7 ngày gần nhất) | Dễ đọc | golden graph (đồng hồ cố định) | — |
 | Dòng trạng thái ghi "đọc lúc …" hoặc "cache" | Biết dữ liệu mới tới đâu | — | — |
 | Số worker mặc định theo CPU (2–4) | Nhanh hơn trên máy nhiều nhân | `Config::workers` | — |
+| Bộ icon `unicode` mặc định: icon trên tab, tiêu đề panel, hàng repo/nhánh, log, job, toggle và dialog; góc panel bo tròn; tab không đang chọn thu gọn còn icon khi hẹp. Bộ `classic` giữ đúng giao diện cũ và là mặc định của test driver | Giao diện trực quan hơn | `render::icons` (độ rộng 1 ô cho mọi bộ), `driver.rs` (bộ unicode và đổi bộ trong Settings); golden chạy với `classic` | — |
+| Settings có thêm dòng **Bộ icon**; gợi ý số worker ghi "mặc định theo CPU (2–4)" | Đi kèm bộ icon và số worker theo CPU | golden `settings` | — |
 | Theo dõi thư mục `.git` (notify) | Cập nhật ngay, không tốn tài nguyên khi rảnh | `watch.rs` | — (tắt trong test driver) |

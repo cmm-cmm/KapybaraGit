@@ -22,6 +22,7 @@ use kapygit_core::jobs::{self, Task, editing};
 use kapygit_core::journal::Level;
 use kapygit_core::time::{now_iso, parse_iso};
 use kapygit_core::workspace::{display_name, filter_cycle, merge_preview};
+use kapygit_tui::render::icons::{IconSet, icon_set, set_icon_set};
 use kapygit_tui::render::screen::{RenderingOptions, set_rendering, short_path};
 use kapygit_tui::views::inspect::inspect_title;
 use kapygit_tui::views::settings::{AppSettings, SettingsBrowser, Toggle};
@@ -46,7 +47,18 @@ pub fn stamp(value: Option<&str>) -> String {
     }
 }
 
+/// The symbol set when the configuration names none: `KAPYGIT_ICONS`, else `unicode` (the test
+/// driver uses `classic` so frames stay comparable with the 1.x expectations).
+pub static DEFAULT_ICONS: std::sync::OnceLock<IconSet> = std::sync::OnceLock::new();
+
 pub fn set_rendering_from(config: &Config) {
+    let icons = config
+        .icons
+        .as_deref()
+        .and_then(IconSet::parse)
+        .or_else(|| std::env::var("KAPYGIT_ICONS").ok().as_deref().and_then(IconSet::parse))
+        .unwrap_or_else(|| *DEFAULT_ICONS.get().unwrap_or(&IconSet::Unicode));
+    set_icon_set(icons);
     set_rendering(RenderingOptions {
         theme: config.theme.clone().unwrap_or_else(|| "dark".into()),
         side_panel_percent: config.side_panel_percent,
@@ -1471,6 +1483,29 @@ pub fn advanced_settings(app: &Shared) {
             })
             .collect()
     };
+    let icon_items: Vec<MenuItem> = IconSet::ALL
+        .into_iter()
+        .map(|set| {
+            MenuItem::new(
+                set.name(),
+                act(move |app| async move {
+                    persist(&app, move |current| Ok(Config { icons: Some(set.name().into()), ..current.clone() })).await?;
+                    set_rendering_from(&app.config());
+                    Ok(())
+                }),
+            )
+        })
+        .collect();
+    items.push(MenuItem::new(
+        t!("Icon: {0}", icon_set().name()),
+        act(move |app| {
+            let icon_items = icon_items.clone();
+            async move {
+                child_menu(&app, "ICONS", icon_items);
+                Ok(())
+            }
+        }),
+    ));
     let themes = theme_items(app);
     items.push(MenuItem::new(
         format!("Theme: {}", config.theme.clone().unwrap_or_else(|| "dark".into())),
@@ -1703,6 +1738,18 @@ pub async fn set_toggle(app: &Shared, key: Toggle, enabled: Option<bool>) -> R {
         crate::terminal::mouse_mode(app, config.mouse_enabled != Some(false));
     } else {
         save_cache(app);
+    }
+    Ok(())
+}
+
+/// Switches the symbol set at once and saves it.
+pub async fn choose_icons(app: &Shared, next: IconSet) -> R {
+    persist(app, move |current| Ok(Config { icons: Some(next.name().into()), ..current.clone() })).await?;
+    set_rendering_from(&app.config());
+    // Cached dialog backgrounds were drawn with the old symbols.
+    language_changed(app);
+    if let Some(browser) = app.settings() {
+        browser.borrow_mut().notice = t!("Bộ icon: {0}", next.name());
     }
     Ok(())
 }

@@ -334,7 +334,12 @@ fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_he
                     t!("working tree sạch")
                 };
                 let paint: c::Paint = if !s.operation.is_empty() || s.dirty > 0 { c::yellow } else { c::green };
-                t!("{0}{1}  {2}", c::blue("● "), name, paint(&state))
+                t!(
+                    "{0}{1}  {2}",
+                    c::blue(&format!("{} ", if kapygit_tui::render::icons::icons().decorated { kapygit_tui::render::icons::icons().branch } else { "●" })),
+                    name,
+                    paint(&state)
+                )
             }
             None => c::muted(&t!("Chọn repo để xem nhánh")),
         },
@@ -395,8 +400,15 @@ fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_he
     } else {
         format!("REPOSITORIES · {} {}/{}", filter.label(), shown.len(), config.repos.len())
     };
-    let left = panel(&title, &repo_lines, left_size, content_height, pane == 0);
-    let mut right = panel(&format!("BRANCHES → {}", safe(&target)), &branch_lines, right_size, branch_height, pane == 1);
+    let icons = kapygit_tui::render::icons::icons();
+    let left = panel(&kapygit_tui::render::icons::with_icon(icons.workspace, &title), &repo_lines, left_size, content_height, pane == 0);
+    let mut right = panel(
+        &kapygit_tui::render::icons::with_icon(icons.branch, &format!("BRANCHES → {}", safe(&target))),
+        &branch_lines,
+        right_size,
+        branch_height,
+        pane == 1,
+    );
     if show_details || pane == 2 {
         let info_lines = match &current {
             Some(root) => {
@@ -408,7 +420,11 @@ fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_he
                     .collect::<Vec<_>>()
                     .join(" · ");
                 vec![
-                    align(&c::bold(&app.label(root)), &color(&format!("● {text}")), right_size.saturating_sub(4)),
+                    align(
+                        &c::bold(&app.label(root)),
+                        &color(&format!("{} {text}", if text == "offline" { icons.offline } else { icons.online })),
+                        right_size.saturating_sub(4),
+                    ),
                     c::dim(&short_path(root, right_size.saturating_sub(4), &flows::home())),
                     safe(&if detail.is_empty() { t!("e: thêm tên, ghi chú và nhóm cho repo") } else { detail }),
                     format!("{} {}   {} {}", c::muted("Sync"), ago(info.last_sync_at.as_deref()), c::muted("Merge"), ago(info.last_merge_at.as_deref())),
@@ -416,7 +432,13 @@ fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_he
             }
             None => vec![t!("Thêm repo để bắt đầu"), t!("Danh sách và log được tự động lưu."), String::new(), t!("a thêm repo · s quét thư mục")],
         };
-        let overview = panel("REPO OVERVIEW", &info_lines, right_size, if show_details { 7 } else { content_height }, pane == 2);
+        let overview = panel(
+            &kapygit_tui::render::icons::with_icon(icons.overview, "REPO OVERVIEW"),
+            &info_lines,
+            right_size,
+            if show_details { 7 } else { content_height },
+            pane == 2,
+        );
         right = if show_details { stack_panels(&[overview, right], pane != 0) } else { overview };
     }
     left.iter().enumerate().map(|(i, line)| format!("{line} {}", right.get(i).cloned().unwrap_or_default())).collect()
@@ -528,7 +550,8 @@ pub fn status_line(app: &Shared, view: &Option<ModalRef>, activity_rows: usize, 
     let latest = if activity_rows > 0 || kind == Some(ModalKind::Logs) { None } else { app.journal.borrow().entries.last().cloned() };
     mouse.add(0, footer_y, size, if latest.is_some() { 1 } else { 0 }, Some(Hit::Key("3".into())), None);
     if !busy.is_empty() || shutting_down {
-        let spinner = ["◐", "◓", "◑", "◒"][(frame % 4) as usize];
+        let frames = kapygit_tui::render::icons::icons().spinner;
+        let spinner = frames[(frame as usize) % frames.len()];
         let text = if busy.is_empty() { t!("Đang dừng worker và lưu log…") } else { busy };
         let pending = if quit_pending { t!(" · sẽ thoát sau tác vụ") } else { String::new() };
         let ignored = if ignored.is_empty() { String::new() } else { t!(" · đang bận, chưa nhận phím {0}", ignored) };

@@ -15,6 +15,7 @@ Kapybara Git is a terminal dashboard (TUI) for managing many Git repositories at
 - **Previewed merges.** Merge one repository, the checked ones, or all of them. Every merge shows a preview and asks for confirmation, and SHAs are verified again right before anything is written. Afterwards each repository returns to the branch you were on.
 - **Branches and Git graph.** Local and remote branches, a colored lane graph, tags, commit details and per-file diffs. Browsing is read-only. Pulling or pushing one branch, committing, stashing and working-tree actions all go through a preview.
 - **Logs and workers.** Rotating JSONL logs with filters. Workers run in parallel but queue per repository and per shared Git directory of linked worktrees.
+- **Icons.** Tabs, panels, repository and branch state, logs and jobs carry icons; pick the `unicode`, `nerd` (Nerd Font), `ascii` or `classic` set in Settings.
 - **Two languages.** Vietnamese and English, switched live in Settings. Also: mouse support, a command palette (`Ctrl+P`) and remappable keys.
 
 The full guide (Vietnamese) is in [docs/usage.md](docs/usage.md). The key table is in [docs/keybindings.md](docs/keybindings.md).

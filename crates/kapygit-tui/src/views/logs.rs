@@ -148,7 +148,14 @@ pub fn render_logs(
     browser.cursor = browser.cursor.min(entries.len().saturating_sub(1));
     let filter = browser.filter.clone();
     let count = height.saturating_sub(6).max(1);
-    let (time_width, level_width) = (14, 7);
+    let icons = crate::render::icons::icons();
+    let level_icon = |level: Level| match level {
+        Level::Error => icons.failure,
+        Level::Success => icons.success,
+        Level::Info => icons.info,
+    };
+    // Room for "✓ SUCCESS" when the set has icons; the 1.x layout otherwise.
+    let (time_width, level_width) = (14, if icons.decorated { 9 } else { 7 });
     let (repo_width, action_width) = if size >= 95 { (17, 16) } else { (11, 11) };
     let table_head = t!(
         "{0} {1} {2} {3} NỘI DUNG",
@@ -177,7 +184,7 @@ pub fn render_logs(
         let row = t!(
             "{0} {1} {2} {3} {4}",
             fit(&stamp(&entry.timestamp), time_width),
-            severity(&fit(level_name(entry.level), level_width)),
+            severity(&fit(&crate::render::icons::with_icon(if level_width > 7 { level_icon(entry.level) } else { "" }, level_name(entry.level)), level_width)),
             fit(&repo, repo_width),
             fit(&safe(&entry.action), action_width),
             safe(&entry.message)
@@ -197,6 +204,7 @@ pub fn render_logs(
         if entries.is_empty() { 0 } else { browser.cursor + 1 },
         entries.len()
     );
+    let title = crate::render::icons::with_icon(icons.logs, &title);
     let error = journal.error();
     let all = t!("TẤT CẢ");
     let first = if !error.is_empty() {

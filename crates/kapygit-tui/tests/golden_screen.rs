@@ -17,6 +17,8 @@ fn lines(value: &Value) -> Vec<String> {
 #[test]
 fn screen_primitives_match_the_typescript_output() {
     screen::init_color(&["--no-color".to_string()]);
+    // The recorded output is the 1.x look.
+    kapygit_tui::render::icons::set_icon_set(kapygit_tui::render::icons::IconSet::Classic);
     let cases: Vec<Value> = serde_json::from_str(include_str!("golden/screen.json")).expect("golden json");
     let mut failures = Vec::new();
     for case in &cases {

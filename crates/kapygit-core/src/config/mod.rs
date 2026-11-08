@@ -89,6 +89,9 @@ pub struct Config {
     pub custom_commands: Option<Vec<CustomCommand>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theme: Option<String>,
+    /// Symbol set: `unicode` (default), `nerd`, `ascii` or `classic`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icons: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side_panel_percent: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -229,6 +232,13 @@ pub fn parse_config(data: &Value) -> Result<Config> {
     }
     if let Some(value) = object.get("customCommands") {
         config.custom_commands = Some(validate_custom_commands(value)?);
+    }
+    if let Some(value) = object.get("icons") {
+        let icons = value
+            .as_str()
+            .filter(|icons| ["unicode", "nerd", "ascii", "classic"].contains(icons))
+            .ok_or_else(|| invalid(t!("Icons cần unicode/nerd/ascii/classic.")))?;
+        config.icons = Some(icons.to_string());
     }
     if let Some(value) = object.get("theme") {
         let theme =

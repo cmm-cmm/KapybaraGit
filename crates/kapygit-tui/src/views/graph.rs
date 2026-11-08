@@ -491,7 +491,8 @@ pub fn render_graph(
     let mut left_lines = vec![c::muted(&mode_line)];
     left_lines.extend(branch_rows);
     left_lines.push(c::dim(&branch_footer));
-    let left = panel("BRANCHES", &left_lines, left_size, height, browser.focus == 0);
+    let icons = crate::render::icons::icons();
+    let left = panel(&crate::render::icons::with_icon(icons.branch, "BRANCHES"), &left_lines, left_size, height, browser.focus == 0);
 
     let count = timeline_height.saturating_sub(5).max(1);
     let commits: HashMap<&str, &GraphCommit> = data.commits.iter().map(|commit| (commit.sha.as_str(), commit)).collect();
@@ -536,7 +537,13 @@ pub fn render_graph(
     let mut right_lines = vec![legend];
     right_lines.extend(rows);
     right_lines.push(c::muted(&safe(&footer)));
-    let mut right = panel(&format!("GIT GRAPH · {}", safe(repo_label)), &right_lines, right_size, timeline_height, browser.focus == 1);
+    let mut right = panel(
+        &crate::render::icons::with_icon(icons.commit, &format!("GIT GRAPH · {}", safe(repo_label))),
+        &right_lines,
+        right_size,
+        timeline_height,
+        browser.focus == 1,
+    );
     if info_height > 0 {
         let preview = match browser.selected_commit() {
             Some(commit) => {
@@ -552,7 +559,10 @@ pub fn render_graph(
             }
             None => vec![c::muted(&t!("Chọn commit để xem thông tin.")), String::new(), t!("Tab chuyển sang lịch sử commit.")],
         };
-        right = stack_panels(&[right, panel("COMMIT PREVIEW", &preview, right_size, info_height, false)], browser.focus == 1);
+        right = stack_panels(
+            &[right, panel(&crate::render::icons::with_icon(icons.overview, "COMMIT PREVIEW"), &preview, right_size, info_height, false)],
+            browser.focus == 1,
+        );
     }
     join_columns(&[left, right], " ")
 }

@@ -32,13 +32,15 @@ pub fn toggle_row(row: usize) -> Option<Toggle> {
     }
 }
 pub const LANGUAGE_ROW: usize = 10;
-pub const LAST_APP_ROW: usize = LANGUAGE_ROW;
+pub const ICONS_ROW: usize = 11;
+pub const LAST_APP_ROW: usize = ICONS_ROW;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingsChange {
     WorkerCount(u8),
     Toggle(Toggle, bool),
     Language(Language),
+    Icons(crate::render::icons::IconSet),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -139,6 +141,9 @@ impl SettingsBrowser {
         if self.app_cursor == LANGUAGE_ROW {
             return Some(SettingsChange::Language(next_language(self.language, direction)));
         }
+        if self.app_cursor == ICONS_ROW {
+            return Some(SettingsChange::Icons(next_icons(crate::render::icons::icon_set(), direction)));
+        }
         None
     }
     pub fn key(&self) -> IdentityKey {
@@ -156,6 +161,12 @@ impl SettingsBrowser {
         self.scope = scope;
         self.notice.clear();
     }
+}
+
+pub fn next_icons(current: crate::render::icons::IconSet, direction: i8) -> crate::render::icons::IconSet {
+    let all = crate::render::icons::IconSet::ALL;
+    let index = all.iter().position(|set| *set == current).unwrap_or(0) as isize;
+    all[((index + direction as isize).rem_euclid(all.len() as isize)) as usize]
 }
 
 pub fn next_language(current: Language, direction: i8) -> Language {
@@ -186,8 +197,16 @@ pub fn render_settings(browser: &mut SettingsBrowser, size: usize, height: usize
             t!("Tạo nhánh từ remote"),
             t!("Về nhánh cũ sau merge"),
             t!("Ngôn ngữ"),
+            t!("Bộ icon"),
         ];
-        let on_off = |value: bool| if value { c::green(&t!("BẬT")) } else { c::muted(&t!("TẮT")) };
+        let icons = crate::render::icons::icons();
+        let on_off = |value: bool| {
+            if value {
+                c::green(&crate::render::icons::with_icon(icons.on, &t!("BẬT")))
+            } else {
+                c::muted(&crate::render::icons::with_icon(icons.off, &t!("TẮT")))
+            }
+        };
         let values = [
             c::bold(&c::cyan(&browser.worker_count.to_string())),
             c::violet(&safe(&browser.target)),
@@ -204,6 +223,7 @@ pub fn render_settings(browser: &mut SettingsBrowser, size: usize, height: usize
             on_off(browser.import_remote_branches),
             on_off(browser.return_after_merge),
             c::cyan(browser.language.name()),
+            c::cyan(&crate::render::icons::with_icon(icons.settings, crate::render::icons::icon_set().name())),
         ];
         for (_, index) in viewport(&labels, browser.app_cursor, count) {
             let y = rows.len() + 2;
@@ -214,13 +234,15 @@ pub fn render_settings(browser: &mut SettingsBrowser, size: usize, height: usize
             let extra = if index == 0 {
                 let x = 2 + width(&prefix) + 2;
                 let keys = buttons(&[button("-", ""), button("+", "")], shift(mouse.as_deref_mut(), x, y).as_mut().map(|m| m as &mut dyn Areas), None);
-                t!("  {0} {1}", keys, c::dim(&t!("←→ · 1–4 · mặc định 2")))
+                t!("  {0} {1}", keys, c::dim(&t!("←→ · 1–4 · mặc định theo CPU (2–4)")))
             } else if index == 2 {
                 c::dim(&t!(" · u kế thừa"))
             } else if toggle_row(index).is_some() {
                 c::dim(&t!(" · ← tắt · → bật · Enter đổi"))
             } else if index == LANGUAGE_ROW {
                 c::dim(" · n · ←→ · Enter · Tiếng Việt / English")
+            } else if index == ICONS_ROW {
+                c::dim(&t!(" · ←→ · Enter · unicode / nerd (cần Nerd Font) / ascii / classic"))
             } else {
                 String::new()
             };
@@ -239,7 +261,7 @@ pub fn render_settings(browser: &mut SettingsBrowser, size: usize, height: usize
         if height >= 11 {
             rows.push(c::muted(&t!("Tự lưu cấu hình ứng dụng và ngữ cảnh từng repo.")));
         }
-        return panel(&t!("SETTINGS · ỨNG DỤNG"), &rows, size, height, true);
+        return panel(&crate::render::icons::with_icon(crate::render::icons::icons().settings, &t!("SETTINGS · ỨNG DỤNG")), &rows, size, height, true);
     }
     let effective_height = if height >= 17 { 7 } else { 0 };
     let edit_height = height - if effective_height > 0 { effective_height - 1 } else { 0 };
@@ -289,7 +311,7 @@ pub fn render_settings(browser: &mut SettingsBrowser, size: usize, height: usize
         rows.push(String::new());
     }
     rows.push(c::muted(&t!("Mỗi trường được kiểm tra và lưu riêng vào cấu hình Git.")));
-    let editor = panel("SETTINGS · GIT IDENTITY", &rows, size, edit_height, true);
+    let editor = panel(&crate::render::icons::with_icon(crate::render::icons::icons().settings, "SETTINGS · GIT IDENTITY"), &rows, size, edit_height, true);
     if effective_height == 0 {
         return editor;
     }

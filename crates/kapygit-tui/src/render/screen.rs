@@ -357,12 +357,16 @@ pub fn panel(title: &str, lines: &[String], size: usize, height: usize, active: 
     let inner = size.saturating_sub(4);
     let heading = color::bold(&(if active { color::cyan } else { color::muted })(&safe(title)));
     let rule = "─".repeat(size.saturating_sub(2));
-    let mut out = vec![border(&format!("┌{rule}┐")), format!("{}{}{}", border("│"), surface(&format!(" {} ", fit(&heading, inner)), 236), border("│"))];
+    let [top_left, top_right, bottom_left, bottom_right] = crate::render::icons::icons().corners;
+    let mut out = vec![
+        border(&format!("{top_left}{rule}{top_right}")),
+        format!("{}{}{}", border("│"), surface(&format!(" {} ", fit(&heading, inner)), 236), border("│")),
+    ];
     for index in 0..height.saturating_sub(3) {
         let line = lines.get(index).map(String::as_str).unwrap_or("");
         out.push(format!("{}{}{}", border("│"), surface_default(&format!(" {} ", fit(line, inner))), border("│")));
     }
-    out.push(border(&format!("└{rule}┘")));
+    out.push(border(&format!("{bottom_left}{rule}{bottom_right}")));
     out
 }
 
@@ -412,6 +416,7 @@ mod tests {
 
     #[test]
     fn widths_and_clipping_match_the_typescript_renderer() {
+        crate::render::icons::set_icon_set(crate::render::icons::IconSet::Classic);
         COLORED.store(false, Ordering::Relaxed);
         assert_eq!(width("Tiếng Việt"), 10);
         assert_eq!(char_width('漢'), 2);
