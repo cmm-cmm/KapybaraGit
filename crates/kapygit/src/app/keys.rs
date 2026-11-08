@@ -39,6 +39,15 @@ fn s(text: &Option<String>) -> &str {
 
 /// A keypress from the terminal: clears the one-shot notice and runs the handler.
 pub fn keyboard_input(app: &Shared, text: Option<String>, key: Key) {
+    // Tests of the crash recovery: in the test driver only, `!` panics inside a task.
+    if app.test_driver && text.as_deref() == Some("!") && std::env::var_os("KAPYGIT_TEST_PANIC").is_some() {
+        let app = app.clone();
+        crate::runtime::spawn(async move {
+            app.s.borrow_mut().busy = "test".into();
+            panic!("test panic");
+        });
+        return;
+    }
     {
         let mut s = app.s.borrow_mut();
         s.driver_input_revision += 1;

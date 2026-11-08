@@ -285,3 +285,32 @@ fn what_an_ai_agent_does_shows_up_in_the_running_tui() {
     assert!(lines(&frame)[0].contains("✦ AI · vừa xong"), "{}", lines(&frame)[0]);
     assert_eq!(app.quit(), 0);
 }
+
+#[test]
+fn a_task_that_panics_is_reported_and_the_tui_keeps_working() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-panic-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let root = dir.0.join("repo");
+    std::fs::create_dir_all(&root).unwrap();
+    git(&root, &["init", "-q", "--initial-branch=dev"]);
+    std::fs::write(root.join("a.txt"), "base\n").unwrap();
+    git(&root, &["add", "a.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+    let config = dir.0.join("config.json");
+    let repo = root.to_string_lossy().replace('\\', "/");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
+
+    let mut app = App::start_with(&config, &dir.0, &[("KAPYGIT_TEST_PANIC", "1")]);
+    app.wait("the Workspace", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "dev"));
+    app.send("!");
+    let frame = app.wait("the error dialog", |f| shows(f, "Lỗi nội bộ") && f["busy"] == false);
+    assert!(shows(&frame, "test panic"), "{}", lines(&frame).join("\n"));
+    // Still responsive: close the dialog, switch pages, quit normally.
+    app.send("\x1b");
+    app.wait("the Workspace again", |f| f["dialog"].is_null() && f["view"] == "workspace");
+    app.send("3");
+    app.wait("the Logs page", |f| f["view"] == "logs" && shows(f, "crash"));
+    assert_eq!(app.quit(), 0);
+    let log = std::fs::read_to_string(dir.0.join("config.logs").join("crash.log")).unwrap();
+    assert!(log.contains("test panic") && log.contains("thread main"), "{log}");
+}

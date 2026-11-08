@@ -123,7 +123,16 @@ impl Session {
         let Some(found) = catalog::find(name) else {
             return envelope(name, Err(Failure::usage(t!("Không có lệnh {0}. Xem `kapygit ai help`.", name))));
         };
-        let result = self.require_git().and_then(|_| self.run(found, params));
+        // A panic fails this command only: the CLI still prints JSON and the MCP server keeps serving.
+        let result = self.require_git().and_then(|_| {
+            crate::crash::guarded(|| {
+                if std::env::var_os("KAPYGIT_TEST_PANIC").is_some_and(|name| name == found.name) {
+                    panic!("test panic in {}", found.name);
+                }
+                self.run(found, params)
+            })
+            .unwrap_or_else(|message| Err(Failure::new("internal", t!("Lỗi nội bộ: {0}", message))))
+        });
         if found.effect.changes() {
             match &result {
                 Err(failure) if failure.kind != "confirmation_required" && failure.kind != "usage" => {
@@ -326,7 +335,18 @@ fn resolve(config: &Config, names: &[String]) -> Result<Vec<String>, Failure> {
 }
 
 /// `kapygit ai …`: returns the exit code.
+fn install_crash_log(argv: &[String]) {
+    let file = argv
+        .iter()
+        .position(|arg| arg == "--config")
+        .and_then(|index| argv.get(index + 1))
+        .map(|value| crate::args_absolute(value))
+        .unwrap_or_else(config_file);
+    crate::crash::install(journal_path(&file).with_file_name("crash.log"));
+}
+
 pub fn run_cli(argv: &[String]) -> i32 {
+    install_crash_log(argv);
     let mut compact = false;
     let mut config: Option<PathBuf> = None;
     // Global options may come before the command.
@@ -518,6 +538,7 @@ const INSTRUCTIONS: &str = "Kapybara Git manages a workspace of local Git reposi
 
 /// `kapygit mcp`: answers JSON-RPC requests, one per line on stdin, until stdin closes.
 pub fn serve_mcp(argv: &[String]) -> i32 {
+    install_crash_log(argv);
     match argv.first().map(String::as_str) {
         Some("config") => return clients::print_config(&argv[1..]),
         Some("install") => return clients::install(&argv[1..]),

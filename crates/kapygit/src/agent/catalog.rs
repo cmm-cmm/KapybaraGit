@@ -562,7 +562,7 @@ pub fn help() -> Value {
         "usage": "kapygit ai <command> [--<parameter> value]... [--repo R] [--yes] [--json '{…}'] [--config FILE] [--lang vi|en] [--compact]",
         "options": "Parameter names take dashes on the command line (--new-name x). Lists repeat (--repo a --repo b); flags are --word, --no-word or --word true|false; objects and plans take JSON text, a file or - for stdin. Words after the command are repositories. `kapygit ai help <command>` shows one command.",
         "output": "One JSON object: {ok, command, data} or {ok: false, command, error: {kind, message}, data?}. Exit code 0 ok, 1 refused or failed, 2 usage or missing confirmation.",
-        "errorKinds": ["usage", "confirmation_required", "refused", "git", "io", "git_unavailable"],
+        "errorKinds": ["usage", "confirmation_required", "refused", "git", "io", "git_unavailable", "internal"],
         "effects": {
             "read": "never changes anything",
             "network-read": "contacts remotes; local branches unchanged",

@@ -580,3 +580,34 @@ fn skills_and_the_other_clients_install_into_their_folders() {
     assert!(line("vscode", "project").contains("installed"), "{status}");
     assert!(line("codex ", "user").contains("no file"), "{status}");
 }
+
+#[test]
+fn a_command_that_panics_fails_alone() {
+    let ws = workspace("panic");
+    let output = Command::new(env!("CARGO_BIN_EXE_kapygit"))
+        .args(["ai", "status", "--config", ws.config.to_str().unwrap(), "--lang", "en"])
+        .env("KAPYGIT_TEST_PANIC", "status")
+        .output()
+        .unwrap();
+    let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!((output.status.code(), value["error"]["kind"].as_str()), (Some(1), Some("internal")), "{value}");
+    assert!(String::from_utf8_lossy(&output.stderr).is_empty(), "the panic goes to crash.log, not stderr");
+    assert!(std::fs::read_to_string(ws.dir.join("config.logs/crash.log")).unwrap().contains("test panic in status"));
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_kapygit"))
+        .args(["mcp", "--config", ws.config.to_str().unwrap(), "--lang", "en"])
+        .env("KAPYGIT_TEST_PANIC", "status")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    {
+        let mut stdin = child.stdin.take().unwrap();
+        writeln!(stdin, "{}", json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "status", "arguments": {}}})).unwrap();
+        writeln!(stdin, "{}", json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "repos", "arguments": {}}})).unwrap();
+    }
+    let output = child.wait_with_output().unwrap();
+    let replies: Vec<Value> = String::from_utf8_lossy(&output.stdout).lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+    assert_eq!(replies[0]["result"]["isError"], true);
+    assert_eq!(replies[1]["result"]["isError"], false, "the server keeps serving");
+}

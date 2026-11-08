@@ -4,6 +4,7 @@
 mod agent;
 mod app;
 mod args;
+mod crash;
 mod runtime;
 mod terminal;
 mod watch;
@@ -165,6 +166,7 @@ fn main() {
     let start_directory = std::env::var_os("KAPYGIT_START_DIR").map(PathBuf::from).unwrap_or_else(|| cwd.clone());
     // SAFETY: single-threaded at this point; no other thread reads the environment yet.
     unsafe { std::env::remove_var("KAPYGIT_START_DIR") };
+    crash::install(journal_path(&file).with_file_name("crash.log"));
     let saved_stamp = config_stamp(&file);
     let config = load_config(&file).unwrap_or_else(|error| startup_error(&error.to_string()));
     let _ = flows::DEFAULT_ICONS.set(if test_driver { kapygit_tui::render::icons::IconSet::Classic } else { kapygit_tui::render::icons::IconSet::Unicode });
@@ -295,6 +297,11 @@ fn main() {
         branch_cache_snapshot: RefCell::new(None),
     });
     kapygit_tui::views::common::set_app_version(version);
+    {
+        // A task that panics is dropped; the application says so and stays usable.
+        let app = app.clone();
+        runtime::on_panic(move |message| recover(&app, &message));
+    }
     terminal::enter(test_driver, mouse_enabled);
     terminal::spawn_reader(sender.clone());
     let mut executor = runtime::Executor::new();
@@ -332,11 +339,20 @@ fn main() {
     let mut last_refresh_tick = Instant::now();
     let mut last_size_check = Instant::now();
     let mut exiting = false;
+    let mut failed_frames = 0u32;
     loop {
         executor.run_until_stalled();
         if app.render_requested.replace(false) {
             app.urgent.set(false);
-            frame::render_now(&app);
+            match crash::guarded(|| frame::render_now(&app)) {
+                Ok(()) => failed_frames = 0,
+                // A frame that keeps failing cannot show anything: stop rather than spin.
+                Err(message) if failed_frames >= 3 => crash_exit(&app, &message),
+                Err(message) => {
+                    failed_frames += 1;
+                    recover(&app, &message);
+                }
+            }
         }
         if exiting {
             break;
@@ -418,7 +434,42 @@ fn main() {
     std::process::exit(EXIT_CODE.load(Ordering::SeqCst));
 }
 
+/// After a caught panic: nothing stays busy, the user sees what happened, and a quit asked for
+/// meanwhile still happens.
+fn recover(app: &app::Shared, message: &str) {
+    let quit = {
+        let mut s = app.s.borrow_mut();
+        s.busy.clear();
+        s.quit_pending && !s.shutting_down
+    };
+    app.activity.set(0);
+    let file = kapygit_core::journal::journal_path(&app.file).with_file_name("crash.log");
+    let text = t!("Lỗi nội bộ, thao tác đã dừng: {0}\nChi tiết: {1}", message, file.display());
+    app.log(&text, kapygit_core::journal::LogContext::action("crash").level(kapygit_core::journal::Level::Error));
+    let _ = crash::guarded(|| app.message(&t!("Lỗi nội bộ"), &text));
+    app.render();
+    if quit {
+        let app = app.clone();
+        runtime::spawn(async move { flows::shutdown(&app).await });
+    }
+}
+
+/// Leaves after repeated failures: the terminal is restored and the log written.
+fn crash_exit(app: &app::Shared, message: &str) -> ! {
+    app.journal.borrow().flush();
+    terminal::cleanup(app);
+    let file = kapygit_core::journal::journal_path(&app.file).with_file_name("crash.log");
+    eprintln!("{}", t!("Kapybara Git dừng vì lỗi nội bộ: {0}\nChi tiết đã ghi vào {1}", message, file.display()));
+    std::process::exit(70);
+}
+
 fn dispatch(app: &app::Shared, event: InputEvent) {
+    if let Err(message) = crash::guarded(|| dispatch_event(app, event)) {
+        recover(app, &message);
+    }
+}
+
+fn dispatch_event(app: &app::Shared, event: InputEvent) {
     match event {
         InputEvent::Key(event) => keys::keyboard_input(app, event.text, event.key),
         InputEvent::Mouse(event) => keys::mouse_input(app, event),

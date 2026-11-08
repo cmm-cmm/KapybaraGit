@@ -13,10 +13,28 @@ use std::pin::Pin;
 use std::task::{Context, Poll, Waker};
 use std::time::{Duration, Instant};
 
+/// What [`on_panic`] stores.
+type PanicHandler = Box<dyn Fn(String)>;
+
 thread_local! {
     static SPAWNER: RefCell<Option<LocalSpawner>> = const { RefCell::new(None) };
     static TIMERS: RefCell<Vec<(Instant, Waker)>> = const { RefCell::new(Vec::new()) };
     static JOBS: RefCell<HashMap<String, Vec<oneshot::Sender<JobResult>>>> = RefCell::new(HashMap::new());
+    static ON_PANIC: RefCell<Option<PanicHandler>> = const { RefCell::new(None) };
+}
+
+/// Called with the message when a task panics; the task is dropped and the rest keeps running.
+pub fn on_panic(handler: impl Fn(String) + 'static) {
+    ON_PANIC.with(|slot| *slot.borrow_mut() = Some(Box::new(handler)));
+}
+
+/// Reports a caught panic to the [`on_panic`] handler.
+pub fn report_panic(message: String) {
+    ON_PANIC.with(|slot| {
+        if let Some(handler) = slot.borrow().as_ref() {
+            handler(message);
+        }
+    });
 }
 
 pub struct Executor {
@@ -40,11 +58,17 @@ impl Executor {
     }
 }
 
-/// Starts `future` on the local executor.
+/// Starts `future` on the local executor. A panic inside it ends only this task (see
+/// [`on_panic`]).
 pub fn spawn(future: impl Future<Output = ()> + 'static) {
+    let guarded = crate::crash::Guarded::new(future);
     SPAWNER.with(|spawner| {
         if let Some(spawner) = spawner.borrow().as_ref() {
-            let _ = spawner.spawn_local(future);
+            let _ = spawner.spawn_local(async move {
+                if let Err(message) = guarded.await {
+                    report_panic(message);
+                }
+            });
         }
     });
 }

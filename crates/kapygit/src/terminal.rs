@@ -58,6 +58,7 @@ pub fn enter(test_driver: bool, mouse: bool) {
     }
     if !test_driver {
         write_plain(&format!("\x1b[?1049h\x1b[?25l\x1b[2J{PASTE_ON}{}", if mouse { MOUSE_ON } else { MOUSE_OFF }));
+        crate::crash::terminal_active(true);
     }
 }
 
@@ -70,6 +71,7 @@ pub fn mouse_mode(app: &Shared, on: bool) {
 /// Gives the terminal to an external program.
 pub fn suspend(app: &Shared) {
     pause_reader();
+    crate::crash::terminal_active(false);
     if is_tty() {
         let _ = crossterm::terminal::disable_raw_mode();
     }
@@ -86,6 +88,7 @@ pub fn resume(app: &Shared) {
     if !app.test_driver {
         let mouse = app.s.borrow().config.mouse_enabled != Some(false);
         write_plain(&format!("\x1b[?1049h\x1b[?25l{PASTE_ON}{}", if mouse { MOUSE_ON } else { MOUSE_OFF }));
+        crate::crash::terminal_active(true);
     }
     app.terminal.borrow_mut().reset();
     PAUSED.store(false, Ordering::SeqCst);
@@ -99,6 +102,7 @@ pub fn cleanup(app: &Shared) {
         }
         s.exiting = true;
     }
+    crate::crash::terminal_active(false);
     if is_tty() {
         let _ = crossterm::terminal::disable_raw_mode();
     }
