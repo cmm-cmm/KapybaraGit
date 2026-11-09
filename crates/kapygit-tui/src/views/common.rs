@@ -24,8 +24,8 @@ pub fn app_version() -> &'static str {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Workspace,
+    Stash,
     Logs,
-    Workers,
     Graph,
     Settings,
 }
@@ -33,8 +33,8 @@ impl Page {
     pub fn name(self) -> &'static str {
         match self {
             Page::Workspace => "workspace",
+            Page::Stash => "stash",
             Page::Logs => "logs",
-            Page::Workers => "workers",
             Page::Graph => "graph",
             Page::Settings => "settings",
         }
@@ -415,8 +415,8 @@ pub fn header(size: usize, compact: bool, state: &HeaderState, mouse: Option<&mu
     let tabs = [
         (Page::Workspace, "1", with_icon(icons.workspace, "Workspace")),
         (Page::Graph, "2", with_icon(icons.branch, "Branch")),
-        (Page::Logs, "3", with_icon(icons.logs, "Logs")),
-        (Page::Workers, "4", with_icon(icons.workers, "Workers")),
+        (Page::Stash, "3", with_icon(icons.stash, "Stash")),
+        (Page::Logs, "4", with_icon(icons.logs, "Logs")),
         (Page::Settings, "5", with_icon(icons.settings, "Settings")),
     ];
     let mut mouse = mouse;

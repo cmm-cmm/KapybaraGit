@@ -14,7 +14,7 @@ The interface is available in **Vietnamese** and **English**. Pick it in Setting
 
 | Phím | Chức năng |
 | --- | --- |
-| `1`, `2`, `3`, `4`, `5` | Chuyển nhanh Workspace / Branch / Logs / Workers / Settings |
+| `1`, `2`, `3`, `4`, `5` | Chuyển nhanh Workspace / Branch / Stash / Logs / Settings |
 | `,` | Mở Settings |
 | `/` | Tìm repo trực tiếp: con trỏ nhảy theo từng ký tự (không phân biệt dấu, tìm cả đường dẫn/ghi chú), ↑↓ chuyển kết quả, Enter giữ, Esc quay về repo ban đầu |
 | `n`, `N` | Nhảy tới repo cần chú ý kế tiếp / trước đó: có thay đổi, ahead/behind, đang merge/rebase, lỗi đọc hoặc remote offline |
@@ -58,7 +58,7 @@ Trong preview/log/graph/worker, dùng `↑`/`↓` hoặc `PageUp`/`PageDown` đ�
 
 Workspace hỗ trợ `Home`/`End` và `PageUp`/`PageDown` trong danh sách đang chọn. Nhấn lặp ←/→ giữ đúng cột; trong Git identity, ← chọn global, → chọn local và ↑/↓ chọn tên/email. Trong Branch và diff, `Tab` đổi cột, ←/→ cuộn ngang.
 
-**Chọn màn hình chính bằng `1`–`5` hoặc click tab.** `Esc` và chuột phải không chuyển giữa Workspace, Branch, Logs, Workers và Settings. Trong Branch, quay lại từ Git Graph sẽ đưa con trỏ về danh sách branch; trong commit và working tree, quay lại từ nội dung chi tiết sẽ về danh sách trước. Nhấn lại ở danh sách màn hình con để về màn hình đã mở nó. Dialog, menu và thông báo lỗi đóng về đúng ngữ cảnh trước đó; tab được tô sáng vẫn là màn hình chính đã chọn.
+**Chọn màn hình chính bằng `1`–`5` hoặc click tab.** `Esc` và chuột phải không chuyển giữa Workspace, Branch, Stash, Logs và Settings. Trong Branch, quay lại từ Git Graph sẽ đưa con trỏ về danh sách branch; trong commit và working tree, quay lại từ nội dung chi tiết sẽ về danh sách trước. Nhấn lại ở danh sách màn hình con để về màn hình đã mở nó. Dialog, menu và thông báo lỗi đóng về đúng ngữ cảnh trước đó; tab được tô sáng vẫn là màn hình chính đã chọn.
 
 Trong Workspace, **Enter/nhấp đúp repo → Repo overview → Esc/chuột phải về danh sách repo**, giữ repo đang chọn. Click trực tiếp khung overview để đọc; Enter hoặc `i` xem thông tin đầy đủ, Esc đóng dialog về đúng overview. Khi cửa sổ nhỏ, overview dùng toàn bộ cột phải lúc được chọn. Khung có focus được tô viền cyan; ↑↓, Space và `v` ở overview không thay đổi lựa chọn trong danh sách phía sau. Dùng `o` hoặc nút Menu để mở thao tác repo.
 
@@ -100,7 +100,7 @@ Branch có thay đổi working tree trên HEAD hoặc chưa đồng nhất local
 
 ### Icon
 
-Giao diện dùng icon để nhận ra trạng thái nhanh hơn: `⌂ Workspace`, `⎇ Branch`, `≣ Logs`, `◐ Workers`, `☼ Settings` trên tab và tiêu đề panel, `[■]`/`[ ]` cho repo và nhánh được chọn, `[−]` cho nhánh bảo vệ. Trạng thái repo: `✓` sạch, `✎` có thay đổi, `⇅` lệch remote, `⚑` đang có operation, `✗` lỗi, `◌` đang đọc. Nhánh: `◉` đang checkout, `≡` khớp upstream, `↑2 ↓1` lệch, `◌ local` chưa có upstream. Log và job: `✓` thành công, `✗` lỗi, `•` thông tin, `▸` đang chạy, `◷` đang chờ. Panel có góc bo tròn.
+Giao diện dùng icon để nhận ra trạng thái nhanh hơn: `⌂ Workspace`, `⎇ Branch`, `≣ Logs`, `▣ Stash`, `☼ Settings` trên tab và tiêu đề panel, `[■]`/`[ ]` cho repo và nhánh được chọn, `[−]` cho nhánh bảo vệ. Trạng thái repo: `✓` sạch, `✎` có thay đổi, `⇅` lệch remote, `⚑` đang có operation, `✗` lỗi, `◌` đang đọc. Nhánh: `◉` đang checkout, `≡` khớp upstream, `↑2 ↓1` lệch, `◌ local` chưa có upstream. Log và job: `✓` thành công, `✗` lỗi, `•` thông tin, `▸` đang chạy, `◷` đang chờ. Panel có góc bo tròn.
 
 Chọn bộ icon ở **Settings → Bộ icon** (←/→ hoặc Enter), trong cấu hình (`"icons"`) hoặc bằng biến `KAPYGIT_ICONS`:
 
@@ -349,7 +349,21 @@ Log mà tiến trình khác ghi vào cùng tệp (một TUI khác, `kapygit ai`,
 
 Ứng dụng mặc định tạo **một worker thread cho mỗi nhân CPU (2–4)** trong phiên TUI, điều chỉnh được **1–4** trong Settings, nhận các job kiểm tra kết nối, fetch/sync, lập kế hoạch merge, merge, abort, graph, tạo/xóa/push tag, commit, file diff và cấu hình danh tính Git. Các job trên cùng một repo chạy tuần tự; các repo khác nhau có thể được kiểm tra đồng thời. Kiểm tra kết nối (`ls-remote`) không giữ khóa repo và chiếm tối đa *số worker − 1*, nên luôn còn một worker cho thao tác local. Một máy chủ vừa trả lời (trong 2 phút) được coi là online cho các remote khác cùng máy chủ; remote lỗi luôn được kiểm tra riêng. `w` hiển thị thread ID, heartbeat, trạng thái `STARTING`/`IDLE`/`BUSY`/`FAILED`, thời gian chạy, bước hiện tại và trạng thái từng job `QUEUED`/`RUNNING`/`SUCCESS`/`FAILED`.
 
-Trong Workers, ↑↓/j/k hoặc click chọn job; Enter/nhấp đúp mở dialog chi tiết. Esc/chuột phải đóng dialog về đúng dòng đã chọn, không chuyển sang Workspace. Home/End và PageUp/PageDown di chuyển trong danh sách; lựa chọn gắn với job đang đọc khi danh sách có thêm tác vụ.
+**Worker hiện ngay trong Settings** (không còn thẻ Workers vì worker do ứng dụng tự điều phối): dòng "Số worker" ghi `4 worker · 1 đang chạy · 0 chờ`, bên dưới mỗi worker một dòng (rảnh / bận · tác vụ · repo, số tác vụ đã xong) và tối đa 5 tác vụ đang chạy hoặc đang chờ. `w` ở Workspace mở Settings. `D` vẫn mở bảng chẩn đoán phiên với 30 job gần nhất.
+
+**Thẻ Stash (`3`):**
+
+- **Danh sách:** stash của repo đang chọn, mỗi dòng `stash@{0} · message · N file`.
+- **Bảng chi tiết:** nhánh lúc lưu, ngày, tác giả và danh sách file, gồm cả file mới. Enter xem diff.
+- **Lưu stash (`n` ở đây, `S` trong working tree):**
+  - chọn lưu gì: tất cả (kèm file mới), tất cả nhưng giữ phần đã stage trong working tree (`--keep-index`), chỉ phần đã stage (`--staged`), hoặc chỉ các file đang chọn trong working tree;
+  - tên được gợi ý dạng `WIP dev: a.rs, b.rs +3`.
+- **Áp dụng:** `a` apply, `p` pop. Preview báo trước những file HEAD đã đổi kể từ lúc lưu stash (có thể xung đột), hoặc xác nhận sẽ áp dụng sạch.
+- **Tạo branch:** `b` tạo branch mới tại commit gốc của stash, áp dụng stash lên đó rồi xóa stash (`git stash branch`).
+- **Xóa:** `d` drop, vẫn phải xác nhận.
+- **Esc** không rời thẻ.
+
+Trong màn hình job (chỉ còn mở từ các luồng nội bộ), ↑↓/j/k hoặc click chọn job; Enter/nhấp đúp mở dialog chi tiết. Esc/chuột phải đóng dialog về đúng dòng đã chọn, không chuyển sang Workspace. Home/End và PageUp/PageDown di chuyển trong danh sách; lựa chọn gắn với job đang đọc khi danh sách có thêm tác vụ.
 
 Kết nối remote được kiểm tra bằng `git ls-remote`, timeout 15 giây cho mỗi remote. Danh sách hiển thị `online`, `offline`, `local`, `đang kiểm tra` hoặc `lỗi repo`; màn hình `i` cho biết thời điểm kiểm tra và lỗi chi tiết. Đây là kiểm tra quyền đọc remote, không xác nhận quyền push. Tác vụ không yêu cầu đăng nhập qua prompt; dùng credential helper/SSH agent đã cấu hình.
 

@@ -208,11 +208,92 @@ fn line_staging_keeps_unselected_edits() {
 }
 
 #[test]
+fn stash_modes_suggest_conflicts_and_branch_off() {
+    use kapygit_core::git::operations::StashMode;
+    let f = fixture();
+    let save = |message: &str, mode: StashMode| {
+        let plan = prepare_operation(&f.local, &GitOperation::StashSave { message: message.into(), mode }, &[]).unwrap();
+        execute_operation(&plan, &[]).unwrap();
+    };
+    // Keep index: the staged part is saved and also stays.
+    fs::write(
+        f.local.join("base.txt"),
+        "staged
+",
+    )
+    .unwrap();
+    run(&f.local, &["add", "base.txt"]);
+    fs::write(
+        f.local.join("loose.txt"),
+        "loose
+",
+    )
+    .unwrap();
+    save("keep", StashMode::KeepIndex);
+    assert_eq!(run(&f.local, &["status", "--porcelain"]), "M  base.txt");
+    // Staged only: unstaged edits stay.
+    fs::write(
+        f.local.join("other.txt"),
+        "other
+",
+    )
+    .unwrap();
+    save("staged", StashMode::Staged);
+    assert_eq!(run(&f.local, &["status", "--porcelain"]), "?? other.txt");
+    assert!(prepare_operation(&f.local, &GitOperation::StashSave { message: "none".into(), mode: StashMode::Staged }, &[]).is_err(), "nothing staged");
+    // Chosen paths only, a new file included.
+    fs::write(
+        f.local.join("base.txt"),
+        "edited
+",
+    )
+    .unwrap();
+    save("paths", StashMode::Paths(vec!["other.txt".into()]));
+    assert_eq!(run(&f.local, &["status", "--porcelain"]), " M base.txt");
+    run(&f.local, &["checkout", "--", "base.txt"]);
+    // The list says where each stash came from and what it holds.
+    let stash = inspect(&f.local, InspectKind::Stash).unwrap();
+    assert_eq!(stash.items.len(), 3);
+    assert_eq!(stash.items[0].label, "stash@{0} · paths · 1 file", "{:?}", stash.items[0]);
+    assert!(stash.items[0].lines.iter().any(|line| line.contains("dev")));
+    // HEAD changes a file of the "staged" stash: applying it may conflict.
+    let staged = stash.items.iter().find(|item| item.label.contains("· staged ·")).unwrap().clone();
+    commit(
+        &f.local,
+        "base.txt",
+        "moved on
+",
+    );
+    let apply = GitOperation::StashApply { id: staged.id.clone(), sha: staged.sha.clone().unwrap() };
+    let preview = prepare_operation(&f.local, &apply, &[]).unwrap();
+    assert!(
+        preview.lines.iter().any(|line| line.contains("Có thể xung đột")) && preview.lines.iter().any(|line| line.trim() == "base.txt"),
+        "{:?}",
+        preview.lines
+    );
+    // A branch from the "paths" stash: checked out at its base, stash applied and dropped.
+    let first = stash.items[0].clone();
+    let branch = GitOperation::StashBranch { id: first.id.clone(), sha: first.sha.clone().unwrap(), name: "from-stash".into() };
+    assert!(
+        prepare_operation(&f.local, &GitOperation::StashBranch { id: first.id.clone(), sha: first.sha.clone().unwrap(), name: "dev".into() }, &[]).is_err(),
+        "existing branch"
+    );
+    execute_operation(&prepare_operation(&f.local, &branch, &[]).unwrap(), &[]).unwrap();
+    assert_eq!(run(&f.local, &["branch", "--show-current"]), "from-stash");
+    assert_eq!(
+        fs::read_to_string(f.local.join("other.txt")).unwrap(),
+        "other
+"
+    );
+    assert_eq!(inspect(&f.local, InspectKind::Stash).unwrap().items.len(), 2);
+}
+
+#[test]
 fn stash_round_trip_and_squash_rewrite_locally() {
     let f = fixture();
     fs::write(f.local.join("base.txt"), "stashed\n").unwrap();
     fs::write(f.local.join("new.txt"), "untracked\n").unwrap();
-    let plan = prepare_operation(&f.local, &GitOperation::StashSave { message: "work".into() }, &[]).unwrap();
+    let plan = prepare_operation(&f.local, &GitOperation::StashSave { message: "work".into(), mode: Default::default() }, &[]).unwrap();
     execute_operation(&plan, &[]).unwrap();
     assert!(run(&f.local, &["status", "--porcelain"]).is_empty());
     let stash = inspect(&f.local, InspectKind::Stash).unwrap();

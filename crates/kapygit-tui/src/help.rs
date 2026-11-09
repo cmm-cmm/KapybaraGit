@@ -14,7 +14,7 @@ From the source checkout: cargo run --release -- [options]
 Git >=2.38.2 required. One executable, no runtime to install.
 
   Enter  Repository overview   o  Repo action menu / a  Add repo / s  Scan directory
-  1–5    Workspace / Branch / Logs / Workers / Settings    Ctrl+P  Command menu
+  1–5    Workspace / Branch / Stash / Logs / Settings (workers are listed in Settings; w opens it)    Ctrl+P  Command menu
   /      Live repo search      n / N  Next / previous repo needing attention
   V      Filter repos: all / attention / changes / errors / each group
   m  Merge current repo         b  Merge checked repos / B  Merge all repos
@@ -56,7 +56,7 @@ Từ mã nguồn: cargo run --release -- [tùy chọn]
 Cần Git >=2.38.2. Một file chạy duy nhất, không cần cài runtime.
 
   Enter  Repo overview          o  Menu repo / a  Thêm repo / s  Quét thư mục
-  1–5    Workspace / Branch / Logs / Workers / Settings    Ctrl+P  Tìm lệnh
+  1–5    Workspace / Branch / Stash / Logs / Settings (worker hiện trong Settings; w mở Settings)    Ctrl+P  Tìm lệnh
   /      Tìm repo trực tiếp     n / N  Repo cần chú ý kế tiếp / trước đó
   V      Lọc repo: tất cả / cần chú ý / có thay đổi / lỗi / từng nhóm
   m  Merge repo hiện tại        b  Merge các repo đã tích / B  Merge tất cả

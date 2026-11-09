@@ -1,13 +1,13 @@
 # Kapybara Git · phím tắt
 
-Phím mặc định của từng action, giống bảng `crates/kapygit-core/src/actions/table.rs` (sinh từ bản TypeScript bằng `scripts/rust-oracle/rust-tables.ts`). Đổi phím trong Settings → `K` hoặc mục `keybindings` của cấu hình. Phím trong từng cột có thể khác nhau; Ctrl+P tìm lệnh theo màn hình hiện tại. Các tab 1–5, Esc, Ctrl+P và q được giữ cố định.
+Phím mặc định của từng action, giống bảng `crates/kapygit-core/src/actions/table.rs` (sinh từ bản TypeScript bằng `scripts/rust-oracle/rust-tables.ts`). Đổi phím trong Settings → `K` hoặc mục `keybindings` của cấu hình. Phím trong từng cột có thể khác nhau; Ctrl+P tìm lệnh theo màn hình hiện tại. Các tab 1–5 (Workspace, Branch, Stash, Logs, Settings), Esc, Ctrl+P và q được giữ cố định.
 
 | Action ID | Phím mặc định | Thao tác | Ngữ cảnh |
 | --- | --- | --- | --- |
 | `page.workspace` | `1` | Workspace | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
 | `page.graph` | `2` | Branch | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
-| `page.logs` | `3` | Logs | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
-| `page.workers` | `4` | Workers | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
+| `page.stash` | `3` | Stash | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
+| `page.logs` | `4` | Logs | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
 | `page.settings` | `5` | Settings | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
 | `branch.create` | `b` | Thêm branch local | graph |
 | `branch.delete` | `x` | Xóa branch local | graph |
@@ -66,6 +66,7 @@ Phím mặc định của từng action, giống bảng `crates/kapygit-core/src
 | `tools.stashPop` | `p` | Pop stash | stash |
 | `tools.stashDrop` | `d` | Drop stash | stash |
 | `tools.stashNew` | `n` | Lưu stash | stash |
+| `tools.stashBranch` | `b` | Tạo branch từ stash | stash |
 | `tools.recover` | `b` | Tạo branch phục hồi | reflog |
 | `tools.worktreeAdd` | `n` | Thêm worktree | worktrees |
 | `tools.worktreeRemove` | `d` | Xóa worktree | worktrees |

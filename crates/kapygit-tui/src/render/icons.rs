@@ -52,6 +52,8 @@ pub struct Icons {
     pub logs: &'static str,
     pub workers: &'static str,
     pub settings: &'static str,
+    /// The Stash tab.
+    pub stash: &'static str,
     pub overview: &'static str,
     pub activity: &'static str,
     pub commit: &'static str,
@@ -103,6 +105,8 @@ pub static UNICODE: Icons = Icons {
     // ☼: in Cascadia Mono/Code and CaskaydiaCove, like ⌂ and ≣, so it shares their font. Not ⚙
     // (Emoji property: drawn from an emoji font) nor ⎈ (missing from Cascadia: a fallback font).
     settings: "☼",
+    // ▣ (a box in a box): in Cascadia like ◈ and ◉; no emoji presentation.
+    stash: "▣",
     overview: "◈",
     activity: "≋",
     commit: "◆",
@@ -144,6 +148,7 @@ pub static NERD: Icons = Icons {
     logs: "\u{f15c}",
     workers: "\u{f085}",
     settings: "\u{f013}",
+    stash: "\u{f187}",
     overview: "\u{f05a}",
     activity: "\u{f0e7}",
     commit: "\u{f417}",
@@ -183,6 +188,7 @@ pub static ASCII: Icons = Icons {
     logs: "=",
     workers: "@",
     settings: "*",
+    stash: "=",
     overview: "i",
     activity: "~",
     commit: "o",
@@ -223,6 +229,7 @@ pub static CLASSIC: Icons = Icons {
     logs: "",
     workers: "",
     settings: "",
+    stash: "",
     overview: "",
     activity: "",
     commit: "",
@@ -288,6 +295,7 @@ mod tests {
             icons.logs,
             icons.workers,
             icons.settings,
+            icons.stash,
             icons.overview,
             icons.activity,
             icons.commit,

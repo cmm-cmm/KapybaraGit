@@ -326,7 +326,7 @@ fn a_task_that_panics_is_reported_and_the_tui_keeps_working() {
     // Still responsive: close the dialog, switch pages, quit normally.
     app.send("\x1b");
     app.wait("the Workspace again", |f| f["dialog"].is_null() && f["view"] == "workspace");
-    app.send("3");
+    app.send("4");
     app.wait("the Logs page", |f| f["view"] == "logs" && shows(f, "crash"));
     assert_eq!(app.quit(), 0);
     let log = std::fs::read_to_string(dir.0.join("config.logs").join("crash.log")).unwrap();
@@ -522,8 +522,8 @@ fn keys_open_their_screen_within_the_latency_budget() {
         ("a", "add repo", |f| f["prompt"] == "add", "\x1b"),
         ("\x10", "command menu", |f| f["dialog"].is_object(), "\x1b"),
         ("2", "Branch", |f| f["view"] == "graph", "1"),
-        ("3", "Logs", |f| f["view"] == "logs", "1"),
-        ("4", "Workers", |f| f["view"] == "workers", "1"),
+        ("3", "Stash", |f| f["page"] == "stash", "1"),
+        ("4", "Logs", |f| f["view"] == "logs", "1"),
         ("5", "Settings", |f| f["view"] == "settings", "1"),
         ("z", "Working tree", |f| f["view"] == "inspect", "1"),
     ];
@@ -601,5 +601,34 @@ fn commit_and_push_runs_behind_one_confirmation() {
     assert_eq!(git(root, &["log", "-1", "--format=%s"]), "Add b");
     assert_eq!(git(&fixture.seed, &["ls-remote", "origin", "dev"]).split('\t').next().unwrap(), git(root, &["rev-parse", "HEAD"]));
     app.send("1");
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn the_stash_tab_and_workers_in_settings() {
+    let fixture = Remote::new("stash-tab");
+    let root = &fixture.root;
+    std::fs::write(root.join("note.txt"), "later\n").unwrap();
+    git(root, &["stash", "push", "-q", "--include-untracked", "-m", "hello"]);
+    let mut app = fixture.start();
+    let frame = app.wait("the tabs", |f| shows(f, "3 Stash"));
+    assert!(shows(&frame, "4 Logs") && shows(&frame, "5 Settings") && !shows(&frame, "Workers"), "{}", lines(&frame)[1]);
+    app.send("3");
+    let frame = app.wait("the Stash tab", |f| f["page"] == "stash" && shows(f, "stash@{0} · hello · 1 file"));
+    assert!(shows(&frame, "Nhánh lúc lưu: dev"), "{}", lines(&frame).join("\n"));
+    // A main page: Esc stays.
+    app.send("\x1b");
+    app.send("j");
+    let frame = app.wait("the Stash tab after Esc", |f| f["page"] == "stash" && !f["busy"].as_bool().unwrap_or(true));
+    assert_eq!(frame["view"], "inspect");
+    // The workers live in Settings now.
+    app.send("5");
+    let frame = app.wait("Settings", |f| f["view"] == "settings" && shows(f, "WORKER ·") && shows(f, "Worker 1"));
+    assert!(shows(&frame, "rảnh") || shows(&frame, "bận"), "{}", lines(&frame).join("\n"));
+    // w in the Workspace opens Settings too: no worker page of its own.
+    app.send("1");
+    app.wait("the Workspace", |f| f["view"] == "workspace");
+    app.send("w");
+    app.wait("Settings from w", |f| f["view"] == "settings" && shows(f, "WORKER ·"));
     assert_eq!(app.quit(), 0);
 }

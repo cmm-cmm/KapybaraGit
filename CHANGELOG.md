@@ -5,6 +5,12 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 ## Chưa phát hành
 
 - **Pull không cần xác nhận:** `p` ở Workspace và `f` ở Branch fetch rồi fast-forward ngay, báo "Đã pull … · thêm N commit" hoặc "đã mới nhất". Chỉ khi local và upstream phân kỳ mới mở menu **Rebase commit local lên upstream / Merge upstream vào branch / Hủy**; rebase và merge đều có preview và xác nhận. Trước đây nhánh phân kỳ chỉ bị từ chối. AI agent: `transfer_plan` trả thêm `ahead`/`behind` và `operation_plan` có thao tác `merge {sha, from}`.
+- **Thẻ Stash và worker trong Settings:**
+  - **Thanh thẻ** giờ là `1` Workspace, `2` Branch, `3` Stash, `4` Logs, `5` Settings. Thẻ Workers bị bỏ vì worker do ứng dụng tự điều phối; Settings hiện thẳng từng worker và các tác vụ đang chạy hoặc đang chờ, không có trang con. `w` ở Workspace mở Settings.
+  - **Thẻ Stash:** mỗi stash ghi message, nhánh lúc lưu và số file (kèm file mới). Khi lưu, chọn tất cả, giữ phần đã stage, chỉ phần đã stage, hoặc các file đã chọn; tên được gợi ý sẵn.
+  - **Apply/pop** báo trước file có thể xung đột.
+  - **`b`** tạo branch từ stash.
+  - **AI agent:** `stash_save` nhận `mode`, thêm thao tác `stash_branch`.
 - **Commit thông minh, Commit & Push:** `c` trong working tree mở ô message điền sẵn tiền tố từ tên nhánh (`ABC-12: `, `fix: `, `feat: `…), `↑↓` gọi lại message gần đây và đếm độ dài tiêu đề. Enter cho chọn **Commit**, **Commit & Push** (một xác nhận cho cả hai, push đúng đích đã xem) hoặc **Amend** (từ chối khi commit đã lên upstream). Chưa stage gì thì có "Stage tất cả rồi commit", preview liệt kê từng file. AI agent: thao tác `commit` nhận thêm `all` và `amend`.
 - **Test trên Windows:** test sửa danh tính Git global chạy trong tiến trình riêng (`tests/git_identity.rs`). Trước đây, khi nó ghi file cấu hình global dùng chung, các test chạy song song đôi khi gặp lỗi "Permission denied".
 - **Thông tin stage rõ hơn:** working tree chia file thành các nhóm Xung đột / Đã stage / Một phần đã stage / Chưa stage / File mới, mỗi nhóm có số file và tổng số dòng. Mỗi file có ký hiệu thay đổi, tên cũ khi đổi tên và số dòng `+/−`; file vừa stage vừa sửa tiếp hiện cả hai phía. Dòng cuối tóm tắt cả working tree. Workspace ghi `2 staged · 1 chưa stage · 1 mới` thay cho `3 thay đổi` (bộ `classic` giữ như cũ). AI agent: `inspect kind=working` trả thêm `change` cho mỗi file.

@@ -65,6 +65,10 @@ pub struct AppSettings {
 }
 
 pub struct SettingsBrowser {
+    /// How the session's workers are doing (`2 worker · 1 đang chạy · 0 chờ`), filled in by the app.
+    pub workers: String,
+    /// One line per worker and per running or queued task, shown under the settings.
+    pub worker_lines: Vec<String>,
     pub data: GitIdentity,
     pub scope: IdentityScope,
     pub cursor: usize,
@@ -93,6 +97,8 @@ impl SettingsBrowser {
             section: Section::App,
             app_cursor: 0,
             worker_count: 2,
+            workers: String::new(),
+            worker_lines: Vec::new(),
             target: "dev".into(),
             repo_target: None,
             cache_enabled: true,
@@ -234,7 +240,12 @@ pub fn render_settings(browser: &mut SettingsBrowser, size: usize, height: usize
             let extra = if index == 0 {
                 let x = 2 + width(&prefix) + 2;
                 let keys = buttons(&[button("-", ""), button("+", "")], shift(mouse.as_deref_mut(), x, y).as_mut().map(|m| m as &mut dyn Areas), None);
-                t!("  {0} {1}", keys, c::dim(&t!("←→ · 1–4 · mặc định theo CPU (2–4)")))
+                // The live status first (it is what the row is for now), the editing hint after.
+                if browser.workers.is_empty() {
+                    t!("  {0} {1}", keys, c::dim(&t!("←→ · 1–4 · mặc định theo CPU (2–4)")))
+                } else {
+                    format!("  {keys} {} {}", c::cyan(&browser.workers), c::dim(&format!("· {}", t!("←→ · 1–4 · mặc định theo CPU (2–4)"))))
+                }
             } else if index == 2 {
                 c::dim(&t!(" · u kế thừa"))
             } else if toggle_row(index).is_some() {
@@ -254,6 +265,12 @@ pub fn render_settings(browser: &mut SettingsBrowser, size: usize, height: usize
                 "Repo: {0}",
                 safe(&browser.data.root.as_ref().map(|root| root.to_string_lossy().into_owned()).unwrap_or_else(|| t!("(chưa chọn)")))
             )));
+        }
+        // The workers right here: they are the app's own processes, not a page of their own.
+        let room = height.saturating_sub(if height >= 11 { 4 } else { 3 }).saturating_sub(rows.len());
+        if !browser.worker_lines.is_empty() && room >= 3 {
+            rows.push(String::new());
+            rows.extend(browser.worker_lines.iter().take(room - 1).map(|line| fit(line, size.saturating_sub(4))));
         }
         while rows.len() < height.saturating_sub(if height >= 11 { 4 } else { 3 }) {
             rows.push(String::new());

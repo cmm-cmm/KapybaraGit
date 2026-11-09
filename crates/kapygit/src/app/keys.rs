@@ -652,6 +652,16 @@ async fn input_inner(app: &Shared, mut text: Option<String>, key: Key, canonical
     }
     let view = app.modal();
     let view_kind = kind_of(&view);
+    // The worker screen opened from Settings goes back there.
+    if k == "escape"
+        && interaction_dialog(app).is_none()
+        && view_kind == Some(ModalKind::Workers)
+        && let Some(parent) = view.as_ref().and_then(|v| v.borrow().parent.clone())
+    {
+        app.set_modal(Some(parent));
+        app.render();
+        return Ok(());
+    }
     // Main pages are selected explicitly. Back returns detail panels to their list.
     if k == "escape"
         && interaction_dialog(app).is_none()
@@ -740,8 +750,14 @@ async fn input_inner(app: &Shared, mut text: Option<String>, key: Key, canonical
             s.modal = None;
         }
         match t_.as_str() {
-            "3" => flows::show_logs(app, None),
-            "4" => app.set_modal(Some(screen(ModalKind::Workers))),
+            "3" => {
+                if app.current().is_some() {
+                    flows::open_stash_page(app).await;
+                } else {
+                    app.message("STASH", &t!("Thêm repository bằng phím a để xem stash."));
+                }
+            }
+            "4" => flows::show_logs(app, None),
             "2" => {
                 if app.current().is_some() {
                     input(app.clone(), Some("g".into()), self::key("g"), false, false).await?;
@@ -1332,7 +1348,8 @@ async fn workspace_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
     } else if t_ == "C" {
         flows::check_repos(app, app.config().repos.clone());
     } else if t_ == "w" {
-        app.set_modal(Some(screen(ModalKind::Workers)));
+        // The workers are shown in Settings.
+        flows::open_settings(app).await;
     } else if t_ == "F" {
         let inner = app.clone();
         run(app, "Fetch all repositories…".into(), async move { flows::fetch_all_repos(&inner).await }, None, true).await;
@@ -2866,6 +2883,8 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
     if k == "escape" {
         if browser.borrow().focus == 1 {
             browser.borrow_mut().focus = 0;
+        } else if view.borrow().stash_page {
+            // A main page: Esc never switches between the tabs.
         } else {
             app.bump_revision();
             app.set_modal(parent);
@@ -2968,6 +2987,7 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
         return Ok(());
     }
     if t_ == "b"
+        && kind != InspectKind::Stash
         && let Some(sha) = item.as_ref().and_then(|i| i.sha.clone())
     {
         app.set_prompt(Some(Prompt { root: Some(root), sha: Some(sha), ..prompt("branch-name", t!("Tên branch phục hồi:"), "") }));
@@ -2993,19 +3013,13 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
                 flows::ask_commit_message(app, root.clone(), &branch, staged);
             }
             "S" => {
-                let r = root.clone();
-                flows::ask_value(
-                    app,
-                    &t!("Tên stash:"),
-                    "",
-                    accept(move |app, message| {
-                        let root = r.clone();
-                        async move {
-                            flows::preview_operation(&app, GitOperation::StashSave { message }, root).await;
-                            Ok(())
-                        }
-                    }),
-                );
+                let (branch, staged, files, checked) = {
+                    let b = browser.borrow();
+                    let files: Vec<String> = b.data.items.iter().filter_map(|i| i.path.clone()).collect();
+                    let checked: Vec<String> = b.data.items.iter().filter(|i| b.checked.contains(&i.id)).filter_map(|i| i.path.clone()).collect();
+                    (b.data.branch.clone(), b.data.items.iter().any(|i| i.staged), files, checked)
+                };
+                flows::stash_save_menu(app, root.clone(), &branch, &files, checked, Some(staged));
             }
             "v" => {
                 let mut b = browser.borrow_mut();
@@ -3069,15 +3083,21 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
         }
     } else if kind == InspectKind::Stash {
         if t_ == "n" {
+            let branch = browser.borrow().data.branch.clone();
+            flows::stash_save_menu(app, root.clone(), &branch, &[], Vec::new(), None);
+        } else if t_ == "b"
+            && let Some(item) = item.clone().filter(|i| i.sha.is_some())
+        {
+            let (id, sha) = (item.id.clone(), item.sha.clone().unwrap());
             let r = root.clone();
             flows::ask_value(
                 app,
-                &t!("Tên stash mới:"),
+                &t!("Tên branch mới cho {0}:", id),
                 "",
-                accept(move |app, message| {
-                    let root = r.clone();
+                accept(move |app, name| {
+                    let (root, id, sha) = (r.clone(), id.clone(), sha.clone());
                     async move {
-                        flows::preview_operation(&app, GitOperation::StashSave { message }, root).await;
+                        flows::preview_operation(&app, GitOperation::StashBranch { id, sha, name }, root).await;
                         Ok(())
                     }
                 }),

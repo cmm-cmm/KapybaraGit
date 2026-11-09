@@ -1157,7 +1157,17 @@ pub async fn load_commit_file(app: &Shared, index: usize) {
     .await;
 }
 
+/// The Stash tab: the current repository's stashes as a main page.
+pub async fn open_stash_page(app: &Shared) {
+    let Some(root) = app.current() else { return };
+    open_inspect_page(app, InspectKind::Stash, Some(root), true).await;
+}
+
 pub async fn open_inspect(app: &Shared, view: InspectKind, root: Option<String>) {
+    open_inspect_page(app, view, root, false).await;
+}
+
+async fn open_inspect_page(app: &Shared, view: InspectKind, root: Option<String>, main_page: bool) {
     let root = root.or_else(|| app.graph().map(|g| g.borrow().data.root.to_string_lossy().into_owned())).or_else(|| app.current());
     let Some(root) = root else { return };
     let revision = app.view_revision();
@@ -1166,11 +1176,13 @@ pub async fn open_inspect(app: &Shared, view: InspectKind, root: Option<String>)
     let empty = InspectData { root: std::path::PathBuf::from(&root), kind: view, items: Vec::new(), read_at: String::new(), branch: String::new() };
     let browser = Rc::new(RefCell::new(InspectBrowser::new(empty)));
     browser.borrow_mut().notice = loading_notice();
+    let parent = if main_page { None } else { parent };
     let page = modal(Modal {
         title: inspect_title(view).into(),
         kind: Some(ModalKind::Inspect),
         parent: parent.clone(),
         browser: Some(browser.clone()),
+        stash_page: main_page,
         ..Modal::default()
     });
     {
@@ -1255,6 +1267,7 @@ fn operation_name(operation: &GitOperation) -> &'static str {
         StashApply { .. } => "stashApply",
         StashPop { .. } => "stashPop",
         StashDrop { .. } => "stashDrop",
+        StashBranch { .. } => "stashBranch",
         CherryPick { .. } => "cherryPick",
         Revert { .. } => "revert",
         Rebase { .. } => "rebase",
@@ -1296,7 +1309,7 @@ pub fn operation_verb(operation: &GitOperation) -> String {
         "continue" => t!("Tiếp tục"),
         "abort" => "Abort".into(),
         "skip" => "Skip".into(),
-        "worktreeAdd" => t!("Tạo"),
+        "worktreeAdd" | "stashBranch" => t!("Tạo"),
         "submoduleUpdate" => t!("Cập nhật"),
         _ => "Bisect".into(),
     }
@@ -1342,6 +1355,66 @@ pub async fn preview_operation(app: &Shared, operation: GitOperation, root: Stri
         false,
     )
     .await;
+}
+
+/// What to put in a new stash, then its name (suggested from the branch and the files). `staged`
+/// is `None` when the caller does not know (the Stash page): the staged-only choice is offered
+/// and its preview refuses an empty index.
+pub fn stash_save_menu(app: &Shared, root: String, branch: &str, files: &[String], checked: Vec<String>, staged: Option<bool>) {
+    use kapygit_core::git::operations::StashMode;
+    let mut choices: Vec<(String, StashMode)> =
+        vec![(t!("Lưu tất cả thay đổi (kèm file mới)"), StashMode::All), (t!("Lưu tất cả, giữ phần đã stage trong working tree"), StashMode::KeepIndex)];
+    if staged != Some(false) {
+        choices.push((t!("Chỉ lưu phần đã stage"), StashMode::Staged));
+    }
+    if !checked.is_empty() {
+        choices.push((t!("Chỉ lưu {0} file đã chọn", checked.len()), StashMode::Paths(checked.clone())));
+    }
+    let shown: Vec<String> = match choices.iter().find(|(_, mode)| matches!(mode, StashMode::Paths(_))) {
+        Some(_) => checked.clone(),
+        None => files.to_vec(),
+    };
+    let suggestion = stash_name(branch, &shown);
+    let menu = choices
+        .into_iter()
+        .map(|(label, mode)| {
+            let (root, suggestion) = (root.clone(), if matches!(mode, StashMode::Paths(_)) { stash_name(branch, &checked) } else { suggestion.clone() });
+            MenuItem::new(
+                label,
+                act(move |app| {
+                    let (root, mode, suggestion) = (root.clone(), mode.clone(), suggestion.clone());
+                    async move {
+                        ask_value(
+                            &app,
+                            &t!("Tên stash:"),
+                            &suggestion,
+                            accept(move |app, message| {
+                                let (root, mode) = (root.clone(), mode.clone());
+                                async move {
+                                    preview_operation(&app, GitOperation::StashSave { message, mode }, root).await;
+                                    Ok(())
+                                }
+                            }),
+                        );
+                        Ok(())
+                    }
+                }),
+            )
+        })
+        .collect();
+    child_menu(app, &t!("STASH · lưu gì?"), menu);
+}
+
+/// `WIP dev: a.rs, b.rs +3`: a stash name that says where and what.
+fn stash_name(branch: &str, files: &[String]) -> String {
+    let names: Vec<&str> = files.iter().take(2).map(|path| path.rsplit(['/', '\\']).next().unwrap_or(path)).collect();
+    let more = if files.len() > 2 { format!(" +{}", files.len() - 2) } else { String::new() };
+    match (branch.is_empty(), names.is_empty()) {
+        (true, true) => "WIP".to_string(),
+        (false, true) => format!("WIP {branch}"),
+        (true, false) => format!("WIP: {}{more}", names.join(", ")),
+        (false, false) => format!("WIP {branch}: {}{more}", names.join(", ")),
+    }
 }
 
 /// `c` in the working tree: the message prompt opens at once, prefilled from the branch name

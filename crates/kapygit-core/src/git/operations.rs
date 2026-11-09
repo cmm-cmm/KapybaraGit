@@ -14,9 +14,30 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+/// What [`GitOperation::StashSave`] puts away.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StashMode {
+    /// Every change, untracked files included; the work tree ends clean.
+    #[default]
+    All,
+    /// Everything, but the staged part also stays in the index and work tree (`--keep-index`).
+    KeepIndex,
+    /// Only what is staged (`--staged`); unstaged edits stay.
+    Staged,
+    /// Only these paths (untracked ones included).
+    Paths(Vec<String>),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum GitOperation {
+    /// `git stash branch`: a new branch at the stash's base with the stash applied, then dropped.
+    StashBranch {
+        id: String,
+        sha: String,
+        name: String,
+    },
     Stage {
         paths: Vec<String>,
     },
@@ -34,6 +55,9 @@ pub enum GitOperation {
     },
     StashSave {
         message: String,
+        /// What goes into the stash; everything (untracked files included) by default.
+        #[serde(default)]
+        mode: StashMode,
     },
     StashApply {
         id: String,
@@ -109,7 +133,11 @@ impl GitOperation {
             Commit { all: true, amend: false, .. } => t!("Stage tất cả rồi commit"),
             Commit { amend: true, .. } => t!("Sửa commit cuối (amend)"),
             Commit { .. } => t!("Commit nội dung staged"),
+            StashSave { mode: StashMode::KeepIndex, .. } => t!("Lưu stash, giữ phần đã stage"),
+            StashSave { mode: StashMode::Staged, .. } => t!("Lưu stash chỉ phần đã stage"),
+            StashSave { mode: StashMode::Paths(_), .. } => t!("Lưu stash các file đã chọn"),
             StashSave { .. } => t!("Lưu stash"),
+            StashBranch { .. } => t!("Tạo branch từ stash"),
             StashApply { .. } => t!("Áp dụng stash"),
             StashPop { .. } => t!("Áp dụng và bỏ stash khi thành công"),
             StashDrop { .. } => t!("Xóa stash"),
@@ -386,12 +414,55 @@ pub fn prepare_operation(root: &Path, operation: &GitOperation, protected: &[Str
                 lines.push(t!("Thay commit cuối: {0}", git(root, &["log", "-1", "--format=%h %s"])?));
             }
         }
-        StashSave { .. } => {
+        StashSave { mode, .. } => {
             if state.dirty == 0 {
                 return Err(Error::refused(t!("Working tree sạch, không có gì để stash.")));
             }
-            lines.push(t!("Lưu tracked + untracked; không gồm ignored files."));
-            lines.extend(working_items(root, None)?.into_iter().map(|item| item.label));
+            let items = working_items(root, None)?;
+            match mode {
+                StashMode::All => {
+                    lines.push(t!("Lưu tracked + untracked; không gồm ignored files. Working tree sạch sau khi lưu."));
+                    lines.extend(items.into_iter().map(|item| item.label));
+                }
+                StashMode::KeepIndex => {
+                    lines.push(t!("Lưu mọi thay đổi; phần đã stage vẫn giữ trong index và working tree (--keep-index)."));
+                    lines.extend(items.into_iter().map(|item| item.label));
+                }
+                StashMode::Staged => {
+                    let staged: Vec<String> = items.into_iter().filter(|item| item.staged && !item.conflict).map(|item| item.label).collect();
+                    if staged.is_empty() {
+                        return Err(Error::refused(t!("Chưa có gì được stage để lưu.")));
+                    }
+                    lines.push(t!("Chỉ lưu phần đã stage (--staged); thay đổi chưa stage giữ nguyên."));
+                    lines.extend(staged);
+                }
+                StashMode::Paths(paths) => {
+                    valid_paths(root, paths)?;
+                    lines.push(t!("Chỉ lưu các file đã chọn; file khác giữ nguyên."));
+                    lines.extend(paths.iter().map(|name| format!("File: {name}")));
+                }
+            }
+        }
+        StashBranch { id, sha, name } => {
+            require_sha(sha)?;
+            if !inspect(root, InspectKind::Stash)?.items.iter().any(|item| &item.id == id && item.sha.as_deref() == Some(sha.as_str())) {
+                return Err(Error::refused(t!("Stash đã thay đổi. Tải lại danh sách.")));
+            }
+            if state.dirty > 0 {
+                return Err(Error::refused(t!("Working tree có thay đổi. Commit hoặc stash trước khi tạo branch từ stash.")));
+            }
+            let valid = !name.is_empty() && !name.starts_with('-') && git(root, &["check-ref-format", "--branch", name]).is_ok_and(|checked| checked == *name);
+            if !valid || is_protected_branch(name, protected) {
+                return Err(Error::refused(t!("Tên branch không hợp lệ hoặc được bảo vệ.")));
+            }
+            if git(root, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{name}")]).is_ok() {
+                return Err(Error::refused(t!("Branch {0} đã tồn tại.", name)));
+            }
+            lines.extend([
+                format!("Stash: {id}"),
+                t!("Branch mới: {0}, tạo tại commit gốc của stash rồi checkout.", name),
+                t!("Áp dụng stash lên branch mới; thành công thì xóa stash. Branch hiện tại giữ nguyên."),
+            ]);
         }
         StashApply { id, sha } | StashPop { id, sha } | StashDrop { id, sha } => {
             require_sha(sha)?;
@@ -411,6 +482,23 @@ pub fn prepare_operation(root: &Path, operation: &GitOperation, protected: &[Str
                     t!("Nếu xung đột, dừng để xử lý; không bỏ thay đổi tự động.")
                 },
             ]);
+            if !drop {
+                // Files of the stash that HEAD changed since the stash was made may conflict.
+                let files = git(root, &["stash", "show", "--name-only", "--include-untracked", sha]).unwrap_or_default();
+                let files: Vec<&str> = files.lines().filter(|line| !line.is_empty()).collect();
+                let mut args = vec!["diff", "--name-only", "--no-renames"];
+                let base = format!("{sha}^1");
+                args.extend([base.as_str(), "HEAD", "--"]);
+                args.extend(files.iter().copied());
+                let moved = if files.is_empty() { String::new() } else { git(root, &args).unwrap_or_default() };
+                let moved: Vec<&str> = moved.lines().filter(|line| !line.is_empty()).collect();
+                if moved.is_empty() {
+                    lines.push(t!("Kiểm tra trước: HEAD chưa đổi file nào của stash kể từ lúc lưu, áp dụng sẽ không xung đột."));
+                } else {
+                    lines.push(t!("Có thể xung đột ({0} file đã đổi trên HEAD kể từ lúc lưu stash):", moved.len()));
+                    lines.extend(moved.iter().map(|file| format!("  {file}")));
+                }
+            }
         }
         CherryPick { sha } | Revert { sha } | Rebase { sha } | Merge { sha, .. } | Squash { sha } | Fixup { sha } => {
             require_sha(sha)?;
@@ -584,9 +672,26 @@ pub fn execute_operation(plan: &OperationPlan, protected: &[String]) -> Result<(
             }
             git(root, &args).map(|_| ())
         }
-        StashSave { message } => {
-            git(root, &["stash", "push", "--include-untracked", "--message", if message.is_empty() { "Kapybara Git stash" } else { message }]).map(|_| ())
+        StashSave { message, mode } => {
+            let message = if message.is_empty() { "Kapybara Git stash" } else { message.as_str() };
+            let mut args: Vec<String> = vec!["stash".into(), "push".into(), "--message".into(), message.into()];
+            match mode {
+                StashMode::All => args.push("--include-untracked".into()),
+                StashMode::KeepIndex => args.extend(["--include-untracked".into(), "--keep-index".into()]),
+                StashMode::Staged => args.push("--staged".into()),
+                StashMode::Paths(paths) => {
+                    args.extend(["--include-untracked".into(), "--".into()]);
+                    args.extend(paths.iter().cloned());
+                }
+            }
+            // Literal pathspecs only with paths: without any, `--literal-pathspecs` makes
+            // `--include-untracked` leave new files behind.
+            if matches!(mode, StashMode::Paths(_)) {
+                args.insert(0, "--literal-pathspecs".into());
+            }
+            run_owned(args)
         }
+        StashBranch { id, name, .. } => git(root, &["stash", "branch", name, id]).map(|_| ()),
         StashApply { sha, .. } => git(root, &["stash", "apply", "--index", sha]).map(|_| ()),
         StashPop { id, .. } => git(root, &["stash", "pop", "--index", id]).map(|_| ()),
         StashDrop { id, .. } => git(root, &["stash", "drop", id]).map(|_| ()),

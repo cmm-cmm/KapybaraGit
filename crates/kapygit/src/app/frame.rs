@@ -46,21 +46,68 @@ pub fn main_page_for(value: Option<ModalRef>) -> Page {
     while let Some(parent) = value.as_ref().and_then(|m| m.borrow().parent.clone()) {
         value = Some(parent);
     }
+    if value.as_ref().is_some_and(|m| m.borrow().stash_page) {
+        return Page::Stash;
+    }
     match kind_of(&background_modal(value)) {
         Some(ModalKind::Graph | ModalKind::Commit) => Page::Graph,
         Some(ModalKind::Logs) => Page::Logs,
-        Some(ModalKind::Workers) => Page::Workers,
+        // Workers are run by the app itself: their screen belongs to Settings.
+        Some(ModalKind::Workers) => Page::Settings,
         Some(ModalKind::Settings) => Page::Settings,
         _ => Page::Workspace,
     }
+}
+
+/// `2 worker · 1 đang chạy · 3 chờ` for the Settings page.
+fn workers_summary(app: &Shared) -> String {
+    use kapygit_core::jobs::pool::JobStatus;
+    let jobs = app.pool.jobs();
+    let running = jobs.iter().filter(|job| job.status == JobStatus::Running).count();
+    let queued = jobs.iter().filter(|job| job.status == JobStatus::Queued).count();
+    t!("{0} worker · {1} đang chạy · {2} chờ", app.pool.size(), running, queued)
+}
+
+/// The workers and their tasks for the Settings page: one line per worker, then the running and
+/// queued tasks.
+fn worker_lines(app: &Shared) -> Vec<String> {
+    use kapygit_core::jobs::pool::{JobStatus, WorkerState};
+    let config = app.config();
+    let label = |roots: &[String]| roots.first().map(|root| safe(&kapygit_core::config::repo_name(&config, root))).unwrap_or_default();
+    let jobs = app.pool.jobs();
+    let now = kapygit_core::time::now_millis();
+    let mut lines = vec![c::bold(&t!("WORKER · {0}", workers_summary(app)))];
+    for worker in app.pool.workers() {
+        let job = worker.job.as_ref().and_then(|id| jobs.iter().find(|job| &job.id == id));
+        let state = match (worker.status, job) {
+            (WorkerState::Busy, Some(job)) => c::yellow(&t!("bận · {0} · {1}", job.kind, label(&job.roots))),
+            (WorkerState::Busy, None) => c::yellow(&t!("bận")),
+            (WorkerState::Idle, _) => c::green(&t!("rảnh")),
+            (WorkerState::Starting, _) => c::muted(&t!("đang khởi động")),
+            (WorkerState::Stopped, _) => c::muted(&t!("đã dừng")),
+            (WorkerState::Failed, _) => c::red(&t!("lỗi")),
+        };
+        lines.push(t!("  Worker {0}  {1}  {2}", worker.number, state, c::dim(&t!("{0} tác vụ đã xong", worker.completed))));
+    }
+    let waiting: Vec<_> = jobs.iter().filter(|job| matches!(job.status, JobStatus::Running | JobStatus::Queued)).collect();
+    for job in waiting.iter().take(5) {
+        let since = job.started_at.unwrap_or(job.created_at);
+        let seconds = (now - since).max(0) / 1000;
+        let state = if job.status == JobStatus::Running { c::yellow(&t!("đang chạy {0}s", seconds)) } else { c::muted(&t!("đang chờ {0}s", seconds)) };
+        lines.push(format!("  · {} · {}  {state}", job.kind, label(&job.roots)));
+    }
+    if waiting.len() > 5 {
+        lines.push(c::dim(&t!("  … và {0} tác vụ khác", waiting.len() - 5)));
+    }
+    lines
 }
 
 fn page_name(page: Page) -> &'static str {
     match page {
         Page::Workspace => "Workspace",
         Page::Graph => "Branch",
+        Page::Stash => "Stash",
         Page::Logs => "Logs",
-        Page::Workers => "Workers",
         Page::Settings => "Settings",
     }
 }
@@ -880,7 +927,11 @@ pub fn render_now(app: &Shared) {
                 }
                 Some(ModalKind::Settings) => app
                     .settings()
-                    .map(|b| render_settings(&mut b.borrow_mut(), size, content_height, &app.git_version, Some(&mut body_mouse)))
+                    .map(|b| {
+                        b.borrow_mut().workers = workers_summary(app);
+                        b.borrow_mut().worker_lines = worker_lines(app);
+                        render_settings(&mut b.borrow_mut(), size, content_height, &app.git_version, Some(&mut body_mouse))
+                    })
                     .unwrap_or_default(),
                 Some(ModalKind::Inspect) => {
                     app.inspect().map(|b| render_inspect(&mut b.borrow_mut(), size, content_height, Some(&mut body_mouse))).unwrap_or_default()

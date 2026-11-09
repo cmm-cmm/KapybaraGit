@@ -382,6 +382,55 @@ pub fn working_items(root: &Path, selected: Option<&str>) -> Result<Vec<InspectI
     Ok(items)
 }
 
+/// `On dev: message` / `WIP on dev: abc123 subject` → `("dev", "message")`.
+pub fn stash_subject(subject: &str) -> (String, String) {
+    let rest = subject.strip_prefix("WIP on ").or_else(|| subject.strip_prefix("On ")).unwrap_or(subject);
+    match rest.split_once(": ") {
+        Some((branch, message)) if rest.len() != subject.len() => (branch.to_string(), message.to_string()),
+        _ => (String::new(), subject.to_string()),
+    }
+}
+
+/// Stash ref → its files, untracked ones included, in two Git calls whatever the number of
+/// stashes: the tracked files with each stash's parents, then the untracked commits (the third
+/// parent `git stash -u` records) together.
+fn stash_files(root: &Path) -> Result<std::collections::HashMap<String, Vec<String>>> {
+    let listing = git_limited(root, &["stash", "list", "--name-only", "--format=%x1e%gd%x00%P"], LONG, 4_000_000, Overflow::Error)?;
+    let records = parse_records(&listing);
+    let untracked: Vec<String> = records.iter().filter_map(|(_, parents, _)| parents.get(2).cloned()).collect();
+    let mut extra: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
+    if !untracked.is_empty() {
+        let mut args = vec!["log", "--no-walk=unsorted", "--name-only", "--format=%x1e%H%x00"];
+        args.extend(untracked.iter().map(String::as_str));
+        args.push("--");
+        let output = git_limited(root, &args, LONG, 4_000_000, Overflow::Error)?;
+        extra = parse_records(&output).into_iter().map(|(sha, _, files)| (sha, files)).collect();
+    }
+    Ok(records
+        .into_iter()
+        .map(|(reference, parents, mut files)| {
+            if let Some(more) = parents.get(2).and_then(|sha| extra.get(sha)) {
+                files.extend(more.iter().filter(|file| !files.contains(file)).cloned().collect::<Vec<_>>());
+            }
+            (reference, files)
+        })
+        .collect())
+}
+
+/// `\x1e<name>\0<parents>\n<file>\n…` records → `(name, parents, files)`.
+fn parse_records(output: &str) -> Vec<(String, Vec<String>, Vec<String>)> {
+    output
+        .split('\u{1e}')
+        .filter_map(|record| {
+            let mut lines = record.lines();
+            let head = lines.next()?.trim();
+            let (name, parents) = head.split_once('\0').unwrap_or((head, ""));
+            let files = lines.map(str::trim).filter(|line| !line.is_empty()).map(str::to_string).collect();
+            (!name.is_empty()).then(|| (name.to_string(), parents.split_whitespace().map(str::to_string).collect(), files))
+        })
+        .collect()
+}
+
 fn same_location(a: &Path, b: &Path) -> bool {
     if cfg!(windows) { a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase() } else { a == b }
 }
@@ -420,6 +469,8 @@ pub fn inspect(root: &Path, kind: InspectKind) -> Result<InspectData> {
             let format = "--format=%H%x00%gd%x00%gs%x00%aI%x00%an%x00";
             let args: Vec<&str> = if kind == InspectKind::Stash { vec!["stash", "list", format] } else { vec!["reflog", "--all", "--max-count=300", format] };
             let output = git_limited(root, &args, LONG, 4_000_000, Overflow::Error)?;
+            // The files of every stash in one more call (Stash only).
+            let files = if kind == InspectKind::Stash && !output.is_empty() { stash_files(root)? } else { std::collections::HashMap::new() };
             let fields: Vec<&str> = output.split('\0').collect();
             let mut i = 0;
             while i + 4 < fields.len() {
@@ -427,6 +478,30 @@ pub fn inspect(root: &Path, kind: InspectKind) -> Result<InspectData> {
                 let (reference, subject, date, author) = (fields[i + 1], fields[i + 2], fields[i + 3], fields[i + 4]);
                 i += 5;
                 if !is_sha(&sha) {
+                    continue;
+                }
+                if kind == InspectKind::Stash {
+                    let (branch, message) = stash_subject(subject);
+                    let changed = files.get(reference).cloned().unwrap_or_default();
+                    let mut lines = vec![
+                        format!("Stash: {reference}"),
+                        t!("Nhánh lúc lưu: {0}", if branch.is_empty() { "—" } else { &branch }),
+                        format!("Message: {message}"),
+                        t!("Ngày: {0}", date),
+                        t!("Tác giả: {0}", author),
+                        format!("Commit: {sha}"),
+                        t!("File ({0}):", changed.len()),
+                    ];
+                    lines.extend(changed.iter().take(200).map(|file| format!("  {file}")));
+                    lines.push(t!("a áp dụng · p áp dụng rồi xóa · b tạo branch · d xóa · Enter xem diff"));
+                    items.push(InspectItem {
+                        id: reference.to_string(),
+                        label: t!("{0} · {1} · {2} file", reference, message, changed.len()),
+                        lines,
+                        sha: Some(sha),
+                        stamp: Some(date.to_string()),
+                        ..InspectItem::default()
+                    });
                     continue;
                 }
                 items.push(InspectItem {

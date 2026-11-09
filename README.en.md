@@ -14,7 +14,7 @@ Kapybara Git is a terminal dashboard (TUI) for managing many Git repositories at
 - **Safe sync.** Fetches every remote with `--prune`, then fast-forwards local branches in one `update-ref` transaction. It never resets, rebases or force-pushes.
 - **Previewed merges.** Merge one repository, the checked ones, or all of them. Every merge shows a preview and asks for confirmation, and SHAs are verified again right before anything is written. Afterwards each repository returns to the branch you were on.
 - **Branches and Git graph.** Local and remote branches, a colored lane graph, tags, commit details and per-file diffs. Browsing is read-only. A fast-forward pull runs at once; pushing one branch, committing, stashing and working-tree actions all go through a preview.
-- **Logs and workers.** Rotating JSONL logs with filters. Workers run in parallel but queue per repository and per shared Git directory of linked worktrees.
+- **Logs and workers.** Rotating JSONL logs with filters. Workers run in parallel but queue per repository and per shared Git directory of linked worktrees; Settings shows how they are doing.
 - **Icons.** Tabs, panels, repository and branch state, logs and jobs carry icons; pick the `unicode`, `nerd` (Nerd Font), `ascii` or `classic` set in Settings.
 - **Two languages.** Vietnamese and English, switched live in Settings. Also: mouse support, a command palette (`Ctrl+P`) and remappable keys.
 - **Every feature available to AI agents.** `kapygit ai <command>` runs without a terminal and prints JSON: workspace, sync, merge, branches, graph, commits, diffs, tags, working tree, stash, rebase, bisect, worktrees, single-branch pull/push, settings… `kapygit mcp` serves the same commands as MCP tools for Claude and other MCP clients. Writes still need a preview and an explicit confirmation, and a running TUI marks what the agent did with `✦`. Register it with Codex, opencode, Claude Code, Claude Desktop, Antigravity, Cursor, VS Code, Gemini CLI or Windsurf using `kapygit mcp install <client>`; shell-only agents get a skill from `kapygit ai skill install`. See [docs/ai.md](docs/ai.md) (Vietnamese; `kapygit ai help` describes every command in English).
@@ -27,9 +27,9 @@ The full guide (Vietnamese) is in [docs/usage.md](docs/usage.md). The key table 
 | --- | --- | --- |
 | `1` | Workspace | Repositories, their state, checking repositories for batch merge (`Space`, `b`, `B`) |
 | `2` | Branch | Branches, Git graph, commit/diff, pull/push one branch |
-| `3` | Logs | Task history filtered by repository, level or session, with search |
-| `4` | Workers | Running and queued jobs, durations, Git command counts |
-| `5` | Settings | Application settings, language, keys, Git identity |
+| `3` | Stash | The selected repository's stashes: files, source branch, saving with options, apply/pop with a conflict check, branch from a stash |
+| `4` | Logs | Task history filtered by repository, level or session, with search |
+| `5` | Settings | Application settings, language, keys, Git identity, workers and the task queue |
 
 Started inside a Git folder (or one of its subfolders), `kapygit` opens that repository in **2 Branch**. If the repository is not in the workspace yet, it is added **unchecked**: `b`/`B` leave it out until you check it.
 

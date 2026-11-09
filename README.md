@@ -14,7 +14,7 @@ Kapybara Git là ứng dụng terminal (TUI) để quản lý nhiều Git repo c
 - **Đồng bộ an toàn.** Fetch mọi remote với `--prune`, fast-forward các nhánh local trong một giao dịch `update-ref`. Không bao giờ reset, rebase hay push cưỡng bức.
 - **Merge có xem trước.** Merge một repo, các repo đã tích, hoặc tất cả repo. Lần nào cũng có preview và xác nhận, và SHA được kiểm tra lại ngay trước khi ghi. Merge xong, mỗi repo quay về nhánh đang làm.
 - **Branch và Git graph.** Branch local/remote, graph có lane màu, tag, chi tiết commit và diff theo file. Phần xem này chỉ đọc. Pull fast-forward chạy ngay; push từng nhánh, commit, stash và working tree đều qua preview.
-- **Logs và Workers.** Log JSONL xoay vòng có bộ lọc. Worker chạy song song, nhưng xếp hàng theo repo và theo thư mục Git chung của các worktree.
+- **Logs và worker.** Log JSONL xoay vòng có bộ lọc. Worker chạy song song, nhưng xếp hàng theo repo và theo thư mục Git chung của các worktree; trạng thái của chúng hiện trong Settings.
 - **Giao diện có icon.** Tab, panel, trạng thái repo, nhánh, log và job đều có icon; chọn bộ `unicode`, `nerd` (Nerd Font), `ascii` hoặc `classic` trong Settings.
 - **Song ngữ.** Có tiếng Việt và English, đổi ngay trong Settings. Chuột, command palette (`Ctrl+P`) và phím tắt đổi được.
 - **Mọi chức năng dùng được từ AI agent.** `kapygit ai <lệnh>` chạy không cần terminal và in JSON: workspace, sync, merge, branch, graph, commit, diff, tag, working tree, stash, rebase, bisect, worktree, pull/push từng nhánh, thiết lập… `kapygit mcp` cung cấp cùng các lệnh làm tool MCP cho Claude và các MCP client khác. Lệnh ghi vẫn cần preview và xác nhận. TUI đang mở hiện việc AI làm với icon `✦`. Cài cho Codex, opencode, Claude Code, Claude Desktop, Antigravity, Cursor, VS Code, Gemini CLI hoặc Windsurf bằng `kapygit mcp install <client>`; agent chỉ dùng shell thì cài skill bằng `kapygit ai skill install`. Xem [docs/ai.md](docs/ai.md).
@@ -27,9 +27,9 @@ Hướng dẫn đầy đủ từng màn hình, phím và luồng xử lý nằm 
 | --- | --- | --- |
 | `1` | Workspace | Danh sách repo, trạng thái, tích repo để merge hàng loạt (`Space`, `b`, `B`) |
 | `2` | Branch | Branch, Git graph, commit/diff, pull/push từng nhánh |
-| `3` | Logs | Lịch sử tác vụ, lọc theo repo/mức/phiên, tìm kiếm |
-| `4` | Workers | Job đang chạy và đang chờ, thời gian, số lệnh Git |
-| `5` | Settings | Cấu hình ứng dụng, ngôn ngữ, phím, danh tính Git |
+| `3` | Stash | Stash của repo đang chọn: file, nhánh lúc lưu, lưu có tùy chọn, apply/pop có kiểm tra xung đột, tạo branch |
+| `4` | Logs | Lịch sử tác vụ, lọc theo repo/mức/phiên, tìm kiếm |
+| `5` | Settings | Cấu hình ứng dụng, ngôn ngữ, phím, danh tính Git, worker và hàng đợi tác vụ |
 
 Nếu mở `kapygit` trong một thư mục Git (kể cả thư mục con), ứng dụng vào thẳng **2 Branch** của repo đó. Repo chưa có trong Workspace sẽ được thêm vào ở trạng thái **không tích**, tức là nằm ngoài `b`/`B` cho tới khi bạn tích nó.
 

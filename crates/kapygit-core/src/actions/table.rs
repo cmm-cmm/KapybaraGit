@@ -50,9 +50,9 @@ pub static ACTIONS: &[Action] = &[
         group: Group::Navigate,
     },
     Action {
-        id: "page.logs",
+        id: "page.stash",
         key: "3",
-        label: "Logs",
+        label: "Stash",
         contexts: &[
             Context::Workspace,
             Context::Graph,
@@ -72,9 +72,9 @@ pub static ACTIONS: &[Action] = &[
         group: Group::Navigate,
     },
     Action {
-        id: "page.workers",
+        id: "page.logs",
         key: "4",
-        label: "Workers",
+        label: "Logs",
         contexts: &[
             Context::Workspace,
             Context::Graph,
@@ -199,6 +199,7 @@ pub static ACTIONS: &[Action] = &[
     Action { id: "tools.stashPop", key: "p", label: "Pop stash", contexts: &[Context::Stash], group: Group::Write },
     Action { id: "tools.stashDrop", key: "d", label: "Drop stash", contexts: &[Context::Stash], group: Group::Write },
     Action { id: "tools.stashNew", key: "n", label: "Lưu stash", contexts: &[Context::Stash], group: Group::Write },
+    Action { id: "tools.stashBranch", key: "b", label: "Tạo branch từ stash", contexts: &[Context::Stash], group: Group::Write },
     Action { id: "tools.recover", key: "b", label: "Tạo branch phục hồi", contexts: &[Context::Reflog], group: Group::Write },
     Action { id: "tools.worktreeAdd", key: "n", label: "Thêm worktree", contexts: &[Context::Worktrees], group: Group::Write },
     Action { id: "tools.worktreeRemove", key: "d", label: "Xóa worktree", contexts: &[Context::Worktrees], group: Group::Write },
