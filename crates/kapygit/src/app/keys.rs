@@ -733,9 +733,6 @@ async fn input_inner(app: &Shared, mut text: Option<String>, key: Key, canonical
         return Ok(());
     }
     if interaction_dialog(app).is_none() && !key.ctrl && !key.meta && (["1", "2", "3", "4", "5"].contains(&t_.as_str()) || t_ == ",") {
-        if ["2", "5", ","].contains(&t_.as_str()) && app.busy() {
-            return Ok(());
-        }
         app.bump_revision();
         {
             let mut s = app.s.borrow_mut();

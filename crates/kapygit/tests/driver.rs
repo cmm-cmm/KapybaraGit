@@ -508,3 +508,41 @@ fn pull_all_reports_updated_created_and_skipped_branches() {
     app.wait("the closed report", |f| !shows(f, "PULL ALL"));
     assert_eq!(app.quit(), 0);
 }
+
+/// Every key gets its screen within 150 ms (`KAPYGIT_LATENCY_BUDGET_MS` to change): pages and
+/// dialogs open at once and fill in when Git answers, since each Git process alone costs
+/// 40–80 ms on Windows. The median of three tries keeps one slow scheduler tick from failing it.
+#[test]
+fn keys_open_their_screen_within_the_latency_budget() {
+    let budget: u128 = std::env::var("KAPYGIT_LATENCY_BUDGET_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(150);
+    let fixture = Remote::new("latency");
+    let mut app = fixture.start();
+    type Shown = fn(&Value) -> bool;
+    let probes: [(&str, &str, Shown, &str); 7] = [
+        ("a", "add repo", |f| f["prompt"] == "add", "\x1b"),
+        ("\x10", "command menu", |f| f["dialog"].is_object(), "\x1b"),
+        ("2", "Branch", |f| f["view"] == "graph", "1"),
+        ("3", "Logs", |f| f["view"] == "logs", "1"),
+        ("4", "Workers", |f| f["view"] == "workers", "1"),
+        ("5", "Settings", |f| f["view"] == "settings", "1"),
+        ("z", "Working tree", |f| f["view"] == "inspect", "1"),
+    ];
+    let mut slow = Vec::new();
+    for (key, view, shown, back) in probes {
+        let mut times = Vec::new();
+        for _ in 0..3 {
+            app.wait("the Workspace", |f| f["view"] == "workspace" && f["prompt"].is_null() && f["dialog"].is_null());
+            let start = Instant::now();
+            app.send(key);
+            app.wait(view, shown);
+            times.push(start.elapsed().as_millis());
+            app.send(back);
+        }
+        times.sort();
+        if times[1] > budget {
+            slow.push(format!("{key:?} → {view}: {times:?} ms"));
+        }
+    }
+    assert!(slow.is_empty(), "slower than {budget} ms:\n{}", slow.join("\n"));
+    assert_eq!(app.quit(), 0);
+}

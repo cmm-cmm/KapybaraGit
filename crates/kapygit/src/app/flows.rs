@@ -298,33 +298,81 @@ pub fn details(app: &Shared, root: &str) {
 
 // ---- Branch page -------------------------------------------------------------------------
 
+/// Entering Branch from the Workspace shows the page at once: this repo's last graph, or an empty
+/// one saying it is loading. Git takes 40–80 ms per process on Windows, so waiting for the graph
+/// before switching would make the key feel slow.
+fn show_graph_now(app: &Shared, root: &str, reference: &Option<String>, limit: usize, fresh: bool) {
+    if app.modal().is_some() {
+        return;
+    }
+    let same = |browser: &Rc<RefCell<GraphBrowser>>| browser.borrow().data.root.to_string_lossy() == root;
+    let current = app.graph();
+    if let Some(other) = current.clone().filter(|browser| !same(browser)) {
+        let key = other.borrow().data.root.to_string_lossy().into_owned();
+        app.s.borrow_mut().graph_repos.insert(key, other);
+    }
+    let cached = current.filter(same).or_else(|| app.s.borrow().graph_repos.get(root).cloned());
+    let browser = match cached {
+        Some(cached) if !fresh => cached,
+        // A fresh view starts over, but can still show the last graph until the new one arrives.
+        Some(cached) => Rc::new(RefCell::new(GraphBrowser::new(cached.borrow().data.clone()))),
+        None => {
+            let data = GraphData { root: std::path::PathBuf::from(root), reference: reference.clone(), limit, ..GraphData::default() };
+            Rc::new(RefCell::new(GraphBrowser::new(data)))
+        }
+    };
+    browser.borrow_mut().notice = loading_notice();
+    app.s.borrow_mut().graph = Some(browser);
+    app.set_modal(Some(screen(ModalKind::Graph)));
+    app.render();
+}
+
+/// The notice a page shows while its data loads; cleared when the data arrives.
+fn loading_notice() -> String {
+    t!("Đang đọc dữ liệu Git…")
+}
+
 pub async fn load_graph(app: &Shared, root: String, reference: Option<String>, limit: usize, preserve_commit: bool, fresh: bool) {
+    show_graph_now(app, &root, &reference, limit, fresh);
     let revision = app.view_revision();
     let flow_app = app.clone();
-    run(
-        app,
-        t!("Worker đang đọc Git graph…"),
-        async move {
-            let app = flow_app;
-            let file_path = app.graph().filter(|g| g.borrow().data.root.to_string_lossy() == root && !fresh).and_then(|g| g.borrow().data.file_path.clone());
-            // The repo bar shows this repo's status: read it alongside the graph.
-            let graph = app.work_as::<GraphData>(editing::graph(&root, reference.clone(), limit, file_path), 1);
-            let (data, _) = futures::join!(graph, refresh(&app, false, Some(vec![root.clone()])));
-            let data = data?;
-            if revision != app.view_revision() {
-                return Ok(());
+    run_read(app, async move {
+        let app = flow_app;
+        let file_path = app.graph().filter(|g| g.borrow().data.root.to_string_lossy() == root && !fresh).and_then(|g| g.borrow().data.file_path.clone());
+        // The repo bar shows this repo's status: read it alongside the graph.
+        let graph = app.work_as::<GraphData>(editing::graph(&root, reference.clone(), limit, file_path), 1);
+        let (data, _) = futures::join!(graph, refresh(&app, false, Some(vec![root.clone()])));
+        let data = match data {
+            Ok(data) => data,
+            Err(error) => {
+                // Leave a placeholder page for where it was opened from, so the error is shown there.
+                if revision == app.view_revision() && app.graph().is_some_and(|g| g.borrow().notice == loading_notice()) {
+                    app.s.borrow_mut().graph = None;
+                    app.set_modal(None);
+                }
+                return Err(error);
             }
-            let existing = app.graph().filter(|g| g.borrow().data.root.to_string_lossy() == root && !fresh);
-            match existing {
-                Some(browser) => browser.borrow_mut().replace(data, preserve_commit),
-                None => app.s.borrow_mut().graph = Some(Rc::new(RefCell::new(GraphBrowser::new(data)))),
+        };
+        if revision != app.view_revision() {
+            return Ok(());
+        }
+        // The placeholder shown at once has no commits yet: it takes the data like a reload.
+        let existing = app.graph().filter(|g| g.borrow().data.root.to_string_lossy() == root && (!fresh || g.borrow().data.read_at.is_empty()));
+        match existing {
+            Some(browser) => {
+                let mut browser = browser.borrow_mut();
+                browser.replace(data, preserve_commit);
+                if browser.notice == loading_notice() {
+                    browser.notice.clear();
+                }
             }
+            None => app.s.borrow_mut().graph = Some(Rc::new(RefCell::new(GraphBrowser::new(data)))),
+        }
+        if !app.modal().is_some_and(|m| m.borrow().kind == Some(ModalKind::Graph)) {
             app.set_modal(Some(screen(ModalKind::Graph)));
-            Ok(())
-        },
-        None,
-        true,
-    )
+        }
+        Ok(())
+    })
     .await;
 }
 
@@ -1114,34 +1162,49 @@ pub async fn open_inspect(app: &Shared, view: InspectKind, root: Option<String>)
     let Some(root) = root else { return };
     let revision = app.view_revision();
     let parent = app.modal();
+    // The page opens at once with an empty list; the items fill in when Git answers.
+    let empty = InspectData { root: std::path::PathBuf::from(&root), kind: view, items: Vec::new(), read_at: String::new(), branch: String::new() };
+    let browser = Rc::new(RefCell::new(InspectBrowser::new(empty)));
+    browser.borrow_mut().notice = loading_notice();
+    let page = modal(Modal {
+        title: inspect_title(view).into(),
+        kind: Some(ModalKind::Inspect),
+        parent: parent.clone(),
+        browser: Some(browser.clone()),
+        ..Modal::default()
+    });
+    {
+        let mut s = app.s.borrow_mut();
+        s.inspect = Some(browser.clone());
+        s.navigation.reset(parent.clone());
+        s.navigation.push(page.clone());
+        s.modal = Some(page);
+    }
+    app.render();
     let flow_app = app.clone();
-    run(
-        app,
-        t!("Đang đọc {0}…", inspect_title(view)),
-        async move {
-            let app = flow_app;
-            let data = app.work_as::<InspectData>(editing::inspect(&root, view), 1).await?;
-            if revision != app.view_revision() {
-                return Ok(());
+    run_read(app, async move {
+        let app = flow_app;
+        let data = app.work_as::<InspectData>(editing::inspect(&root, view), 1);
+        let data = match data.await {
+            Ok(data) => data,
+            Err(error) => {
+                // Back to where the page was opened from, so the error is not shown over an empty list.
+                if revision == app.view_revision() {
+                    app.s.borrow_mut().modal = parent.clone();
+                }
+                return Err(error);
             }
-            let browser = Rc::new(RefCell::new(InspectBrowser::new(data)));
-            let page = modal(Modal {
-                title: inspect_title(view).into(),
-                kind: Some(ModalKind::Inspect),
-                parent: parent.clone(),
-                browser: Some(browser.clone()),
-                ..Modal::default()
-            });
-            let mut s = app.s.borrow_mut();
-            s.inspect = Some(browser);
-            s.navigation.reset(parent);
-            s.navigation.push(page.clone());
-            s.modal = Some(page);
-            Ok(())
-        },
-        None,
-        false,
-    )
+        };
+        if revision != app.view_revision() {
+            return Ok(());
+        }
+        let mut browser = browser.borrow_mut();
+        browser.replace(data);
+        if browser.notice == loading_notice() {
+            browser.notice.clear();
+        }
+        Ok(())
+    })
     .await;
 }
 
@@ -1751,37 +1814,49 @@ pub fn configure_settings(app: &Shared) {
 }
 
 pub async fn open_settings(app: &Shared) {
+    // The page opens at once; the Git identity fills in when the worker has read it.
+    let root = app.current().map(std::path::PathBuf::from);
+    let browser = match app.settings() {
+        Some(browser) => browser,
+        None => {
+            let data = GitIdentity { root: root.clone(), ..GitIdentity::default() };
+            let browser = Rc::new(RefCell::new(SettingsBrowser::new(data, &AppSettings::default())));
+            app.s.borrow_mut().settings = Some(browser.clone());
+            browser
+        }
+    };
+    if browser.borrow().data.root.as_deref().map(canonical_text) != root.as_deref().map(canonical_text) {
+        browser.borrow_mut().data = GitIdentity { root: root.clone(), ..GitIdentity::default() };
+    }
+    browser.borrow_mut().notice = loading_notice();
+    configure_settings(app);
+    app.set_modal(Some(screen(ModalKind::Settings)));
+    app.render();
     let revision = app.view_revision();
     let flow_app = app.clone();
-    run(
-        app,
-        t!("Worker đang đọc cấu hình Git…"),
-        async move {
-            let app = flow_app;
-            let data = app.work_as::<GitIdentity>(editing::identity(app.current()), 1).await?;
-            if revision != app.view_revision() {
-                return Ok(());
+    run_read(app, async move {
+        let app = flow_app;
+        let data = app.work_as::<GitIdentity>(editing::identity(app.current()), 1).await?;
+        if revision != app.view_revision() {
+            return Ok(());
+        }
+        if let Some(browser) = app.settings() {
+            let mut browser = browser.borrow_mut();
+            browser.notice = data.local_error.clone().unwrap_or_default();
+            if data.local.is_none() {
+                browser.scope = IdentityScope::Global;
             }
-            let existing = app.settings().filter(|b| b.borrow().data.root == data.root);
-            match existing {
-                Some(browser) => {
-                    let mut browser = browser.borrow_mut();
-                    browser.notice = data.local_error.clone().unwrap_or_default();
-                    if data.local.is_none() {
-                        browser.scope = IdentityScope::Global;
-                    }
-                    browser.data = data;
-                }
-                None => app.s.borrow_mut().settings = Some(Rc::new(RefCell::new(SettingsBrowser::new(data, &AppSettings::default())))),
-            }
-            configure_settings(&app);
-            app.set_modal(Some(screen(ModalKind::Settings)));
-            Ok(())
-        },
-        None,
-        false,
-    )
+            browser.data = data;
+        }
+        configure_settings(&app);
+        Ok(())
+    })
     .await;
+}
+
+/// A path as text for comparing roots that may differ only in separators.
+fn canonical_text(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/").trim_end_matches('/').to_string()
 }
 
 pub fn edit_app_setting(app: &Shared, index: Option<usize>) {
@@ -2251,6 +2326,23 @@ pub async fn refresh(app: &Shared, background: bool, only: Option<Vec<String>>) 
 }
 
 /// Runs `action` with the busy indicator; errors become a dialog (or the form's error line).
+/// Like [`run`] for reading what a page shows. It does not hold the busy lock, so keys keep
+/// working while Git answers (each Git process costs 40–80 ms on Windows); a newer navigation
+/// makes the late result a no-op through the revision checks of `action`.
+pub async fn run_read(app: &Shared, action: impl Future<Output = R>) {
+    let revision = app.view_revision();
+    app.activity.set(app.activity.get() + 1);
+    let result = action.await;
+    app.activity.set(app.activity.get() - 1);
+    if let Err(text) = result {
+        app.log(&t!("Lỗi: {0}", text), LogContext::action("operation").level(Level::Error));
+        if revision == app.view_revision() {
+            app.message(&t!("Đã dừng · xem chi tiết"), &text);
+        }
+    }
+    app.render();
+}
+
 pub async fn run(app: &Shared, label: String, action: impl Future<Output = R>, return_to: Option<ReturnTo>, refresh_repos: bool) {
     if app.busy() {
         return;

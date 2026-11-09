@@ -42,13 +42,13 @@ You need:
 - **Rust ≥ 1.88** (edition 2024), to build from source.
 
 ```bash
-git clone https://github.com/cmm-cmm/kapybara-git
-cd kapybara-git
+git clone https://github.com/cmm-cmm/KapybaraGit
+cd KapybaraGit
 cargo build --release
 ./target/release/kapygit --version
 ```
 
-It takes the same options as the TypeScript version: repository paths, `--scan`, `--logs`, `--settings`, `--workspace`, `--config`, `--lang`, `--color`/`--no-color`, `--help`. When a `v*` tag is pushed, the release workflow builds binaries for Linux (x86_64, ARM64), macOS (Apple Silicon/Intel) and Windows x86_64 and attaches them to [GitHub Releases](https://github.com/cmm-cmm/kapybara-git/releases), with `kapygit.rb` (Homebrew) and `kapygit.json` (Scoop). Download the archive for your machine, unpack it and put `kapygit` in a directory on your `PATH`. Check the file against `SHA256SUMS.txt` before running it. Or build and install it with Cargo (needs read access to the repository): `cargo install --locked --git https://github.com/cmm-cmm/kapybara-git kapygit`.
+It takes the same options as the TypeScript version: repository paths, `--scan`, `--logs`, `--settings`, `--workspace`, `--config`, `--lang`, `--color`/`--no-color`, `--help`. When a `v*` tag is pushed, the release workflow builds binaries for Linux (x86_64, ARM64), macOS (Apple Silicon/Intel) and Windows x86_64 and attaches them to [GitHub Releases](https://github.com/cmm-cmm/KapybaraGit/releases), with `kapygit.rb` (Homebrew) and `kapygit.json` (Scoop). Download the archive for your machine, unpack it and put `kapygit` in a directory on your `PATH`. Check the file against `SHA256SUMS.txt` before running it. Or build and install it with Cargo (needs read access to the repository): `cargo install --locked --git https://github.com/cmm-cmm/KapybaraGit kapygit`.
 
 **Configuration:**
 

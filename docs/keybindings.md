@@ -15,6 +15,7 @@ Phím mặc định của từng action, giống bảng `crates/kapygit-core/src
 | `branch.info` | `i` | Upstream / worktree | graph |
 | `branch.commit` | `C` | Commit / Stage HEAD | graph |
 | `branch.pull` | `f` | Pull branch | graph |
+| `branch.pullAll` | `Y` | Pull all | graph |
 | `branch.push` | `I` | Push branch | graph |
 | `tag.create` | `c` | Tạo tag | graph |
 | `tag.delete` | `d` | Xóa tag local | graph |
@@ -85,6 +86,7 @@ Phím mặc định của từng action, giống bảng `crates/kapygit-core/src
 | `repo.mergeAll` | `B` | Merge tất cả | workspace |
 | `repo.fetchAll` | `F` | Fetch all | workspace |
 | `repo.sync` | `f` | Fetch repo | workspace |
+| `repo.pullAll` | `u` | Pull all | workspace |
 | `repo.pull` | `p` | Pull branch | workspace |
 | `repo.push` | `P` | Push branch | workspace |
 | `repo.add` | `a` | Thêm repo | workspace |

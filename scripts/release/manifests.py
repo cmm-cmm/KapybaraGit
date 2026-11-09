@@ -32,7 +32,7 @@ def brew_block(target):
 
 formula = '''class Kapygit < Formula
   desc "Terminal dashboard for many Git repositories"
-  homepage "https://github.com/cmm-cmm/kapybara-git"
+  homepage "https://github.com/cmm-cmm/KapybaraGit"
   version "%(version)s"
 
   on_macos do
@@ -76,7 +76,7 @@ url, digest, folder = archive("x86_64-pc-windows-msvc", "zip")
 manifest = {
     "version": version,
     "description": "Terminal dashboard for many Git repositories",
-    "homepage": "https://github.com/cmm-cmm/kapybara-git",
+    "homepage": "https://github.com/cmm-cmm/KapybaraGit",
     "license": "Proprietary",
     "depends": "git",
     "architecture": {"64bit": {"url": url, "hash": digest, "extract_dir": folder}},

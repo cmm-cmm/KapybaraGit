@@ -61,25 +61,46 @@ pub struct GitIdentity {
     pub local_error: Option<String>,
 }
 
-fn read_value(cwd: &Path, scope: Option<IdentityScope>, key: IdentityKey) -> Result<ConfigValue> {
-    let flag = scope.map(|scope| format!("--{}", scope.as_str()));
-    let mut args: Vec<&str> = vec!["config"];
-    if let Some(flag) = &flag {
-        args.push(flag);
-    }
-    args.extend(["--includes", "--null", "--show-origin", "--get", key.as_str()]);
-    match git(cwd, &args) {
-        Ok(output) => Ok(match output.split_once('\0') {
-            Some((origin, value)) => ConfigValue { origin: origin.to_string(), value: value.strip_suffix('\0').unwrap_or(value).to_string() },
-            None => ConfigValue { origin: String::new(), value: output },
-        }),
-        Err(error) if exit_code(&error) == Some(1) => Ok(ConfigValue::default()),
-        Err(error) => Err(error),
-    }
+/// One `user.name` / `user.email` entry: `(scope, origin, key, value)`, in the order Git reads
+/// them (system, global, local, worktree, command), so the last one of a key is in effect.
+type Entry = (String, String, String, String);
+
+/// Every identity entry in one Git process: on Windows each process costs 40–80 ms, and the
+/// Settings page needs three scopes of two keys.
+fn read_entries(cwd: &Path) -> Result<Vec<Entry>> {
+    let args = ["config", "--includes", "--null", "--show-origin", "--show-scope", "--get-regexp", "^user\\.(name|email)$"];
+    let output = match git(cwd, &args) {
+        Ok(output) => output,
+        Err(error) if exit_code(&error) == Some(1) => return Ok(Vec::new()),
+        Err(error) => return Err(error),
+    };
+    Ok(parse_entries(&output))
 }
 
-fn read_values(cwd: &Path, scope: Option<IdentityScope>) -> Result<IdentityValues> {
-    Ok(IdentityValues { name: read_value(cwd, scope, IdentityKey::Name)?, email: read_value(cwd, scope, IdentityKey::Email)? })
+/// `scope\0origin\0key\nvalue\0` records of `git config --null --show-scope --show-origin`.
+fn parse_entries(output: &str) -> Vec<Entry> {
+    let fields: Vec<&str> = output.split('\0').collect();
+    fields
+        .chunks(3)
+        .filter(|chunk| chunk.len() == 3)
+        .map(|chunk| {
+            let (key, value) = chunk[2].split_once('\n').unwrap_or((chunk[2], ""));
+            (chunk[0].to_string(), chunk[1].to_string(), key.to_lowercase(), value.to_string())
+        })
+        .collect()
+}
+
+/// The values of `scope` (`None`: the ones in effect) from [`read_entries`].
+fn values(entries: &[Entry], scope: Option<IdentityScope>) -> IdentityValues {
+    let pick = |key: IdentityKey| {
+        entries
+            .iter()
+            .rev()
+            .find(|(entry_scope, _, entry_key, _)| entry_key == key.as_str() && scope.is_none_or(|scope| entry_scope == scope.as_str()))
+            .map(|(_, origin, _, value)| ConfigValue { origin: origin.clone(), value: value.clone() })
+            .unwrap_or_default()
+    };
+    IdentityValues { name: pick(IdentityKey::Name), email: pick(IdentityKey::Email) }
 }
 
 fn current_dir() -> PathBuf {
@@ -95,11 +116,12 @@ pub fn read_identity(root: Option<&Path>) -> Result<GitIdentity> {
         }
     }
     let cwd = valid.clone().unwrap_or_else(current_dir);
-    let global = read_values(&cwd, Some(IdentityScope::Global))?;
+    let entries = read_entries(&cwd)?;
+    let global = values(&entries, Some(IdentityScope::Global));
     let Some(valid) = valid else { return Ok(GitIdentity { root: root.map(Path::to_path_buf), global, local_error, ..GitIdentity::default() }) };
     Ok(GitIdentity {
-        local: Some(read_values(&valid, Some(IdentityScope::Local))?),
-        effective: Some(read_values(&valid, None)?),
+        local: Some(values(&entries, Some(IdentityScope::Local))),
+        effective: Some(values(&entries, None)),
         root: Some(valid),
         global,
         local_error: None,
@@ -165,5 +187,22 @@ mod tests {
         assert!(validate_identity(IdentityKey::Email, "you@example.com").is_ok());
         assert!(validate_identity(IdentityKey::Email, "you@@example.com").is_err());
         assert!(validate_identity(IdentityKey::Email, "you example@x").is_err());
+    }
+
+    #[test]
+    fn one_listing_gives_each_scope_and_the_value_in_effect() {
+        let output = "global\0file:C:/home/.gitconfig\0user.name\nGlobal Name\0global\0file:C:/home/.gitconfig\0user.email\ng@x.test\0\
+                      local\0file:.git/config\0user.name\nLocal Name\0local\0file:.git/config\0user.name\nLast Local\0";
+        let entries = parse_entries(output);
+        assert_eq!(entries.len(), 4);
+        let global = values(&entries, Some(IdentityScope::Global));
+        assert_eq!((global.name.value.as_str(), global.email.value.as_str()), ("Global Name", "g@x.test"));
+        assert_eq!(global.name.origin, "file:C:/home/.gitconfig");
+        let local = values(&entries, Some(IdentityScope::Local));
+        assert_eq!((local.name.value.as_str(), local.email.value.as_str()), ("Last Local", ""));
+        // In effect: the last entry Git read, whatever its scope.
+        let effective = values(&entries, None);
+        assert_eq!((effective.name.value.as_str(), effective.email.value.as_str()), ("Last Local", "g@x.test"));
+        assert!(parse_entries("").is_empty());
     }
 }

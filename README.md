@@ -42,8 +42,8 @@ Cần có:
 - để build từ mã nguồn: **Rust ≥ 1.88** (edition 2024).
 
 ```bash
-git clone https://github.com/cmm-cmm/kapybara-git
-cd kapybara-git
+git clone https://github.com/cmm-cmm/KapybaraGit
+cd KapybaraGit
 cargo build --release
 ./target/release/kapygit --version
 ```
@@ -59,12 +59,12 @@ kapygit --config ./my-workspace.json --lang en --color
 kapygit --help
 ```
 
-Khi có tag `v*`, workflow phát hành build file chạy cho Linux (x86_64, ARM64), macOS (Apple Silicon/Intel) và Windows x86_64 và đính kèm vào [GitHub Releases](https://github.com/cmm-cmm/kapybara-git/releases), kèm `kapygit.rb` (Homebrew) và `kapygit.json` (Scoop). Tải gói cho máy bạn, giải nén rồi đặt `kapygit` vào một thư mục trong `PATH`. Đối chiếu file với `SHA256SUMS.txt` trước khi chạy.
+Khi có tag `v*`, workflow phát hành build file chạy cho Linux (x86_64, ARM64), macOS (Apple Silicon/Intel) và Windows x86_64 và đính kèm vào [GitHub Releases](https://github.com/cmm-cmm/KapybaraGit/releases), kèm `kapygit.rb` (Homebrew) và `kapygit.json` (Scoop). Tải gói cho máy bạn, giải nén rồi đặt `kapygit` vào một thư mục trong `PATH`. Đối chiếu file với `SHA256SUMS.txt` trước khi chạy.
 
 Hoặc build và cài thẳng bằng Cargo (cần quyền đọc repo):
 
 ```bash
-cargo install --locked --git https://github.com/cmm-cmm/kapybara-git kapygit
+cargo install --locked --git https://github.com/cmm-cmm/KapybaraGit kapygit
 ```
 
 **Cấu hình:**
@@ -120,10 +120,10 @@ Sau đó `cargo test` so từng ký tự với bản Rust. Clone hai repo cạnh
 cd ../Kapybara-Git-Type-Stript && npm ci
 node scripts/rust-oracle/render-golden.ts --no-color
 node scripts/rust-oracle/input-golden.ts
-cd ../kapybara-git && cargo fmt && cargo test
+cd ../KapybaraGit && cargo fmt && cargo test
 ```
 
-Bộ E2E `test/tui.test.ts` của bản TypeScript điều khiển ứng dụng qua giao thức JSON frame và chạy với binary Rust: `KAPYGIT_TEST_ENTRY=../kapybara-git/target/release/kapygit node scripts/test.ts test/tui.test.ts` (56/60 đạt; 4 test còn lại giả định hành vi cũ, xem [docs/rust-migration.md](docs/rust-migration.md#khác-biệt-có-chủ-đích)).
+Bộ E2E `test/tui.test.ts` của bản TypeScript điều khiển ứng dụng qua giao thức JSON frame và chạy với binary Rust: `KAPYGIT_TEST_ENTRY=../KapybaraGit/target/release/kapygit node scripts/test.ts test/tui.test.ts` (56/60 đạt; 4 test còn lại giả định hành vi cũ, xem [docs/rust-migration.md](docs/rust-migration.md#khác-biệt-có-chủ-đích)).
 
 **Chuỗi hiển thị.** Viết câu tiếng Việt trong `t!("…")`, kèm `{0}`, `{1}` cho giá trị, rồi thêm bản dịch vào `i18n/en.json`. `cargo test` báo nếu thiếu bản dịch hoặc placeholder lệch.
 
@@ -134,5 +134,6 @@ Bộ E2E `test/tui.test.ts` của bản TypeScript điều khiển ứng dụng 
 - [Dùng từ AI agent và script (`kapygit ai`, MCP)](docs/ai.md)
 - [Kiến trúc](docs/architecture.md)
 - [Kế hoạch chuyển sang Rust và hiệu năng](docs/rust-migration.md)
+- [Hiệu năng: phản hồi phím dưới 150 ms](docs/performance.md)
 - [Đánh giá và đề xuất cải thiện](docs/improvements.md)
 - [Changelog](CHANGELOG.md)
