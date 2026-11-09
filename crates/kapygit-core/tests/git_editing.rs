@@ -3,9 +3,8 @@
 //! tests in branches, tags, branch-transfer, workflow, graph, commit and settings.
 
 mod common;
-use common::{commit, fixture, identity, run};
+use common::{commit, fixture, run};
 use kapygit_core::git::graph::{BranchKind, DiffKind, read_commit, read_file_diff, read_graph};
-use kapygit_core::git::identity::{IdentityKey, IdentityScope, inherit_global_identity, read_identity, write_identity};
 use kapygit_core::git::inspect::{InspectKind, compare_refs, inspect};
 use kapygit_core::git::operations::{GitOperation, diff_hunks, execute_operation, prepare_operation};
 use kapygit_core::git::refs::{BranchSelection, TagSelection, create_branch, create_tag, delete_branch, delete_tag, push_tag, rename_branch};
@@ -154,14 +153,44 @@ fn stage_and_commit_only_selected_files_and_refuse_a_changed_tree() {
     assert!(execute_operation(&plan, &[]).is_err());
     let plan = prepare_operation(&f.local, &stage, &[]).unwrap();
     execute_operation(&plan, &[]).unwrap();
-    let commit_plan = prepare_operation(&f.local, &GitOperation::Commit { message: "Add a".into() }, &[]).unwrap();
+    let commit_plan = prepare_operation(&f.local, &GitOperation::Commit { message: "Add a".into(), all: false, amend: false }, &[]).unwrap();
     execute_operation(&commit_plan, &[]).unwrap();
     assert_eq!(run(&f.local, &["show", "--name-only", "--format=", "HEAD"]), "a.txt");
     assert!(run(&f.local, &["status", "--porcelain"]).contains("?? b.txt"));
-    assert!(prepare_operation(&f.local, &GitOperation::Commit { message: "empty".into() }, &[]).is_err(), "nothing staged");
+    assert!(prepare_operation(&f.local, &GitOperation::Commit { message: "empty".into(), all: false, amend: false }, &[]).is_err(), "nothing staged");
     assert!(prepare_operation(&f.local, &GitOperation::Stage { paths: vec!["missing.txt".into()] }, &[]).is_err());
     // Protected branches refuse every write.
     assert!(prepare_operation(&f.local, &GitOperation::Stage { paths: vec!["b.txt".into()] }, &["dev".into()]).is_err());
+}
+
+#[test]
+fn commit_can_stage_everything_first_and_amends_only_what_is_not_pushed() {
+    let f = fixture();
+    fs::write(f.local.join("base.txt"), "changed\n").unwrap();
+    fs::write(f.local.join("new.txt"), "new\n").unwrap();
+    let all = GitOperation::Commit { message: "Everything".into(), all: true, amend: false };
+    let plan = prepare_operation(&f.local, &all, &[]).unwrap();
+    assert!(plan.lines.iter().any(|line| line.contains("new.txt")), "{:?}", plan.lines);
+    assert_eq!(run(&f.local, &["diff", "--cached", "--name-only"]), "", "a preview stages nothing");
+    execute_operation(&plan, &[]).unwrap();
+    assert_eq!(run(&f.local, &["status", "--porcelain"]), "");
+    assert_eq!(run(&f.local, &["show", "--name-only", "--format=", "HEAD"]), "base.txt\nnew.txt");
+    // Not pushed yet: amend replaces the message.
+    let amend = GitOperation::Commit { message: "Everything, reworded".into(), all: false, amend: true };
+    let plan = prepare_operation(&f.local, &amend, &[]).unwrap();
+    execute_operation(&plan, &[]).unwrap();
+    assert_eq!(run(&f.local, &["log", "-1", "--format=%s"]), "Everything, reworded");
+    assert_eq!(run(&f.local, &["rev-list", "--count", "origin/dev..dev"]), "1");
+    // Once on the upstream, amend is refused.
+    run(&f.local, &["push", "-q", "origin", "dev"]);
+    let error = prepare_operation(&f.local, &amend, &[]).unwrap_err().to_string();
+    assert!(error.contains("upstream"), "{error}");
+    // A long subject is flagged in the preview.
+    fs::write(f.local.join("later.txt"), "x\n").unwrap();
+    let long = GitOperation::Commit { message: "x".repeat(80), all: true, amend: false };
+    assert!(prepare_operation(&f.local, &long, &[]).unwrap().lines.iter().any(|line| line.contains("80")));
+    let clean = fixture();
+    assert!(prepare_operation(&clean.local, &all, &[]).is_err(), "nothing to commit");
 }
 
 #[test]
@@ -247,21 +276,6 @@ fn graph_commit_and_comparison_read_without_changing_head() {
     let comparison = compare_refs(&f.local, "dev", "topic").unwrap();
     assert_eq!(comparison.data.files.len(), 1);
     assert_eq!(run(&f.local, &["branch", "--show-current"]), "dev");
-}
-
-#[test]
-fn identity_edits_keep_local_overrides_and_can_inherit_again() {
-    let f = fixture();
-    write_identity(IdentityScope::Global, IdentityKey::Name, "Global Name", Some(&f.local)).unwrap();
-    let identity_now = write_identity(IdentityScope::Local, IdentityKey::Email, "local@example.test", Some(&f.local)).unwrap();
-    assert_eq!(identity_now.global.name.value, "Global Name");
-    assert_eq!(identity_now.local.as_ref().unwrap().email.value, "local@example.test");
-    assert!(write_identity(IdentityScope::Local, IdentityKey::Email, "bad", Some(&f.local)).is_err());
-    let inherited = inherit_global_identity(&f.local).unwrap();
-    assert!(inherited.local.unwrap().email.value.is_empty());
-    let missing = read_identity(Some(&f.local.join("nope"))).unwrap();
-    assert!(missing.local_error.is_some());
-    identity(&f.local);
 }
 
 #[test]

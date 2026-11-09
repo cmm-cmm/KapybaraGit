@@ -224,7 +224,21 @@ Thanh **REPO** trên đầu màn hình dùng chung toàn bộ danh sách Workspa
 
 ![Chuyển repo trong màn hình Branch](screenshots/branch-repos.png)
 
-**Commit, pull và push ngay trong Branch:** ở cả cột branch lẫn Git Graph, click **Commit / Stage HEAD** (`C`) để mở working tree của nhánh đang checkout. Xem diff bằng Enter, chọn file bằng Space, `s` stage, `u` unstage, rồi `c` nhập message và xác nhận commit nội dung staged. Esc quay lại từng cấp về Branch; chọn một branch trong danh sách chỉ lọc lịch sử, không đổi nhánh nhận commit.
+**Commit, pull và push ngay trong Branch:** ở cả cột branch lẫn Git Graph, click **Commit / Stage HEAD** (`C`) để mở working tree của nhánh đang checkout. Xem diff bằng Enter, chọn file bằng Space, `s` stage, `u` unstage, rồi `c` để commit. Esc quay lại từng cấp về Branch; chọn một branch trong danh sách chỉ lọc lịch sử, không đổi nhánh nhận commit.
+
+**Commit thông minh (`c`):**
+
+- **Ô nhập message:**
+  - mở ngay, điền sẵn tiền tố lấy từ tên nhánh: mã ticket (`feature/ABC-12-login` → `ABC-12: `) hoặc loại thay đổi (`fix/…` → `fix: `, `feature/…` → `feat: `);
+  - `↑`/`↓` gọi lại các message gần đây của HEAD;
+  - dòng gợi ý đếm độ dài tiêu đề so với mốc 72 ký tự.
+- **Enter mở menu:**
+  - **Commit phần đã stage**;
+  - **Commit & Push**: một màn hình xác nhận ghi cả commit lẫn đích push (upstream, hoặc remote duy nhất / `origin`). Sau khi commit, push được lập lại cho commit mới và phải đi đúng remote, nhánh và URL đã xác nhận. Nếu push lỗi, commit vẫn giữ và màn hình báo cách push lại;
+  - **Sửa commit cuối (amend)**.
+- **Chưa có gì staged:** hai lựa chọn đầu thành **Stage tất cả rồi commit / rồi Commit & Push**. Preview liệt kê mọi file sẽ được stage (`git add -A`).
+- **Amend:** bị từ chối khi commit cuối đã có trên upstream, để không viết lại lịch sử đã chia sẻ.
+- **Nhánh bảo vệ:** vẫn không commit được.
 
 **Thông tin stage:** với bộ icon có trang trí, working tree chia file thành các nhóm **Xung đột**, **Đã stage**, **Một phần đã stage** (đã stage rồi sửa tiếp), **Chưa stage** và **File mới**. Mỗi nhóm có tiêu đề kèm số file và tổng số dòng. Mỗi file hiện ký hiệu thay đổi (`M` sửa, `A` thêm, `D` xóa, `R` đổi tên kèm `← tên cũ`, `?` mới, `!` xung đột) và số dòng `+/−` ở bên phải. File một phần đã stage hiện cả hai phía: phía staged trước, phần sửa sau đó mờ hơn. File nhị phân ghi `nhị phân`. Dòng cuối panel tóm tắt cả working tree, ví dụ `3 staged (+40 −12) · 2 chưa stage (+5 −1) · 1 mới`. Bảng chi tiết ghi số dòng từng phía. Trong Workspace, dòng nhánh hiện tại và dòng repo ghi `2 staged · 1 chưa stage · 1 mới` thay cho `3 thay đổi`. Bộ icon `classic` giữ danh sách phẳng của 1.x.
 

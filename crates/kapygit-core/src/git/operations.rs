@@ -25,6 +25,12 @@ pub enum GitOperation {
     },
     Commit {
         message: String,
+        /// Stage every change (`git add -A`) first; the preview lists what that takes in.
+        #[serde(default)]
+        all: bool,
+        /// Replace the last commit (`--amend`); refused once that commit is on its upstream.
+        #[serde(default)]
+        amend: bool,
     },
     StashSave {
         message: String,
@@ -100,6 +106,8 @@ impl GitOperation {
         match self {
             Stage { .. } => t!("Stage file đã chọn"),
             Unstage { .. } => t!("Bỏ stage file đã chọn"),
+            Commit { all: true, amend: false, .. } => t!("Stage tất cả rồi commit"),
+            Commit { amend: true, .. } => t!("Sửa commit cuối (amend)"),
             Commit { .. } => t!("Commit nội dung staged"),
             StashSave { .. } => t!("Lưu stash"),
             StashApply { .. } => t!("Áp dụng stash"),
@@ -271,6 +279,41 @@ fn absolute(location: &str) -> PathBuf {
     out
 }
 
+/// A commit subject longer than this reads badly in `git log --oneline` and on GitHub.
+pub const SUBJECT_LIMIT: usize = 72;
+
+/// Whether HEAD of `branch` is already on its upstream (amending it would rewrite shared history).
+fn pushed(root: &Path, branch: &str) -> Result<bool> {
+    let upstream = git(root, &["rev-parse", "--abbrev-ref", "--symbolic-full-name", &format!("{branch}@{{upstream}}")]).unwrap_or_default();
+    if upstream.is_empty() {
+        return Ok(false);
+    }
+    Ok(git(root, &["merge-base", "--is-ancestor", "HEAD", &upstream]).is_ok())
+}
+
+/// A start for a commit message from the branch name: its ticket (`feature/ABC-12-x` →
+/// `ABC-12: `) or its conventional type (`fix/login` → `fix: `); empty otherwise.
+pub fn commit_prefix(branch: &str) -> String {
+    let ticket = branch.split(['/', '_', '.']).find_map(|part| {
+        let mut pieces = part.splitn(3, '-');
+        let (key, number) = (pieces.next()?, pieces.next()?);
+        let key_ok =
+            key.len() >= 2 && key.chars().next().is_some_and(|c| c.is_ascii_uppercase()) && key.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit());
+        (key_ok && !number.is_empty() && number.chars().all(|c| c.is_ascii_digit())).then(|| format!("{key}-{number}"))
+    });
+    if let Some(ticket) = ticket {
+        return format!("{ticket}: ");
+    }
+    let kind = branch.split('/').next().unwrap_or("").to_lowercase();
+    let kind = match kind.as_str() {
+        "feature" | "feat" => "feat",
+        "fix" | "bugfix" | "hotfix" | "bug" => "fix",
+        "chore" | "docs" | "refactor" | "test" | "perf" | "ci" | "build" | "style" => kind.as_str(),
+        _ => return String::new(),
+    };
+    if branch.contains('/') { format!("{kind}: ") } else { String::new() }
+}
+
 pub fn prepare_operation(root: &Path, operation: &GitOperation, protected: &[String]) -> Result<OperationPlan> {
     use GitOperation::*;
     let state = status(root)?;
@@ -307,15 +350,41 @@ pub fn prepare_operation(root: &Path, operation: &GitOperation, protected: &[Str
             lines.push(format!("File: {path}"));
             lines.push(patch);
         }
-        Commit { message } => {
+        Commit { message, all, amend } => {
             if message.trim().is_empty() || message.contains('\0') {
                 return Err(Error::refused(t!("Cần message commit hợp lệ.")));
             }
-            let staged = git_read(root, &["diff", "--cached", "--name-status"])?;
-            if staged.is_empty() {
-                return Err(Error::refused(t!("Chưa có file staged. Chọn file và stage trước, không tự stage mọi thứ.")));
+            if *amend {
+                if head.is_empty() {
+                    return Err(Error::refused(t!("Chưa có commit nào để sửa.")));
+                }
+                if pushed(root, &branch)? {
+                    return Err(Error::refused(t!("Commit cuối đã có trên upstream; không amend để khỏi viết lại lịch sử đã chia sẻ. Tạo commit mới.")));
+                }
             }
-            lines.extend([format!("Message: {message}"), staged, t!("Chỉ commit nội dung trong index; giữ nguyên file chưa stage. Hook Git vẫn chạy.")]);
+            let staged = git_read(root, &["diff", "--cached", "--name-status"])?;
+            let subject = message.lines().next().unwrap_or("");
+            lines.push(format!("Message: {message}"));
+            let length = subject.chars().count();
+            if length > SUBJECT_LIMIT {
+                lines.push(t!("Tiêu đề dài {0} ký tự; nên giữ trong {1}.", length, SUBJECT_LIMIT));
+            }
+            if *all {
+                let everything = working_items(root, None)?;
+                if everything.is_empty() {
+                    return Err(Error::refused(t!("Working tree sạch, không có gì để commit.")));
+                }
+                lines.push(t!("Stage tất cả {0} file rồi commit (git add -A, gồm file mới và file đã xóa):", everything.len()));
+                lines.extend(everything.into_iter().map(|item| item.label));
+            } else if staged.is_empty() && !*amend {
+                return Err(Error::refused(t!("Chưa có file staged. Chọn file và stage trước, không tự stage mọi thứ.")));
+            } else {
+                lines.push(staged);
+                lines.push(t!("Chỉ commit nội dung trong index; giữ nguyên file chưa stage. Hook Git vẫn chạy."));
+            }
+            if *amend {
+                lines.push(t!("Thay commit cuối: {0}", git(root, &["log", "-1", "--format=%h %s"])?));
+            }
         }
         StashSave { .. } => {
             if state.dirty == 0 {
@@ -505,7 +574,16 @@ pub fn execute_operation(plan: &OperationPlan, protected: &[String]) -> Result<(
                 if plan.head.is_empty() { &["--literal-pathspecs", "rm", "--cached", "--"] } else { &["--literal-pathspecs", "restore", "--staged", "--"] };
             run_owned(paths_args(prefix, paths))
         }
-        Commit { message } => git(root, &["commit", "--message", message]).map(|_| ()),
+        Commit { message, all, amend } => {
+            if *all {
+                git(root, &["add", "--all"])?;
+            }
+            let mut args = vec!["commit", "--message", message.as_str()];
+            if *amend {
+                args.push("--amend");
+            }
+            git(root, &args).map(|_| ())
+        }
         StashSave { message } => {
             git(root, &["stash", "push", "--include-untracked", "--message", if message.is_empty() { "Kapybara Git stash" } else { message }]).map(|_| ())
         }
@@ -679,6 +757,18 @@ fn parse_hunk_header(line: &str) -> Option<(usize, usize)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_commit_message_starts_from_the_ticket_or_the_type_in_the_branch_name() {
+        assert_eq!(commit_prefix("feature/ABC-12-login"), "ABC-12: ");
+        assert_eq!(commit_prefix("ABC-7"), "ABC-7: ");
+        assert_eq!(commit_prefix("fix/login-crash"), "fix: ");
+        assert_eq!(commit_prefix("feature/login"), "feat: ");
+        assert_eq!(commit_prefix("docs/readme"), "docs: ");
+        assert_eq!(commit_prefix("dev"), "");
+        assert_eq!(commit_prefix("fix"), "", "a bare type is a branch name, not a prefix");
+        assert_eq!(commit_prefix("feature/abc-12"), "feat: ", "a ticket key is upper case");
+    }
+
     #[test]
     fn quotes_paths_for_stdin_and_reads_hunk_headers() {
         assert_eq!(c_quote("a b\n\"é"), "\"a b\\012\\042\\303\\251\"");

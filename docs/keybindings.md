@@ -56,7 +56,7 @@ Phím mặc định của từng action, giống bảng `crates/kapygit-core/src
 | `tools.stage` | `s` | Stage file | working, conflicts |
 | `tools.unstage` | `u` | Unstage file | working, conflicts |
 | `tools.hunk` | `h` | Chọn hunk/dòng | working |
-| `tools.commit` | `c` | Commit staged | working |
+| `tools.commit` | `c` | Commit / Commit & Push | working |
 | `tools.saveStash` | `S` | Lưu stash | working |
 | `tools.index` | `v` | Index / worktree | working |
 | `tools.conflicts` | `f` | Xung đột | working |

@@ -1303,19 +1303,8 @@ pub fn operation_verb(operation: &GitOperation) -> String {
 }
 
 pub async fn preview_operation(app: &Shared, operation: GitOperation, root: String) {
-    let parent = app.modal();
     let revision = app.view_revision();
-    let mut owner = parent.clone();
-    while let Some(current) = owner.clone() {
-        let next = {
-            let c = current.borrow();
-            if c.kind == Some(ModalKind::Menu) { c.parent.clone() } else { None }
-        };
-        match next {
-            Some(next) => owner = Some(next),
-            None => break,
-        }
-    }
+    let owner = owner_page(app);
     let flow_app = app.clone();
     run(
         app,
@@ -1339,20 +1328,7 @@ pub async fn preview_operation(app: &Shared, operation: GitOperation, root: Stri
                     let (root, plan, owner) = (action_root.clone(), plan.clone(), action_owner.clone());
                     async move {
                         app.work(editing::operation_apply(&root, plan, app.protected())).await?;
-                        if let Some(browser) = owner.as_ref().and_then(|o| o.borrow().browser.clone()) {
-                            let kind = browser.borrow().data.kind;
-                            let data = app.work_as::<InspectData>(editing::inspect(&root, kind), 1).await?;
-                            browser.borrow_mut().replace(data);
-                        }
-                        if let Some(graph) = app.graph().filter(|g| g.borrow().data.root.to_string_lossy() == root) {
-                            let (limit, file_path) = {
-                                let d = &graph.borrow().data;
-                                (d.limit, d.file_path.clone())
-                            };
-                            let data = app.work_as::<GraphData>(editing::graph(&root, None, limit, file_path), 1).await?;
-                            graph.borrow_mut().replace(data, true);
-                        }
-                        Ok(())
+                        reload_after_operation(&app, owner.as_ref(), &root).await
                     }
                 }),
                 Some(owner),
@@ -1366,6 +1342,195 @@ pub async fn preview_operation(app: &Shared, operation: GitOperation, root: Stri
         false,
     )
     .await;
+}
+
+/// `c` in the working tree: the message prompt opens at once, prefilled from the branch name
+/// (`feature/ABC-12` → `ABC-12: `); ↑↓ recall recent subjects once the worker has read them.
+pub fn ask_commit_message(app: &Shared, root: String, branch: &str, staged: bool) {
+    let r = root.clone();
+    let accept = accept(move |app, message| {
+        let root = r.clone();
+        async move {
+            commit_menu(&app, root, message, staged);
+            Ok(())
+        }
+    });
+    let start = kapygit_core::git::operations::commit_prefix(branch);
+    let prompt_ref = {
+        app.set_prompt(Some(Prompt { accept: Some(accept), root: Some(root.clone()), ..prompt("commit-message", t!("Message commit:"), start) }));
+        app.prompt()
+    };
+    app.render();
+    let inner = app.clone();
+    runtime::spawn(async move {
+        if let Ok(subjects) = inner.work_as::<Vec<String>>(editing::recent_subjects(&root), 1).await
+            && let Some(prompt_ref) = prompt_ref.filter(|p| inner.prompt().is_some_and(|current| Rc::ptr_eq(&current, p)))
+        {
+            prompt_ref.borrow_mut().history = subjects;
+            inner.render();
+        }
+    });
+}
+
+/// After the message: commit, commit and push, or amend; with nothing staged the first two
+/// stage everything first (the preview lists what that takes in).
+fn commit_menu(app: &Shared, root: String, message: String, staged: bool) {
+    let commit = |all: bool, amend: bool| GitOperation::Commit { message: message.clone(), all, amend };
+    let entries: Vec<(String, GitOperation, bool)> = if staged {
+        vec![
+            (t!("Commit phần đã stage"), commit(false, false), false),
+            (t!("Commit & Push"), commit(false, false), true),
+            (t!("Sửa commit cuối (amend) bằng message này"), commit(false, true), false),
+        ]
+    } else {
+        vec![
+            (t!("Stage tất cả rồi commit"), commit(true, false), false),
+            (t!("Stage tất cả rồi Commit & Push"), commit(true, false), true),
+            (t!("Chỉ sửa message commit cuối (amend)"), commit(false, true), false),
+        ]
+    };
+    let menu = entries
+        .into_iter()
+        .map(|(label, operation, push)| {
+            let root = root.clone();
+            MenuItem::new(
+                label,
+                act(move |app| {
+                    let (operation, root) = (operation.clone(), root.clone());
+                    async move {
+                        if push {
+                            preview_commit_push(&app, operation, root).await;
+                        } else {
+                            preview_operation(&app, operation, root).await;
+                        }
+                        Ok(())
+                    }
+                }),
+            )
+        })
+        .collect();
+    let parent = app.modal();
+    let title = if staged { t!("COMMIT · đã có nội dung staged") } else { t!("COMMIT · chưa stage gì") };
+    app.set_modal(Some(modal(Modal { title, kind: Some(ModalKind::Menu), parent, menu, ..Modal::default() })));
+}
+
+/// Commit, then push the new HEAD, behind one confirmation that shows both: the commit preview and
+/// the push destination (its upstream, else the only remote or `origin`). After the commit the
+/// push is planned again for the new HEAD and must go to the same remote, branch and URL.
+pub async fn preview_commit_push(app: &Shared, operation: GitOperation, root: String) {
+    let revision = app.view_revision();
+    let owner = owner_page(app);
+    let flow_app = app.clone();
+    run(
+        app,
+        t!("Đọc Git và lập preview…"),
+        async move {
+            let app = flow_app;
+            let protected = app.protected();
+            let plan = app.work_as::<OperationPlan>(editing::operation_plan(&root, operation.clone(), protected.clone()), 1).await?;
+            let state = app.work_as::<RepoStatus>(jobs::fresh_status(&root), 1).await?;
+            let Some(branch) = state.branches.iter().find(|b| b.current).cloned() else {
+                return Err(t!("Không xác định được branch đang checkout."));
+            };
+            let remotes = app.work_as::<Vec<TagRemote>>(editing::tag_remotes(&root), 1).await?;
+            let remote = if !branch.upstream.is_empty() {
+                None
+            } else if remotes.len() == 1 {
+                Some(remotes[0].name.clone())
+            } else {
+                remotes.iter().find(|r| r.name == "origin").map(|r| r.name.clone())
+            };
+            if branch.upstream.is_empty() && remote.is_none() {
+                return Err(t!("Branch chưa có upstream và repo không có remote origin: commit riêng rồi dùng Push branch để chọn remote."));
+            }
+            let request = BranchTransfer { kind: TransferKind::Push, branch: BranchSelection { name: branch.name.clone(), sha: branch.sha.clone() }, remote };
+            let push = app.work_as::<BranchTransferPlan>(editing::branch_transfer_plan(&root, request, protected), 1).await?;
+            if revision != app.view_revision() {
+                return Ok(());
+            }
+            let mut lines = plan.lines.clone();
+            lines.push(String::new());
+            lines.push(t!("Sau khi commit thành công, push commit mới:"));
+            lines.extend(push.lines.iter().filter(|line| !line.starts_with("Local:") && !line.starts_with("Repo:")).cloned());
+            let (action_root, action_owner, name) = (root.clone(), owner.clone(), branch.name.clone());
+            let done = t!("Đã commit và push {0} → {1}", branch.name, push.remote);
+            confirm_action(
+                &app,
+                &t!("GIT · COMMIT & PUSH"),
+                lines,
+                act(move |app| {
+                    let (root, plan, push, owner, name) = (action_root.clone(), plan.clone(), push.clone(), action_owner.clone(), name.clone());
+                    async move {
+                        app.work(editing::operation_apply(&root, plan, app.protected())).await?;
+                        let pushed: R = async {
+                            let state = app.work_as::<RepoStatus>(jobs::fresh_status(&root), 1).await?;
+                            let head = state
+                                .branches
+                                .iter()
+                                .find(|b| b.current && b.name == name)
+                                .map(|b| b.sha.clone())
+                                .ok_or_else(|| t!("Branch đã đổi sau khi commit."))?;
+                            let request = BranchTransfer {
+                                kind: TransferKind::Push,
+                                branch: BranchSelection { name: name.clone(), sha: head },
+                                remote: Some(push.remote.clone()),
+                            };
+                            let fresh = app.work_as::<BranchTransferPlan>(editing::branch_transfer_plan(&root, request, app.protected()), 1).await?;
+                            if fresh.remote != push.remote || fresh.destination != push.destination || fresh.urls != push.urls {
+                                return Err(t!("Đích push đã đổi sau khi xác nhận."));
+                            }
+                            app.work(editing::branch_transfer_apply(&root, fresh, app.protected())).await.map(|_| ())
+                        }
+                        .await;
+                        reload_after_operation(&app, owner.as_ref(), &root).await?;
+                        pushed.map_err(|error| t!("Đã commit nhưng chưa push: {0}\nDùng Push branch (I ở Branch, P ở Workspace) để thử lại.", error))
+                    }
+                }),
+                Some(owner),
+                Some("Commit & Push".into()),
+                Some(false),
+                Some(done),
+            );
+            Ok(())
+        },
+        None,
+        false,
+    )
+    .await;
+}
+
+/// The page a preview returns to: the first modal under any menus.
+fn owner_page(app: &Shared) -> Option<ModalRef> {
+    let mut owner = app.modal();
+    while let Some(current) = owner.clone() {
+        let next = {
+            let c = current.borrow();
+            if c.kind == Some(ModalKind::Menu) { c.parent.clone() } else { None }
+        };
+        match next {
+            Some(next) => owner = Some(next),
+            None => break,
+        }
+    }
+    owner
+}
+
+/// After a write: the inspector it came from and this repo's graph show the new state.
+async fn reload_after_operation(app: &Shared, owner: Option<&ModalRef>, root: &str) -> R {
+    if let Some(browser) = owner.and_then(|o| o.borrow().browser.clone()) {
+        let kind = browser.borrow().data.kind;
+        let data = app.work_as::<InspectData>(editing::inspect(root, kind), 1).await?;
+        browser.borrow_mut().replace(data);
+    }
+    if let Some(graph) = app.graph().filter(|g| g.borrow().data.root.to_string_lossy() == root) {
+        let (limit, file_path) = {
+            let d = &graph.borrow().data;
+            (d.limit, d.file_path.clone())
+        };
+        let data = app.work_as::<GraphData>(editing::graph(root, None, limit, file_path), 1).await?;
+        graph.borrow_mut().replace(data, true);
+    }
+    Ok(())
 }
 
 /// A confirm dialog without an explicit button still names its action.

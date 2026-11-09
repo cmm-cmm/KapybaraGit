@@ -566,3 +566,40 @@ fn the_working_tree_groups_files_and_counts_lines_with_icons() {
     app.send("1");
     assert_eq!(app.quit(), 0);
 }
+
+#[test]
+fn commit_and_push_runs_behind_one_confirmation() {
+    let fixture = Remote::new("commit-push");
+    let root = &fixture.root;
+    std::fs::write(root.join("b.txt"), "b\n").unwrap();
+    let mut app = fixture.start();
+    app.send("z");
+    app.wait("the working tree", |f| f["view"] == "inspect" && shows(f, "b.txt"));
+    app.send("c");
+    let frame = app.wait("the commit prompt", |f| f["prompt"] == "commit-message" && shows(f, "↑↓ message gần đây"));
+    assert!(shows(&frame, "Tiêu đề 0/72 ký tự"), "{}", lines(&frame).join("\n"));
+    // ↑ recalls the last subject, ↓ goes back to what was typed.
+    app.send("\x1b[A");
+    app.wait("the recalled subject", |f| shows(f, "base"));
+    app.send("\x1b[B");
+    app.send("Add b");
+    app.wait("the typed message", |f| shows(f, "Tiêu đề 5/72 ký tự"));
+    app.send("\r");
+    let frame = app.wait("the commit menu", |f| shows(f, "COMMIT · chưa stage gì"));
+    assert!(shows(&frame, "Stage tất cả rồi Commit & Push"), "{}", lines(&frame).join("\n"));
+    app.send("\x1b[B");
+    app.send("\r");
+    let frame = app.wait("the commit and push preview", |f| f["confirm"] == true && shows(f, "COMMIT & PUSH"));
+    assert!(shows(&frame, "b.txt") && shows(&frame, "Sau khi commit thành công, push commit mới:"), "{}", lines(&frame).join("\n"));
+    assert_eq!(
+        git(&fixture.seed, &["ls-remote", "origin", "dev"]).split('\t').next().unwrap(),
+        git(root, &["rev-parse", "HEAD"]),
+        "nothing is written before y"
+    );
+    app.send("y");
+    app.wait("the result", |f| shows(f, "Đã commit và push dev → origin"));
+    assert_eq!(git(root, &["log", "-1", "--format=%s"]), "Add b");
+    assert_eq!(git(&fixture.seed, &["ls-remote", "origin", "dev"]).split('\t').next().unwrap(), git(root, &["rev-parse", "HEAD"]));
+    app.send("1");
+    assert_eq!(app.quit(), 0);
+}

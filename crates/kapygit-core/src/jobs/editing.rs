@@ -52,6 +52,27 @@ pub fn compare_diff(root: &str, comparison: Comparison, file: usize, word: bool)
     read("compareDiff", root, key, Box::new(move |_| done::<FileDiff>(comparison_diff(&comparison, file, word)?)))
 }
 
+/// The last commit subjects of HEAD, newest first, for recalling a message; empty before the
+/// first commit.
+pub fn recent_subjects(root: &str) -> Task {
+    let path = PathBuf::from(root);
+    read(
+        "recentSubjects",
+        root,
+        String::new(),
+        Box::new(move |_| {
+            let output = crate::git::git(&path, &["log", "-n", "30", "--format=%s", "HEAD", "--"]).unwrap_or_default();
+            let mut subjects: Vec<String> = Vec::new();
+            for subject in output.lines().map(str::trim).filter(|subject| !subject.is_empty()) {
+                if !subjects.iter().any(|known| known == subject) {
+                    subjects.push(subject.to_string());
+                }
+            }
+            done::<Vec<String>>(subjects)
+        }),
+    )
+}
+
 pub fn inspect(root: &str, kind: InspectKind) -> Task {
     let path = PathBuf::from(root);
     read("inspect", root, kind.as_str().to_string(), Box::new(move |_| done::<InspectData>(run_inspect(&path, kind)?)))

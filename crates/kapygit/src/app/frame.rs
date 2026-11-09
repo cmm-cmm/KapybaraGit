@@ -150,6 +150,7 @@ fn dialog_model(app: &Shared) -> DialogModel {
             "tag-name" => t!("Tạo tag · Tên tag"),
             "tag-message" => t!("Tạo tag · Chú thích"),
             "add" => t!("Thêm repository"),
+            "commit-message" => "Commit".to_string(),
             "scan" => t!("Quét thư mục repository"),
             "target" => t!("Nhánh merge mặc định"),
             "repo-target" => t!("Nhánh merge của repo"),
@@ -179,6 +180,21 @@ fn dialog_model(app: &Shared) -> DialogModel {
                     t!("Tên: {0}", draft)
                 } else {
                     String::new()
+                },
+            ]
+        } else if p.kind == "commit-message" {
+            let length = p.value.chars().count();
+            let limit = kapygit_core::git::operations::SUBJECT_LIMIT;
+            vec![
+                if length > limit {
+                    t!("Tiêu đề {0}/{1} ký tự · quá dài, nên rút gọn", length, limit)
+                } else {
+                    t!("Tiêu đề {0}/{1} ký tự", length, limit)
+                },
+                if p.history.is_empty() {
+                    t!("Enter: chọn Commit, Commit & Push hoặc Amend")
+                } else {
+                    t!("↑↓ message gần đây ({0}) · Enter: chọn Commit, Commit & Push hoặc Amend", p.history.len())
                 },
             ]
         } else if p.kind == "add" {

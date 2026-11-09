@@ -1505,6 +1505,25 @@ async fn prompt_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
         app.set_prompt(None);
     } else if kind == "repo-search" && (k == "up" || k == "down") {
         flows::step_repo_match(app, if k == "up" { -1 } else { 1 });
+    } else if !prompt_ref.borrow().history.is_empty() && (k == "up" || k == "down") {
+        // ↑ walks back through the history, ↓ forward and finally to what was typed.
+        let mut p = prompt_ref.borrow_mut();
+        let next = match (p.history_index, k == "up") {
+            (None, true) => Some(0),
+            (Some(index), true) => Some((index + 1).min(p.history.len() - 1)),
+            (Some(0), false) | (None, false) => None,
+            (Some(index), false) => Some(index - 1),
+        };
+        if p.history_index.is_none() && next.is_some() {
+            p.typed = Some(p.value.clone());
+        }
+        p.value = match next {
+            Some(index) => p.history[index].clone(),
+            None => p.typed.take().unwrap_or_else(|| p.value.clone()),
+        };
+        p.history_index = next;
+        p.cursor = None;
+        p.error = None;
     } else if key.ctrl && k == "u" {
         let mut p = prompt_ref.borrow_mut();
         p.value.clear();
@@ -1600,7 +1619,7 @@ async fn submit(app: &Shared, p: &PromptRef) -> R {
     let _ = origin;
     let revision = app.view_revision();
     match kind {
-        "tool-value" => {
+        "tool-value" | "commit-message" => {
             let accept = p.borrow().accept.clone();
             if let Some(accept) = accept {
                 accept(app.clone(), value).await?;
@@ -2967,19 +2986,11 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
             "s" if !paths.is_empty() => flows::preview_operation(app, GitOperation::Stage { paths }, root).await,
             "u" if !paths.is_empty() => flows::preview_operation(app, GitOperation::Unstage { paths }, root).await,
             "c" => {
-                let r = root.clone();
-                flows::ask_value(
-                    app,
-                    &t!("Message commit (chỉ nội dung staged):"),
-                    "",
-                    accept(move |app, message| {
-                        let root = r.clone();
-                        async move {
-                            flows::preview_operation(&app, GitOperation::Commit { message }, root).await;
-                            Ok(())
-                        }
-                    }),
-                );
+                let (branch, staged) = {
+                    let b = browser.borrow();
+                    (b.data.branch.clone(), b.data.items.iter().any(|item| item.staged))
+                };
+                flows::ask_commit_message(app, root.clone(), &branch, staged);
             }
             "S" => {
                 let r = root.clone();

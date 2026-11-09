@@ -140,6 +140,11 @@ pub struct Prompt {
     pub accept: Option<Accept>,
     /// Path prompts (`add`, `scan`) browse the folders the value points into.
     pub folders: Option<FolderBrowser>,
+    /// Values ↑↓ recall (the commit message prompt: recent subjects), and which one is shown.
+    pub history: Vec<String>,
+    pub history_index: Option<usize>,
+    /// The value typed before recalling, restored by ↓ past the newest entry.
+    pub typed: Option<String>,
 }
 pub type PromptRef = Rc<RefCell<Prompt>>;
 
