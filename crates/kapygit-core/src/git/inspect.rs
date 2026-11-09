@@ -34,6 +34,44 @@ pub struct InspectItem {
     /// Working tree items only: what changed in the index and in the work tree.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub change: Option<WorkingChange>,
+    /// Tag items only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tag: Option<TagInfo>,
+}
+
+/// What the Tags page shows of one tag.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TagInfo {
+    /// `annotated` or `lightweight`.
+    pub kind: String,
+    pub date: String,
+    pub tagger: String,
+    pub subject: String,
+    /// The tagged commit is in HEAD's history.
+    pub contained: bool,
+    /// For the newest tag HEAD contains: commits since it (`git describe`).
+    pub head_distance: Option<u32>,
+}
+
+/// Newest version first: `v1.10.0` before `v1.9.2`, then names that are not versions by name.
+pub fn version_order(a: &str, b: &str) -> std::cmp::Ordering {
+    fn version(name: &str) -> Option<Vec<u64>> {
+        let core = name.trim_start_matches(['v', 'V']);
+        let core = core.split(['-', '+']).next()?;
+        let parts: Option<Vec<u64>> = core.split('.').map(|part| part.parse().ok()).collect();
+        parts.filter(|parts| !parts.is_empty())
+    }
+    match (version(a), version(b)) {
+        (Some(x), Some(y)) => y.cmp(&x).then_with(|| {
+            // A pre-release (`-rc1`) comes after its release.
+            let pre = |name: &str| name.contains('-');
+            pre(a).cmp(&pre(b)).then_with(|| crate::text::natural_cmp(b, a))
+        }),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => crate::text::natural_cmp(a, b),
+    }
 }
 
 /// Lines added and removed; `None` for a binary file.
@@ -446,21 +484,51 @@ pub fn inspect(root: &Path, kind: InspectKind) -> Result<InspectData> {
             }
         }
         InspectKind::Tags => {
-            for tag in read_tags(root)? {
+            let mut tags = read_tags(root)?;
+            tags.sort_by(|a, b| version_order(&a.name, &b.name));
+            let has_head = git(root, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_ok();
+            let contained: std::collections::HashSet<String> =
+                if has_head { git(root, &["tag", "--merged", "HEAD"]).unwrap_or_default().lines().map(str::to_string).collect() } else { Default::default() };
+            // `v1.2.0-3-gabc`: the newest tag HEAD contains, 3 commits ago.
+            let described =
+                if has_head && !contained.is_empty() { git(root, &["describe", "--tags", "--long", "HEAD"]).unwrap_or_default() } else { String::new() };
+            let nearest = described.rsplitn(3, '-').collect::<Vec<_>>();
+            let (nearest_name, nearest_distance) =
+                if nearest.len() == 3 { (nearest[2].to_string(), nearest[1].parse::<u32>().ok()) } else { (String::new(), None) };
+            for tag in tags {
+                let info = TagInfo {
+                    kind: tag.kind.as_str().to_string(),
+                    date: tag.date.clone(),
+                    tagger: tag.tagger.clone(),
+                    subject: tag.subject.clone(),
+                    contained: contained.contains(&tag.name),
+                    head_distance: if tag.name == nearest_name { nearest_distance } else { None },
+                };
+                let mut lines = vec![
+                    format!("Tag: {}", tag.name),
+                    t!("Loại: {0}", tag.kind.as_str()),
+                    format!("Commit: {}", tag.sha),
+                    t!("Đối tượng: {0}", tag.object_sha),
+                    t!("Người tạo: {0}", if tag.tagger.is_empty() { "—" } else { &tag.tagger }),
+                    t!("Ngày: {0}", if tag.date.is_empty() { "—" } else { &tag.date }),
+                    tag.subject.clone(),
+                    if info.contained { t!("Nằm trong lịch sử HEAD") } else { t!("Không nằm trong lịch sử HEAD") },
+                ];
+                if let Some(distance) = info.head_distance {
+                    lines.push(if distance == 0 {
+                        t!("HEAD đang ở đúng tag này")
+                    } else {
+                        t!("Tag gần HEAD nhất · HEAD đi trước {0} commit", distance)
+                    });
+                }
+                lines.push(t!("n tag mới ở HEAD · b tạo branch · p push · d xóa local · X xóa trên remote"));
                 items.push(InspectItem {
                     id: tag.name.clone(),
                     label: format!("{} · {} · {}", tag.name, tag.kind.as_str(), &tag.sha[..8]),
-                    lines: vec![
-                        format!("Tag: {}", tag.name),
-                        t!("Loại: {0}", tag.kind.as_str()),
-                        format!("Commit: {}", tag.sha),
-                        t!("Đối tượng: {0}", tag.object_sha),
-                        t!("Người tạo: {0}", if tag.tagger.is_empty() { "—" } else { &tag.tagger }),
-                        t!("Ngày: {0}", if tag.date.is_empty() { "—" } else { &tag.date }),
-                        tag.subject.clone(),
-                    ],
+                    lines,
                     sha: Some(tag.sha),
                     object_sha: Some(tag.object_sha),
+                    tag: Some(info),
                     ..InspectItem::default()
                 });
             }
@@ -611,6 +679,13 @@ pub fn working_file(item: &InspectItem) -> ChangedFile {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tags_sort_newest_version_first_with_pre_releases_after_their_release() {
+        let mut names = vec!["v1.9.2", "notes", "v1.10.0", "v1.10.0-rc1", "v2.0.0", "alpha", "1.0"];
+        names.sort_by(|a, b| version_order(a, b));
+        assert_eq!(names, vec!["v2.0.0", "v1.10.0", "v1.10.0-rc1", "v1.9.2", "1.0", "alpha", "notes"]);
+    }
+
     #[test]
     fn numstat_counts_lines_keeps_binary_unknown_and_keys_renames_by_the_new_path() {
         let counts = parse_numstat("3\t1\tsrc/a.rs\0-\t-\tlogo.png\u{0}10\t2\t\0old.txt\0new.txt\0");

@@ -206,6 +206,9 @@ pub static ACTIONS: &[Action] = &[
     Action { id: "tools.submoduleUpdate", key: "u", label: "Cập nhật submodule", contexts: &[Context::Submodules], group: Group::Write },
     Action { id: "tools.tagDelete", key: "d", label: "Xóa tag local", contexts: &[Context::Tags], group: Group::Write },
     Action { id: "tools.tagPush", key: "p", label: "Push tag", contexts: &[Context::Tags], group: Group::Write },
+    Action { id: "tools.tagNew", key: "n", label: "Tag mới ở HEAD", contexts: &[Context::Tags], group: Group::Write },
+    Action { id: "tools.tagBranch", key: "b", label: "Tạo branch từ tag", contexts: &[Context::Tags], group: Group::Write },
+    Action { id: "tools.tagDeleteRemote", key: "X", label: "Xóa tag trên remote", contexts: &[Context::Tags], group: Group::Write },
     Action {
         id: "tools.search",
         key: "/",

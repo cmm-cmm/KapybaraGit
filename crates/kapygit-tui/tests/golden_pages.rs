@@ -156,6 +156,7 @@ fn inspect_data(value: &Value) -> InspectData {
                 conflict: i["conflict"].as_bool().unwrap_or(false),
                 stamp: None,
                 change: None,
+                tag: None,
             })
             .collect(),
     }

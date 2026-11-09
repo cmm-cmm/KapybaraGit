@@ -59,6 +59,8 @@ pub struct InspectBrowser {
     pub staged: bool,
     pub checked: BTreeSet<String>,
     pub viewport: ListViewport,
+    /// Tags page: each remote's tags once read in the background; `None` while reading.
+    pub remote_tags: Option<Vec<kapygit_core::git::refs::RemoteTags>>,
 }
 
 impl InspectBrowser {
@@ -74,6 +76,7 @@ impl InspectBrowser {
             staged: false,
             checked: BTreeSet::new(),
             viewport: ListViewport::default(),
+            remote_tags: None,
         }
     }
     pub fn items(&self) -> Vec<InspectItem> {
@@ -212,6 +215,52 @@ fn summary_parts(items: &[InspectItem], counts: bool) -> String {
     if parts.is_empty() { c::green(&t!("Working tree sạch")) } else { parts.join(&c::dim(" · ")) }
 }
 
+/// Where a tag is on the remotes: `✓ origin`, `≠ origin` (another object), `chỉ local`, or `…`
+/// while the remotes are read.
+fn tag_remote_mark(browser: &InspectBrowser, item: &InspectItem) -> String {
+    let Some(remotes) = &browser.remote_tags else { return c::dim("…") };
+    let object = item.object_sha.clone().unwrap_or_default();
+    let mut marks = Vec::new();
+    for remote in remotes.iter().filter(|remote| remote.error.is_none()) {
+        match remote.tags.get(&item.id) {
+            Some(sha) if *sha == object => marks.push(c::green(&format!("✓ {}", safe(&remote.remote)))),
+            Some(_) => marks.push(c::yellow(&format!("≠ {}", safe(&remote.remote)))),
+            None => {}
+        }
+    }
+    if marks.is_empty() {
+        if remotes.iter().all(|remote| remote.error.is_some()) && !remotes.is_empty() { c::dim("?") } else { c::muted(&t!("chỉ local")) }
+    } else {
+        marks.join(" ")
+    }
+}
+
+/// Lines under a tag's details: one per remote.
+fn tag_remote_lines(browser: &InspectBrowser, item: &InspectItem) -> Vec<String> {
+    let Some(remotes) = &browser.remote_tags else { return vec![t!("Đang đọc tag trên remote…")] };
+    if remotes.is_empty() {
+        return vec![t!("Repo chưa có remote.")];
+    }
+    let object = item.object_sha.clone().unwrap_or_default();
+    remotes
+        .iter()
+        .map(|remote| match (&remote.error, remote.tags.get(&item.id)) {
+            (Some(error), _) => t!("Remote {0}: không đọc được ({1})", remote.remote, error.lines().next().unwrap_or("")),
+            (None, Some(sha)) if *sha == object => t!("Remote {0}: đã push, cùng đối tượng", remote.remote),
+            (None, Some(sha)) => t!("Remote {0}: khác bản local ({1})", remote.remote, &sha[..sha.len().min(8)]),
+            (None, None) => t!("Remote {0}: chưa có", remote.remote),
+        })
+        .collect()
+}
+
+/// `12 tag · 3 chỉ local` for the Tags page.
+fn tag_summary(browser: &InspectBrowser) -> String {
+    let count = browser.data.items.len();
+    let Some(remotes) = &browser.remote_tags else { return t!("{0} tag · đang đọc remote…", count) };
+    let local = browser.data.items.iter().filter(|item| !remotes.iter().any(|remote| remote.tags.contains_key(&item.id))).count();
+    if remotes.is_empty() { t!("{0} tag · chưa có remote", count) } else { t!("{0} tag · {1} chỉ local", count, local) }
+}
+
 /// The work tree's list with icons: grouped under titles, a change letter and line counts per
 /// file. `classic` keeps the 1.x flat list.
 fn grouped(browser: &InspectBrowser, items: &[InspectItem]) -> bool {
@@ -287,7 +336,21 @@ pub fn render_inspect(browser: &mut InspectBrowser, size: usize, height: usize, 
                 let left_text = format!("{pointer} {mark}{} {}{renamed}", group_paint(change.group())(&code.to_string()), safe(&name));
                 align(&left_text, &change_counts(change), inner)
             }
-            None => format!("{pointer} {mark}{}", safe(&item.label)),
+            None => match item.tag.as_ref().filter(|_| crate::render::icons::icons().decorated) {
+                // A tag row: name, kind, date, where it is on the remotes, and how far HEAD is.
+                Some(info) => {
+                    let kind = if info.kind == "annotated" { c::violet("A") } else { c::dim("L") };
+                    let name = if info.contained { c::bold(&safe(&item.id)) } else { safe(&item.id) };
+                    let head = match info.head_distance {
+                        Some(0) => c::cyan(" ← HEAD"),
+                        Some(distance) => c::cyan(&format!(" ← HEAD +{distance}")),
+                        None => String::new(),
+                    };
+                    let date = info.date.get(..10).unwrap_or(&info.date).to_string();
+                    align(&format!("{pointer} {kind} {name}{head}"), &format!("{} {}", c::dim(&date), tag_remote_mark(browser, item)), inner)
+                }
+                None => format!("{pointer} {mark}{}", safe(&item.label)),
+            },
         };
         rows.push(if index == browser.cursor { surface(&fit(&line, inner), 24) } else { line });
     }
@@ -300,7 +363,17 @@ pub fn render_inspect(browser: &mut InspectBrowser, size: usize, height: usize, 
     let lines = if !browser.preview.is_empty() {
         browser.preview_lines()
     } else {
-        items.get(browser.cursor).map(|item| item.lines.clone()).unwrap_or_else(|| vec![t!("Chọn một mục để xem thông tin.")])
+        match items.get(browser.cursor) {
+            Some(item) if item.tag.is_some() => {
+                let mut lines = item.lines.clone();
+                let hint = lines.pop();
+                lines.extend(tag_remote_lines(browser, item));
+                lines.extend(hint);
+                lines
+            }
+            Some(item) => item.lines.clone(),
+            None => vec![t!("Chọn một mục để xem thông tin.")],
+        }
     };
     let mut preview: Vec<String> = lines
         .iter()
@@ -323,7 +396,9 @@ pub fn render_inspect(browser: &mut InspectBrowser, size: usize, height: usize, 
     let mut left_lines = vec![c::muted(&heading)];
     left_lines.extend(rows);
     let chosen = if browser.checked.is_empty() { String::new() } else { t!(" · {0} chọn", browser.checked.len()) };
-    if grouped {
+    if browser.data.kind == InspectKind::Tags && crate::render::icons::icons().decorated {
+        left_lines.push(c::dim(&tag_summary(browser)));
+    } else if grouped {
         left_lines.push(format!("{}{}", working_summary(&browser.data.items, inner.saturating_sub(crate::render::screen::width(&chosen))), c::dim(&chosen)));
     } else {
         left_lines.push(c::dim(&t!("{0}/{1} mục{2}", items.len(), browser.data.items.len(), chosen)));

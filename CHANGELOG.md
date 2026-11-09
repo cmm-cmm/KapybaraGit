@@ -5,6 +5,11 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 ## Chưa phát hành
 
 - **Pull không cần xác nhận:** `p` ở Workspace và `f` ở Branch fetch rồi fast-forward ngay, báo "Đã pull … · thêm N commit" hoặc "đã mới nhất". Chỉ khi local và upstream phân kỳ mới mở menu **Rebase commit local lên upstream / Merge upstream vào branch / Hủy**; rebase và merge đều có preview và xác nhận. Trước đây nhánh phân kỳ chỉ bị từ chối. AI agent: `transfer_plan` trả thêm `ahead`/`behind` và `operation_plan` có thao tác `merge {sha, from}`.
+- **Màn hình Tag rõ hơn:**
+  - **Thứ tự và thông tin:** tag sắp theo phiên bản (mới nhất trước). Mỗi tag có loại, ngày, đánh dấu tag nằm trong lịch sử HEAD và tag gần HEAD nhất (`← HEAD +N`).
+  - **Tình trạng trên từng remote:** `✓ origin`, `≠ origin` hoặc `chỉ local`, đọc ở nền nên trang mở ngay. Dòng tóm tắt ghi `N tag · M chỉ local`.
+  - **Phím:** `n` tạo tag ở HEAD, `b` tạo branch từ tag, `X` xóa tag trên remote (chỉ khi tag trên remote vẫn đúng đối tượng của tag local; có xác nhận).
+  - **AI agent:** lệnh `tag_remote_status`, `tag_delete_remote`.
 - **Thẻ Stash và worker trong Settings:**
   - **Thanh thẻ** giờ là `1` Workspace, `2` Branch, `3` Stash, `4` Logs, `5` Settings. Thẻ Workers bị bỏ vì worker do ứng dụng tự điều phối; Settings hiện thẳng từng worker và các tác vụ đang chạy hoặc đang chờ, không có trang con. `w` ở Workspace mở Settings.
   - **Thẻ Stash:** mỗi stash ghi message, nhánh lúc lưu và số file (kèm file mới). Khi lưu, chọn tất cả, giữ phần đã stage, chỉ phần đã stage, hoặc các file đã chọn; tên được gợi ý sẵn.

@@ -222,6 +222,31 @@ pub fn tag_delete(root: &str, tag: TagSelection) -> Task {
     )
 }
 
+/// Which remotes have which tags (network, so pages load it after showing the local list).
+/// The full SHA of HEAD (a new tag on the Tags page goes there).
+pub fn head_sha(root: &str) -> Task {
+    let path = PathBuf::from(root);
+    read("headSha", root, String::new(), Box::new(move |_| done::<String>(crate::git::git(&path, &["rev-parse", "--verify", "HEAD^{commit}"])?)))
+}
+
+pub fn tag_remote_status(root: &str) -> Task {
+    let path = PathBuf::from(root);
+    read("tagRemoteStatus", root, String::new(), Box::new(move |_| done::<Vec<crate::git::refs::RemoteTags>>(crate::git::refs::tag_remote_status(&path)?)))
+}
+
+pub fn tag_delete_remote(root: &str, tag: TagSelection, remote: &str) -> Task {
+    let (path, owned, remote) = (PathBuf::from(root), root.to_string(), remote.to_string());
+    write(
+        "tagDeleteRemote",
+        root,
+        Box::new(move |context| {
+            crate::git::refs::delete_remote_tag(&path, &tag, &remote)?;
+            log(context, &owned, "tag.deleteRemote", Some(Level::Success), &t!("Đã xóa tag {0} trên {1}", tag.name, remote));
+            done(())
+        }),
+    )
+}
+
 pub fn tag_push(root: &str, tag: TagSelection, remote: &str) -> Task {
     let (path, owned, remote) = (PathBuf::from(root), root.to_string(), remote.to_string());
     write(

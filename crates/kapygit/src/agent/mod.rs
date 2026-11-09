@@ -203,6 +203,8 @@ impl Session {
             "tag_create" => self.tag_create(&p),
             "tag_delete" => self.tag_delete(&p),
             "tag_push" => self.tag_push(&p),
+            "tag_remote_status" => self.tag_remote_status(&p),
+            "tag_delete_remote" => self.tag_delete_remote(&p),
             "transfer_plan" => self.transfer_plan(&p),
             "transfer_apply" => self.transfer_apply(&p),
             "operation_plan" => self.operation_plan(&p),

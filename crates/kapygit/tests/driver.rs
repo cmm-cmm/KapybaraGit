@@ -632,3 +632,34 @@ fn the_stash_tab_and_workers_in_settings() {
     app.wait("Settings from w", |f| f["view"] == "settings" && shows(f, "WORKER ·"));
     assert_eq!(app.quit(), 0);
 }
+
+#[test]
+fn the_tags_page_shows_versions_head_and_remotes_and_deletes_remote_tags() {
+    let fixture = Remote::new("tags-page");
+    let root = &fixture.root;
+    git(root, &["-c", "user.name=T", "-c", "user.email=t@t", "tag", "-a", "v1.0.0", "-m", "First release"]);
+    git(root, &["push", "-q", "origin", "v1.0.0"]);
+    std::fs::write(root.join("c.txt"), "c\n").unwrap();
+    git(root, &["add", "c.txt"]);
+    git(root, &["-c", "commit.gpgsign=false", "-c", "user.name=T", "-c", "user.email=t@t", "commit", "-q", "-m", "c"]);
+    git(root, &["tag", "v1.1.0"]);
+    let mut app = App::start_with(&fixture.config, &fixture.dir.0, &[("KAPYGIT_ICONS", "unicode")]);
+    app.wait("the repo", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "repo"));
+    app.send("T");
+    let frame = app.wait("the remote marks", |f| f["view"] == "inspect" && shows(f, "✓ origin"));
+    assert!(row(&frame, "v1.1.0").contains("← HEAD") && row(&frame, "v1.1.0").contains("chỉ local"), "{}", row(&frame, "v1.1.0"));
+    assert!(shows(&frame, "2 tag · 1 chỉ local"), "{}", lines(&frame).join("\n"));
+    // v1.1.0 (newest) is first: move to v1.0.0 and delete it on origin.
+    app.send("j");
+    app.wait("v1.0.0 selected", |f| shows(f, "Remote origin: đã push, cùng đối tượng"));
+    app.send("X");
+    app.wait("the remote menu", |f| shows(f, "XÓA TAG v1.0.0 · chọn remote"));
+    app.send("\r");
+    app.wait("the confirmation", |f| f["confirm"] == true && shows(f, "XÓA TAG TRÊN REMOTE"));
+    app.send("y");
+    app.wait("both local now", |f| shows(f, "2 tag · 2 chỉ local"));
+    assert_eq!(git(&fixture.seed, &["ls-remote", "--tags", "origin"]), "");
+    assert_eq!(git(root, &["tag", "--list"]), "v1.0.0\nv1.1.0", "local tags stay");
+    app.send("1");
+    assert_eq!(app.quit(), 0);
+}

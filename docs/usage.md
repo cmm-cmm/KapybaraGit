@@ -258,6 +258,25 @@ Khung xem nhanh hiển thị các tag của commit đang chọn. Nhấn **`t`** 
 
 Các nút **Tạo tag**, **Xóa tag local**, **Push tag** nằm ở menu cuối Branch và dùng được bằng chuột. Chọn commit rồi nhấn **`c`**, nhập tên tag và chú thích: bỏ trống chú thích để tạo lightweight tag, nhập nội dung để tạo annotated tag không ký. Nhấn **`d`** để chọn tag của commit và xóa ở local; tag trên remote vẫn còn. Nhấn **`p`** để chọn tag rồi chọn remote; màn hình xác nhận hiển thị cả các địa chỉ push. Nếu commit có nhiều tag, danh sách cho phép chọn đúng tag cần thao tác.
 
+**Màn hình Tag (`T` ở Workspace hoặc Branch):**
+
+- **Thứ tự:** tag mới nhất theo phiên bản đứng đầu (`v1.10.0` trước `v1.9.2`, bản `-rc` sau bản chính thức). Tên không phải phiên bản xếp theo tên.
+- **Mỗi dòng (bộ icon có trang trí):**
+  - loại `A` (annotated) / `L` (lightweight);
+  - tên, in đậm khi tag nằm trong lịch sử HEAD;
+  - `← HEAD +N` ở tag gần HEAD nhất;
+  - ngày;
+  - tình trạng trên remote: `✓ origin` đã push cùng đối tượng, `≠ origin` khác bản local, `chỉ local`.
+- **Đọc remote:** tình trạng remote được đọc ở nền (`git ls-remote --tags`), nên trang mở ngay. Remote không đọc được thì ghi lỗi trong bảng chi tiết.
+- **Dòng cuối:** tóm tắt `12 tag · 3 chỉ local`.
+- **Phím:**
+  - `n` tạo tag mới ở HEAD;
+  - `b` tạo branch từ tag;
+  - `p` push;
+  - `d` xóa local;
+  - `X` xóa trên một remote có tag đó: chỉ khi tag trên remote vẫn đúng đối tượng của tag local (`--force-with-lease`); tag local và mọi branch giữ nguyên.
+- **Tải lại:** `r` tải lại cả danh sách lẫn tình trạng remote.
+
 Tạo/xóa/push đều có preview và yêu cầu **`y` xác nhận**; `Esc` hoặc chuột phải để hủy. Sau thao tác, Branch tự tải lại và giữ commit đang chọn nếu còn trong phạm vi. Push chỉ gửi tag đã chọn, không force, không gửi branch hoặc tag khác; tag trùng tên ở remote với nội dung khác sẽ báo lỗi. Tag local đã thay đổi sau khi mở Branch cũng bị từ chối xóa/push cho đến khi tải lại. Repo có thay đổi chưa commit vẫn quản lý tag được vì thao tác không sửa HEAD, branch, index hoặc working tree.
 
 Ở bộ lọc **ALL**, local và upstream remote trỏ tới cùng SHA được gộp thành một dòng **`L/R`**. Remote cùng tên ở nơi khác cũng được gộp khi đã khớp; nếu upstream chưa khớp, các dòng vẫn giữ riêng. Khi local chưa đặt upstream, chỉ ghép remote có đúng tên nhánh và SHA. Vẫn tìm được dòng gộp bằng tên remote, ví dụ `origin/dev`. Bộ lọc Local/Remote giữ riêng từng loại; làm mới giữ đúng nhánh đang chọn khi các dòng gộp hoặc tách.

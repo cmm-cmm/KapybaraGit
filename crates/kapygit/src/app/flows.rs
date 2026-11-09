@@ -1157,6 +1157,17 @@ pub async fn load_commit_file(app: &Shared, index: usize) {
     .await;
 }
 
+/// Each remote's tags, read in the background (network) after the local list is shown.
+pub fn load_tag_remotes(app: &Shared, browser: &Rc<RefCell<InspectBrowser>>, root: &str) {
+    browser.borrow_mut().remote_tags = None;
+    let (inner, browser, root) = (app.clone(), browser.clone(), root.to_string());
+    runtime::spawn(async move {
+        let remotes = inner.work_as::<Vec<kapygit_core::git::refs::RemoteTags>>(editing::tag_remote_status(&root), 0).await.unwrap_or_default();
+        browser.borrow_mut().remote_tags = Some(remotes);
+        inner.render();
+    });
+}
+
 /// The Stash tab: the current repository's stashes as a main page.
 pub async fn open_stash_page(app: &Shared) {
     let Some(root) = app.current() else { return };
@@ -1210,10 +1221,15 @@ async fn open_inspect_page(app: &Shared, view: InspectKind, root: Option<String>
         if revision != app.view_revision() {
             return Ok(());
         }
-        let mut browser = browser.borrow_mut();
-        browser.replace(data);
-        if browser.notice == loading_notice() {
-            browser.notice.clear();
+        {
+            let mut browser = browser.borrow_mut();
+            browser.replace(data);
+            if browser.notice == loading_notice() {
+                browser.notice.clear();
+            }
+        }
+        if view == InspectKind::Tags {
+            load_tag_remotes(&app, &browser, &root);
         }
         Ok(())
     })

@@ -167,6 +167,56 @@ pub fn push_tag(root: &Path, tag: &TagSelection, remote: &str) -> Result<()> {
     git(root, &["-c", &mirror, "push", "--no-mirror", "--no-follow-tags", "--no-force", "--recurse-submodules=no", "--", remote, &spec]).map(|_| ())
 }
 
+/// The tags of one remote, as `ls-remote` reports them: name → object.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct RemoteTags {
+    pub remote: String,
+    pub tags: std::collections::BTreeMap<String, String>,
+    /// Why the remote could not be read (offline, no access…); `tags` is empty then.
+    pub error: Option<String>,
+}
+
+/// `git ls-remote --tags --refs <remote>`: name → object (network).
+pub fn remote_tags(root: &Path, remote: &str) -> Result<std::collections::BTreeMap<String, String>> {
+    let output = super::runner::git_limited(root, &["ls-remote", "--tags", "--refs", "--", remote], 60_000, 8_000_000, super::runner::Overflow::Error)?;
+    Ok(output
+        .lines()
+        .filter_map(|line| {
+            let (sha, reference) = line.split_once('\t')?;
+            Some((reference.strip_prefix("refs/tags/")?.to_string(), sha.to_string()))
+        })
+        .collect())
+}
+
+/// Every remote's tags; a remote that cannot be read keeps its error instead of failing the rest.
+pub fn tag_remote_status(root: &Path) -> Result<Vec<RemoteTags>> {
+    Ok(remote_names(root)?
+        .into_iter()
+        .map(|remote| match remote_tags(root, &remote) {
+            Ok(tags) => RemoteTags { remote, tags, error: None },
+            Err(error) => RemoteTags { remote, tags: Default::default(), error: Some(error.to_string()) },
+        })
+        .collect())
+}
+
+/// Deletes `tag` on `remote`, only while the remote tag is still the confirmed local object:
+/// `--force-with-lease` refuses a tag someone moved meanwhile. Never touches branches.
+pub fn delete_remote_tag(root: &Path, tag: &TagSelection, remote: &str) -> Result<()> {
+    let reference = verify_tag(root, tag)?;
+    if !remote_names(root)?.iter().any(|name| name == remote) {
+        return Err(Error::refused(t!("Remote không tồn tại. Tải lại danh sách remote.")));
+    }
+    match remote_tags(root, remote)?.get(&tag.name) {
+        None => return Err(Error::refused(t!("Remote {0} không có tag {1}.", remote, tag.name))),
+        Some(sha) if *sha != tag.object_sha => return Err(Error::refused(t!("Tag {0} trên {1} khác bản local; không xóa.", tag.name, remote))),
+        Some(_) => {}
+    }
+    let mirror = format!("remote.{remote}.mirror=false");
+    let lease = format!("--force-with-lease={reference}:{}", tag.object_sha);
+    git(root, &["-c", &mirror, "push", "--no-mirror", "--no-follow-tags", &lease, "--recurse-submodules=no", "--", remote, &format!(":{reference}")])
+        .map(|_| ())
+}
+
 /// Reads `git config --get key`; an unset key is empty (exit code 1).
 pub fn config_value(root: &Path, key: &str) -> Result<String> {
     match git(root, &["config", "--get", key]) {

@@ -467,6 +467,26 @@ pub const COMMANDS: &[Command] = &[
         ],
     },
     Command {
+        name: "tag_remote_status",
+        group: "changes",
+        effect: Effect::Network,
+        description: "Which remotes have which tags (git ls-remote --tags per remote): name → object for each remote, or that remote's error. Compare with the local tags of inspect kind=tags to see what is local only or differs.",
+        params: &[REPO],
+    },
+    Command {
+        name: "tag_delete_remote",
+        group: "changes",
+        effect: Effect::Remote,
+        description: "Delete one tag on a remote, like X on the Tags page. Refused unless the remote tag is still the local tag object (force-with-lease); never touches branches or other tags. The local tag stays.",
+        params: &[
+            REPO,
+            needed("name", Kind::Text, "The tag."),
+            needed("remote", Kind::Text, "Remote name."),
+            param("object_sha", Kind::Text, "Expected tag object. Default: its current value."),
+            CONFIRM,
+        ],
+    },
+    Command {
         name: "transfer_plan",
         group: "changes",
         effect: Effect::Network,

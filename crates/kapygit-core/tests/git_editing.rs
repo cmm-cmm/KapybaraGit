@@ -65,6 +65,49 @@ fn tags_target_the_selected_commit_and_push_exactly_one_tag() {
 }
 
 #[test]
+fn the_tags_page_knows_head_history_and_the_remotes() {
+    use kapygit_core::git::refs::{delete_remote_tag, tag_remote_status};
+    let f = fixture();
+    let first = run(&f.local, &["rev-parse", "HEAD"]);
+    create_tag(&f.local, "v1.0.0", &first, "First").unwrap();
+    let second = commit(&f.local, "a.txt", "a\n");
+    create_tag(&f.local, "v1.10.0", &second, "").unwrap();
+    commit(&f.local, "b.txt", "b\n");
+    // A tag on a side branch is not in the history of HEAD.
+    run(&f.local, &["switch", "-q", "-c", "side"]);
+    let side = commit(&f.local, "side.txt", "side\n");
+    create_tag(&f.local, "v1.9.0", &side, "").unwrap();
+    run(&f.local, &["switch", "-q", "dev"]);
+    let tags = inspect(&f.local, InspectKind::Tags).unwrap();
+    let names: Vec<&str> = tags.items.iter().map(|item| item.id.as_str()).collect();
+    assert_eq!(names, vec!["v1.10.0", "v1.9.0", "v1.0.0"]);
+    let info = |name: &str| tags.items.iter().find(|item| item.id == name).unwrap().tag.clone().unwrap();
+    assert!(info("v1.10.0").contained && !info("v1.9.0").contained && info("v1.0.0").contained);
+    assert_eq!(info("v1.10.0").head_distance, Some(1), "HEAD is one commit past the newest tag");
+    assert_eq!((info("v1.0.0").kind.as_str(), info("v1.10.0").kind.as_str()), ("annotated", "lightweight"));
+    // Remotes: pushed, then deleted there only while it is the same object.
+    let object = run(&f.local, &["rev-parse", "refs/tags/v1.0.0"]);
+    let tag = TagSelection { name: "v1.0.0".into(), object_sha: object.clone() };
+    push_tag(&f.local, &tag, "origin").unwrap();
+    let status = tag_remote_status(&f.local).unwrap();
+    assert_eq!(status[0].tags.get("v1.0.0"), Some(&object));
+    assert!(!status[0].tags.contains_key("v1.10.0"));
+    assert!(delete_remote_tag(&f.local, &TagSelection { name: "v1.10.0".into(), object_sha: second.clone() }, "origin").is_err(), "not on the remote");
+    delete_remote_tag(&f.local, &tag, "origin").unwrap();
+    assert!(run(&f.remote, &["tag", "--list"]).is_empty());
+    assert_eq!(run(&f.local, &["rev-parse", "refs/tags/v1.0.0"]), object, "the local tag stays");
+    // A remote tag that moved is not deleted.
+    run(&f.local, &["push", "-q", "origin", "dev"]);
+    run(&f.remote, &["tag", "v1.0.0", &second]);
+    assert!(delete_remote_tag(&f.local, &tag, "origin").unwrap_err().to_string().contains("khác"));
+    // An unreachable remote reports its error and leaves the others.
+    run(&f.local, &["remote", "add", "gone", f.local.join("missing.git").to_str().unwrap()]);
+    let status = tag_remote_status(&f.local).unwrap();
+    assert!(status.iter().find(|remote| remote.remote == "gone").unwrap().error.is_some());
+    assert!(status.iter().find(|remote| remote.remote == "origin").unwrap().error.is_none());
+}
+
+#[test]
 fn pull_fast_forwards_without_checkout_and_push_sets_a_new_upstream() {
     let f = fixture();
     run(&f.local, &["switch", "-q", "-c", "topic"]);

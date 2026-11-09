@@ -2947,6 +2947,10 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
             async move {
                 let data = app.work_as::<InspectData>(editing::inspect(&root, kind), 1).await?;
                 browser.borrow_mut().replace(data);
+                // Tags: a push or a delete changed the remotes too.
+                if kind == InspectKind::Tags {
+                    flows::load_tag_remotes(&app, &browser, &root);
+                }
                 Ok::<(), String>(())
             }
         }
@@ -2990,7 +2994,88 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
         && kind != InspectKind::Stash
         && let Some(sha) = item.as_ref().and_then(|i| i.sha.clone())
     {
-        app.set_prompt(Some(Prompt { root: Some(root), sha: Some(sha), ..prompt("branch-name", t!("Tên branch phục hồi:"), "") }));
+        let label = if kind == InspectKind::Tags {
+            t!("Tên branch mới từ tag {0}:", item.as_ref().map(|i| i.id.clone()).unwrap_or_default())
+        } else {
+            t!("Tên branch phục hồi:")
+        };
+        app.set_prompt(Some(Prompt { root: Some(root), sha: Some(sha), ..prompt("branch-name", label, "") }));
+        return Ok(());
+    }
+    if kind == InspectKind::Tags && t_ == "n" {
+        // A new tag at HEAD: the same name and annotation prompts as in Branch.
+        let (inner, r) = (app.clone(), root.clone());
+        run(
+            app,
+            t!("Đọc HEAD…"),
+            async move {
+                let sha = inner.work_as::<String>(editing::head_sha(&r), 1).await?;
+                inner.set_prompt(Some(Prompt { root: Some(r.clone()), sha: Some(sha), ..prompt("tag-name", t!("Tên tag mới ở HEAD:"), "") }));
+                Ok(())
+            },
+            None,
+            false,
+        )
+        .await;
+        return Ok(());
+    }
+    if kind == InspectKind::Tags
+        && t_ == "X"
+        && let Some(item) = item.clone().filter(|i| i.object_sha.is_some())
+    {
+        let tag = TagSelection { name: item.id.clone(), object_sha: item.object_sha.clone().unwrap() };
+        let holders: Vec<String> = browser
+            .borrow()
+            .remote_tags
+            .as_ref()
+            .map(|remotes| remotes.iter().filter(|remote| remote.tags.contains_key(&tag.name)).map(|remote| remote.remote.clone()).collect())
+            .unwrap_or_default();
+        if holders.is_empty() {
+            browser.borrow_mut().notice = t!("Chưa remote nào có tag {0} (hoặc remote chưa đọc xong).", tag.name);
+            return Ok(());
+        }
+        let menu = holders
+            .into_iter()
+            .map(|remote| {
+                let (r, tag, b) = (root.clone(), tag.clone(), browser.clone());
+                MenuItem::new(
+                    remote.clone(),
+                    act(move |app| {
+                        let (r, tag, b, remote) = (r.clone(), tag.clone(), b.clone(), remote.clone());
+                        async move {
+                            let lines = vec![
+                                format!("Tag: {}", tag.name),
+                                format!("Remote: {remote}"),
+                                t!("Đối tượng: {0}", tag.object_sha),
+                                t!("Chỉ xóa tag này trên remote, khi nó vẫn là đúng đối tượng trên; giữ tag local và mọi branch."),
+                            ];
+                            let done = t!("Đã xóa tag trên {0}", remote);
+                            // Back to the Tags page, not to the remote menu.
+                            let page = app.modal().and_then(|menu| menu.borrow().parent.clone());
+                            flows::confirm_action(
+                                &app,
+                                &t!("XÓA TAG TRÊN REMOTE"),
+                                lines,
+                                act(move |app| {
+                                    let (r, tag, b, remote) = (r.clone(), tag.clone(), b.clone(), remote.clone());
+                                    async move {
+                                        app.work(editing::tag_delete_remote(&r, tag, &remote)).await?;
+                                        flows::load_tag_remotes(&app, &b, &r);
+                                        Ok(())
+                                    }
+                                }),
+                                Some(page),
+                                Some(t!("Xóa")),
+                                Some(true),
+                                Some(done),
+                            );
+                            Ok(())
+                        }
+                    }),
+                )
+            })
+            .collect();
+        flows::child_menu(app, &t!("XÓA TAG {0} · chọn remote", tag.name), menu);
         return Ok(());
     }
     if multi_select(kind) {

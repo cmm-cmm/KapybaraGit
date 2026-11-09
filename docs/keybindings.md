@@ -73,6 +73,9 @@ Phím mặc định của từng action, giống bảng `crates/kapygit-core/src
 | `tools.submoduleUpdate` | `u` | Cập nhật submodule | submodules |
 | `tools.tagDelete` | `d` | Xóa tag local | tags |
 | `tools.tagPush` | `p` | Push tag | tags |
+| `tools.tagNew` | `n` | Tag mới ở HEAD | tags |
+| `tools.tagBranch` | `b` | Tạo branch từ tag | tags |
+| `tools.tagDeleteRemote` | `X` | Xóa tag trên remote | tags |
 | `tools.search` | `/` | Tìm trong danh sách | working, conflicts, stash, reflog, worktrees, submodules, tags |
 | `tools.select` | `Space` | Chọn/bỏ file | working, conflicts |
 | `worktree.open` | `z` | Working tree | workspace, graph |

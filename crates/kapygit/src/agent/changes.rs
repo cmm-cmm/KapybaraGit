@@ -100,6 +100,21 @@ impl Session {
         Ok(json!({"path": root, "tag": tag.name, "remote": remote, "pushed": true}))
     }
 
+    pub(super) fn tag_remote_status(&mut self, params: &Params) -> Outcome {
+        let root = self.repo(params)?;
+        let remotes = kapygit_core::git::refs::tag_remote_status(Path::new(&root))?;
+        Ok(json!({"path": root, "remotes": remotes}))
+    }
+
+    pub(super) fn tag_delete_remote(&mut self, params: &Params) -> Outcome {
+        let root = self.repo(params)?;
+        let tag = self.tag(Path::new(&root), params)?;
+        let remote = params.required("remote")?;
+        kapygit_core::git::refs::delete_remote_tag(Path::new(&root), &tag, &remote)?;
+        self.done(t!("Đã xóa tag {0} trên {1}", tag.name, remote), "tag.deleteRemote", &root);
+        Ok(json!({"path": root, "tag": tag.name, "remote": remote, "deleted": true}))
+    }
+
     pub(super) fn transfer_plan(&mut self, params: &Params) -> Outcome {
         let root = self.repo(params)?;
         let path = Path::new(&root);
