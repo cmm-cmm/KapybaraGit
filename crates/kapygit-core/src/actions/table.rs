@@ -72,8 +72,30 @@ pub static ACTIONS: &[Action] = &[
         group: Group::Navigate,
     },
     Action {
-        id: "page.logs",
+        id: "page.tags",
         key: "4",
+        label: "Tag",
+        contexts: &[
+            Context::Workspace,
+            Context::Graph,
+            Context::Commit,
+            Context::Settings,
+            Context::Logs,
+            Context::Workers,
+            Context::Tools,
+            Context::Working,
+            Context::Conflicts,
+            Context::Stash,
+            Context::Reflog,
+            Context::Worktrees,
+            Context::Submodules,
+            Context::Tags,
+        ],
+        group: Group::Navigate,
+    },
+    Action {
+        id: "page.logs",
+        key: "5",
         label: "Logs",
         contexts: &[
             Context::Workspace,
@@ -95,7 +117,7 @@ pub static ACTIONS: &[Action] = &[
     },
     Action {
         id: "page.settings",
-        key: "5",
+        key: "6",
         label: "Settings",
         contexts: &[
             Context::Workspace,
@@ -207,6 +229,7 @@ pub static ACTIONS: &[Action] = &[
     Action { id: "tools.tagDelete", key: "d", label: "Xóa tag local", contexts: &[Context::Tags], group: Group::Write },
     Action { id: "tools.tagPush", key: "p", label: "Push tag", contexts: &[Context::Tags], group: Group::Write },
     Action { id: "tools.tagNew", key: "n", label: "Tag mới ở HEAD", contexts: &[Context::Tags], group: Group::Write },
+    Action { id: "tools.tagChanges", key: "c", label: "Thay đổi từ tag trước", contexts: &[Context::Tags], group: Group::Inspect },
     Action { id: "tools.tagBranch", key: "b", label: "Tạo branch từ tag", contexts: &[Context::Tags], group: Group::Write },
     Action { id: "tools.tagDeleteRemote", key: "X", label: "Xóa tag trên remote", contexts: &[Context::Tags], group: Group::Write },
     Action {

@@ -742,7 +742,7 @@ async fn input_inner(app: &Shared, mut text: Option<String>, key: Key, canonical
         app.render();
         return Ok(());
     }
-    if interaction_dialog(app).is_none() && !key.ctrl && !key.meta && (["1", "2", "3", "4", "5"].contains(&t_.as_str()) || t_ == ",") {
+    if interaction_dialog(app).is_none() && !key.ctrl && !key.meta && (["1", "2", "3", "4", "5", "6"].contains(&t_.as_str()) || t_ == ",") {
         app.bump_revision();
         {
             let mut s = app.s.borrow_mut();
@@ -757,7 +757,14 @@ async fn input_inner(app: &Shared, mut text: Option<String>, key: Key, canonical
                     app.message("STASH", &t!("Thêm repository bằng phím a để xem stash."));
                 }
             }
-            "4" => flows::show_logs(app, None),
+            "4" => {
+                if app.current().is_some() {
+                    flows::open_tags_page(app).await;
+                } else {
+                    app.message("TAG", &t!("Thêm repository bằng phím a để xem tag."));
+                }
+            }
+            "5" => flows::show_logs(app, None),
             "2" => {
                 if app.current().is_some() {
                     input(app.clone(), Some("g".into()), self::key("g"), false, false).await?;
@@ -765,7 +772,7 @@ async fn input_inner(app: &Shared, mut text: Option<String>, key: Key, canonical
                     app.message("BRANCH", &t!("Thêm repository bằng phím a để xem lịch sử commit."));
                 }
             }
-            "5" | "," => flows::open_settings(app).await,
+            "6" | "," => flows::open_settings(app).await,
             _ => {}
         }
         app.render();
@@ -2883,7 +2890,7 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
     if k == "escape" {
         if browser.borrow().focus == 1 {
             browser.borrow_mut().focus = 0;
-        } else if view.borrow().stash_page {
+        } else if view.borrow().main_page.is_some() {
             // A main page: Esc never switches between the tabs.
         } else {
             app.bump_revision();
@@ -3000,6 +3007,28 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
             t!("Tên branch phục hồi:")
         };
         app.set_prompt(Some(Prompt { root: Some(root), sha: Some(sha), ..prompt("branch-name", label, "") }));
+        return Ok(());
+    }
+    if kind == InspectKind::Tags
+        && t_ == "c"
+        && let Some(item) = item.clone()
+    {
+        // The release before this one is the next tag down the version order.
+        let previous = {
+            let b = browser.borrow();
+            let position = b.data.items.iter().position(|i| i.id == item.id);
+            position.and_then(|index| b.data.items.get(index + 1)).map(|i| i.id.clone())
+        };
+        let (inner, b, r) = (app.clone(), browser.clone(), root.clone());
+        flows::run_read(app, async move {
+            let text = inner.work_as::<String>(editing::tag_changes(&r, &item.id, previous), 1).await?;
+            let mut b = b.borrow_mut();
+            b.preview = text;
+            b.offset = 0;
+            b.focus = 1;
+            Ok(())
+        })
+        .await;
         return Ok(());
     }
     if kind == InspectKind::Tags && t_ == "n" {

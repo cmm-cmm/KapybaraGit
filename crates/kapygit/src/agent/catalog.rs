@@ -467,6 +467,13 @@ pub const COMMANDS: &[Command] = &[
         ],
     },
     Command {
+        name: "tag_changes",
+        group: "changes",
+        effect: Effect::Read,
+        description: "The commits of a tag since an earlier one (release notes), newest first, at most 300; like c on the Tag tab, where the earlier tag is the next one down the version order. Without previous: the tag's whole history.",
+        params: &[REPO, needed("name", Kind::Text, "The tag."), param("previous", Kind::Text, "The earlier tag.")],
+    },
+    Command {
         name: "tag_remote_status",
         group: "changes",
         effect: Effect::Network,
@@ -485,6 +492,34 @@ pub const COMMANDS: &[Command] = &[
             param("object_sha", Kind::Text, "Expected tag object. Default: its current value."),
             CONFIRM,
         ],
+    },
+    Command {
+        name: "pull",
+        group: "changes",
+        effect: Effect::Git,
+        description: "Pull one local branch (default: the checked-out one) like p in the Workspace: fetch its upstream and fast-forward it at once. Nothing to bring in reports upToDate. A diverged branch is not touched: the answer gives ahead/behind and remoteSha for operation_plan rebase {sha} or merge {sha, from} on the checked-out branch.",
+        params: &[REPO, param("branch", Kind::Text, "Local branch. Default: the checked-out one."), CONFIRM],
+    },
+    Command {
+        name: "commit_suggest",
+        group: "changes",
+        effect: Effect::Read,
+        description: "What the commit prompt offers: a message prefix from the branch name (ticket key like ABC-12: or a conventional type like fix:), the recent subjects of HEAD, the subject length limit and whether anything is staged.",
+        params: &[REPO],
+    },
+    Command {
+        name: "commit_push_plan",
+        group: "changes",
+        effect: Effect::Read,
+        description: "Preview Commit & Push like the working tree's c menu: the commit (staged content, or everything with all) and the push of the checked-out branch to its upstream, else the only remote or origin. Returns a `plan` for commit_push_apply and a `preview` to show the user; one approval covers both.",
+        params: &[REPO, needed("message", Kind::Text, "Commit message."), param("all", Kind::Flag, "Stage every change first (git add -A).")],
+    },
+    Command {
+        name: "commit_push_apply",
+        group: "changes",
+        effect: Effect::Remote,
+        description: "Run a plan of commit_push_plan after the user approved it: commit, then push the new commit only to the confirmed remote, branch and URL (planned again for the new HEAD; refused if it changed). A failed push keeps the commit and says so. Never forces.",
+        params: &[needed("plan", Kind::Object, "The `plan` returned by commit_push_plan, unchanged."), CONFIRM],
     },
     Command {
         name: "transfer_plan",

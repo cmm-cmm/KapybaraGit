@@ -100,6 +100,76 @@ impl Session {
         Ok(json!({"path": root, "tag": tag.name, "remote": remote, "pushed": true}))
     }
 
+    pub(super) fn pull(&mut self, params: &Params) -> Outcome {
+        let root = self.repo(params)?;
+        let path = Path::new(&root);
+        let name = match params.text("branch")? {
+            Some(name) => name,
+            None => git::git(path, &["branch", "--show-current"])?,
+        };
+        let sha = expected(path, &format!("refs/heads/{name}"), None, || t!("Không có branch local {0}.", name))?;
+        let request = BranchTransfer { kind: TransferKind::Pull, branch: BranchSelection { name: name.clone(), sha }, remote: None };
+        let protected = self.config()?.protected();
+        let plan = prepare_branch_transfer(path, &request, &protected, true)?;
+        let upstream = format!("{}/{}", plan.remote, plan.destination.trim_start_matches("refs/heads/"));
+        if plan.diverged() {
+            return Err(Failure::new("refused", t!("{0} và {1} đã phân kỳ (local có {2} commit, upstream có {3} commit): chọn rebase hoặc merge.", name, upstream, plan.ahead, plan.behind)).with(json!({
+                "branch": name, "upstream": upstream, "ahead": plan.ahead, "behind": plan.behind, "remoteSha": plan.remote_sha,
+                "next": "operation_plan with {\"kind\": \"rebase\", \"sha\": remoteSha} or {\"kind\": \"merge\", \"sha\": remoteSha, \"from\": upstream} on the checked-out branch",
+            })));
+        }
+        if plan.up_to_date() {
+            return Ok(json!({"path": root, "branch": name, "upstream": upstream, "upToDate": true, "pulled": 0, "ahead": plan.ahead}));
+        }
+        let behind = plan.behind;
+        execute_branch_transfer(&plan, &protected)?;
+        self.done(t!("Đã pull {0} · thêm {1} commit từ {2}", name, behind, upstream), "branch.pull", &root);
+        Ok(json!({"path": root, "branch": name, "upstream": upstream, "upToDate": false, "pulled": behind}))
+    }
+
+    pub(super) fn commit_suggest(&mut self, params: &Params) -> Outcome {
+        let root = self.repo(params)?;
+        let path = Path::new(&root);
+        let branch = git::git(path, &["branch", "--show-current"]).unwrap_or_default();
+        let staged = !git::git(path, &["diff", "--cached", "--name-only"]).unwrap_or_default().is_empty();
+        Ok(json!({
+            "path": root,
+            "branch": branch,
+            "prefix": kapygit_core::git::operations::commit_prefix(&branch),
+            "recent": kapygit_core::git::operations::recent_subjects(path),
+            "subjectLimit": kapygit_core::git::operations::SUBJECT_LIMIT,
+            "staged": staged,
+        }))
+    }
+
+    pub(super) fn commit_push_plan(&mut self, params: &Params) -> Outcome {
+        let root = self.repo(params)?;
+        let message = params.required("message")?;
+        let all = params.flag("all")?.unwrap_or(false);
+        let plan = kapygit_core::git::commit_push::prepare_commit_push(Path::new(&root), &message, all, &self.config()?.protected())?;
+        Ok(json!({
+            "plan": plan,
+            "preview": plan.lines,
+            "next": "commit_push_apply with this plan and confirm: true (CLI: kapygit ai commit-push-apply --plan <file with this output> --yes)",
+        }))
+    }
+
+    pub(super) fn commit_push_apply(&mut self, params: &Params) -> Outcome {
+        let plan: kapygit_core::git::commit_push::CommitPushPlan = plan(params, |plan: &kapygit_core::git::commit_push::CommitPushPlan| plan.root.as_path())?;
+        let root = plan.root.to_string_lossy().into_owned();
+        let head = kapygit_core::git::commit_push::execute_commit_push(&plan, &self.config()?.protected())?;
+        self.done(t!("Đã commit và push {0} → {1}", plan.push.request.branch.name, plan.push.remote), "git.commitPush", &root);
+        Ok(json!({"path": root, "branch": plan.push.request.branch.name, "remote": plan.push.remote, "head": head, "pushed": true}))
+    }
+
+    pub(super) fn tag_changes(&mut self, params: &Params) -> Outcome {
+        let root = self.repo(params)?;
+        let name = params.required("name")?;
+        let previous = params.text("previous")?;
+        let text = kapygit_core::git::inspect::tag_changes(Path::new(&root), &name, previous.as_deref())?;
+        Ok(json!({"path": root, "tag": name, "previous": previous, "changes": text}))
+    }
+
     pub(super) fn tag_remote_status(&mut self, params: &Params) -> Outcome {
         let root = self.repo(params)?;
         let remotes = kapygit_core::git::refs::tag_remote_status(Path::new(&root))?;

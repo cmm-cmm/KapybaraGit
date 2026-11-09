@@ -28,8 +28,9 @@ Hướng dẫn đầy đủ từng màn hình, phím và luồng xử lý nằm 
 | `1` | Workspace | Danh sách repo, trạng thái, tích repo để merge hàng loạt (`Space`, `b`, `B`) |
 | `2` | Branch | Branch, Git graph, commit/diff, pull/push từng nhánh |
 | `3` | Stash | Stash của repo đang chọn: file, nhánh lúc lưu, lưu có tùy chọn, apply/pop có kiểm tra xung đột, tạo branch |
-| `4` | Logs | Lịch sử tác vụ, lọc theo repo/mức/phiên, tìm kiếm |
-| `5` | Settings | Cấu hình ứng dụng, ngôn ngữ, phím, danh tính Git, worker và hàng đợi tác vụ |
+| `4` | Tag | Tag theo phiên bản, tag gần HEAD, tình trạng trên remote, thay đổi giữa hai tag, push/xóa |
+| `5` | Logs | Lịch sử tác vụ, lọc theo repo/mức/phiên, tìm kiếm |
+| `6` | Settings | Cấu hình ứng dụng, ngôn ngữ, phím, danh tính Git, worker và hàng đợi tác vụ |
 
 Nếu mở `kapygit` trong một thư mục Git (kể cả thư mục con), ứng dụng vào thẳng **2 Branch** của repo đó. Repo chưa có trong Workspace sẽ được thêm vào ở trạng thái **không tích**, tức là nằm ngoài `b`/`B` cho tới khi bạn tích nó.
 

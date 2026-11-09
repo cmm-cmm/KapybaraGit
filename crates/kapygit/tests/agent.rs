@@ -216,6 +216,56 @@ fn pull_all_fast_forwards_and_creates_branches_and_reports_what_it_skipped() {
 }
 
 #[test]
+fn pull_fast_forwards_and_reports_a_divergence_without_touching_it() {
+    let ws = workspace("pull");
+    let other = ws.dir.join("other");
+    git(&ws.dir, &["clone", "-q", ws.dir.join("remote.git").to_str().unwrap(), other.to_str().unwrap()]);
+    commit(&other, "remote.txt", "remote\n");
+    git(&other, &["push", "-q"]);
+    let (code, refused) = ai(&ws, &["pull"]);
+    assert_eq!((code, refused["error"]["kind"].as_str()), (2, Some("confirmation_required")), "{refused}");
+    let (code, pulled) = ai(&ws, &["pull", "--yes"]);
+    assert_eq!((code, pulled["data"]["pulled"].as_u64()), (0, Some(1)), "{pulled}");
+    assert_eq!(git(&ws.repo, &["rev-parse", "dev"]), git(&other, &["rev-parse", "HEAD"]));
+    let (_, again) = ai(&ws, &["pull", "--yes"]);
+    assert_eq!(again["data"]["upToDate"], true, "{again}");
+    // Both sides move: nothing is changed, the answer says how to combine them.
+    commit(&ws.repo, "local.txt", "local\n");
+    commit(&other, "remote2.txt", "remote\n");
+    git(&other, &["push", "-q"]);
+    let local = git(&ws.repo, &["rev-parse", "dev"]);
+    let (code, diverged) = ai(&ws, &["pull", "--yes"]);
+    assert_eq!((code, diverged["error"]["kind"].as_str()), (1, Some("refused")), "{diverged}");
+    assert_eq!((diverged["data"]["ahead"].as_u64(), diverged["data"]["behind"].as_u64()), (Some(1), Some(1)), "{diverged}");
+    assert_eq!(git(&ws.repo, &["rev-parse", "dev"]), local);
+}
+
+#[test]
+fn commit_suggestions_and_commit_and_push_behind_one_plan() {
+    let ws = workspace("commit-push");
+    git(&ws.repo, &["switch", "-q", "-c", "feature/ABC-12-login"]);
+    git(&ws.repo, &["push", "-q", "-u", "origin", "feature/ABC-12-login"]);
+    let (code, suggest) = ai(&ws, &["commit_suggest"]);
+    assert_eq!(code, 0, "{suggest}");
+    assert_eq!((suggest["data"]["prefix"].as_str(), suggest["data"]["staged"].as_bool()), (Some("ABC-12: "), Some(false)), "{suggest}");
+    assert!(suggest["data"]["recent"].as_array().unwrap().iter().any(|s| s.as_str() == Some("base.txt")), "{suggest}");
+    std::fs::write(ws.repo.join("login.txt"), "login\n").unwrap();
+    let (code, plan) = ai(&ws, &["commit_push_plan", "--message", "ABC-12: Add login", "--all"]);
+    assert_eq!(code, 0, "{plan}");
+    assert!(plan["data"]["preview"].as_array().unwrap().iter().any(|line| line.as_str().unwrap_or("").contains("login.txt")), "{plan}");
+    let file = ws.dir.join("commit-push.json");
+    std::fs::write(&file, plan.to_string()).unwrap();
+    let (code, refused) = ai(&ws, &["commit_push_apply", "--plan", file.to_str().unwrap()]);
+    assert_eq!((code, refused["error"]["kind"].as_str()), (2, Some("confirmation_required")), "{refused}");
+    let (code, done) = ai(&ws, &["commit_push_apply", "--plan", file.to_str().unwrap(), "--yes"]);
+    assert_eq!(code, 0, "{done}");
+    let head = git(&ws.repo, &["rev-parse", "HEAD"]);
+    assert_eq!(done["data"]["head"].as_str(), Some(head.as_str()));
+    assert_eq!(git(&ws.dir.join("remote.git"), &["rev-parse", "feature/ABC-12-login"]), head);
+    assert_eq!(git(&ws.repo, &["log", "-1", "--format=%s"]), "ABC-12: Add login");
+}
+
+#[test]
 fn the_mcp_server_lists_and_calls_the_same_tools() {
     let ws = workspace("mcp");
     let mut child = Command::new(env!("CARGO_BIN_EXE_kapygit"))

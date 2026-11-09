@@ -14,7 +14,7 @@ The interface is available in **Vietnamese** and **English**. Pick it in Setting
 
 | Phím | Chức năng |
 | --- | --- |
-| `1`, `2`, `3`, `4`, `5` | Chuyển nhanh Workspace / Branch / Stash / Logs / Settings |
+| `1`–`6` | Chuyển nhanh Workspace / Branch / Stash / Tag / Logs / Settings |
 | `,` | Mở Settings |
 | `/` | Tìm repo trực tiếp: con trỏ nhảy theo từng ký tự (không phân biệt dấu, tìm cả đường dẫn/ghi chú), ↑↓ chuyển kết quả, Enter giữ, Esc quay về repo ban đầu |
 | `n`, `N` | Nhảy tới repo cần chú ý kế tiếp / trước đó: có thay đổi, ahead/behind, đang merge/rebase, lỗi đọc hoặc remote offline |
@@ -58,7 +58,7 @@ Trong preview/log/graph/worker, dùng `↑`/`↓` hoặc `PageUp`/`PageDown` đ�
 
 Workspace hỗ trợ `Home`/`End` và `PageUp`/`PageDown` trong danh sách đang chọn. Nhấn lặp ←/→ giữ đúng cột; trong Git identity, ← chọn global, → chọn local và ↑/↓ chọn tên/email. Trong Branch và diff, `Tab` đổi cột, ←/→ cuộn ngang.
 
-**Chọn màn hình chính bằng `1`–`5` hoặc click tab.** `Esc` và chuột phải không chuyển giữa Workspace, Branch, Stash, Logs và Settings. Trong Branch, quay lại từ Git Graph sẽ đưa con trỏ về danh sách branch; trong commit và working tree, quay lại từ nội dung chi tiết sẽ về danh sách trước. Nhấn lại ở danh sách màn hình con để về màn hình đã mở nó. Dialog, menu và thông báo lỗi đóng về đúng ngữ cảnh trước đó; tab được tô sáng vẫn là màn hình chính đã chọn.
+**Chọn màn hình chính bằng `1`–`6` hoặc click tab.** `Esc` và chuột phải không chuyển giữa Workspace, Branch, Stash, Tag, Logs và Settings. Trong Branch, quay lại từ Git Graph sẽ đưa con trỏ về danh sách branch; trong commit và working tree, quay lại từ nội dung chi tiết sẽ về danh sách trước. Nhấn lại ở danh sách màn hình con để về màn hình đã mở nó. Dialog, menu và thông báo lỗi đóng về đúng ngữ cảnh trước đó; tab được tô sáng vẫn là màn hình chính đã chọn.
 
 Trong Workspace, **Enter/nhấp đúp repo → Repo overview → Esc/chuột phải về danh sách repo**, giữ repo đang chọn. Click trực tiếp khung overview để đọc; Enter hoặc `i` xem thông tin đầy đủ, Esc đóng dialog về đúng overview. Khi cửa sổ nhỏ, overview dùng toàn bộ cột phải lúc được chọn. Khung có focus được tô viền cyan; ↑↓, Space và `v` ở overview không thay đổi lựa chọn trong danh sách phía sau. Dùng `o` hoặc nút Menu để mở thao tác repo.
 
@@ -100,7 +100,7 @@ Branch có thay đổi working tree trên HEAD hoặc chưa đồng nhất local
 
 ### Icon
 
-Giao diện dùng icon để nhận ra trạng thái nhanh hơn: `⌂ Workspace`, `⎇ Branch`, `≣ Logs`, `▣ Stash`, `☼ Settings` trên tab và tiêu đề panel, `[■]`/`[ ]` cho repo và nhánh được chọn, `[−]` cho nhánh bảo vệ. Trạng thái repo: `✓` sạch, `✎` có thay đổi, `⇅` lệch remote, `⚑` đang có operation, `✗` lỗi, `◌` đang đọc. Nhánh: `◉` đang checkout, `≡` khớp upstream, `↑2 ↓1` lệch, `◌ local` chưa có upstream. Log và job: `✓` thành công, `✗` lỗi, `•` thông tin, `▸` đang chạy, `◷` đang chờ. Panel có góc bo tròn.
+Giao diện dùng icon để nhận ra trạng thái nhanh hơn: `⌂ Workspace`, `⎇ Branch`, `≣ Logs`, `▣ Stash`, `◇ Tag`, `☼ Settings` trên tab và tiêu đề panel, `[■]`/`[ ]` cho repo và nhánh được chọn, `[−]` cho nhánh bảo vệ. Trạng thái repo: `✓` sạch, `✎` có thay đổi, `⇅` lệch remote, `⚑` đang có operation, `✗` lỗi, `◌` đang đọc. Nhánh: `◉` đang checkout, `≡` khớp upstream, `↑2 ↓1` lệch, `◌ local` chưa có upstream. Log và job: `✓` thành công, `✗` lỗi, `•` thông tin, `▸` đang chạy, `◷` đang chờ. Panel có góc bo tròn.
 
 Chọn bộ icon ở **Settings → Bộ icon** (←/→ hoặc Enter), trong cấu hình (`"icons"`) hoặc bằng biến `KAPYGIT_ICONS`:
 
@@ -258,7 +258,7 @@ Khung xem nhanh hiển thị các tag của commit đang chọn. Nhấn **`t`** 
 
 Các nút **Tạo tag**, **Xóa tag local**, **Push tag** nằm ở menu cuối Branch và dùng được bằng chuột. Chọn commit rồi nhấn **`c`**, nhập tên tag và chú thích: bỏ trống chú thích để tạo lightweight tag, nhập nội dung để tạo annotated tag không ký. Nhấn **`d`** để chọn tag của commit và xóa ở local; tag trên remote vẫn còn. Nhấn **`p`** để chọn tag rồi chọn remote; màn hình xác nhận hiển thị cả các địa chỉ push. Nếu commit có nhiều tag, danh sách cho phép chọn đúng tag cần thao tác.
 
-**Màn hình Tag (`T` ở Workspace hoặc Branch):**
+**Thẻ Tag (`4`, hoặc `T` ở Workspace và Branch):**
 
 - **Thứ tự:** tag mới nhất theo phiên bản đứng đầu (`v1.10.0` trước `v1.9.2`, bản `-rc` sau bản chính thức). Tên không phải phiên bản xếp theo tên.
 - **Mỗi dòng (bộ icon có trang trí):**
@@ -270,6 +270,7 @@ Các nút **Tạo tag**, **Xóa tag local**, **Push tag** nằm ở menu cuối 
 - **Đọc remote:** tình trạng remote được đọc ở nền (`git ls-remote --tags`), nên trang mở ngay. Remote không đọc được thì ghi lỗi trong bảng chi tiết.
 - **Dòng cuối:** tóm tắt `12 tag · 3 chỉ local`.
 - **Phím:**
+  - `c` **thay đổi từ tag trước**: các commit từ tag liền trước (theo thứ tự phiên bản) tới tag đang chọn, dạng ghi chú phát hành (`git log <trước>..<tag>`, tối đa 300); tag đầu tiên thì hiện toàn bộ lịch sử tới nó. Tab quay lại danh sách;
   - `n` tạo tag mới ở HEAD;
   - `b` tạo branch từ tag;
   - `p` push;
@@ -368,7 +369,12 @@ Log mà tiến trình khác ghi vào cùng tệp (một TUI khác, `kapygit ai`,
 
 Ứng dụng mặc định tạo **một worker thread cho mỗi nhân CPU (2–4)** trong phiên TUI, điều chỉnh được **1–4** trong Settings, nhận các job kiểm tra kết nối, fetch/sync, lập kế hoạch merge, merge, abort, graph, tạo/xóa/push tag, commit, file diff và cấu hình danh tính Git. Các job trên cùng một repo chạy tuần tự; các repo khác nhau có thể được kiểm tra đồng thời. Kiểm tra kết nối (`ls-remote`) không giữ khóa repo và chiếm tối đa *số worker − 1*, nên luôn còn một worker cho thao tác local. Một máy chủ vừa trả lời (trong 2 phút) được coi là online cho các remote khác cùng máy chủ; remote lỗi luôn được kiểm tra riêng. `w` hiển thị thread ID, heartbeat, trạng thái `STARTING`/`IDLE`/`BUSY`/`FAILED`, thời gian chạy, bước hiện tại và trạng thái từng job `QUEUED`/`RUNNING`/`SUCCESS`/`FAILED`.
 
-**Worker hiện ngay trong Settings** (không còn thẻ Workers vì worker do ứng dụng tự điều phối): dòng "Số worker" ghi `4 worker · 1 đang chạy · 0 chờ`, bên dưới mỗi worker một dòng (rảnh / bận · tác vụ · repo, số tác vụ đã xong) và tối đa 5 tác vụ đang chạy hoặc đang chờ. `w` ở Workspace mở Settings. `D` vẫn mở bảng chẩn đoán phiên với 30 job gần nhất.
+**Worker hiện ngay trong Settings** (không còn thẻ Workers vì worker do ứng dụng tự điều phối):
+
+- Dòng "Số worker" ghi `4 worker · 1 đang chạy · 0 chờ`.
+- Dưới danh sách cài đặt là hàng thẻ worker như màn hình Workers cũ: mỗi thẻ ghi trạng thái, heartbeat, số job đã xong và job đang chạy.
+- Dưới hàng thẻ là bảng **JOB QUEUE**, job mới nhất trước, dùng hết chiều cao còn lại.
+- Cửa sổ quá thấp thì chỉ hiện một dòng tóm tắt cho mỗi worker. `w` ở Workspace mở Settings. `D` vẫn mở bảng chẩn đoán phiên với 30 job gần nhất.
 
 **Thẻ Stash (`3`):**
 

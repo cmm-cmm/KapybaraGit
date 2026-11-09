@@ -28,8 +28,9 @@ The full guide (Vietnamese) is in [docs/usage.md](docs/usage.md). The key table 
 | `1` | Workspace | Repositories, their state, checking repositories for batch merge (`Space`, `b`, `B`) |
 | `2` | Branch | Branches, Git graph, commit/diff, pull/push one branch |
 | `3` | Stash | The selected repository's stashes: files, source branch, saving with options, apply/pop with a conflict check, branch from a stash |
-| `4` | Logs | Task history filtered by repository, level or session, with search |
-| `5` | Settings | Application settings, language, keys, Git identity, workers and the task queue |
+| `4` | Tag | Tags by version, the newest tag in HEAD, where each is on the remotes, changes between two tags, push/delete |
+| `5` | Logs | Task history filtered by repository, level or session, with search |
+| `6` | Settings | Application settings, language, keys, Git identity, workers and the task queue |
 
 Started inside a Git folder (or one of its subfolders), `kapygit` opens that repository in **2 Branch**. If the repository is not in the workspace yet, it is added **unchecked**: `b`/`B` leave it out until you check it.
 

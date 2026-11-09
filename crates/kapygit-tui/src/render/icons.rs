@@ -54,6 +54,8 @@ pub struct Icons {
     pub settings: &'static str,
     /// The Stash tab.
     pub stash: &'static str,
+    /// The Tag tab.
+    pub tag: &'static str,
     pub overview: &'static str,
     pub activity: &'static str,
     pub commit: &'static str,
@@ -107,6 +109,8 @@ pub static UNICODE: Icons = Icons {
     settings: "☼",
     // ▣ (a box in a box): in Cascadia like ◈ and ◉; no emoji presentation.
     stash: "▣",
+    // ◇ (a label shape): in Cascadia, centred, no emoji presentation.
+    tag: "◇",
     overview: "◈",
     activity: "≋",
     commit: "◆",
@@ -149,6 +153,7 @@ pub static NERD: Icons = Icons {
     workers: "\u{f085}",
     settings: "\u{f013}",
     stash: "\u{f187}",
+    tag: "\u{f02b}",
     overview: "\u{f05a}",
     activity: "\u{f0e7}",
     commit: "\u{f417}",
@@ -189,6 +194,7 @@ pub static ASCII: Icons = Icons {
     workers: "@",
     settings: "*",
     stash: "=",
+    tag: "#",
     overview: "i",
     activity: "~",
     commit: "o",
@@ -230,6 +236,7 @@ pub static CLASSIC: Icons = Icons {
     workers: "",
     settings: "",
     stash: "",
+    tag: "",
     overview: "",
     activity: "",
     commit: "",
@@ -296,6 +303,7 @@ mod tests {
             icons.workers,
             icons.settings,
             icons.stash,
+            icons.tag,
             icons.overview,
             icons.activity,
             icons.commit,

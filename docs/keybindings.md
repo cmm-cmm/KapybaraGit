@@ -1,14 +1,15 @@
 # Kapybara Git · phím tắt
 
-Phím mặc định của từng action, giống bảng `crates/kapygit-core/src/actions/table.rs` (sinh từ bản TypeScript bằng `scripts/rust-oracle/rust-tables.ts`). Đổi phím trong Settings → `K` hoặc mục `keybindings` của cấu hình. Phím trong từng cột có thể khác nhau; Ctrl+P tìm lệnh theo màn hình hiện tại. Các tab 1–5 (Workspace, Branch, Stash, Logs, Settings), Esc, Ctrl+P và q được giữ cố định.
+Phím mặc định của từng action, giống bảng `crates/kapygit-core/src/actions/table.rs` (sinh từ bản TypeScript bằng `scripts/rust-oracle/rust-tables.ts`). Đổi phím trong Settings → `K` hoặc mục `keybindings` của cấu hình. Phím trong từng cột có thể khác nhau; Ctrl+P tìm lệnh theo màn hình hiện tại. Các tab 1–6 (Workspace, Branch, Stash, Tag, Logs, Settings), Esc, Ctrl+P và q được giữ cố định.
 
 | Action ID | Phím mặc định | Thao tác | Ngữ cảnh |
 | --- | --- | --- | --- |
 | `page.workspace` | `1` | Workspace | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
 | `page.graph` | `2` | Branch | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
 | `page.stash` | `3` | Stash | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
-| `page.logs` | `4` | Logs | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
-| `page.settings` | `5` | Settings | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
+| `page.tags` | `4` | Tag | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
+| `page.logs` | `5` | Logs | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
+| `page.settings` | `6` | Settings | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
 | `branch.create` | `b` | Thêm branch local | graph |
 | `branch.delete` | `x` | Xóa branch local | graph |
 | `branch.rename` | `R` | Đổi tên branch local | graph |
@@ -74,6 +75,7 @@ Phím mặc định của từng action, giống bảng `crates/kapygit-core/src
 | `tools.tagDelete` | `d` | Xóa tag local | tags |
 | `tools.tagPush` | `p` | Push tag | tags |
 | `tools.tagNew` | `n` | Tag mới ở HEAD | tags |
+| `tools.tagChanges` | `c` | Thay đổi từ tag trước | tags |
 | `tools.tagBranch` | `b` | Tạo branch từ tag | tags |
 | `tools.tagDeleteRemote` | `X` | Xóa tag trên remote | tags |
 | `tools.search` | `/` | Tìm trong danh sách | working, conflicts, stash, reflog, worktrees, submodules, tags |

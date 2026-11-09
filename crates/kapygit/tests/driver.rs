@@ -230,7 +230,7 @@ fn the_unicode_icon_set_draws_boxes_tabs_and_states() {
     let divider = rows.iter().position(|l| l.contains("── ✓ 1 nhánh đã có trong dev ──")).expect("divider");
     assert!(rows[divider - 1].contains("topic") && rows[divider + 1].contains("same-as-dev"), "{all}");
     // Settings lists the set and can switch to ASCII on the spot.
-    app.send("5");
+    app.send("6");
     app.wait("Settings", |f| f["view"] == "settings" && shows(f, "Bộ icon"));
     app.send(&"j".repeat(11));
     app.wait("the icon row", |f| f["selection"]["settings"] == 11);
@@ -326,7 +326,7 @@ fn a_task_that_panics_is_reported_and_the_tui_keeps_working() {
     // Still responsive: close the dialog, switch pages, quit normally.
     app.send("\x1b");
     app.wait("the Workspace again", |f| f["dialog"].is_null() && f["view"] == "workspace");
-    app.send("4");
+    app.send("5");
     app.wait("the Logs page", |f| f["view"] == "logs" && shows(f, "crash"));
     assert_eq!(app.quit(), 0);
     let log = std::fs::read_to_string(dir.0.join("config.logs").join("crash.log")).unwrap();
@@ -518,13 +518,14 @@ fn keys_open_their_screen_within_the_latency_budget() {
     let fixture = Remote::new("latency");
     let mut app = fixture.start();
     type Shown = fn(&Value) -> bool;
-    let probes: [(&str, &str, Shown, &str); 7] = [
+    let probes: [(&str, &str, Shown, &str); 8] = [
         ("a", "add repo", |f| f["prompt"] == "add", "\x1b"),
         ("\x10", "command menu", |f| f["dialog"].is_object(), "\x1b"),
         ("2", "Branch", |f| f["view"] == "graph", "1"),
         ("3", "Stash", |f| f["page"] == "stash", "1"),
-        ("4", "Logs", |f| f["view"] == "logs", "1"),
-        ("5", "Settings", |f| f["view"] == "settings", "1"),
+        ("4", "Tag", |f| f["page"] == "tags", "1"),
+        ("5", "Logs", |f| f["view"] == "logs", "1"),
+        ("6", "Settings", |f| f["view"] == "settings", "1"),
         ("z", "Working tree", |f| f["view"] == "inspect", "1"),
     ];
     let mut slow = Vec::new();
@@ -612,7 +613,7 @@ fn the_stash_tab_and_workers_in_settings() {
     git(root, &["stash", "push", "-q", "--include-untracked", "-m", "hello"]);
     let mut app = fixture.start();
     let frame = app.wait("the tabs", |f| shows(f, "3 Stash"));
-    assert!(shows(&frame, "4 Logs") && shows(&frame, "5 Settings") && !shows(&frame, "Workers"), "{}", lines(&frame)[1]);
+    assert!(shows(&frame, "4 Tag") && shows(&frame, "5 Logs") && shows(&frame, "6 Settings") && !shows(&frame, "Workers"), "{}", lines(&frame)[1]);
     app.send("3");
     let frame = app.wait("the Stash tab", |f| f["page"] == "stash" && shows(f, "stash@{0} · hello · 1 file"));
     assert!(shows(&frame, "Nhánh lúc lưu: dev"), "{}", lines(&frame).join("\n"));
@@ -622,14 +623,14 @@ fn the_stash_tab_and_workers_in_settings() {
     let frame = app.wait("the Stash tab after Esc", |f| f["page"] == "stash" && !f["busy"].as_bool().unwrap_or(true));
     assert_eq!(frame["view"], "inspect");
     // The workers live in Settings now.
-    app.send("5");
-    let frame = app.wait("Settings", |f| f["view"] == "settings" && shows(f, "WORKER ·") && shows(f, "Worker 1"));
-    assert!(shows(&frame, "rảnh") || shows(&frame, "bận"), "{}", lines(&frame).join("\n"));
+    app.send("6");
+    let frame = app.wait("Settings", |f| f["view"] == "settings" && shows(f, "WORKER 1") && shows(f, "JOB QUEUE"));
+    assert!(shows(&frame, "IDLE") || shows(&frame, "BUSY"), "{}", lines(&frame).join("\n"));
     // w in the Workspace opens Settings too: no worker page of its own.
     app.send("1");
     app.wait("the Workspace", |f| f["view"] == "workspace");
     app.send("w");
-    app.wait("Settings from w", |f| f["view"] == "settings" && shows(f, "WORKER ·"));
+    app.wait("Settings from w", |f| f["view"] == "settings" && shows(f, "WORKER 1"));
     assert_eq!(app.quit(), 0);
 }
 
@@ -645,10 +646,17 @@ fn the_tags_page_shows_versions_head_and_remotes_and_deletes_remote_tags() {
     git(root, &["tag", "v1.1.0"]);
     let mut app = App::start_with(&fixture.config, &fixture.dir.0, &[("KAPYGIT_ICONS", "unicode")]);
     app.wait("the repo", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "repo"));
-    app.send("T");
-    let frame = app.wait("the remote marks", |f| f["view"] == "inspect" && shows(f, "✓ origin"));
+    // The Tag tab.
+    app.send("4");
+    let frame = app.wait("the remote marks", |f| f["page"] == "tags" && shows(f, "✓ origin"));
     assert!(row(&frame, "v1.1.0").contains("← HEAD") && row(&frame, "v1.1.0").contains("chỉ local"), "{}", row(&frame, "v1.1.0"));
     assert!(shows(&frame, "2 tag · 1 chỉ local"), "{}", lines(&frame).join("\n"));
+    // c: what changed since the release before.
+    app.send("c");
+    let frame = app.wait("the changes", |f| shows(f, "Thay đổi v1.0.0 → v1.1.0: 1 commit"));
+    assert!(shows(&frame, "  c"), "{}", lines(&frame).join("\n"));
+    // Tab back to the list (Esc then j at once would read as Alt+j).
+    app.send("\t");
     // v1.1.0 (newest) is first: move to v1.0.0 and delete it on origin.
     app.send("j");
     app.wait("v1.0.0 selected", |f| shows(f, "Remote origin: đã push, cùng đối tượng"));

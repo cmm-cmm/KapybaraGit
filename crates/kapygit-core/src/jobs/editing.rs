@@ -56,21 +56,7 @@ pub fn compare_diff(root: &str, comparison: Comparison, file: usize, word: bool)
 /// first commit.
 pub fn recent_subjects(root: &str) -> Task {
     let path = PathBuf::from(root);
-    read(
-        "recentSubjects",
-        root,
-        String::new(),
-        Box::new(move |_| {
-            let output = crate::git::git(&path, &["log", "-n", "30", "--format=%s", "HEAD", "--"]).unwrap_or_default();
-            let mut subjects: Vec<String> = Vec::new();
-            for subject in output.lines().map(str::trim).filter(|subject| !subject.is_empty()) {
-                if !subjects.iter().any(|known| known == subject) {
-                    subjects.push(subject.to_string());
-                }
-            }
-            done::<Vec<String>>(subjects)
-        }),
-    )
+    read("recentSubjects", root, String::new(), Box::new(move |_| done::<Vec<String>>(crate::git::operations::recent_subjects(&path))))
 }
 
 pub fn inspect(root: &str, kind: InspectKind) -> Task {
@@ -223,6 +209,38 @@ pub fn tag_delete(root: &str, tag: TagSelection) -> Task {
 }
 
 /// Which remotes have which tags (network, so pages load it after showing the local list).
+pub fn commit_push_plan(root: &str, message: &str, all: bool, protected: Vec<String>) -> Task {
+    let (path, message) = (PathBuf::from(root), message.to_string());
+    write(
+        "commitPushPlan",
+        root,
+        Box::new(move |_| done::<crate::git::commit_push::CommitPushPlan>(crate::git::commit_push::prepare_commit_push(&path, &message, all, &protected)?)),
+    )
+}
+
+pub fn commit_push_apply(root: &str, plan: crate::git::commit_push::CommitPushPlan, protected: Vec<String>) -> Task {
+    let owned = root.to_string();
+    write(
+        "commitPushApply",
+        root,
+        Box::new(move |context| {
+            if plan.root != Path::new(&owned) {
+                return Err(crate::Error::refused(t!("Preview không thuộc repo đang khóa.")));
+            }
+            let head = crate::git::commit_push::execute_commit_push(&plan, &protected)?;
+            log(context, &owned, "git.commitPush", Some(Level::Success), &t!("Đã commit và push {0} → {1}", plan.push.request.branch.name, plan.push.remote));
+            done(head)
+        }),
+    )
+}
+
+/// The commits between a tag and the one before it (the Tag tab's `c`).
+pub fn tag_changes(root: &str, tag: &str, previous: Option<String>) -> Task {
+    let (path, tag) = (PathBuf::from(root), tag.to_string());
+    let key = format!("{tag}|{previous:?}");
+    read("tagChanges", root, key, Box::new(move |_| done::<String>(crate::git::inspect::tag_changes(&path, &tag, previous.as_deref())?)))
+}
+
 /// The full SHA of HEAD (a new tag on the Tags page goes there).
 pub fn head_sha(root: &str) -> Task {
     let path = PathBuf::from(root);

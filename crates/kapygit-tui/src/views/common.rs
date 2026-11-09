@@ -25,6 +25,7 @@ pub fn app_version() -> &'static str {
 pub enum Page {
     Workspace,
     Stash,
+    Tags,
     Logs,
     Graph,
     Settings,
@@ -34,6 +35,7 @@ impl Page {
         match self {
             Page::Workspace => "workspace",
             Page::Stash => "stash",
+            Page::Tags => "tags",
             Page::Logs => "logs",
             Page::Graph => "graph",
             Page::Settings => "settings",
@@ -416,8 +418,9 @@ pub fn header(size: usize, compact: bool, state: &HeaderState, mouse: Option<&mu
         (Page::Workspace, "1", with_icon(icons.workspace, "Workspace")),
         (Page::Graph, "2", with_icon(icons.branch, "Branch")),
         (Page::Stash, "3", with_icon(icons.stash, "Stash")),
-        (Page::Logs, "4", with_icon(icons.logs, "Logs")),
-        (Page::Settings, "5", with_icon(icons.settings, "Settings")),
+        (Page::Tags, "4", with_icon(icons.tag, "Tag")),
+        (Page::Logs, "5", with_icon(icons.logs, "Logs")),
+        (Page::Settings, "6", with_icon(icons.settings, "Settings")),
     ];
     let mut mouse = mouse;
     // Inactive tabs shrink to key + icon when the full row would not leave room for the stats.
@@ -442,11 +445,14 @@ pub fn header(size: usize, compact: bool, state: &HeaderState, mouse: Option<&mu
     if compact {
         // Stats share the tab row when it fits, so compact pages spend two rows on chrome instead of four.
         // Decorated sets drop the least useful counts before giving the stats a row of their own.
-        let stats = if icons.decorated { compact_stats_within(state, size.saturating_sub(width(&nav) + 2)) } else { compact_stats(state) };
+        // Six tabs leave less room: every set drops the least useful counts before giving the stats
+        // a row of their own.
+        let stats = compact_stats_within(state, size.saturating_sub(width(&nav) + 2));
         return if width(&nav) + 2 + width(&stats) <= size {
             vec![line, format!("{nav}{}{stats}", " ".repeat(size - width(&nav) - width(&stats)))]
         } else {
-            vec![line, nav, stats]
+            // A row of their own has room for every count.
+            vec![line, nav, compact_stats(state)]
         };
     }
     let widths: Vec<usize> = (0..4).map(|i| (size.saturating_sub(3)) / 4 + usize::from(i < (size.saturating_sub(3)) % 4)).collect();
@@ -575,6 +581,16 @@ pub fn worker_view(
     let summary_height = if height >= 15 && !workers.is_empty() { 6 } else { 0 };
     let mut out: Vec<String> = Vec::new();
     if summary_height > 0 {
+        out.extend(worker_cards(workers, size, now));
+    }
+    worker_jobs(out, jobs, size, height, summary_height, offset, label, mouse, cursor, now)
+}
+
+/// One card per worker side by side, six rows: state, heartbeat and finished tasks, current job.
+pub fn worker_cards(workers: &[WorkerStatus], size: usize, now: i64) -> Vec<String> {
+    let summary_height = 6;
+    let mut out: Vec<String> = Vec::new();
+    if !workers.is_empty() {
         let available = size.saturating_sub(workers.len() - 1);
         let cards: Vec<Vec<String>> = workers
             .iter()
@@ -613,6 +629,28 @@ pub fn worker_view(
             .collect();
         out.extend(join_columns(&cards, " "));
     }
+    out
+}
+
+/// The job table alone, `height` rows, newest first and nothing selected (the Settings page).
+pub fn job_table(jobs: &[Job], size: usize, height: usize, label: &dyn Fn(&str) -> String, now: i64) -> Vec<String> {
+    worker_jobs(Vec::new(), jobs, size, height, 0, 0, label, None, usize::MAX, now)
+}
+
+/// The job table under the cards (`summary_height` rows already used).
+#[allow(clippy::too_many_arguments)]
+fn worker_jobs(
+    mut out: Vec<String>,
+    jobs: &[Job],
+    size: usize,
+    height: usize,
+    summary_height: usize,
+    offset: usize,
+    label: &dyn Fn(&str) -> String,
+    mouse: Option<&mut dyn Areas>,
+    cursor: usize,
+    now: i64,
+) -> Vec<String> {
     let list: Vec<&Job> = jobs.iter().rev().collect();
     let table_height = height - summary_height;
     let count = table_height.saturating_sub(4).max(1);

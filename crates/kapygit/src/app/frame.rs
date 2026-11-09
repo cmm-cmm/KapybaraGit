@@ -46,8 +46,8 @@ pub fn main_page_for(value: Option<ModalRef>) -> Page {
     while let Some(parent) = value.as_ref().and_then(|m| m.borrow().parent.clone()) {
         value = Some(parent);
     }
-    if value.as_ref().is_some_and(|m| m.borrow().stash_page) {
-        return Page::Stash;
+    if let Some(page) = value.as_ref().and_then(|m| m.borrow().main_page) {
+        return page;
     }
     match kind_of(&background_modal(value)) {
         Some(ModalKind::Graph | ModalKind::Commit) => Page::Graph,
@@ -107,6 +107,7 @@ fn page_name(page: Page) -> &'static str {
         Page::Workspace => "Workspace",
         Page::Graph => "Branch",
         Page::Stash => "Stash",
+        Page::Tags => "Tag",
         Page::Logs => "Logs",
         Page::Settings => "Settings",
     }
@@ -933,9 +934,27 @@ pub fn render_now(app: &Shared) {
                 Some(ModalKind::Settings) => app
                     .settings()
                     .map(|b| {
+                        // The settings first (every row when there is room), then the worker cards of
+                        // the former Workers page, then the latest tasks while rows remain.
+                        const SETTINGS: usize = 19;
+                        const CARDS: usize = 6;
                         b.borrow_mut().workers = workers_summary(app);
-                        b.borrow_mut().worker_lines = worker_lines(app);
-                        render_settings(&mut b.borrow_mut(), size, content_height, &app.git_version, Some(&mut body_mouse))
+                        let workers = app.pool.workers();
+                        let settings_height = if content_height >= 11 + CARDS { SETTINGS.min(content_height - CARDS) } else { content_height };
+                        let room = content_height - settings_height;
+                        b.borrow_mut().worker_lines = if room >= CARDS { Vec::new() } else { worker_lines(app) };
+                        let mut lines = render_settings(&mut b.borrow_mut(), size, settings_height, &app.git_version, Some(&mut body_mouse));
+                        if room >= CARDS {
+                            lines.extend(kapygit_tui::views::common::worker_cards(&workers, size, kapygit_core::time::now_millis()));
+                            let jobs_height = room - CARDS;
+                            if jobs_height >= 4 {
+                                lines.extend(kapygit_tui::views::common::job_table(&jobs, size, jobs_height, &label, kapygit_core::time::now_millis()));
+                            }
+                        }
+                        while lines.len() < content_height {
+                            lines.push(String::new());
+                        }
+                        lines
                     })
                     .unwrap_or_default(),
                 Some(ModalKind::Inspect) => {

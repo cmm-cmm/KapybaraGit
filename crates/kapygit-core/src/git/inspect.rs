@@ -54,6 +54,29 @@ pub struct TagInfo {
     pub head_distance: Option<u32>,
 }
 
+/// What changed up to `tag`: the commits since `previous` (the release before it), or its whole
+/// history for the first tag, newest first, at most 300.
+pub fn tag_changes(root: &Path, tag: &str, previous: Option<&str>) -> Result<String> {
+    let range = match previous {
+        Some(previous) => format!("refs/tags/{previous}..refs/tags/{tag}"),
+        None => format!("refs/tags/{tag}"),
+    };
+    let log = git_limited(
+        root,
+        &["log", "--no-decorate", "--no-color", "--date=short", "--format=%h  %ad  %an  %s", "-n", "300", &range, "--"],
+        LONG,
+        4_000_000,
+        Overflow::Error,
+    )?;
+    let count = log.lines().filter(|line| !line.is_empty()).count();
+    let header = match previous {
+        Some(previous) => t!("Thay đổi {0} → {1}: {2} commit", previous, tag, count),
+        None => t!("Lịch sử tới {0} (tag đầu tiên): {1} commit", tag, count),
+    };
+    let body = if count == 0 { t!("Không có commit mới so với tag trước.") } else { log };
+    Ok(format!("{header}\n\n{body}"))
+}
+
 /// Newest version first: `v1.10.0` before `v1.9.2`, then names that are not versions by name.
 pub fn version_order(a: &str, b: &str) -> std::cmp::Ordering {
     fn version(name: &str) -> Option<Vec<u64>> {
@@ -549,7 +572,7 @@ fn inspect_items(root: &Path, kind: InspectKind) -> Result<Vec<InspectItem>> {
                         t!("Tag gần HEAD nhất · HEAD đi trước {0} commit", distance)
                     });
                 }
-                lines.push(t!("n tag mới ở HEAD · b tạo branch · p push · d xóa local · X xóa trên remote"));
+                lines.push(t!("c thay đổi từ tag trước · n tag mới ở HEAD · b tạo branch · p push · d xóa local · X xóa trên remote"));
                 items.push(InspectItem {
                     id: tag.name.clone(),
                     label: format!("{} · {} · {}", tag.name, tag.kind.as_str(), &tag.sha[..8]),

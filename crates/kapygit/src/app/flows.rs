@@ -8,6 +8,7 @@ use kapygit_core::config::profiles::{export_workspace, import_workspace, list_pr
 use kapygit_core::config::{
     RECENT_LIMIT, RepoInfo, WorkspaceContext, parse_config, scan_repos, update_config_file, update_repo_info, update_repo_infos, update_workspace_context,
 };
+use kapygit_core::git::commit_push::CommitPushPlan;
 use kapygit_core::git::graph::{CommitData, FileDiff, GraphData, GraphTag};
 use kapygit_core::git::identity::{GitIdentity, IdentityKey, IdentityScope};
 use kapygit_core::git::inspect::{InspectData, InspectKind};
@@ -25,6 +26,7 @@ use kapygit_core::time::{now_iso, parse_iso};
 use kapygit_core::workspace::{display_name, filter_cycle, merge_preview};
 use kapygit_tui::render::icons::{IconSet, icon_set, set_icon_set};
 use kapygit_tui::render::screen::{RenderingOptions, set_rendering, short_path};
+use kapygit_tui::views::common::Page;
 use kapygit_tui::views::inspect::inspect_title;
 use kapygit_tui::views::settings::{AppSettings, SettingsBrowser, Toggle};
 use serde_json::Value;
@@ -1175,14 +1177,20 @@ pub fn load_tag_remotes(app: &Shared, browser: &Rc<RefCell<InspectBrowser>>, roo
 /// The Stash tab: the current repository's stashes as a main page.
 pub async fn open_stash_page(app: &Shared) {
     let Some(root) = app.current() else { return };
-    open_inspect_page(app, InspectKind::Stash, Some(root), true).await;
+    open_inspect_page(app, InspectKind::Stash, Some(root), Some(Page::Stash)).await;
+}
+
+/// The Tag tab: the current repository's tags, versions and remotes as a main page.
+pub async fn open_tags_page(app: &Shared) {
+    let Some(root) = app.current() else { return };
+    open_inspect_page(app, InspectKind::Tags, Some(root), Some(Page::Tags)).await;
 }
 
 pub async fn open_inspect(app: &Shared, view: InspectKind, root: Option<String>) {
-    open_inspect_page(app, view, root, false).await;
+    open_inspect_page(app, view, root, None).await;
 }
 
-async fn open_inspect_page(app: &Shared, view: InspectKind, root: Option<String>, main_page: bool) {
+async fn open_inspect_page(app: &Shared, view: InspectKind, root: Option<String>, main_page: Option<Page>) {
     let root = root.or_else(|| app.graph().map(|g| g.borrow().data.root.to_string_lossy().into_owned())).or_else(|| app.current());
     let Some(root) = root else { return };
     let revision = app.view_revision();
@@ -1191,13 +1199,13 @@ async fn open_inspect_page(app: &Shared, view: InspectKind, root: Option<String>
     let empty = InspectData { root: std::path::PathBuf::from(&root), kind: view, items: Vec::new(), read_at: String::new(), branch: String::new() };
     let browser = Rc::new(RefCell::new(InspectBrowser::new(empty)));
     browser.borrow_mut().notice = loading_notice();
-    let parent = if main_page { None } else { parent };
+    let parent = if main_page.is_some() { None } else { parent };
     let page = modal(Modal {
         title: inspect_title(view).into(),
         kind: Some(ModalKind::Inspect),
         parent: parent.clone(),
         browser: Some(browser.clone()),
-        stash_page: main_page,
+        main_page,
         ..Modal::default()
     });
     {
@@ -1511,6 +1519,7 @@ fn commit_menu(app: &Shared, root: String, message: String, staged: bool) {
 /// the push destination (its upstream, else the only remote or `origin`). After the commit the
 /// push is planned again for the new HEAD and must go to the same remote, branch and URL.
 pub async fn preview_commit_push(app: &Shared, operation: GitOperation, root: String) {
+    let GitOperation::Commit { message, all, .. } = operation else { return };
     let revision = app.view_revision();
     let owner = owner_page(app);
     let flow_app = app.clone();
@@ -1519,64 +1528,23 @@ pub async fn preview_commit_push(app: &Shared, operation: GitOperation, root: St
         t!("Đọc Git và lập preview…"),
         async move {
             let app = flow_app;
-            let protected = app.protected();
-            let plan = app.work_as::<OperationPlan>(editing::operation_plan(&root, operation.clone(), protected.clone()), 1).await?;
-            let state = app.work_as::<RepoStatus>(jobs::fresh_status(&root), 1).await?;
-            let Some(branch) = state.branches.iter().find(|b| b.current).cloned() else {
-                return Err(t!("Không xác định được branch đang checkout."));
-            };
-            let remotes = app.work_as::<Vec<TagRemote>>(editing::tag_remotes(&root), 1).await?;
-            let remote = if !branch.upstream.is_empty() {
-                None
-            } else if remotes.len() == 1 {
-                Some(remotes[0].name.clone())
-            } else {
-                remotes.iter().find(|r| r.name == "origin").map(|r| r.name.clone())
-            };
-            if branch.upstream.is_empty() && remote.is_none() {
-                return Err(t!("Branch chưa có upstream và repo không có remote origin: commit riêng rồi dùng Push branch để chọn remote."));
-            }
-            let request = BranchTransfer { kind: TransferKind::Push, branch: BranchSelection { name: branch.name.clone(), sha: branch.sha.clone() }, remote };
-            let push = app.work_as::<BranchTransferPlan>(editing::branch_transfer_plan(&root, request, protected), 1).await?;
+            let plan = app.work_as::<CommitPushPlan>(editing::commit_push_plan(&root, &message, all, app.protected()), 1).await?;
             if revision != app.view_revision() {
                 return Ok(());
             }
-            let mut lines = plan.lines.clone();
-            lines.push(String::new());
-            lines.push(t!("Sau khi commit thành công, push commit mới:"));
-            lines.extend(push.lines.iter().filter(|line| !line.starts_with("Local:") && !line.starts_with("Repo:")).cloned());
-            let (action_root, action_owner, name) = (root.clone(), owner.clone(), branch.name.clone());
-            let done = t!("Đã commit và push {0} → {1}", branch.name, push.remote);
+            let done = t!("Đã commit và push {0} → {1}", plan.push.request.branch.name, plan.push.remote);
+            let (lines, action_root, action_owner) = (plan.lines.clone(), root.clone(), owner.clone());
             confirm_action(
                 &app,
                 &t!("GIT · COMMIT & PUSH"),
                 lines,
                 act(move |app| {
-                    let (root, plan, push, owner, name) = (action_root.clone(), plan.clone(), push.clone(), action_owner.clone(), name.clone());
+                    let (root, plan, owner) = (action_root.clone(), plan.clone(), action_owner.clone());
                     async move {
-                        app.work(editing::operation_apply(&root, plan, app.protected())).await?;
-                        let pushed: R = async {
-                            let state = app.work_as::<RepoStatus>(jobs::fresh_status(&root), 1).await?;
-                            let head = state
-                                .branches
-                                .iter()
-                                .find(|b| b.current && b.name == name)
-                                .map(|b| b.sha.clone())
-                                .ok_or_else(|| t!("Branch đã đổi sau khi commit."))?;
-                            let request = BranchTransfer {
-                                kind: TransferKind::Push,
-                                branch: BranchSelection { name: name.clone(), sha: head },
-                                remote: Some(push.remote.clone()),
-                            };
-                            let fresh = app.work_as::<BranchTransferPlan>(editing::branch_transfer_plan(&root, request, app.protected()), 1).await?;
-                            if fresh.remote != push.remote || fresh.destination != push.destination || fresh.urls != push.urls {
-                                return Err(t!("Đích push đã đổi sau khi xác nhận."));
-                            }
-                            app.work(editing::branch_transfer_apply(&root, fresh, app.protected())).await.map(|_| ())
-                        }
-                        .await;
+                        // A failed push keeps the commit: the pages show it either way.
+                        let result = app.work(editing::commit_push_apply(&root, plan, app.protected())).await;
                         reload_after_operation(&app, owner.as_ref(), &root).await?;
-                        pushed.map_err(|error| t!("Đã commit nhưng chưa push: {0}\nDùng Push branch (I ở Branch, P ở Workspace) để thử lại.", error))
+                        result.map(|_| ())
                     }
                 }),
                 Some(owner),

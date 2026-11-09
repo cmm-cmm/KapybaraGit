@@ -5,6 +5,18 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 ## Chưa phát hành
 
 - **Pull không cần xác nhận:** `p` ở Workspace và `f` ở Branch fetch rồi fast-forward ngay, báo "Đã pull … · thêm N commit" hoặc "đã mới nhất". Chỉ khi local và upstream phân kỳ mới mở menu **Rebase commit local lên upstream / Merge upstream vào branch / Hủy**; rebase và merge đều có preview và xác nhận. Trước đây nhánh phân kỳ chỉ bị từ chối. AI agent: `transfer_plan` trả thêm `ahead`/`behind` và `operation_plan` có thao tác `merge {sha, from}`.
+- **Lệnh AI/MCP cho các tính năng mới:**
+  - `pull`: pull fast-forward một nhánh bằng một lệnh. Nếu nhánh phân kỳ thì không đụng gì, trả số commit ahead/behind và SHA của remote để rebase/merge qua `operation_plan`.
+  - `commit_suggest`: tiền tố gợi ý từ tên nhánh và các message gần đây.
+  - `commit_push_plan` / `commit_push_apply`: Commit & Push với một lần duyệt.
+  - `tag_changes`: commit giữa hai tag.
+  - Logic Commit & Push chuyển vào core (`git::commit_push`), TUI và agent dùng chung.
+- **Thẻ Tag và worker trực quan trong Settings:**
+  - **Thanh thẻ** giờ là `1` Workspace, `2` Branch, `3` Stash, `4` **Tag**, `5` Logs, `6` Settings.
+  - **Thẻ Tag** là trang Tags được nâng thành thẻ chính.
+  - **Phím `c`** hiện các commit từ tag liền trước tới tag đang chọn, dạng ghi chú phát hành. Lệnh AI tương ứng là `tag_changes`.
+  - **Settings** hiện lại hàng thẻ worker và bảng JOB QUEUE như màn hình Workers cũ, ngay dưới danh sách cài đặt.
+  - **Header:** khi hàng thẻ không đủ chỗ cho thống kê, các mục ít quan trọng được bỏ trước để thống kê vẫn nằm chung hàng, ở mọi bộ icon.
 - **Dữ liệu Git đến dưới 150 ms:**
   - **Chạy song song:** các lệnh Git độc lập của một trang chạy cùng lúc. Áp dụng cho graph, chi tiết commit, Working tree, Tags, Stash và danh tính Git.
   - **Cache theo SHA:** chi tiết commit, diff và file mới của stash được nhớ, vì không bao giờ đổi với một SHA.

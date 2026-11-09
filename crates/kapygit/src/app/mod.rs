@@ -115,8 +115,8 @@ pub struct Modal {
     pub danger: Option<bool>,
     pub done: Option<String>,
     pub back_to_graph: bool,
-    /// The Stash tab: the stash inspector shown as a main page (no parent; Esc stays).
-    pub stash_page: bool,
+    /// An inspector shown as a main tab (Stash, Tag): no parent, Esc stays.
+    pub main_page: Option<kapygit_tui::views::common::Page>,
     pub back_to_commit: bool,
     pub back_to_settings: bool,
 }

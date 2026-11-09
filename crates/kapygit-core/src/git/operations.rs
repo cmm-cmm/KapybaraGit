@@ -319,6 +319,19 @@ fn pushed(root: &Path, branch: &str) -> Result<bool> {
     Ok(git(root, &["merge-base", "--is-ancestor", "HEAD", &upstream]).is_ok())
 }
 
+/// The last commit subjects of HEAD, newest first and without repeats; empty before the first
+/// commit.
+pub fn recent_subjects(root: &Path) -> Vec<String> {
+    let output = git(root, &["log", "-n", "30", "--format=%s", "HEAD", "--"]).unwrap_or_default();
+    let mut subjects: Vec<String> = Vec::new();
+    for subject in output.lines().map(str::trim).filter(|subject| !subject.is_empty()) {
+        if !subjects.iter().any(|known| known == subject) {
+            subjects.push(subject.to_string());
+        }
+    }
+    subjects
+}
+
 /// A start for a commit message from the branch name: its ticket (`feature/ABC-12-x` →
 /// `ABC-12: `) or its conventional type (`fix/login` → `fix: `); empty otherwise.
 pub fn commit_prefix(branch: &str) -> String {

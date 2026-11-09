@@ -39,7 +39,7 @@ Các quy tắc của TUI vẫn giữ nguyên:
   - thao tác working tree và lịch sử: `operation-plan` → `operation-apply`, so HEAD, nhánh, index, working tree và stash.
 - Xóa hoặc đổi tên branch/tag cũng so SHA: chỉ thực hiện khi ref vẫn đúng SHA đã đọc. Xóa branch luôn dùng `git branch --delete` (từ chối nếu chưa merge), không bao giờ ép buộc.
 - Nhánh được bảo vệ (`main`, `master` và các nhánh khai báo trong Settings) chỉ được đọc và pull fast-forward. Không lệnh nào ghi lên chúng.
-- Không lệnh nào force, reset hay rebase ngầm. Chỉ các lệnh sau gửi thay đổi lên remote: `tag-push`, `tag-delete-remote` và `transfer-apply` với một plan push.
+- Không lệnh nào force, reset hay rebase ngầm. Chỉ các lệnh sau gửi thay đổi lên remote: `tag-push`, `tag-delete-remote`, `commit-push-apply` và `transfer-apply` với một plan push.
 
 ## Danh sách lệnh
 
@@ -54,6 +54,7 @@ Tên lệnh CLI dùng gạch ngang (`merge-plan`), tên tool MCP dùng gạch d�
 | `check` | Kiểm tra remote có trả lời không | network-read |
 | `fetch` | `git fetch --all --prune` | network-read |
 | `sync` | Fetch rồi fast-forward nhánh local | repository-write |
+| `pull` | Pull fast-forward một nhánh (mặc định nhánh đang checkout) như `p` ở Workspace; đã mới nhất thì báo `upToDate`; phân kỳ thì không đụng gì và trả `ahead`/`behind`/`remoteSha` để dùng `operation_plan` rebase hoặc merge | repository-write |
 | `pull_all` | Pull mọi remote về local: fast-forward mọi nhánh đang chậm hơn upstream, tạo nhánh local cho nhánh chỉ có trên remote; nhánh không di chuyển được thì bỏ qua kèm lý do | repository-write |
 | `merge-plan` / `merge-apply` | Preview rồi merge các nhánh có commit mới vào nhánh đích | read / repository-write |
 | `merge-abort` | `git merge --abort` sau khi có xung đột | repository-write |
@@ -93,6 +94,10 @@ Tên lệnh CLI dùng gạch ngang (`merge-plan`), tên tool MCP dùng gạch d�
 | `tag-create` | Tạo tag: có `--message` là annotated, không có là lightweight. Không ký, không push |
 | `tag-delete` | Xóa tag local |
 | `tag-push` | Push một tag lên một remote (effect `remote-write`) |
+| `commit-suggest` | Gợi ý cho message commit: tiền tố từ tên nhánh, các subject gần đây, giới hạn 72 ký tự, có nội dung staged hay không (effect `read`) |
+| `commit-push-plan` | Preview Commit & Push (commit phần staged, hoặc tất cả với `--all`, rồi push nhánh đang checkout); một lần duyệt cho cả hai (effect `read`) |
+| `commit-push-apply` | Chạy plan của `commit-push-plan`: commit rồi push đúng remote/nhánh/URL đã duyệt; push lỗi thì giữ commit và báo lại (effect `remote-write`) |
+| `tag-changes` | Commit của một tag kể từ tag trước (`--previous`), như `c` ở thẻ Tag (effect `read`) |
 | `tag-remote-status` | Tag trên từng remote (`git ls-remote --tags`): tên → đối tượng, hoặc lỗi của remote đó (effect `network`) |
 | `tag-delete-remote` | Xóa một tag trên một remote khi nó vẫn đúng đối tượng của tag local (`--force-with-lease`); giữ tag local (effect `remote-write`) |
 | `transfer-plan` / `transfer-apply` | Pull (chỉ fast-forward) hoặc push một nhánh, như phím `p`/`P` ở Workspace và `f`/`I` ở Branch |
