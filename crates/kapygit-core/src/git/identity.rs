@@ -109,14 +109,19 @@ fn current_dir() -> PathBuf {
 
 pub fn read_identity(root: Option<&Path>) -> Result<GitIdentity> {
     let (mut valid, mut local_error) = (None, None);
-    if let Some(root) = root {
-        match repository(root) {
-            Ok(path) => valid = Some(path),
-            Err(_) => local_error = Some(t!("Repo không truy cập được. Chọn repo hợp lệ để sửa cấu hình local.")),
-        }
+    // The repository check and the configuration at once (two Git processes): a folder that is
+    // not a repository still answers with the global entries, the only ones used then.
+    let cwd = root.filter(|root| root.is_dir()).map(Path::to_path_buf).unwrap_or_else(current_dir);
+    let (checked, entries) = std::thread::scope(|scope| {
+        let checked = scope.spawn(|| root.map(repository));
+        (super::runner::joined(checked), read_entries(&cwd))
+    });
+    match checked {
+        Some(Ok(path)) => valid = Some(path),
+        Some(Err(_)) => local_error = Some(t!("Repo không truy cập được. Chọn repo hợp lệ để sửa cấu hình local.")),
+        None => {}
     }
-    let cwd = valid.clone().unwrap_or_else(current_dir);
-    let entries = read_entries(&cwd)?;
+    let entries = entries?;
     let global = values(&entries, Some(IdentityScope::Global));
     let Some(valid) = valid else { return Ok(GitIdentity { root: root.map(Path::to_path_buf), global, local_error, ..GitIdentity::default() }) };
     Ok(GitIdentity {

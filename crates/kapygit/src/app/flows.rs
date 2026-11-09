@@ -341,7 +341,9 @@ pub async fn load_graph(app: &Shared, root: String, reference: Option<String>, l
         let file_path = app.graph().filter(|g| g.borrow().data.root.to_string_lossy() == root && !fresh).and_then(|g| g.borrow().data.file_path.clone());
         // The repo bar shows this repo's status: read it alongside the graph.
         let graph = app.work_as::<GraphData>(editing::graph(&root, reference.clone(), limit, file_path), 1);
-        let (data, _) = futures::join!(graph, refresh(&app, false, Some(vec![root.clone()])));
+        // The repo bar status refreshes on its own: the graph does not wait for it.
+        refresh_soon(&app, &root);
+        let data = graph.await;
         let data = match data {
             Ok(data) => data,
             Err(error) => {
@@ -403,7 +405,9 @@ pub async fn switch_graph_repo(app: &Shared, root: String) {
                 })
                 .unwrap_or((None, 200, None));
             let graph = app.work_as::<GraphData>(editing::graph(&root, reference, limit, file_path), 1);
-            let (data, _) = futures::join!(graph, refresh(&app, false, Some(vec![root.clone()])));
+            // The repo bar status refreshes on its own: the graph does not wait for it.
+            refresh_soon(&app, &root);
+            let data = graph.await;
             let data = data?;
             if revision != app.view_revision() || !app.config().repos.contains(&root) {
                 return Ok(());
@@ -1094,35 +1098,35 @@ pub async fn transfer_workspace_branch(app: &Shared, kind: TransferKind) {
     .await;
 }
 
+/// The commit page opens as soon as the commit is read (usually already cached: Branch reads the
+/// selected commit ahead), and the first file's diff fills in after. A read-only page: keys keep
+/// working meanwhile and no status pass follows.
 pub async fn load_commit(app: &Shared, root: String, sha: String) {
     let revision = app.view_revision();
     let parent = app.modal();
     let flow_app = app.clone();
-    run(
-        app,
-        t!("Worker đang đọc commit và file thay đổi…"),
-        async move {
-            let app = flow_app;
-            let data = app.work_as::<CommitData>(editing::commit(&root, &sha), 1).await?;
-            let mut browser = CommitBrowser::new(data.clone());
-            if !data.files.is_empty() {
-                match app.work_as::<FileDiff>(editing::diff(&root, &sha, 0, false), 1).await {
-                    Ok(diff) => browser.load(0, diff),
-                    Err(error) => browser.fail(0, &error),
-                }
-            }
-            if revision != app.view_revision() {
-                return Ok(());
-            }
+    run_read(app, async move {
+        let app = flow_app;
+        let data = app.work_as::<CommitData>(editing::commit(&root, &sha), 1).await?;
+        if revision != app.view_revision() {
+            return Ok(());
+        }
+        let browser = Rc::new(RefCell::new(CommitBrowser::new(data.clone())));
+        {
             let mut s = app.s.borrow_mut();
             s.comparison = None;
-            s.commit = Some(Rc::new(RefCell::new(browser)));
+            s.commit = Some(browser.clone());
             s.modal = Some(modal(Modal { title: "COMMIT".into(), kind: Some(ModalKind::Commit), parent, ..Modal::default() }));
-            Ok(())
-        },
-        Some(ReturnTo::Graph),
-        true,
-    )
+        }
+        app.render();
+        if !data.files.is_empty() {
+            match app.work_as::<FileDiff>(editing::diff(&root, &sha, 0, false), 1).await {
+                Ok(diff) => browser.borrow_mut().load(0, diff),
+                Err(error) => browser.borrow_mut().fail(0, &error),
+            }
+        }
+        Ok(())
+    })
     .await;
 }
 
@@ -2512,6 +2516,50 @@ pub async fn refresh_stale(app: &Shared) -> R {
         refresh(app, false, Some(roots)).await;
     }
     Ok(())
+}
+
+/// Reads the current repo's graph and stashes in the background while the Workspace shows, so
+/// Branch and Stash open with them already in the core caches (`fingerprint::graph`, the stash
+/// files): low priority, once per repo.
+pub fn prefetch_graph(app: &Shared) {
+    let Some(root) = app.current() else { return };
+    if app.s.borrow().graph_prefetched.as_deref() == Some(root.as_str()) || app.busy() {
+        return;
+    }
+    app.s.borrow_mut().graph_prefetched = Some(root.clone());
+    let inner = app.clone();
+    runtime::spawn(async move {
+        let _ = inner.work_as::<GraphData>(editing::graph(&root, None, 200, None), -1).await;
+        let _ = inner.work_as::<InspectData>(editing::inspect(&root, InspectKind::Stash), -1).await;
+    });
+}
+
+/// Reads the commit selected in Branch and its first file diff in the background, so Enter shows
+/// them at once (both are cached by SHA in the core). The latest selection wins.
+pub fn prefetch_commit(app: &Shared, root: &str, sha: &str) {
+    if app.s.borrow().commit_prefetched.as_deref() == Some(sha) {
+        return;
+    }
+    app.s.borrow_mut().commit_prefetched = Some(sha.to_string());
+    let (inner, root, sha) = (app.clone(), root.to_string(), sha.to_string());
+    runtime::spawn(async move {
+        // A quick scroll moves on before this starts: only the last selection is read.
+        sleep(Duration::from_millis(60)).await;
+        if inner.s.borrow().commit_prefetched.as_deref() != Some(sha.as_str()) {
+            return;
+        }
+        if let Ok(data) = inner.work_as::<CommitData>(editing::commit(&root, &sha), -1).await
+            && !data.files.is_empty()
+        {
+            let _ = inner.work_as::<FileDiff>(editing::diff(&root, &sha, 0, false), -1).await;
+        }
+    });
+}
+
+/// The status of `root` read again in the background, for the repo bar next to a graph.
+fn refresh_soon(app: &Shared, root: &str) {
+    let (inner, root) = (app.clone(), root.to_string());
+    runtime::spawn(async move { refresh(&inner, false, Some(vec![root])).await });
 }
 
 pub async fn refresh(app: &Shared, background: bool, only: Option<Vec<String>>) {

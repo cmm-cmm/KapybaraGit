@@ -311,6 +311,7 @@ impl Areas for Body<'_> {
 }
 
 fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_height: usize, running: &HashSet<String>) -> Vec<String> {
+    flows::prefetch_graph(app);
     let left_size = panel_width(size, 0.37, 28, None);
     let right_size = size - left_size - 1;
     let show_details = content_height >= 15;
@@ -872,6 +873,10 @@ pub fn render_now(app: &Shared) {
                 Some(ModalKind::Graph) => match app.graph() {
                     Some(browser) => {
                         let root = browser.borrow().data.root.to_string_lossy().into_owned();
+                        let selected = browser.borrow().selected_commit().map(|commit| commit.sha.clone());
+                        if let Some(sha) = selected {
+                            flows::prefetch_commit(app, &root, &sha);
+                        }
                         let index = config.repos.iter().position(|r| *r == root).map(|i| i as isize).unwrap_or(-1);
                         let snapshot = app.s.borrow().snapshots.get(&root).cloned();
                         let dirty = browser.borrow().data.dirty;

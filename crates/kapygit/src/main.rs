@@ -251,6 +251,8 @@ fn main() {
         metadata_pending: 0,
         external_active: false,
         ignored_key: String::new(),
+        graph_prefetched: None,
+        commit_prefetched: None,
         notice: String::new(),
         notice_level: NoticeLevel::Info,
         repo_filter,

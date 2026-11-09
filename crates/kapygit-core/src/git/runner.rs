@@ -186,6 +186,12 @@ pub fn exit_code(error: &Error) -> Option<i32> {
 }
 
 /// `git` with the default options.
+/// The result of a scoped thread, re-raising its panic: independent Git reads run at once (each
+/// Git process costs 40–80 ms on Windows), so a page waits for the slowest, not for their sum.
+pub fn joined<T>(handle: std::thread::ScopedJoinHandle<'_, T>) -> T {
+    handle.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+}
+
 pub fn git(cwd: &Path, args: &[&str]) -> Result<String> {
     run(cwd, args, &GitOptions::default())
 }

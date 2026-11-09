@@ -316,6 +316,9 @@ pub struct State {
     pub metadata_pending: usize,
     pub external_active: bool,
     pub ignored_key: String,
+    /// What was read ahead in the background: the graph of a repo, the commit selected in Branch.
+    pub graph_prefetched: Option<String>,
+    pub commit_prefetched: Option<String>,
     pub notice: String,
     pub notice_level: NoticeLevel,
     pub repo_filter: RepoFilter,

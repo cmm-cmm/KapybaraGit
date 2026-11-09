@@ -3,7 +3,7 @@
 
 use super::graph::{ChangedFile, CommitData, FileDiff, diff_paths, parse_changed_files, parse_diff, read_tags};
 use super::refs::is_sha;
-use super::runner::{Overflow, git, git_limited, git_read};
+use super::runner::{Overflow, git, git_limited, git_read, joined};
 use crate::error::{Error, Result};
 use crate::t;
 use crate::time::now_iso;
@@ -331,7 +331,6 @@ fn file_stamp(path: &Path) -> Option<String> {
 }
 
 pub fn working_items(root: &Path, selected: Option<&str>) -> Result<Vec<InspectItem>> {
-    let output = git_limited(root, &["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all"], LONG, 4_000_000, Overflow::Error)?;
     // Line counts of both sides; an unborn branch has no HEAD to compare the index with.
     let numstat = |cached: bool| -> Result<std::collections::HashMap<String, Option<LineCount>>> {
         let mut args = vec!["--no-optional-locks", "diff", "--numstat", "-z", "--no-ext-diff", "--no-color"];
@@ -344,7 +343,13 @@ pub fn working_items(root: &Path, selected: Option<&str>) -> Result<Vec<InspectI
         }
         Ok(git_limited(root, &args, LONG, 4_000_000, Overflow::Error).map(|output| parse_numstat(&output)).unwrap_or_default())
     };
-    let (unstaged_counts, staged_counts) = if output.is_empty() { Default::default() } else { (numstat(false)?, numstat(true)?) };
+    let (output, unstaged_counts, staged_counts) = std::thread::scope(|scope| {
+        let unstaged = scope.spawn(|| numstat(false));
+        let staged = scope.spawn(|| numstat(true));
+        let output = git_limited(root, &["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all"], LONG, 4_000_000, Overflow::Error);
+        (output, joined(unstaged), joined(staged))
+    });
+    let (output, unstaged_counts, staged_counts) = (output?, unstaged_counts?, staged_counts?);
     let fields: Vec<&str> = output.split('\0').collect();
     let mut items = Vec::new();
     let mut i = 0;
@@ -429,20 +434,30 @@ pub fn stash_subject(subject: &str) -> (String, String) {
     }
 }
 
+/// The untracked files of stash commits already read, by the SHA of their untracked commit.
+static UNTRACKED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, Vec<String>>>> = std::sync::LazyLock::new(Default::default);
+
 /// Stash ref → its files, untracked ones included, in two Git calls whatever the number of
 /// stashes: the tracked files with each stash's parents, then the untracked commits (the third
 /// parent `git stash -u` records) together.
 fn stash_files(root: &Path) -> Result<std::collections::HashMap<String, Vec<String>>> {
     let listing = git_limited(root, &["stash", "list", "--name-only", "--format=%x1e%gd%x00%P"], LONG, 4_000_000, Overflow::Error)?;
     let records = parse_records(&listing);
-    let untracked: Vec<String> = records.iter().filter_map(|(_, parents, _)| parents.get(2).cloned()).collect();
-    let mut extra: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
+    // A stash commit never changes: its untracked files are read once, then remembered.
+    let mut extra = UNTRACKED.lock().unwrap_or_else(|poison| poison.into_inner()).clone();
+    let untracked: Vec<String> = records.iter().filter_map(|(_, parents, _)| parents.get(2).cloned()).filter(|sha| !extra.contains_key(sha)).collect();
     if !untracked.is_empty() {
         let mut args = vec!["log", "--no-walk=unsorted", "--name-only", "--format=%x1e%H%x00"];
         args.extend(untracked.iter().map(String::as_str));
         args.push("--");
         let output = git_limited(root, &args, LONG, 4_000_000, Overflow::Error)?;
-        extra = parse_records(&output).into_iter().map(|(sha, _, files)| (sha, files)).collect();
+        let read: std::collections::HashMap<String, Vec<String>> = parse_records(&output).into_iter().map(|(sha, _, files)| (sha, files)).collect();
+        let mut cache = UNTRACKED.lock().unwrap_or_else(|poison| poison.into_inner());
+        if cache.len() > 512 {
+            cache.clear();
+        }
+        cache.extend(read.clone());
+        extra.extend(read);
     }
     Ok(records
         .into_iter()
@@ -474,7 +489,17 @@ fn same_location(a: &Path, b: &Path) -> bool {
 }
 
 pub fn inspect(root: &Path, kind: InspectKind) -> Result<InspectData> {
-    let branch = git(root, &["branch", "--show-current"])?;
+    // The branch name alongside the items: separate Git reads, run at once.
+    let (branch, items) = std::thread::scope(|scope| {
+        let branch = scope.spawn(|| git(root, &["branch", "--show-current"]));
+        let items = inspect_items(root, kind);
+        (joined(branch), items)
+    });
+    let (branch, items) = (branch?, items?);
+    Ok(InspectData { root: root.to_path_buf(), kind, items, branch: if branch.is_empty() { "(detached)".into() } else { branch }, read_at: now_iso() })
+}
+
+fn inspect_items(root: &Path, kind: InspectKind) -> Result<Vec<InspectItem>> {
     let mut items: Vec<InspectItem> = Vec::new();
     match kind {
         InspectKind::Working | InspectKind::Conflicts => {
@@ -484,14 +509,17 @@ pub fn inspect(root: &Path, kind: InspectKind) -> Result<InspectData> {
             }
         }
         InspectKind::Tags => {
-            let mut tags = read_tags(root)?;
+            // The tags, which of them HEAD contains and the newest of those, at once; without a
+            // HEAD (unborn branch) the last two fail and are empty.
+            let (tags, contained, described) = std::thread::scope(|scope| {
+                let contained = scope.spawn(|| git(root, &["tag", "--merged", "HEAD"]).unwrap_or_default());
+                // `v1.2.0-3-gabc`: the newest tag HEAD contains, 3 commits ago.
+                let described = scope.spawn(|| git(root, &["describe", "--tags", "--long", "HEAD"]).unwrap_or_default());
+                (read_tags(root), joined(contained), joined(described))
+            });
+            let mut tags = tags?;
             tags.sort_by(|a, b| version_order(&a.name, &b.name));
-            let has_head = git(root, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_ok();
-            let contained: std::collections::HashSet<String> =
-                if has_head { git(root, &["tag", "--merged", "HEAD"]).unwrap_or_default().lines().map(str::to_string).collect() } else { Default::default() };
-            // `v1.2.0-3-gabc`: the newest tag HEAD contains, 3 commits ago.
-            let described =
-                if has_head && !contained.is_empty() { git(root, &["describe", "--tags", "--long", "HEAD"]).unwrap_or_default() } else { String::new() };
+            let contained: std::collections::HashSet<String> = contained.lines().map(str::to_string).collect();
             let nearest = described.rsplitn(3, '-').collect::<Vec<_>>();
             let (nearest_name, nearest_distance) =
                 if nearest.len() == 3 { (nearest[2].to_string(), nearest[1].parse::<u32>().ok()) } else { (String::new(), None) };
@@ -536,9 +564,12 @@ pub fn inspect(root: &Path, kind: InspectKind) -> Result<InspectData> {
         InspectKind::Stash | InspectKind::Reflog => {
             let format = "--format=%H%x00%gd%x00%gs%x00%aI%x00%an%x00";
             let args: Vec<&str> = if kind == InspectKind::Stash { vec!["stash", "list", format] } else { vec!["reflog", "--all", "--max-count=300", format] };
-            let output = git_limited(root, &args, LONG, 4_000_000, Overflow::Error)?;
-            // The files of every stash in one more call (Stash only).
-            let files = if kind == InspectKind::Stash && !output.is_empty() { stash_files(root)? } else { std::collections::HashMap::new() };
+            // The files of every stash alongside the list (Stash only).
+            let (output, files) = std::thread::scope(|scope| {
+                let files = scope.spawn(|| if kind == InspectKind::Stash { stash_files(root) } else { Ok(std::collections::HashMap::new()) });
+                (git_limited(root, &args, LONG, 4_000_000, Overflow::Error), joined(files))
+            });
+            let (output, files) = (output?, files?);
             let fields: Vec<&str> = output.split('\0').collect();
             let mut i = 0;
             while i + 4 < fields.len() {
@@ -631,7 +662,7 @@ pub fn inspect(root: &Path, kind: InspectKind) -> Result<InspectData> {
             }
         }
     }
-    Ok(InspectData { root: root.to_path_buf(), kind, items, branch: if branch.is_empty() { "(detached)".into() } else { branch }, read_at: now_iso() })
+    Ok(items)
 }
 
 pub fn inspect_diff(root: &Path, kind: InspectKind, id: &str, sha: Option<&str>, staged: bool) -> Result<String> {

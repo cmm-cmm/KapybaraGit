@@ -43,8 +43,41 @@ Trong chế độ test driver (pipe): `a` 7–13 ms, `2` 5–8 ms (trước đâ
 - Ngưỡng mặc định là 150 ms; đổi bằng `KAPYGIT_LATENCY_BUDGET_MS` khi máy CI quá chậm.
 - Đo tay qua ConPTY: script PowerShell/C# chạy `kapygit` trong pseudo console, gửi phím và ghi thời điểm có output (không nằm trong repo). Cách này gần với Windows Terminal hơn test driver.
 
-## Còn chậm hơn 150 ms (dữ liệu, không phải phản hồi)
+## Dữ liệu cũng dưới 150 ms
 
-- Graph của Branch điền vào sau 200–270 ms với repo nhỏ, lâu hơn với repo lớn. Trang và phím vẫn dùng được trong lúc chờ.
-- Chi tiết commit, diff, pull, fetch, merge: phụ thuộc Git và mạng. Màn hình hiện trạng thái đang chạy ngay.
-- Hướng tiếp theo: gộp các lệnh Git khi đọc graph và chi tiết commit, và cache kết quả theo fingerprint `.git` như cache trạng thái repo.
+Đợt hai: không chỉ trang hiện ngay, mà dữ liệu Git đọc từ máy cũng đến trong 150 ms.
+
+1. **Lệnh Git độc lập chạy song song** (`runner::joined` với `std::thread::scope`): một trang chờ lệnh chậm nhất, không chờ tổng.
+   - **Graph:** 7 lệnh cùng lúc (`for-each-ref` ×2, `remote`, tag, `status`, `worktree list`, `log`). `log --all` đã gồm HEAD nên không phải chờ `status`.
+   - **Chi tiết commit:** `show` và `diff-tree <sha>^1 <sha>` chạy cùng lúc. Commit gốc (không có cha) được đọc lại bằng `--root`.
+   - **Trang xem:** tên branch chạy cùng lúc với phần đọc riêng của từng trang. Working tree: `status` và hai `numstat`. Tags: tag, `tag --merged HEAD`, `describe`. Stash: danh sách và file.
+   - **Danh tính Git:** kiểm tra repo và `git config` chạy cùng lúc.
+2. **Cache theo SHA:** chi tiết commit, diff từng file và file mới (untracked) của stash không bao giờ đổi với một SHA, nên đọc một lần là đủ (tối đa 256 / 512 mục).
+3. **Đọc trước:**
+   - Khi Workspace đang hiện, graph và stash của repo đang chọn được đọc ở mức ưu tiên thấp.
+   - Trong Branch, commit đang chọn và diff của file đầu tiên được đọc sau khoảng 60 ms; lựa chọn mới nhất thắng.
+   - Enter trên một commit vì vậy gần như tức thì.
+4. **Không chờ việc phụ:**
+   - Graph không chờ lượt đọc trạng thái cho thanh repo (lượt đó chạy riêng).
+   - Mở commit không còn kéo theo lượt đọc lại trạng thái các repo, vì chỉ là trang đọc.
+
+Số đo: thời gian đến khung hình có dữ liệu, chế độ test driver, Windows, repo 40 commit, 4 tag, 1 stash, 4 lần mỗi thao tác.
+
+| Thao tác | Trước | Sau, debug | Sau, release |
+|---|---|---|---|
+| Branch (graph) | 126–494 ms | 43–64 ms | 62–116 ms |
+| Stash | 247–264 ms | 68–88 ms | 117–132 ms |
+| Working tree | 157–193 ms | 62–114 ms | 117–129 ms |
+| Tags | 210–441 ms | 90–124 ms | 119–133 ms |
+| Settings (danh tính Git) | 145–168 ms | 101–122 ms | 95–137 ms |
+| Mở commit + diff | 246–422 ms | 6–19 ms | 4–7 ms |
+
+Bản release không nhanh hơn rõ rệt vì thời gian chủ yếu là khởi động tiến trình `git`. Lần đo release chạy ngay sau khi build nên máy còn bận.
+
+## Không thể dưới 150 ms
+
+Pull, fetch, push, Pull all, kiểm tra kết nối và tình trạng tag trên remote phải đi qua mạng, nên thời gian phụ thuộc remote. Khi đó app:
+
+- hiện trạng thái đang chạy ngay (khoảng 15 ms);
+- không chặn các trang chỉ đọc;
+- đọc tình trạng remote của trang Tags ở nền, nên danh sách tag local hiện trước.
