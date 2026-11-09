@@ -845,7 +845,14 @@ async fn input_inner(app: &Shared, mut text: Option<String>, key: Key, canonical
                 return Ok(());
             }
             Some(ModalKind::Logs) => {
-                log_keys(app, &t_, &k);
+                // The repo switcher: [ ] step through every repository and each one, r lists them.
+                if t_ == "[" || t_ == "]" {
+                    flows::step_page_repo(app, &view, if t_ == "[" { -1 } else { 1 }).await;
+                } else if t_ == "r" {
+                    flows::choose_page_repo(app);
+                } else {
+                    log_keys(app, &t_, &k);
+                }
                 app.render();
                 return Ok(());
             }
@@ -2492,15 +2499,11 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
         (d.root.to_string_lossy().into_owned(), d.reference.clone(), d.limit, d.limited, d.file_path.clone())
     };
     if t_ == "e" {
-        flows::choose_graph_repo(app);
+        flows::choose_page_repo(app);
     } else if t_ == "E" {
         flows::rename_repo(app, &root);
     } else if t_ == "[" || t_ == "]" {
-        let repos = app.config().repos.clone();
-        let index = repos.iter().position(|r| *r == root).map(|i| i as isize).unwrap_or(-1) + if t_ == "[" { -1 } else { 1 };
-        if index >= 0 && (index as usize) < repos.len() {
-            flows::switch_graph_repo(app, repos[index as usize].clone()).await;
-        }
+        flows::step_page_repo(app, view, if t_ == "[" { -1 } else { 1 }).await;
     } else if k == "tab" {
         let mut b = browser.borrow_mut();
         b.focus = if b.focus == 1 { 0 } else { 1 };
@@ -2901,6 +2904,15 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
     if k == "tab" {
         let mut b = browser.borrow_mut();
         b.focus = if b.focus == 1 { 0 } else { 1 };
+        return Ok(());
+    }
+    // Stash and Tag tabs switch repositories like Branch.
+    if view.borrow().main_page.is_some() && (t_ == "[" || t_ == "]" || t_ == "e") {
+        if t_ == "e" {
+            flows::choose_page_repo(app);
+        } else {
+            flows::step_page_repo(app, view, if t_ == "[" { -1 } else { 1 }).await;
+        }
         return Ok(());
     }
     if k == "left" || k == "right" {

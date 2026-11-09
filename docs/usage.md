@@ -376,6 +376,17 @@ Log mà tiến trình khác ghi vào cùng tệp (một TUI khác, `kapygit ai`,
 - Dưới hàng thẻ là bảng **JOB QUEUE**, job mới nhất trước, dùng hết chiều cao còn lại.
 - Cửa sổ quá thấp thì chỉ hiện một dòng tóm tắt cho mỗi worker. `w` ở Workspace mở Settings. `D` vẫn mở bảng chẩn đoán phiên với 30 job gần nhất.
 
+**Chuyển repo trong Stash, Tag và Logs** (giống Branch):
+
+- **Thanh chọn repo:** nằm trên cùng mỗi trang, ghi `REPO 2/5 · ● api` kèm trạng thái.
+- **Stash và Tag:**
+  - `[` / `]` sang repo trước/sau, `e` hoặc click vào thanh để mở danh sách chọn repo (gõ để lọc);
+  - chuyển repo xong, Workspace cũng chọn repo đó, nên các thẻ khác mở đúng repo.
+- **Logs:**
+  - vị trí đầu tiên là **TẤT CẢ REPO**;
+  - `]` từ đó lọc theo repo thứ nhất, `[` ở repo thứ nhất quay về tất cả;
+  - `r` mở danh sách, có thêm mục "Tất cả repo" (`e` của Logs vẫn là "Chỉ lỗi").
+
 **Thẻ Stash (`3`):**
 
 - **Danh sách:** stash của repo đang chọn, mỗi dòng `stash@{0} · message · N file`.

@@ -46,19 +46,52 @@ pub fn render_repo_switcher(
     mouse: Option<&mut dyn Areas>,
     snapshot: (Option<&RepoStatus>, bool, bool),
 ) -> String {
-    let previous = if index > 0 { keycap("[", &t!("trước")) } else { c::dim(&t!(" [ trước ")) };
-    let has_next = index >= 0 && (index as usize) + 1 < total;
+    render_repo_switcher_with(name, index, total, size, mouse, snapshot, RepoSwitch::default())
+}
+
+/// How a page's repo switcher differs from Branch's.
+#[derive(Clone, Copy)]
+pub struct RepoSwitch<'a> {
+    /// The key that opens the repo list (`e`; Logs uses `r`, its `e` filters errors).
+    pub picker: &'a str,
+    /// Logs can show every repository: `index` -1 is that position, before the first repo.
+    pub all: bool,
+}
+
+impl Default for RepoSwitch<'_> {
+    fn default() -> Self {
+        RepoSwitch { picker: "e", all: false }
+    }
+}
+
+/// The repo switcher row of Branch, Stash, Tag and Logs.
+pub fn render_repo_switcher_with(
+    name: &str,
+    index: isize,
+    total: usize,
+    size: usize,
+    mouse: Option<&mut dyn Areas>,
+    snapshot: (Option<&RepoStatus>, bool, bool),
+    switch: RepoSwitch,
+) -> String {
+    let has_previous = index > 0 || (switch.all && index == 0);
+    let previous = if has_previous { keycap("[", &t!("trước")) } else { c::dim(&t!(" [ trước ")) };
+    let has_next = (index >= 0 || switch.all) && ((index + 1) as usize) < total;
     let next = if has_next { keycap("]", &t!("sau")) } else { c::dim(&t!(" ] sau ")) };
-    let picker = keycap("e", &t!("chọn repo"));
+    let picker = keycap(switch.picker, &t!("chọn repo"));
     let middle_size = (size as isize - width(&previous) as isize - width(&picker) as isize - width(&next) as isize - 6).max(1) as usize;
     let (tint, count) = repository_state(snapshot.0, snapshot.1, snapshot.2);
-    let left = format!("{} · {} {}", c::bold(&c::cyan(&format!("REPO {}/{total}", (index + 1).max(0)))), tint("●"), safe(name));
-    let middle = align(&left, &tint(&count), middle_size);
+    let middle = if switch.all && index < 0 {
+        align(&format!("{} · {}", c::bold(&c::cyan(&t!("TẤT CẢ REPO"))), safe(name)), &c::muted(&format!("{total} repo")), middle_size)
+    } else {
+        let left = format!("{} · {} {}", c::bold(&c::cyan(&format!("REPO {}/{total}", (index + 1).max(0)))), tint("●"), safe(name));
+        align(&left, &tint(&count), middle_size)
+    };
     if let Some(mouse) = mouse {
-        mouse.add_area(0, 0, width(&previous), 1, (index > 0).then(|| Hit::Key("[".into())).or(Some(Hit::Absorb)), None);
-        mouse.add_area(width(&previous) + 2, 0, middle_size, 1, Some(Hit::Key("e".into())), None);
+        mouse.add_area(0, 0, width(&previous), 1, has_previous.then(|| Hit::Key("[".into())).or(Some(Hit::Absorb)), None);
+        mouse.add_area(width(&previous) + 2, 0, middle_size, 1, Some(Hit::Key(switch.picker.into())), None);
         let picker_x = width(&previous) + middle_size + 4;
-        mouse.add_area(picker_x, 0, width(&picker), 1, Some(Hit::Key("e".into())), None);
+        mouse.add_area(picker_x, 0, width(&picker), 1, Some(Hit::Key(switch.picker.into())), None);
         mouse.add_area(picker_x + width(&picker) + 2, 0, width(&next), 1, Some(if has_next { Hit::Key("]".into()) } else { Hit::Absorb }), None);
     }
     surface(&fit(&format!("{previous}  {middle}  {picker}  {next}"), size), 236)

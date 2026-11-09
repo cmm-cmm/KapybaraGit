@@ -16,7 +16,7 @@ use kapygit_tui::views::common::{
     Button, HeaderState, Page, activity, ago, app_version, branch_label, branch_row, button, flow_buttons, footer_actions, header, repository_rows, worker_view,
 };
 use kapygit_tui::views::dialog::{DialogKind, DialogModel, FolderList, FolderRow, render_dialog};
-use kapygit_tui::views::graph::{render_graph, render_repo_switcher};
+use kapygit_tui::views::graph::{RepoSwitch, render_graph, render_repo_switcher, render_repo_switcher_with};
 use kapygit_tui::views::inspect::{inspect_buttons, inspect_title, multi_select, render_inspect};
 use kapygit_tui::views::logs::render_logs;
 use kapygit_tui::views::settings::{Section, render_settings};
@@ -826,12 +826,27 @@ pub fn render_now(app: &Shared) {
             let body: Vec<String> = match kind_of(&view) {
                 None => render_workspace(app, &mut body_mouse, size, content_height, &running),
                 Some(ModalKind::Logs) => {
-                    app.s.borrow_mut().visible_log_rows = content_height.saturating_sub(6).max(1);
+                    app.s.borrow_mut().visible_log_rows = content_height.saturating_sub(7).max(1);
                     let config = app.config();
                     let label = |root: &str| safe(&kapygit_core::config::repo_name(&config, root));
+                    let filter = app.s.borrow().log_browser.filter.repo.clone();
+                    let index = filter.as_ref().and_then(|root| config.repos.iter().position(|r| r == root)).map(|i| i as isize).unwrap_or(-1);
+                    let snapshot = filter.as_ref().and_then(|root| app.s.borrow().snapshots.get(root).cloned());
+                    let name = filter.as_deref().map(|root| app.label(root)).unwrap_or_else(|| t!("mọi repo trong Workspace"));
+                    let mut lines = vec![render_repo_switcher_with(
+                        &name,
+                        index,
+                        config.repos.len(),
+                        size,
+                        Some(&mut body_mouse),
+                        (snapshot.as_deref(), false, false),
+                        RepoSwitch { picker: "r", all: true },
+                    )];
+                    let mut logs_mouse = Body { map: body_mouse.map, y: body_mouse.y + 1 };
                     let journal = app.journal.borrow();
                     let mut s = app.s.borrow_mut();
-                    render_logs(&mut s.log_browser, &journal, size, content_height, &label, Some(&mut body_mouse))
+                    lines.extend(render_logs(&mut s.log_browser, &journal, size, content_height.saturating_sub(1), &label, Some(&mut logs_mouse)));
+                    lines
                 }
                 Some(ModalKind::Workers) => {
                     let view_ref = view.clone().unwrap();
@@ -957,9 +972,27 @@ pub fn render_now(app: &Shared) {
                         lines
                     })
                     .unwrap_or_default(),
-                Some(ModalKind::Inspect) => {
-                    app.inspect().map(|b| render_inspect(&mut b.borrow_mut(), size, content_height, Some(&mut body_mouse))).unwrap_or_default()
-                }
+                Some(ModalKind::Inspect) => match app.inspect() {
+                    // Stash and Tag tabs switch repositories like Branch.
+                    Some(b) if view.as_ref().is_some_and(|v| v.borrow().main_page.is_some()) => {
+                        let root = b.borrow().data.root.to_string_lossy().into_owned();
+                        let index = config.repos.iter().position(|r| *r == root).map(|i| i as isize).unwrap_or(-1);
+                        let snapshot = app.s.borrow().snapshots.get(&root).cloned();
+                        let mut lines = vec![render_repo_switcher(
+                            &app.label(&root),
+                            index,
+                            config.repos.len(),
+                            size,
+                            Some(&mut body_mouse),
+                            (snapshot.as_deref(), false, false),
+                        )];
+                        let mut page_mouse = Body { map: body_mouse.map, y: body_mouse.y + 1 };
+                        lines.extend(render_inspect(&mut b.borrow_mut(), size, content_height.saturating_sub(1), Some(&mut page_mouse)));
+                        lines
+                    }
+                    Some(b) => render_inspect(&mut b.borrow_mut(), size, content_height, Some(&mut body_mouse)),
+                    None => Vec::new(),
+                },
                 Some(ModalKind::Menu) => Vec::new(),
             };
             let activity_rows = if activity_height > 0 {

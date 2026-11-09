@@ -671,3 +671,50 @@ fn the_tags_page_shows_versions_head_and_remotes_and_deletes_remote_tags() {
     app.send("1");
     assert_eq!(app.quit(), 0);
 }
+
+#[test]
+fn stash_tag_and_logs_switch_repositories_like_branch() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-switch-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let mut roots = Vec::new();
+    for name in ["alpha", "beta"] {
+        let root = dir.0.join(name);
+        std::fs::create_dir_all(&root).unwrap();
+        git(&root, &["init", "-q", "--initial-branch=dev"]);
+        std::fs::write(root.join("a.txt"), "base\n").unwrap();
+        git(&root, &["add", "a.txt"]);
+        git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+        std::fs::write(root.join("a.txt"), format!("{name} work\n")).unwrap();
+        git(&root, &["stash", "push", "-q", "-m", &format!("{name} stash")]);
+        git(&root, &["tag", &format!("{name}-v1")]);
+        roots.push(root.to_string_lossy().replace('\\', "/"));
+    }
+    let config = dir.0.join("config.json");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{}","{}"]}}"#, roots[0], roots[1])).unwrap();
+    let mut app = App::start(&config, &dir.0);
+    app.wait("the Workspace", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "alpha"));
+    // Stash: the switcher row, then the next repository.
+    app.send("3");
+    app.wait("alpha's stash", |f| f["page"] == "stash" && shows(f, "REPO 1/2 · ● alpha") && shows(f, "alpha stash"));
+    app.send("]");
+    app.wait("beta's stash", |f| f["page"] == "stash" && shows(f, "REPO 2/2 · ● beta") && shows(f, "beta stash"));
+    // The Tag tab opens on the repository chosen there; e lists them.
+    app.send("4");
+    app.wait("beta's tags", |f| f["page"] == "tags" && shows(f, "beta-v1"));
+    app.send("e");
+    app.wait("the repo list", |f| shows(f, "CHỌN REPO"));
+    // Esc and [ sent together would read as the start of an escape sequence.
+    app.send("\x1b");
+    app.wait("the closed list", |f| f["page"] == "tags" && !shows(f, "CHỌN REPO"));
+    app.send("[");
+    app.wait("alpha's tags", |f| f["page"] == "tags" && shows(f, "alpha-v1"));
+    // Logs: every repository first, then each one.
+    app.send("5");
+    app.wait("all logs", |f| f["view"] == "logs" && shows(f, "TẤT CẢ REPO"));
+    app.send("]");
+    app.wait("alpha's logs", |f| f["view"] == "logs" && shows(f, "REPO 1/2 · ● alpha"));
+    app.send("[");
+    app.wait("all logs again", |f| f["view"] == "logs" && shows(f, "TẤT CẢ REPO"));
+    app.send("1");
+    assert_eq!(app.quit(), 0);
+}

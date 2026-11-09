@@ -440,40 +440,123 @@ pub async fn switch_graph_repo(app: &Shared, root: String) {
     .await;
 }
 
+/// The repository a page with a repo switcher shows: Branch's graph, the Stash or Tag tab's
+/// inspector, the Logs filter (`None`: every repository).
+fn page_repo(app: &Shared, page: &ModalRef) -> Option<String> {
+    let (kind, main_page) = {
+        let p = page.borrow();
+        (p.kind, p.main_page)
+    };
+    match kind {
+        Some(ModalKind::Graph) => app.graph().map(|g| g.borrow().data.root.to_string_lossy().into_owned()),
+        Some(ModalKind::Inspect) if main_page.is_some() => app.inspect().map(|b| b.borrow().data.root.to_string_lossy().into_owned()),
+        Some(ModalKind::Logs) => app.s.borrow().log_browser.filter.repo.clone(),
+        _ => None,
+    }
+}
+
+/// Shows `root` (`None`: every repository, Logs only) on the page `page` belongs to.
+pub async fn switch_page_repo(app: &Shared, page: &ModalRef, root: Option<String>) {
+    let (kind, main_page) = {
+        let p = page.borrow();
+        (p.kind, p.main_page)
+    };
+    match (kind, main_page, root) {
+        (Some(ModalKind::Graph), _, Some(root)) => switch_graph_repo(app, root).await,
+        (Some(ModalKind::Inspect), Some(main), Some(root)) => {
+            if app.busy() || !app.config().repos.contains(&root) {
+                return;
+            }
+            // The Workspace selection follows, so the other tabs open on the same repository.
+            let index = app.config().repos.iter().position(|r| *r == root);
+            if let Some(index) = index {
+                app.s.borrow_mut().repo_cursor = index;
+            }
+            let kind = if main == Page::Tags { InspectKind::Tags } else { InspectKind::Stash };
+            app.bump_revision();
+            app.set_modal(None);
+            open_inspect_page(app, kind, Some(root), Some(main)).await;
+        }
+        (Some(ModalKind::Logs), _, root) => {
+            let mut s = app.s.borrow_mut();
+            s.log_browser.filter.repo = root;
+            s.log_browser.cursor = 0;
+        }
+        _ => {}
+    }
+    app.render();
+}
+
+/// `[` / `]` on a page with a repo switcher; Logs passes through "every repository" first.
+pub async fn step_page_repo(app: &Shared, page: &ModalRef, delta: isize) {
+    let repos = app.config().repos.clone();
+    let all = page.borrow().kind == Some(ModalKind::Logs);
+    let current = page_repo(app, page);
+    let index = current.as_ref().and_then(|root| repos.iter().position(|r| r == root)).map(|i| i as isize).unwrap_or(-1);
+    let next = index + delta;
+    if next >= 0 && (next as usize) < repos.len() {
+        switch_page_repo(app, page, Some(repos[next as usize].clone())).await;
+    } else if all && next == -1 && current.is_some() {
+        switch_page_repo(app, page, None).await;
+    }
+}
+
 pub fn repo_picker_items(app: &Shared, query: &str, parent: &ModalRef) -> Vec<MenuItem> {
     let matcher = Matcher::new(query);
     let config = app.config();
-    let current = app.graph().map(|g| g.borrow().data.root.to_string_lossy().into_owned());
-    config
-        .repos
-        .iter()
-        .filter(|root| {
-            let info = repo_info(&config, root);
-            matcher.matches(&format!("{} {root} {} {}", safe(&info.name), info.notes, info.group.clone().unwrap_or_default()))
-        })
-        .map(|root| {
-            let (root, parent) = (root.clone(), parent.clone());
-            let label = format!("{} {} · {root}", if current.as_deref() == Some(root.as_str()) { "●" } else { "○" }, app.label(&root));
-            MenuItem::new(
-                label,
-                act(move |app| {
-                    let (root, parent) = (root.clone(), parent.clone());
-                    async move {
-                        app.set_modal(Some(parent));
-                        switch_graph_repo(&app, root).await;
-                        Ok(())
-                    }
-                }),
-            )
-        })
-        .collect()
+    let current = page_repo(app, parent);
+    let all = parent.borrow().kind == Some(ModalKind::Logs);
+    let choice = |root: Option<String>, label: String| {
+        let parent = parent.clone();
+        MenuItem::new(
+            label,
+            act(move |app| {
+                let (root, parent) = (root.clone(), parent.clone());
+                async move {
+                    app.set_modal(Some(parent.clone()));
+                    switch_page_repo(&app, &parent, root).await;
+                    Ok(())
+                }
+            }),
+        )
+    };
+    let mut items = Vec::new();
+    if all && matcher.matches(&t!("Tất cả repo")) {
+        items.push(choice(None, format!("{} {}", if current.is_none() { "●" } else { "○" }, t!("Tất cả repo"))));
+    }
+    items.extend(
+        config
+            .repos
+            .iter()
+            .filter(|root| {
+                let info = repo_info(&config, root);
+                matcher.matches(&format!("{} {root} {} {}", safe(&info.name), info.notes, info.group.clone().unwrap_or_default()))
+            })
+            .map(|root| {
+                choice(Some(root.clone()), format!("{} {} · {root}", if current.as_deref() == Some(root.as_str()) { "●" } else { "○" }, app.label(root)))
+            }),
+    );
+    items
 }
 
-pub fn choose_graph_repo(app: &Shared) {
-    let Some(browser) = app.graph() else { return };
-    let Some(parent) = app.modal().filter(|m| m.borrow().kind == Some(ModalKind::Graph)) else { return };
-    let root = browser.borrow().data.root.to_string_lossy().into_owned();
-    let offset = app.config().repos.iter().position(|r| *r == root).unwrap_or(0) as isize;
+/// The repo list of the page's switcher (`e` in Branch, Stash and Tag, `r` in Logs).
+pub fn choose_page_repo(app: &Shared) {
+    let Some(parent) = app.modal() else { return };
+    let switchable = {
+        let p = parent.borrow();
+        matches!(p.kind, Some(ModalKind::Graph | ModalKind::Logs)) || (p.kind == Some(ModalKind::Inspect) && p.main_page.is_some())
+    };
+    if !switchable {
+        return;
+    }
+    let current = page_repo(app, &parent);
+    let all = parent.borrow().kind == Some(ModalKind::Logs);
+    let position = current.as_ref().and_then(|root| app.config().repos.iter().position(|r| r == root));
+    let offset = match (all, position) {
+        (true, Some(index)) => index + 1,
+        (true, None) => 0,
+        (false, index) => index.unwrap_or(0),
+    } as isize;
     let menu = repo_picker_items(app, "", &parent);
     app.set_modal(Some(modal(Modal {
         title: t!("CHỌN REPO · danh sách Workspace"),

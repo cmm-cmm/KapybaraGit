@@ -5,6 +5,7 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 ## Chưa phát hành
 
 - **Pull không cần xác nhận:** `p` ở Workspace và `f` ở Branch fetch rồi fast-forward ngay, báo "Đã pull … · thêm N commit" hoặc "đã mới nhất". Chỉ khi local và upstream phân kỳ mới mở menu **Rebase commit local lên upstream / Merge upstream vào branch / Hủy**; rebase và merge đều có preview và xác nhận. Trước đây nhánh phân kỳ chỉ bị từ chối. AI agent: `transfer_plan` trả thêm `ahead`/`behind` và `operation_plan` có thao tác `merge {sha, from}`.
+- **Đổi repo ngay trong Stash, Tag và Logs:** ba trang có thanh chọn repo giống Branch: `[` / `]`, `e` hoặc click để mở danh sách chọn. Logs bắt đầu ở "TẤT CẢ REPO" và dùng `r` để mở danh sách. Đổi repo ở Stash hoặc Tag cũng đổi repo đang chọn ở Workspace.
 - **Lệnh AI/MCP cho các tính năng mới:**
   - `pull`: pull fast-forward một nhánh bằng một lệnh. Nếu nhánh phân kỳ thì không đụng gì, trả số commit ahead/behind và SHA của remote để rebase/merge qua `operation_plan`.
   - `commit_suggest`: tiền tố gợi ý từ tên nhánh và các message gần đây.
