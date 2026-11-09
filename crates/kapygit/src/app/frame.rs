@@ -338,7 +338,7 @@ fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_he
                 let state = if !s.operation.is_empty() {
                     s.operation.clone()
                 } else if s.dirty > 0 {
-                    t!("{0} thay đổi", s.dirty)
+                    kapygit_tui::views::common::changes_text(s)
                 } else {
                     t!("working tree sạch")
                 };
@@ -814,6 +814,7 @@ pub fn render_now(app: &Shared) {
                         let dirty = browser.borrow().data.dirty;
                         // The switcher shows the graph's dirty count with the last status read's operation.
                         let indicator = RepoStatus {
+                            changes: Default::default(),
                             path: root.clone(),
                             branch: String::new(),
                             dirty,

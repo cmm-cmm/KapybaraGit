@@ -101,6 +101,48 @@ fn pull_fast_forwards_without_checkout_and_push_sets_a_new_upstream() {
 }
 
 #[test]
+fn working_items_group_files_and_count_the_lines_of_each_side() {
+    use kapygit_core::git::inspect::{LineCount, WorkingGroup, working_items};
+    let f = fixture();
+    fs::write(f.local.join("staged.txt"), "one\ntwo\n").unwrap();
+    run(&f.local, &["add", "staged.txt"]);
+    // Staged, then changed again: both sides counted.
+    fs::write(f.local.join("base.txt"), "base\nstaged\n").unwrap();
+    run(&f.local, &["add", "base.txt"]);
+    fs::write(f.local.join("base.txt"), "base\nstaged\nlater\n").unwrap();
+    fs::write(f.local.join("new.txt"), "a\nb\nc").unwrap();
+    fs::write(f.local.join("blob.bin"), [0u8, 1, 2]).unwrap();
+    let items = working_items(&f.local, None).unwrap();
+    let groups: Vec<(&str, WorkingGroup)> = items.iter().map(|item| (item.id.as_str(), item.change.as_ref().unwrap().group())).collect();
+    assert_eq!(
+        groups,
+        vec![
+            ("staged.txt", WorkingGroup::Staged),
+            ("base.txt", WorkingGroup::Partial),
+            ("blob.bin", WorkingGroup::Untracked),
+            ("new.txt", WorkingGroup::Untracked)
+        ]
+    );
+    let change = |id: &str| items.iter().find(|item| item.id == id).unwrap().change.clone().unwrap();
+    assert_eq!(change("staged.txt").staged_lines, Some(LineCount { added: 2, removed: 0 }));
+    assert_eq!(
+        (change("base.txt").staged_lines, change("base.txt").unstaged_lines),
+        (Some(LineCount { added: 1, removed: 0 }), Some(LineCount { added: 1, removed: 0 }))
+    );
+    assert_eq!(change("new.txt").unstaged_lines, Some(LineCount { added: 3, removed: 0 }));
+    assert_eq!(change("blob.bin").unstaged_lines, None);
+    assert!(items.iter().find(|item| item.id == "base.txt").unwrap().lines.iter().any(|line| line.contains("Một phần đã stage")));
+    // The Workspace counts come from the same status read.
+    let status = kapygit_core::git::status(&f.local).unwrap();
+    assert_eq!((status.changes.staged, status.changes.unstaged, status.changes.untracked, status.dirty), (2, 1, 2, 4));
+    // A rename keeps its old name.
+    run(&f.local, &["commit", "-q", "-m", "staged"]);
+    run(&f.local, &["mv", "staged.txt", "moved.txt"]);
+    let moved = working_items(&f.local, None).unwrap().into_iter().find(|item| item.id == "moved.txt").unwrap();
+    assert_eq!(moved.change.unwrap().renamed_from.as_deref(), Some("staged.txt"));
+}
+
+#[test]
 fn stage_and_commit_only_selected_files_and_refuse_a_changed_tree() {
     let f = fixture();
     fs::write(f.local.join("a.txt"), "a\n").unwrap();

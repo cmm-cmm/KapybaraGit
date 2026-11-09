@@ -182,6 +182,29 @@ fn protected_box(icons: &crate::render::icons::Icons) -> String {
     if icons.decorated { mark } else { surface(&mark, 238) }
 }
 
+/// `2 staged · 1 chưa stage · 1 mới` for a dirty tree with icons; `classic` (and a status read
+/// without the breakdown) keeps `N thay đổi`.
+pub fn changes_text(snapshot: &RepoStatus) -> String {
+    let counts = snapshot.changes;
+    if !crate::render::icons::icons().decorated || counts.is_empty() {
+        return t!("{0} thay đổi", snapshot.dirty);
+    }
+    let mut parts = Vec::new();
+    if counts.conflicts > 0 {
+        parts.push(t!("{0} xung đột", counts.conflicts));
+    }
+    if counts.staged > 0 {
+        parts.push(t!("{0} staged", counts.staged));
+    }
+    if counts.unstaged > 0 {
+        parts.push(t!("{0} chưa stage", counts.unstaged));
+    }
+    if counts.untracked > 0 {
+        parts.push(t!("{0} mới", counts.untracked));
+    }
+    parts.join(" · ")
+}
+
 /// The symbol for a repository's state, matching the color [`repository_state`] picks.
 pub fn repository_icon(snapshot: Option<&RepoStatus>, error: bool, cached: bool) -> &'static str {
     let icons = crate::render::icons::icons();
@@ -247,7 +270,7 @@ pub fn repository_rows(
         match snapshot {
             Some(s) if !s.operation.is_empty() => s.operation.clone(),
             None => t!("đang đọc trạng thái"),
-            Some(s) if s.dirty > 0 => t!("{0} thay đổi", s.dirty),
+            Some(s) if s.dirty > 0 => changes_text(s),
             Some(s) => s.branch.clone(),
         }
     };

@@ -155,6 +155,7 @@ fn inspect_data(value: &Value) -> InspectData {
                 staged: i["staged"].as_bool().unwrap_or(false),
                 conflict: i["conflict"].as_bool().unwrap_or(false),
                 stamp: None,
+                change: None,
             })
             .collect(),
     }
@@ -337,6 +338,7 @@ fn pages_match_the_typescript_output() {
             }
             "switcher" => {
                 let snapshot = case["snapshot"].as_object().map(|object| RepoStatus {
+                    changes: Default::default(),
                     path: String::new(),
                     branch: String::new(),
                     dirty: object["dirty"].as_u64().unwrap() as u32,

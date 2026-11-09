@@ -31,6 +31,123 @@ pub struct InspectItem {
     pub staged: bool,
     pub conflict: bool,
     pub stamp: Option<String>,
+    /// Working tree items only: what changed in the index and in the work tree.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub change: Option<WorkingChange>,
+}
+
+/// Lines added and removed; `None` for a binary file.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct LineCount {
+    pub added: u32,
+    pub removed: u32,
+}
+
+/// Where a working tree item belongs, in the order the list shows the groups.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WorkingGroup {
+    Conflict,
+    Staged,
+    /// Staged, then changed again in the work tree.
+    Partial,
+    Unstaged,
+    Untracked,
+}
+
+/// One changed path of `git status`, with the line counts of each side.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkingChange {
+    /// `X` and `Y` of `git status --porcelain`: index side, work tree side.
+    pub index: char,
+    pub worktree: char,
+    pub staged_lines: Option<LineCount>,
+    pub unstaged_lines: Option<LineCount>,
+    pub binary: bool,
+    pub renamed_from: Option<String>,
+}
+
+impl WorkingChange {
+    pub fn conflict(&self) -> bool {
+        CONFLICTS.contains(&format!("{}{}", self.index, self.worktree).as_str())
+    }
+    pub fn group(&self) -> WorkingGroup {
+        let staged = self.index != ' ' && self.index != '?';
+        let unstaged = self.worktree != ' ' && self.worktree != '?';
+        if self.conflict() {
+            WorkingGroup::Conflict
+        } else if self.index == '?' {
+            WorkingGroup::Untracked
+        } else if staged && unstaged {
+            WorkingGroup::Partial
+        } else if staged {
+            WorkingGroup::Staged
+        } else {
+            WorkingGroup::Unstaged
+        }
+    }
+    /// What Git did to the path, in words: the index side when staged, else the work tree side.
+    pub fn kind(&self) -> String {
+        let code = if self.index != ' ' && self.index != '?' { self.index } else { self.worktree };
+        match code {
+            _ if self.conflict() => t!("xung đột"),
+            'M' => t!("sửa"),
+            'A' => t!("thêm"),
+            'D' => t!("xóa"),
+            'R' => t!("đổi tên"),
+            'C' => t!("sao chép"),
+            'T' => t!("đổi loại"),
+            '?' => t!("mới"),
+            _ => code.to_string(),
+        }
+    }
+}
+
+/// `git diff --numstat -z` → path → line count (`None` for a binary file). A rename is keyed
+/// by its new path.
+pub fn parse_numstat(output: &str) -> std::collections::HashMap<String, Option<LineCount>> {
+    let mut counts = std::collections::HashMap::new();
+    let fields: Vec<&str> = output.split('\0').collect();
+    let mut index = 0;
+    while index < fields.len() {
+        let field = fields[index];
+        index += 1;
+        let mut parts = field.splitn(3, '\t');
+        let (Some(added), Some(removed), Some(path)) = (parts.next(), parts.next(), parts.next()) else { continue };
+        let path = if path.is_empty() {
+            // A rename: the old and the new path follow as their own fields.
+            index += 2;
+            fields.get(index - 1).copied().unwrap_or_default()
+        } else {
+            path
+        };
+        let count = match (added.parse(), removed.parse()) {
+            (Ok(added), Ok(removed)) => Some(LineCount { added, removed }),
+            _ => None,
+        };
+        counts.insert(path.to_string(), count);
+    }
+    counts
+}
+
+/// Lines of a new, untracked file; `None` when it looks binary or is too large to count cheaply.
+fn untracked_lines(path: &Path) -> Option<LineCount> {
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > 2_000_000 {
+        return None;
+    }
+    let bytes = std::fs::read(path).ok()?;
+    if bytes.contains(&0) {
+        return None;
+    }
+    let lines = bytecount_lines(&bytes);
+    Some(LineCount { added: lines, removed: 0 })
+}
+
+fn bytecount_lines(bytes: &[u8]) -> u32 {
+    let newlines = bytes.iter().filter(|byte| **byte == b'\n').count() as u32;
+    newlines + u32::from(!bytes.is_empty() && !bytes.ends_with(b"\n"))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
@@ -177,6 +294,19 @@ fn file_stamp(path: &Path) -> Option<String> {
 
 pub fn working_items(root: &Path, selected: Option<&str>) -> Result<Vec<InspectItem>> {
     let output = git_limited(root, &["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all"], LONG, 4_000_000, Overflow::Error)?;
+    // Line counts of both sides; an unborn branch has no HEAD to compare the index with.
+    let numstat = |cached: bool| -> Result<std::collections::HashMap<String, Option<LineCount>>> {
+        let mut args = vec!["--no-optional-locks", "diff", "--numstat", "-z", "--no-ext-diff", "--no-color"];
+        if cached {
+            args.push("--cached");
+        }
+        args.push("--");
+        if let Some(selected) = selected {
+            args.push(selected);
+        }
+        Ok(git_limited(root, &args, LONG, 4_000_000, Overflow::Error).map(|output| parse_numstat(&output)).unwrap_or_default())
+    };
+    let (unstaged_counts, staged_counts) = if output.is_empty() { Default::default() } else { (numstat(false)?, numstat(true)?) };
     let fields: Vec<&str> = output.split('\0').collect();
     let mut items = Vec::new();
     let mut i = 0;
@@ -203,6 +333,38 @@ pub fn working_items(root: &Path, selected: Option<&str>) -> Result<Vec<InspectI
         if conflict {
             lines.push(t!("XUNG ĐỘT · cần xử lý và stage trước khi tiếp tục."));
         }
+        let mut codes = code.chars();
+        let (index_code, worktree_code) = (codes.next().unwrap_or(' '), codes.next().unwrap_or(' '));
+        let side =
+            |counts: &std::collections::HashMap<String, Option<LineCount>>, changed: bool| if changed { counts.get(&name).copied().flatten() } else { None };
+        let untracked = index_code == '?';
+        let staged_side = index_code != ' ' && !untracked;
+        let unstaged_side = worktree_code != ' ' && !untracked;
+        let change = WorkingChange {
+            index: index_code,
+            worktree: worktree_code,
+            staged_lines: side(&staged_counts, staged_side),
+            unstaged_lines: if untracked { untracked_lines(&root.join(&name)) } else { side(&unstaged_counts, unstaged_side) },
+            binary: (staged_side && staged_counts.get(&name).is_some_and(Option::is_none))
+                || (unstaged_side && unstaged_counts.get(&name).is_some_and(Option::is_none)),
+            renamed_from: old.clone(),
+        };
+        let count = |lines: Option<LineCount>| lines.map(|l| format!("+{} −{}", l.added, l.removed)).unwrap_or_else(|| "—".into());
+        if staged_side {
+            lines.push(t!("Đã stage ({0}): {1}", change.kind(), count(change.staged_lines)));
+        }
+        if unstaged_side {
+            lines.push(t!("Chưa stage: {0}", count(change.unstaged_lines)));
+        }
+        if untracked {
+            lines.push(t!("File mới, chưa theo dõi: {0}", count(change.unstaged_lines)));
+        }
+        if change.binary {
+            lines.push(t!("File nhị phân: không đếm dòng."));
+        }
+        if change.group() == WorkingGroup::Partial {
+            lines.push(t!("Một phần đã stage: commit chỉ lấy phần staged (v đổi phía diff)."));
+        }
         items.push(InspectItem {
             id: name.clone(),
             path: Some(name.clone()),
@@ -211,9 +373,12 @@ pub fn working_items(root: &Path, selected: Option<&str>) -> Result<Vec<InspectI
             staged: first != ' ' && first != '?',
             conflict,
             lines,
+            change: Some(change),
             ..InspectItem::default()
         });
     }
+    // Conflicts first, then staged, partly staged, unstaged and new files, as the list groups them.
+    items.sort_by_key(|item| item.change.as_ref().map(WorkingChange::group));
     Ok(items)
 }
 
@@ -371,6 +536,24 @@ pub fn working_file(item: &InspectItem) -> ChangedFile {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn numstat_counts_lines_keeps_binary_unknown_and_keys_renames_by_the_new_path() {
+        let counts = parse_numstat("3\t1\tsrc/a.rs\0-\t-\tlogo.png\u{0}10\t2\t\0old.txt\0new.txt\0");
+        assert_eq!(counts["src/a.rs"], Some(LineCount { added: 3, removed: 1 }));
+        assert_eq!(counts["logo.png"], None);
+        assert_eq!(counts["new.txt"], Some(LineCount { added: 10, removed: 2 }));
+        assert!(!counts.contains_key("old.txt"));
+        assert!(parse_numstat("").is_empty());
+        let change = |index, worktree| WorkingChange { index, worktree, ..WorkingChange::default() };
+        assert_eq!(change('M', ' ').group(), WorkingGroup::Staged);
+        assert_eq!(change('M', 'M').group(), WorkingGroup::Partial);
+        assert_eq!(change(' ', 'M').group(), WorkingGroup::Unstaged);
+        assert_eq!(change('?', '?').group(), WorkingGroup::Untracked);
+        assert_eq!(change('U', 'U').group(), WorkingGroup::Conflict);
+        assert_eq!(bytecount_lines(b"a\nb"), 2);
+        assert_eq!(bytecount_lines(b"a\nb\n"), 2);
+    }
+
     #[test]
     fn parses_worktree_porcelain() {
         let trees =

@@ -546,3 +546,23 @@ fn keys_open_their_screen_within_the_latency_budget() {
     assert!(slow.is_empty(), "slower than {budget} ms:\n{}", slow.join("\n"));
     assert_eq!(app.quit(), 0);
 }
+
+#[test]
+fn the_working_tree_groups_files_and_counts_lines_with_icons() {
+    let fixture = Remote::new("stage-info");
+    let root = &fixture.root;
+    std::fs::write(root.join("a.txt"), "base\nmore\n").unwrap();
+    git(root, &["add", "a.txt"]);
+    std::fs::write(root.join("a.txt"), "base\nmore\nlater\n").unwrap();
+    std::fs::write(root.join("new.txt"), "x\ny\n").unwrap();
+    let mut app = App::start_with(&fixture.config, &fixture.dir.0, &[("KAPYGIT_ICONS", "unicode")]);
+    let frame = app.wait("the repo", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "chưa stage"));
+    assert!(shows(&frame, "1 staged · 1 chưa stage · 1 mới"), "{}", lines(&frame).join("\n"));
+    app.send("z");
+    let frame = app.wait("the working tree", |f| f["view"] == "inspect" && shows(f, "MỘT PHẦN ĐÃ STAGE"));
+    assert!(shows(&frame, "MỘT PHẦN ĐÃ STAGE · 1") && shows(&frame, "FILE MỚI · 1"), "{}", lines(&frame).join("\n"));
+    assert!(shows(&frame, "1 staged · 1 chưa stage · 1 mới"), "{}", lines(&frame).join("\n"));
+    assert!(row(&frame, "new.txt").contains("+2"), "{}", row(&frame, "new.txt"));
+    app.send("1");
+    assert_eq!(app.quit(), 0);
+}

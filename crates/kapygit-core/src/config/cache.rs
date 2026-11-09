@@ -57,6 +57,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("kapygit-cache-{}", std::process::id()));
         let file = dir.join("config.json");
         let status = RepoStatus {
+            changes: Default::default(),
             path: "/r".into(),
             branch: "dev".into(),
             dirty: 0,

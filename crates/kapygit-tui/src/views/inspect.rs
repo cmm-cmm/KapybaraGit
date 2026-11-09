@@ -2,9 +2,9 @@
 //! Ported from `src/inspect-view.ts`; the key handling lives in the application.
 
 use crate::mouse::{Areas, Hit};
-use crate::render::screen::{ListViewport, color as c, fit, format_time, join_columns, panel, panel_width, surface};
+use crate::render::screen::{ListViewport, align, color as c, fit, format_time, join_columns, panel, panel_width, surface};
 use kapygit_core::actions::{Context, context_actions, text};
-use kapygit_core::git::inspect::{InspectData, InspectItem, InspectKind};
+use kapygit_core::git::inspect::{InspectData, InspectItem, InspectKind, LineCount, WorkingChange, WorkingGroup};
 use kapygit_core::search::Matcher;
 use kapygit_core::t;
 use kapygit_core::text::safe;
@@ -113,6 +113,114 @@ impl InspectBrowser {
     }
 }
 
+fn group_title(group: WorkingGroup) -> String {
+    match group {
+        WorkingGroup::Conflict => t!("XUNG ĐỘT"),
+        WorkingGroup::Staged => t!("ĐÃ STAGE"),
+        WorkingGroup::Partial => t!("MỘT PHẦN ĐÃ STAGE"),
+        WorkingGroup::Unstaged => t!("CHƯA STAGE"),
+        WorkingGroup::Untracked => t!("FILE MỚI"),
+    }
+}
+
+fn group_paint(group: WorkingGroup) -> c::Paint {
+    match group {
+        WorkingGroup::Conflict => c::red,
+        WorkingGroup::Staged => c::green,
+        WorkingGroup::Partial => c::cyan,
+        WorkingGroup::Unstaged => c::yellow,
+        WorkingGroup::Untracked => c::blue,
+    }
+}
+
+fn add(total: &mut LineCount, lines: Option<LineCount>) {
+    if let Some(lines) = lines {
+        total.added += lines.added;
+        total.removed += lines.removed;
+    }
+}
+
+/// `+12 −3` in green and red; nothing for zero lines.
+fn line_count(lines: LineCount) -> String {
+    let mut parts = Vec::new();
+    if lines.added > 0 {
+        parts.push(c::green(&format!("+{}", lines.added)));
+    }
+    if lines.removed > 0 {
+        parts.push(c::red(&format!("−{}", lines.removed)));
+    }
+    parts.join(" ")
+}
+
+/// The right side of a file row: the staged side, then (dim) what changed after staging.
+fn change_counts(change: &WorkingChange) -> String {
+    if change.binary {
+        return c::dim(&t!("nhị phân"));
+    }
+    let staged = change.staged_lines.map(line_count).unwrap_or_default();
+    let unstaged = change.unstaged_lines.map(line_count).unwrap_or_default();
+    match change.group() {
+        WorkingGroup::Partial if !unstaged.is_empty() => format!("{staged} {}", c::dim(&format!("· {}", kapygit_core::text::plain(&unstaged)))),
+        WorkingGroup::Staged | WorkingGroup::Partial => staged,
+        _ => unstaged,
+    }
+}
+
+/// The work tree in one line of `width` cells: `3 staged (+40 −12) · 2 chưa stage (+5 −1) · 1 mới`,
+/// without the line counts when they do not fit.
+pub fn working_summary(items: &[InspectItem], width: usize) -> String {
+    let full = summary_parts(items, true);
+    if crate::render::screen::width(&full) <= width { full } else { summary_parts(items, false) }
+}
+
+fn summary_parts(items: &[InspectItem], counts: bool) -> String {
+    let (mut staged, mut unstaged, mut untracked, mut conflicts) = (0, 0, 0, 0);
+    let (mut staged_lines, mut unstaged_lines) = (LineCount::default(), LineCount::default());
+    for change in items.iter().filter_map(|item| item.change.as_ref()) {
+        match change.group() {
+            WorkingGroup::Conflict => conflicts += 1,
+            WorkingGroup::Untracked => untracked += 1,
+            group => {
+                if group != WorkingGroup::Unstaged {
+                    staged += 1;
+                    add(&mut staged_lines, change.staged_lines);
+                }
+                if group != WorkingGroup::Staged {
+                    unstaged += 1;
+                    add(&mut unstaged_lines, change.unstaged_lines);
+                }
+            }
+        }
+    }
+    let with_lines = |text: String, lines: LineCount| {
+        let lines = line_count(lines);
+        if lines.is_empty() || !counts { text } else { format!("{text} ({lines})") }
+    };
+    let mut parts = Vec::new();
+    if conflicts > 0 {
+        parts.push(c::red(&t!("{0} xung đột", conflicts)));
+    }
+    if staged > 0 {
+        parts.push(with_lines(c::green(&t!("{0} staged", staged)), staged_lines));
+    }
+    if unstaged > 0 {
+        parts.push(with_lines(c::yellow(&t!("{0} chưa stage", unstaged)), unstaged_lines));
+    }
+    if untracked > 0 {
+        parts.push(c::blue(&t!("{0} mới", untracked)));
+    }
+    if parts.is_empty() { c::green(&t!("Working tree sạch")) } else { parts.join(&c::dim(" · ")) }
+}
+
+/// The work tree's list with icons: grouped under titles, a change letter and line counts per
+/// file. `classic` keeps the 1.x flat list.
+fn grouped(browser: &InspectBrowser, items: &[InspectItem]) -> bool {
+    crate::render::icons::icons().decorated
+        && matches!(browser.data.kind, InspectKind::Working | InspectKind::Conflicts)
+        && !items.is_empty()
+        && items.iter().all(|item| item.change.is_some())
+}
+
 pub fn render_inspect(browser: &mut InspectBrowser, size: usize, height: usize, mouse: Option<&mut dyn Areas>) -> Vec<String> {
     let mut mouse = mouse;
     let left = panel_width(size, 0.4, 24, None);
@@ -125,12 +233,35 @@ pub fn render_inspect(browser: &mut InspectBrowser, size: usize, height: usize, 
         mouse.add_area(left + 1, 0, right, height, Some(Hit::Target { name: "inspect-focus", index: 1 }), Some(Hit::Scroll { list: "inspect-preview" }));
     }
     let multi = multi_select(browser.data.kind);
-    let range = browser.viewport.show(items.len(), browser.cursor, count);
+    let grouped = grouped(browser, &items);
+    let groups: Vec<WorkingGroup> = {
+        let mut groups: Vec<WorkingGroup> = items.iter().filter_map(|item| item.change.as_ref().map(WorkingChange::group)).collect();
+        groups.dedup();
+        if grouped { groups } else { Vec::new() }
+    };
+    // Each group title takes a row of the list.
+    let range = browser.viewport.show(items.len(), browser.cursor, count.saturating_sub(groups.len()).max(1));
+    let inner = left.saturating_sub(4);
     let mut rows: Vec<String> = Vec::new();
-    for (row, index) in range.enumerate() {
+    let mut last_group: Option<WorkingGroup> = None;
+    for index in range {
         let item = &items[index];
+        let change = item.change.as_ref().filter(|_| grouped);
+        if let Some(group) = change.map(WorkingChange::group)
+            && last_group != Some(group)
+        {
+            last_group = Some(group);
+            let members: Vec<&WorkingChange> = items.iter().filter_map(|i| i.change.as_ref()).filter(|c| c.group() == group).collect();
+            let mut lines = LineCount::default();
+            for member in &members {
+                add(&mut lines, if group == WorkingGroup::Staged || group == WorkingGroup::Partial { member.staged_lines } else { member.unstaged_lines });
+            }
+            let title = format!("{} · {}", group_title(group), members.len());
+            rows.push(align(&c::bold(&group_paint(group)(&title)), &line_count(lines), inner));
+        }
+        let row = rows.len();
         if let Some(mouse) = mouse.as_deref_mut() {
-            mouse.add_area(2, row + 3, left.saturating_sub(4), 1, Some(Hit::Row { list: "inspect-items", index }), None);
+            mouse.add_area(2, row + 3, inner, 1, Some(Hit::Row { list: "inspect-items", index }), None);
             if multi {
                 mouse.add_area(4, row + 3, 2, 1, Some(Hit::Target { name: "inspect-check", index }), None);
             }
@@ -142,8 +273,23 @@ pub fn render_inspect(browser: &mut InspectBrowser, size: usize, height: usize, 
         } else {
             c::dim("○ ")
         };
-        let line = format!("{} {mark}{}", if index == browser.cursor { "›" } else { " " }, safe(&item.label));
-        rows.push(if index == browser.cursor { surface(&fit(&line, left.saturating_sub(4)), 24) } else { line });
+        let pointer = if index == browser.cursor { "›" } else { " " };
+        let line = match change {
+            Some(change) => {
+                let code = match change.group() {
+                    WorkingGroup::Conflict => '!',
+                    WorkingGroup::Untracked => '?',
+                    WorkingGroup::Staged | WorkingGroup::Partial => change.index,
+                    WorkingGroup::Unstaged => change.worktree,
+                };
+                let name = item.path.clone().unwrap_or_else(|| item.id.clone());
+                let renamed = change.renamed_from.as_ref().map(|old| c::dim(&format!(" ← {}", safe(old)))).unwrap_or_default();
+                let left_text = format!("{pointer} {mark}{} {}{renamed}", group_paint(change.group())(&code.to_string()), safe(&name));
+                align(&left_text, &change_counts(change), inner)
+            }
+            None => format!("{pointer} {mark}{}", safe(&item.label)),
+        };
+        rows.push(if index == browser.cursor { surface(&fit(&line, inner), 24) } else { line });
     }
     if rows.is_empty() {
         rows.push(c::muted(text("noMatches")));
@@ -177,7 +323,11 @@ pub fn render_inspect(browser: &mut InspectBrowser, size: usize, height: usize, 
     let mut left_lines = vec![c::muted(&heading)];
     left_lines.extend(rows);
     let chosen = if browser.checked.is_empty() { String::new() } else { t!(" · {0} chọn", browser.checked.len()) };
-    left_lines.push(c::dim(&t!("{0}/{1} mục{2}", items.len(), browser.data.items.len(), chosen)));
+    if grouped {
+        left_lines.push(format!("{}{}", working_summary(&browser.data.items, inner.saturating_sub(crate::render::screen::width(&chosen))), c::dim(&chosen)));
+    } else {
+        left_lines.push(c::dim(&t!("{0}/{1} mục{2}", items.len(), browser.data.items.len(), chosen)));
+    }
     let read_at = parse_iso(&browser.data.read_at).map(format_time).unwrap_or_default();
     let mut right_lines = vec![c::muted(&t!("Đọc lúc {0} · Tab đổi cột", read_at))];
     right_lines.extend(preview);

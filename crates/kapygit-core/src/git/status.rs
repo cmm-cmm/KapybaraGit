@@ -23,6 +23,25 @@ pub struct Branch {
     pub merged: bool,
 }
 
+/// How the changed paths of a work tree split up, counted from the same `status --porcelain=v2`
+/// read as [`RepoStatus::dirty`]. A path changed in the index and again in the work tree counts
+/// as staged and as unstaged.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeCounts {
+    pub staged: u32,
+    pub unstaged: u32,
+    pub untracked: u32,
+    pub conflicts: u32,
+}
+
+impl ChangeCounts {
+    /// No breakdown: a clean tree, or a status read before the counts existed.
+    pub fn is_empty(&self) -> bool {
+        *self == ChangeCounts::default()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RepoStatus {
@@ -30,6 +49,8 @@ pub struct RepoStatus {
     /// Checked-out branch, `(detached)` without one.
     pub branch: String,
     pub dirty: u32,
+    #[serde(default, skip_serializing_if = "ChangeCounts::is_empty")]
+    pub changes: ChangeCounts,
     /// `MERGE_HEAD`, `rebase-merge`… or empty.
     pub operation: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -73,11 +94,23 @@ pub struct WorkingState {
     /// Empty before the first commit.
     pub head_sha: String,
     pub dirty: u32,
+    pub changes: ChangeCounts,
 }
 
 /// Parses `status --porcelain=v2 --branch -z`, counting each changed path once.
 pub fn parse_working_state(porcelain: &str) -> Result<WorkingState> {
     let (mut branch, mut head, mut dirty) = (None::<String>, None::<String>, 0u32);
+    let mut changes = ChangeCounts::default();
+    // `1 XY …` and `2 XY …`: X is the index side, Y the work tree side, `.` unchanged.
+    let mut count = |record: &str| {
+        let mut codes = record[2..].chars();
+        if codes.next().is_some_and(|x| x != '.') {
+            changes.staged += 1;
+        }
+        if codes.next().is_some_and(|y| y != '.') {
+            changes.unstaged += 1;
+        }
+    };
     let records: Vec<&str> = porcelain.split('\0').collect();
     let mut index = 0;
     while index < records.len() {
@@ -92,9 +125,17 @@ pub fn parse_working_state(porcelain: &str) -> Result<WorkingState> {
             head = Some(rest.to_string());
         } else if record.starts_with("# ") {
             continue;
-        } else if record.starts_with("1 ") || record.starts_with("u ") || record.starts_with("? ") {
+        } else if record.starts_with("1 ") && record.len() >= 4 {
+            count(record);
             dirty += 1;
-        } else if record.starts_with("2 ") {
+        } else if record.starts_with("u ") {
+            changes.conflicts += 1;
+            dirty += 1;
+        } else if record.starts_with("? ") {
+            changes.untracked += 1;
+            dirty += 1;
+        } else if record.starts_with("2 ") && record.len() >= 4 {
+            count(record);
             // Renames and copies carry the original path as the next record.
             if records.get(index).map(|next| next.is_empty()).unwrap_or(true) {
                 return Err(Error::refused(t!("Không đọc đủ đường dẫn rename/copy của Git.")));
@@ -108,7 +149,7 @@ pub fn parse_working_state(porcelain: &str) -> Result<WorkingState> {
     let valid = |sha: &str| sha == "(initial)" || (sha.len() >= 40 && sha.len() <= 64 && sha.bytes().all(|b| b.is_ascii_hexdigit()));
     match (branch, head) {
         (Some(branch), Some(head)) if !branch.is_empty() && valid(&head) => {
-            Ok(WorkingState { branch, head_sha: if head == "(initial)" { String::new() } else { head }, dirty })
+            Ok(WorkingState { branch, head_sha: if head == "(initial)" { String::new() } else { head }, dirty, changes })
         }
         _ => Err(Error::refused(t!("Không đọc được HEAD của Git."))),
     }
@@ -348,6 +389,7 @@ fn build_status(cwd: &Path, state: WorkingState, refs: String, remotes: Vec<Stri
         path: cwd.to_string_lossy().to_string(),
         branch: if state.branch.is_empty() { "(detached)".into() } else { state.branch },
         dirty: state.dirty,
+        changes: state.changes,
         operation,
         common_dir,
         branches,
@@ -434,7 +476,10 @@ mod tests {
         let porcelain = format!(
             "# branch.oid {sha}\0# branch.head dev\01 .M N... 100644 100644 100644 a a file.txt\02 R. N... 100644 100644 100644 a a R100 new.txt\0old.txt\0? untracked.txt\0"
         );
-        assert_eq!(parse_working_state(&porcelain).unwrap(), WorkingState { branch: "dev".into(), head_sha: sha, dirty: 3 });
+        assert_eq!(
+            parse_working_state(&porcelain).unwrap(),
+            WorkingState { branch: "dev".into(), head_sha: sha, dirty: 3, changes: ChangeCounts { staged: 1, unstaged: 1, untracked: 1, conflicts: 0 } }
+        );
         let unborn = parse_working_state("# branch.oid (initial)\0# branch.head dev\0").unwrap();
         assert_eq!(unborn.head_sha, "");
         assert!(parse_working_state("# branch.head dev\0").is_err());

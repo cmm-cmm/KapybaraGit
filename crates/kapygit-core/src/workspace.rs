@@ -247,6 +247,7 @@ mod tests {
             merged,
         };
         let repo = |branches: Vec<Branch>| RepoStatus {
+            changes: Default::default(),
             path: "/r".into(),
             branch: "dev".into(),
             dirty: 0,
@@ -291,6 +292,7 @@ mod tests {
 
     fn status(dirty: u32, ahead: u32) -> RepoStatus {
         RepoStatus {
+            changes: Default::default(),
             path: "/r".into(),
             branch: "dev".into(),
             dirty,
