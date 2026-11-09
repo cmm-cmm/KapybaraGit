@@ -17,18 +17,50 @@ use std::time::Duration;
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum GitOperation {
-    Stage { paths: Vec<String> },
-    Unstage { paths: Vec<String> },
-    Commit { message: String },
-    StashSave { message: String },
-    StashApply { id: String, sha: String },
-    StashPop { id: String, sha: String },
-    StashDrop { id: String, sha: String },
-    CherryPick { sha: String },
-    Revert { sha: String },
-    Rebase { sha: String },
-    Squash { sha: String },
-    Fixup { sha: String },
+    Stage {
+        paths: Vec<String>,
+    },
+    Unstage {
+        paths: Vec<String>,
+    },
+    Commit {
+        message: String,
+    },
+    StashSave {
+        message: String,
+    },
+    StashApply {
+        id: String,
+        sha: String,
+    },
+    StashPop {
+        id: String,
+        sha: String,
+    },
+    StashDrop {
+        id: String,
+        sha: String,
+    },
+    CherryPick {
+        sha: String,
+    },
+    Revert {
+        sha: String,
+    },
+    Rebase {
+        sha: String,
+    },
+    /// Merges `sha` (a fetched upstream, named `from` in the message) into the checked-out branch.
+    Merge {
+        sha: String,
+        from: String,
+    },
+    Squash {
+        sha: String,
+    },
+    Fixup {
+        sha: String,
+    },
     Continue,
     Abort,
     Skip,
@@ -36,12 +68,30 @@ pub enum GitOperation {
     BisectBad,
     BisectSkip,
     BisectReset,
-    BisectStart { good: String, bad: String },
-    WorktreeAdd { location: String, branch: String },
-    WorktreeRemove { location: String },
-    SubmoduleUpdate { path: String },
-    StageHunk { path: String, hunk: usize },
-    StageLines { path: String, hunk: usize, first: usize, last: usize },
+    BisectStart {
+        good: String,
+        bad: String,
+    },
+    WorktreeAdd {
+        location: String,
+        branch: String,
+    },
+    WorktreeRemove {
+        location: String,
+    },
+    SubmoduleUpdate {
+        path: String,
+    },
+    StageHunk {
+        path: String,
+        hunk: usize,
+    },
+    StageLines {
+        path: String,
+        hunk: usize,
+        first: usize,
+        last: usize,
+    },
 }
 
 impl GitOperation {
@@ -58,6 +108,7 @@ impl GitOperation {
             CherryPick { .. } => "Cherry-pick commit".into(),
             Revert { .. } => "Revert commit".into(),
             Rebase { .. } => t!("Rebase branch hiện tại"),
+            Merge { .. } => t!("Merge upstream vào branch hiện tại"),
             Squash { .. } => t!("Squash commit vào commit trước"),
             Fixup { .. } => t!("Fixup commit vào commit trước"),
             Continue => t!("Tiếp tục workflow"),
@@ -292,7 +343,7 @@ pub fn prepare_operation(root: &Path, operation: &GitOperation, protected: &[Str
                 },
             ]);
         }
-        CherryPick { sha } | Revert { sha } | Rebase { sha } | Squash { sha } | Fixup { sha } => {
+        CherryPick { sha } | Revert { sha } | Rebase { sha } | Merge { sha, .. } | Squash { sha } | Fixup { sha } => {
             require_sha(sha)?;
             commit_sha(root, sha)?;
             if state.dirty > 0 {
@@ -315,6 +366,12 @@ pub fn prepare_operation(root: &Path, operation: &GitOperation, protected: &[Str
                     return Err(Error::refused(t!("Không tự rebase đoạn lịch sử có merge commit. Chọn đoạn tuyến tính hoặc xử lý bằng Git.")));
                 }
                 lines.push(t!("Các commit có thể được viết lại:"));
+                lines.push(git_limited(root, &["log", "--reverse", "--oneline", &format!("{sha}..HEAD")], LONG, 1_000_000, Overflow::Error)?);
+            } else if let Merge { from, .. } = operation {
+                lines.push(t!("Từ: {0}", from));
+                lines.push(t!("Commit sẽ được đưa vào:"));
+                lines.push(git_limited(root, &["log", "--reverse", "--oneline", &format!("HEAD..{sha}")], LONG, 1_000_000, Overflow::Error)?);
+                lines.push(t!("Commit local giữ nguyên, nối với upstream bằng một merge commit:"));
                 lines.push(git_limited(root, &["log", "--reverse", "--oneline", &format!("{sha}..HEAD")], LONG, 1_000_000, Overflow::Error)?);
             } else if let Some(mode) = squash_mode {
                 let (base, todo) = rebase_todo(root, sha, mode)?;
@@ -458,6 +515,7 @@ pub fn execute_operation(plan: &OperationPlan, protected: &[String]) -> Result<(
         CherryPick { sha } => git(root, &["cherry-pick", sha]).map(|_| ()),
         Revert { sha } => git(root, &["revert", "--no-edit", sha]).map(|_| ()),
         Rebase { sha } => git(root, &["rebase", sha]).map(|_| ()),
+        Merge { sha, from } => git(root, &["merge", "--no-ff", "-m", &format!("Merge {from} into {}", plan.branch), "--", sha]).map(|_| ()),
         Squash { sha } | Fixup { sha } => {
             let mode = if matches!(plan.operation, Squash { .. }) { "squash" } else { "fixup" };
             let (base, todo) = rebase_todo(root, sha, mode)?;

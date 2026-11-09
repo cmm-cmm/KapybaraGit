@@ -133,6 +133,17 @@ impl App {
     }
 }
 
+/// A failed test must not leave the app running: on Windows it keeps the test runner's output
+/// pipe open, so `cargo test` would wait for it forever.
+impl Drop for App {
+    fn drop(&mut self) {
+        if let Ok(None) = self.child.try_wait() {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+}
+
 fn lines(frame: &Value) -> Vec<String> {
     frame["lines"].as_array().map(|lines| lines.iter().filter_map(|l| l.as_str().map(str::to_string)).collect()).unwrap_or_default()
 }
@@ -395,4 +406,50 @@ fn adding_a_repository_browses_folders_with_keys_and_mouse() {
     assert_eq!(app.quit(), 0);
     let saved: Value = serde_json::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
     assert_eq!(saved["repos"].as_array().map(Vec::len), Some(1), "{saved}");
+}
+
+#[test]
+fn pull_fast_forwards_at_once_and_asks_only_when_the_branch_diverged() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-pull-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let (remote, seed, root) = (dir.0.join("remote.git"), dir.0.join("seed"), dir.0.join("repo"));
+    std::fs::create_dir_all(&seed).unwrap();
+    git(&dir.0, &["init", "-q", "--bare", "--initial-branch=dev", remote.to_str().unwrap()]);
+    git(&seed, &["init", "-q", "--initial-branch=dev"]);
+    std::fs::write(seed.join("a.txt"), "base\n").unwrap();
+    git(&seed, &["add", "a.txt"]);
+    git(&seed, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+    git(&seed, &["remote", "add", "origin", remote.to_str().unwrap()]);
+    git(&seed, &["push", "-q", "-u", "origin", "dev"]);
+    git(&dir.0, &["clone", "-q", remote.to_str().unwrap(), root.to_str().unwrap()]);
+    let publish = |file: &str| {
+        std::fs::write(seed.join(file), file).unwrap();
+        git(&seed, &["add", file]);
+        git(&seed, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", file]);
+        git(&seed, &["push", "-q", "origin", "dev"]);
+    };
+    publish("b.txt");
+    let config = dir.0.join("config.json");
+    let repo = root.to_string_lossy().replace('\\', "/");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
+
+    let mut app = App::start(&config, &dir.0);
+    app.wait("the repo", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "repo"));
+    app.send("p");
+    let frame = app.wait("the pull result", |f| shows(f, "Đã pull dev"));
+    assert!(!shows(&frame, "PULL BRANCH"), "a fast-forward needs no confirmation");
+    assert_eq!(git(&root, &["rev-parse", "dev"]), git(&seed, &["rev-parse", "dev"]));
+    // Both sides moved: a menu offers rebase or merge, and nothing changes until one is confirmed.
+    std::fs::write(root.join("local.txt"), "local\n").unwrap();
+    git(&root, &["add", "local.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "local"]);
+    publish("c.txt");
+    let local = git(&root, &["rev-parse", "dev"]);
+    app.send("p");
+    let frame = app.wait("the divergence menu", |f| shows(f, "PHÂN KỲ"));
+    assert!(shows(&frame, "Rebase commit local lên origin/dev") && shows(&frame, "Merge origin/dev vào dev") && shows(&frame, "Hủy"));
+    assert_eq!(git(&root, &["rev-parse", "dev"]), local);
+    app.send("\x1b");
+    app.wait("the closed menu", |f| !shows(f, "PHÂN KỲ"));
+    assert_eq!(app.quit(), 0);
 }

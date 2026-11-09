@@ -88,7 +88,7 @@ const SHA: Param = needed("sha", Kind::Text, "Commit: full SHA, or any revision 
 const FILE: Param = needed("file", Kind::Text, "The file: its index in the `files` list of the commit/comparison, or its path.");
 const WORD: Param = param("word", Kind::Flag, "Word-level diff instead of line-level.");
 
-const OPERATION_HELP: &str = "The operation, as {\"kind\": …, …}: stage {paths}, unstage {paths}, commit {message}, stash_save {message}, stash_apply {id, sha}, stash_pop {id, sha}, stash_drop {id, sha} (id and sha from inspect kind=stash), cherry_pick {sha}, revert {sha}, rebase {sha}, squash {sha}, fixup {sha}, continue, abort, skip (a rebase/cherry-pick/revert/merge in progress), bisect_start {good, bad}, bisect_good, bisect_bad, bisect_skip, bisect_reset, worktree_add {location, branch}, worktree_remove {location}, submodule_update {path}, stage_hunk {path, hunk}, stage_lines {path, hunk, first, last} (hunk numbers and lines from the hunks command).";
+const OPERATION_HELP: &str = "The operation, as {\"kind\": …, …}: stage {paths}, unstage {paths}, commit {message}, stash_save {message}, stash_apply {id, sha}, stash_pop {id, sha}, stash_drop {id, sha} (id and sha from inspect kind=stash), cherry_pick {sha}, revert {sha}, rebase {sha}, merge {sha, from} (a fetched upstream sha and its name, e.g. after a diverged transfer_plan), squash {sha}, fixup {sha}, continue, abort, skip (a rebase/cherry-pick/revert/merge in progress), bisect_start {good, bad}, bisect_good, bisect_bad, bisect_skip, bisect_reset, worktree_add {location, branch}, worktree_remove {location}, submodule_update {path}, stage_hunk {path, hunk}, stage_lines {path, hunk, first, last} (hunk numbers and lines from the hunks command).";
 
 pub const COMMANDS: &[Command] = &[
     // Workspace.
@@ -463,7 +463,7 @@ pub const COMMANDS: &[Command] = &[
         name: "transfer_plan",
         group: "changes",
         effect: Effect::Network,
-        description: "Preview pulling (fast-forward only) or pushing one local branch, like p/P in the Workspace and f/I in Branch. Fetches the remote branch to compare. Returns a `plan` for transfer_apply and a `preview` to show the user.",
+        description: "Preview pulling (fast-forward only) or pushing one local branch, like p/P in the Workspace and f/I in Branch. Fetches the remote branch to compare. Returns a `plan` for transfer_apply and a `preview` to show the user. A pull plan with both `ahead` and `behind` above zero diverged and cannot be applied: offer operation_plan rebase {sha: remoteSha} or merge {sha: remoteSha, from} on the checked-out branch instead.",
         params: &[
             REPO,
             needed("direction", Kind::Text, "pull or push."),

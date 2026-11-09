@@ -221,3 +221,31 @@ fn identity_edits_keep_local_overrides_and_can_inherit_again() {
     assert!(missing.local_error.is_some());
     identity(&f.local);
 }
+
+#[test]
+fn a_diverged_pull_is_reported_and_merges_or_rebases_only_through_an_operation() {
+    let f = fixture();
+    let upstream = commit(&f.seed, "seed.txt", "seed\n");
+    run(&f.seed, &["push", "-q", "origin", "dev"]);
+    let local = commit(&f.local, "local.txt", "local\n");
+    let request = BranchTransfer { kind: TransferKind::Pull, branch: BranchSelection { name: "dev".into(), sha: local.clone() }, remote: None };
+    let plan = prepare_branch_transfer(&f.local, &request, &[], true).unwrap();
+    assert_eq!((plan.ahead, plan.behind, plan.diverged(), plan.up_to_date()), (1, 1, true, false));
+    assert_eq!(plan.remote_sha, upstream);
+    assert!(execute_branch_transfer(&plan, &[]).is_err(), "a diverged pull never runs");
+    assert_eq!(run(&f.local, &["rev-parse", "dev"]), local);
+    // Merge keeps both sides under one merge commit; the preview lists what comes in.
+    let merge = GitOperation::Merge { sha: upstream.clone(), from: "origin/dev".into() };
+    let preview = prepare_operation(&f.local, &merge, &[]).unwrap();
+    assert!(preview.lines.iter().any(|line| line.contains("origin/dev")));
+    execute_operation(&preview, &[]).unwrap();
+    assert_eq!(run(&f.local, &["rev-list", "--parents", "-n", "1", "HEAD"]).split(' ').count(), 3);
+    assert_eq!(run(&f.local, &["log", "-1", "--format=%s"]), "Merge origin/dev into dev");
+    // Now only ahead: the pull plan has nothing to bring in.
+    let head = run(&f.local, &["rev-parse", "HEAD"]);
+    let request = BranchTransfer { kind: TransferKind::Pull, branch: BranchSelection { name: "dev".into(), sha: head }, remote: None };
+    let plan = prepare_branch_transfer(&f.local, &request, &[], true).unwrap();
+    assert_eq!((plan.ahead, plan.behind, plan.up_to_date()), (2, 0, true));
+    // Merge is refused on a protected branch like every other write.
+    assert!(prepare_operation(&f.local, &merge, &["dev".into()]).is_err());
+}

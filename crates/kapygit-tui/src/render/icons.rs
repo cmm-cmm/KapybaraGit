@@ -108,7 +108,9 @@ pub static UNICODE: Icons = Icons {
     commit: "◆",
     checked: "[■]",
     unchecked: "[ ]",
-    protected: "[⊘]",
+    // Not ⊘: Cascadia has no glyph for it, so a fallback font draws it wider than the cell and
+    // below the brackets' centre. The minus is in Cascadia and centred like ■.
+    protected: "[−]",
     clean: "✓",
     changes: "✎",
     pending: "⇅",

@@ -13,7 +13,7 @@ Kapybara Git là ứng dụng terminal (TUI) để quản lý nhiều Git repo c
 - **Workspace nhiều repo.** Thêm repo bằng đường dẫn hoặc `--scan <thư mục>`. Mỗi repo có tên hiển thị, ghi chú, nhóm và nhánh đích riêng. Có tìm kiếm trực tiếp, bộ lọc theo trạng thái hoặc nhóm, và phím nhảy tới repo cần chú ý.
 - **Đồng bộ an toàn.** Fetch mọi remote với `--prune`, fast-forward các nhánh local trong một giao dịch `update-ref`. Không bao giờ reset, rebase hay push cưỡng bức.
 - **Merge có xem trước.** Merge một repo, các repo đã tích, hoặc tất cả repo. Lần nào cũng có preview và xác nhận, và SHA được kiểm tra lại ngay trước khi ghi. Merge xong, mỗi repo quay về nhánh đang làm.
-- **Branch và Git graph.** Branch local/remote, graph có lane màu, tag, chi tiết commit và diff theo file. Phần xem này chỉ đọc. Pull/push từng nhánh, commit, stash và working tree đều qua preview.
+- **Branch và Git graph.** Branch local/remote, graph có lane màu, tag, chi tiết commit và diff theo file. Phần xem này chỉ đọc. Pull fast-forward chạy ngay; push từng nhánh, commit, stash và working tree đều qua preview.
 - **Logs và Workers.** Log JSONL xoay vòng có bộ lọc. Worker chạy song song, nhưng xếp hàng theo repo và theo thư mục Git chung của các worktree.
 - **Giao diện có icon.** Tab, panel, trạng thái repo, nhánh, log và job đều có icon; chọn bộ `unicode`, `nerd` (Nerd Font), `ascii` hoặc `classic` trong Settings.
 - **Song ngữ.** Có tiếng Việt và English, đổi ngay trong Settings. Chuột, command palette (`Ctrl+P`) và phím tắt đổi được.

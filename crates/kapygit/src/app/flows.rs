@@ -654,7 +654,7 @@ pub async fn transfer_branch(
         })
     };
     if kind == TransferKind::Pull {
-        return preview(app.clone(), None).await;
+        return pull_branch(app, root, branch, parent, reload).await;
     }
     let remotes = app.work_as::<Vec<TagRemote>>(editing::tag_remotes(&root), 1).await?;
     if remotes.is_empty() {
@@ -683,6 +683,82 @@ pub async fn transfer_branch(
         .collect();
     app.set_modal(Some(modal(Modal { title: t!("PUSH {0} · chọn remote", branch.name), kind: Some(ModalKind::Menu), parent, menu, ..Modal::default() })));
     Ok(())
+}
+
+/// Pull without a confirmation: a fast-forward only moves the branch to commits its upstream
+/// already has, and Git checks it again right before writing. A diverged branch opens a menu
+/// instead: rebase or merge, each with its own preview and confirmation.
+async fn pull_branch(app: &Shared, root: String, branch: BranchSelection, parent: Option<ModalRef>, reload: Reload) -> R {
+    let revision = app.view_revision();
+    let request = BranchTransfer { kind: TransferKind::Pull, branch: branch.clone(), remote: None };
+    let plan = app.work_as::<BranchTransferPlan>(editing::branch_transfer_plan(&root, request, app.protected()), 1).await?;
+    let upstream = upstream_name(&plan);
+    if plan.diverged() {
+        if revision == app.view_revision() {
+            diverged_pull_menu(app, root, plan, parent);
+        }
+        return Ok(());
+    }
+    if plan.up_to_date() {
+        app.notify(&t!("{0} đã mới nhất so với {1}", branch.name, upstream), NoticeLevel::Info);
+        return Ok(());
+    }
+    let behind = plan.behind;
+    app.work(editing::branch_transfer_apply(&root, plan, app.protected())).await?;
+    reload(app.clone()).await?;
+    app.notify(&t!("Đã pull {0} · thêm {1} commit từ {2}", branch.name, behind, upstream), NoticeLevel::Success);
+    Ok(())
+}
+
+/// `origin/main` for a plan whose upstream is `refs/heads/main` on `origin`.
+fn upstream_name(plan: &BranchTransferPlan) -> String {
+    format!("{}/{}", plan.remote, plan.destination.trim_start_matches("refs/heads/"))
+}
+
+fn diverged_pull_menu(app: &Shared, root: String, plan: BranchTransferPlan, parent: Option<ModalRef>) {
+    let branch = plan.request.branch.name.clone();
+    let upstream = upstream_name(&plan);
+    let mut lines = vec![
+        t!("{0} và {1} đã phân kỳ:", branch, upstream),
+        t!("· local có {0} commit chưa có trên upstream", plan.ahead),
+        t!("· upstream có {0} commit chưa có ở local", plan.behind),
+        String::new(),
+    ];
+    let mut menu = Vec::new();
+    if plan.current == branch {
+        lines.push(t!("Chọn cách gộp; mỗi cách có preview và xác nhận riêng."));
+        let sha = plan.remote_sha.clone();
+        for (label, operation) in [
+            (t!("Rebase commit local lên {0}", upstream), GitOperation::Rebase { sha: sha.clone() }),
+            (t!("Merge {0} vào {1}", upstream, branch), GitOperation::Merge { sha, from: upstream.clone() }),
+        ] {
+            let root = root.clone();
+            menu.push(MenuItem::new(
+                label,
+                act(move |app| {
+                    let (operation, root) = (operation.clone(), root.clone());
+                    async move {
+                        preview_operation(&app, operation, root).await;
+                        Ok(())
+                    }
+                }),
+            ));
+        }
+    } else {
+        lines.push(t!("Rebase hoặc merge cần checkout {0}. Checkout branch này rồi pull lại.", branch));
+    }
+    let back = parent.clone();
+    menu.push(MenuItem::new(
+        t!("Hủy"),
+        act(move |app| {
+            let back = back.clone();
+            async move {
+                app.set_modal(back);
+                Ok(())
+            }
+        }),
+    ));
+    app.set_modal(Some(modal(Modal { title: t!("PULL {0} · PHÂN KỲ", branch), kind: Some(ModalKind::Menu), parent, lines, menu, ..Modal::default() })));
 }
 
 pub async fn transfer_graph_branch(app: &Shared, kind: TransferKind) {
@@ -1026,6 +1102,7 @@ fn operation_name(operation: &GitOperation) -> &'static str {
         CherryPick { .. } => "cherryPick",
         Revert { .. } => "revert",
         Rebase { .. } => "rebase",
+        Merge { .. } => "merge",
         Squash { .. } => "squash",
         Fixup { .. } => "fixup",
         Continue => "continue",
@@ -1057,6 +1134,7 @@ pub fn operation_verb(operation: &GitOperation) -> String {
         "cherryPick" => "Cherry-pick".into(),
         "revert" => "Revert".into(),
         "rebase" => "Rebase".into(),
+        "merge" => "Merge".into(),
         "squash" => "Squash".into(),
         "fixup" => "Fixup".into(),
         "continue" => t!("Tiếp tục"),

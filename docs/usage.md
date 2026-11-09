@@ -31,7 +31,7 @@ The interface is available in **Vietnamese** and **English**. Pick it in Setting
 | `a` | Thêm repo: gõ đường dẫn (hỗ trợ `~/...`) hoặc duyệt thư mục ngay trong hộp thoại, xem [Duyệt thư mục](#duyệt-thư-mục) |
 | `s` | Quét thư mục, tối đa 2 cấp, không đi theo symlink; chọn thư mục bằng cùng trình duyệt |
 | `f` | Fetch và đồng bộ tất cả nhánh của repo đang chọn |
-| `p`, `P` | Pull fast-forward / Push một branch: danh sách branch dùng dòng đang chọn; danh sách repo/overview dùng HEAD. Có preview và xác nhận; Push chọn remote trước |
+| `p`, `P` | Pull fast-forward / Push một branch: danh sách branch dùng dòng đang chọn; danh sách repo/overview dùng HEAD. Pull fast-forward chạy ngay không cần xác nhận; nhánh phân kỳ mở menu Rebase / Merge / Hủy (mỗi lựa chọn có preview). Push có preview và xác nhận, chọn remote trước |
 | `F` | Fetch tất cả remote của mọi repo, giữ nguyên nhánh local và working tree |
 | `m` | Tự sync repo hiện tại, sau đó mở preview merge |
 | `b` | Tự sync các repo đã tích, sau đó mở preview merge hàng loạt |
@@ -99,7 +99,7 @@ Branch có thay đổi working tree trên HEAD hoặc chưa đồng nhất local
 
 ### Icon
 
-Giao diện dùng icon để nhận ra trạng thái nhanh hơn: `⌂ Workspace`, `⎇ Branch`, `≣ Logs`, `◐ Workers`, `☼ Settings` trên tab và tiêu đề panel, `[■]`/`[ ]` cho repo và nhánh được chọn, `[⊘]` cho nhánh bảo vệ. Trạng thái repo: `✓` sạch, `✎` có thay đổi, `⇅` lệch remote, `⚑` đang có operation, `✗` lỗi, `◌` đang đọc. Nhánh: `◉` đang checkout, `≡` khớp upstream, `↑2 ↓1` lệch, `◌ local` chưa có upstream. Log và job: `✓` thành công, `✗` lỗi, `•` thông tin, `▸` đang chạy, `◷` đang chờ. Panel có góc bo tròn.
+Giao diện dùng icon để nhận ra trạng thái nhanh hơn: `⌂ Workspace`, `⎇ Branch`, `≣ Logs`, `◐ Workers`, `☼ Settings` trên tab và tiêu đề panel, `[■]`/`[ ]` cho repo và nhánh được chọn, `[−]` cho nhánh bảo vệ. Trạng thái repo: `✓` sạch, `✎` có thay đổi, `⇅` lệch remote, `⚑` đang có operation, `✗` lỗi, `◌` đang đọc. Nhánh: `◉` đang checkout, `≡` khớp upstream, `↑2 ↓1` lệch, `◌ local` chưa có upstream. Log và job: `✓` thành công, `✗` lỗi, `•` thông tin, `▸` đang chạy, `◷` đang chờ. Panel có góc bo tròn.
 
 Chọn bộ icon ở **Settings → Bộ icon** (←/→ hoặc Enter), trong cấu hình (`"icons"`) hoặc bằng biến `KAPYGIT_ICONS`:
 
@@ -225,7 +225,7 @@ Thanh **REPO** trên đầu màn hình dùng chung toàn bộ danh sách Workspa
 
 **Commit, pull và push ngay trong Branch:** ở cả cột branch lẫn Git Graph, click **Commit / Stage HEAD** (`C`) để mở working tree của nhánh đang checkout. Xem diff bằng Enter, chọn file bằng Space, `s` stage, `u` unstage, rồi `c` nhập message và xác nhận commit nội dung staged. Esc quay lại từng cấp về Branch; chọn một branch trong danh sách chỉ lọc lịch sử, không đổi nhánh nhận commit.
 
-Chọn một dòng local `L` hoặc `L/R`, dùng **Pull branch** (`f`) để fetch upstream và xem preview trước khi fast-forward đúng branch đó. Local ahead được giữ nguyên; phân kỳ, working tree bẩn, workflow dang dở hoặc branch ở worktree khác sẽ bị chặn. Pull branch khác không checkout. Dùng **Push branch** (`I`, chữ i hoa), chọn remote, kiểm tra branch đích, URL và SHA rồi `y` xác nhận. Push chỉ gửi branch đã chọn, không force hoặc kèm tag; branch mới chưa có upstream được thiết lập sau push. Đích mặc định là upstream trên remote đã chọn, hoặc branch cùng tên. Remote có nhiều URL push cần tách thành các remote riêng để xác nhận từng đích.
+Chọn một dòng local `L` hoặc `L/R`, dùng **Pull branch** (`f`) để fetch upstream rồi fast-forward ngay đúng branch đó, không cần xác nhận: fast-forward chỉ đưa branch tới các commit upstream đã có, và Git kiểm tra lại ngay trước khi ghi. Đã mới nhất thì chỉ báo lại. Local ahead được giữ nguyên. Khi local và upstream **phân kỳ**, một menu cho chọn **Rebase commit local lên upstream**, **Merge upstream vào branch** (một merge commit) hoặc **Hủy**; rebase và merge đều có preview và xác nhận riêng, xung đột dừng lại để xử lý bằng Workflow. Rebase/merge chỉ áp dụng cho branch đang checkout và không áp dụng cho nhánh bảo vệ. Working tree bẩn, workflow dang dở hoặc branch ở worktree khác vẫn bị chặn. Pull branch khác không checkout. Dùng **Push branch** (`I`, chữ i hoa), chọn remote, kiểm tra branch đích, URL và SHA rồi `y` xác nhận. Push chỉ gửi branch đã chọn, không force hoặc kèm tag; branch mới chưa có upstream được thiết lập sau push. Đích mặc định là upstream trên remote đã chọn, hoặc branch cùng tên. Remote có nhiều URL push cần tách thành các remote riêng để xác nhận từng đích.
 
 `main`, `master` và các branch được bảo vệ chỉ được pull; commit/push bị chặn. Git hoặc remote thay đổi sau preview sẽ yêu cầu xác nhận lại. Các tác vụ chạy trong worker của phiên TUI, ghi log tại màn hình Logs và tự cập nhật graph sau thành công.
 

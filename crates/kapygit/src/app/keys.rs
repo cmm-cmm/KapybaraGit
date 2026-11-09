@@ -2804,7 +2804,7 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
             t!("Tab: chuyển cột branch / lịch sử. ↑↓ hoặc j/k: chọn branch hoặc commit."),
             t!("C: stage/unstage, xem diff và commit trên HEAD hiện tại; Esc quay lại Branch."),
             t!("f: pull branch local đang chọn theo upstream, chỉ fast-forward. I: chọn remote và push branch."),
-            t!("Pull/push cần preview + xác nhận; main/master và nhánh bảo vệ chỉ được pull."),
+            t!("Pull fast-forward chạy ngay, chỉ hỏi khi nhánh phân kỳ; push cần preview + xác nhận; main/master và nhánh bảo vệ chỉ được pull."),
             t!("Enter ở branch: lọc lịch sử theo nhánh. Enter ở commit: xem tác giả, message đầy đủ và file thay đổi."),
             t!("L luôn cyan, R luôn tím, kể cả dòng L/R đồng nhất. HEAD = hiện tại; ◆ = merge commit."),
             t!("Tag màu vàng trên commit. t: tên, loại, commit và chú thích tag; / cũng tìm được tên tag."),
