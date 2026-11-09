@@ -33,6 +33,7 @@ The interface is available in **Vietnamese** and **English**. Pick it in Setting
 | `f` | Fetch và đồng bộ tất cả nhánh của repo đang chọn |
 | `p`, `P` | Pull fast-forward / Push một branch: danh sách branch dùng dòng đang chọn; danh sách repo/overview dùng HEAD. Pull fast-forward chạy ngay không cần xác nhận; nhánh phân kỳ mở menu Rebase / Merge / Hủy (mỗi lựa chọn có preview). Push có preview và xác nhận, chọn remote trước |
 | `F` | Fetch tất cả remote của mọi repo, giữ nguyên nhánh local và working tree |
+| `u` | **Pull all** cho các repo đã chọn (chưa chọn repo nào thì dùng repo hiện tại): fetch mọi remote, fast-forward mọi nhánh local chậm hơn upstream, tạo nhánh local cho nhánh chỉ có trên remote. Nhánh phân kỳ, đang ở worktree khác, nhánh đang checkout có thay đổi hoặc có ở nhiều remote được bỏ qua kèm lý do; các nhánh khác vẫn được cập nhật. Cuối lượt hiện bảng tổng kết. Không cần xác nhận vì chỉ fast-forward và tạo nhánh mới |
 | `m` | Tự sync repo hiện tại, sau đó mở preview merge |
 | `b` | Tự sync các repo đã tích, sau đó mở preview merge hàng loạt |
 | `B` | Tự sync và preview merge **toàn bộ danh sách**, bao gồm repo không được tích — trừ repo được thêm tự động khi mở trong thư mục Git, cho tới khi bạn tích nó một lần (preview ghi rõ repo bị bỏ qua) |
@@ -257,7 +258,8 @@ Chọn branch rồi Enter để chỉ xem lịch sử nhánh đó. Dùng Tab chu
 | --- | --- |
 | `Tab` | Chuyển cột branch / commit |
 | `C` | Working tree của HEAD: xem diff, stage/unstage và commit |
-| `f` | Preview và pull fast-forward branch local đang chọn theo upstream |
+| `f` | Pull fast-forward branch local đang chọn theo upstream (chạy ngay; phân kỳ thì chọn Rebase / Merge / Hủy) |
+| `Y` | Pull all cho repo đang xem, như `u` ở Workspace |
 | `I` | Chọn remote, preview và push branch local đang chọn |
 | `↑`/`↓`, `j`/`k` | Chọn branch hoặc commit; bỏ qua các dòng chỉ có đường nối |
 | `Enter` | Ở branch: lọc lịch sử; ở commit: mở thông tin và các file thay đổi |

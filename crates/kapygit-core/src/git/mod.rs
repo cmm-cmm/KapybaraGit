@@ -37,4 +37,4 @@ pub use paths::{canonical_path, repository, same_path};
 pub use refs::is_sha;
 pub use runner::{GitOptions, Overflow, git, git_limited, git_read};
 pub use status::{Branch, RepoStatus, assert_clean, assert_merge_target, is_protected_branch, protected_branch_names, status, status_for_display};
-pub use sync::{fetch_remotes, synchronize};
+pub use sync::{PullSummary, Pulled, Skipped, fetch_remotes, pull_all, synchronize};

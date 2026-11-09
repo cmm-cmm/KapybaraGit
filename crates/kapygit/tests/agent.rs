@@ -176,6 +176,46 @@ fn sync_fast_forwards_from_the_remote() {
 }
 
 #[test]
+fn pull_all_fast_forwards_and_creates_branches_and_reports_what_it_skipped() {
+    let ws = workspace("pull-all");
+    let other = ws.dir.join("other");
+    git(&ws.dir, &["clone", "-q", ws.dir.join("remote.git").to_str().unwrap(), other.to_str().unwrap()]);
+    commit(
+        &other,
+        "remote.txt",
+        "remote
+",
+    );
+    git(&other, &["push", "-q"]);
+    git(&other, &["switch", "-q", "-c", "shared"]);
+    commit(
+        &other,
+        "shared.txt",
+        "shared
+",
+    );
+    git(&other, &["push", "-q", "-u", "origin", "shared"]);
+    // The checked-out dev has changes: it stays, the rest still moves.
+    std::fs::write(
+        ws.repo.join("base.txt"),
+        "changed
+",
+    )
+    .unwrap();
+    let before = git(&ws.repo, &["rev-parse", "dev"]);
+    let (code, pulled) = ai(&ws, &["pull_all", "--yes"]);
+    assert_eq!(code, 0, "{pulled}");
+    let repo = &pulled["data"]["pulled"][0];
+    assert_eq!(repo["created"][0]["branch"], "shared", "{pulled}");
+    assert_eq!(repo["skipped"][0]["branch"], "dev", "{pulled}");
+    assert_eq!(git(&ws.repo, &["rev-parse", "dev"]), before);
+    assert_eq!(git(&ws.repo, &["rev-parse", "shared"]), git(&other, &["rev-parse", "shared"]));
+    git(&ws.repo, &["checkout", "--", "base.txt"]);
+    let (code, pulled) = ai(&ws, &["pull_all", "--yes"]);
+    assert_eq!((code, pulled["data"]["pulled"][0]["updated"][0]["commits"].as_u64()), (0, Some(1)), "{pulled}");
+}
+
+#[test]
 fn the_mcp_server_lists_and_calls_the_same_tools() {
     let ws = workspace("mcp");
     let mut child = Command::new(env!("CARGO_BIN_EXE_kapygit"))

@@ -1167,6 +1167,11 @@ async fn workspace_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
         app.render();
         return Ok(());
     }
+    if t_ == "u" && root.is_some() {
+        flows::pull_all_workspace(app).await;
+        app.render();
+        return Ok(());
+    }
     if t_ == "o" && root.is_some() {
         let root = root.clone().unwrap();
         let list: Vec<&'static kapygit_core::actions::Action> = flows::REPO_MENU.iter().map(|id| App::find_action(id)).collect();
@@ -2494,6 +2499,8 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
         flows::open_inspect(app, InspectKind::Working, Some(root)).await;
     } else if t_ == "f" {
         flows::transfer_graph_branch(app, TransferKind::Pull).await;
+    } else if t_ == "Y" {
+        flows::pull_all_graph(app).await;
     } else if t_ == "I" {
         flows::transfer_graph_branch(app, TransferKind::Push).await;
     } else if t_ == "a" {

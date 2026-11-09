@@ -134,6 +134,35 @@ pub fn sync(roots: Vec<String>, import_remote: bool) -> Task {
     )
 }
 
+/// Pull every remote into local in each repo ([`git::pull_all`]); a branch that cannot move is
+/// reported in its repo's summary and does not stop the others.
+pub fn pull_all(roots: Vec<String>) -> Task {
+    let work_roots = roots.clone();
+    task(
+        "pullAll",
+        roots,
+        false,
+        String::new(),
+        Box::new(move |context| {
+            let mut summaries: Vec<git::PullSummary> = Vec::new();
+            for root in &work_roots {
+                let summary = git::pull_all(&PathBuf::from(root), &|message| log(context, root, "pull.all", None, message))?;
+                context.metadata(root, json!({"lastSyncAt": now_iso()}));
+                let level = if summary.skipped.is_empty() { Level::Success } else { Level::Info };
+                log(
+                    context,
+                    root,
+                    "pull.all.complete",
+                    Some(level),
+                    &t!("Pull all: {0} cập nhật, {1} tạo mới, {2} bỏ qua", summary.updated.len(), summary.created.len(), summary.skipped.len()),
+                );
+                summaries.push(summary);
+            }
+            done(summaries)
+        }),
+    )
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct PrepareRequest {
     pub roots: Vec<String>,

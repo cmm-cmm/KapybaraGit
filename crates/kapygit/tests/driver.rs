@@ -408,48 +408,103 @@ fn adding_a_repository_browses_folders_with_keys_and_mouse() {
     assert_eq!(saved["repos"].as_array().map(Vec::len), Some(1), "{saved}");
 }
 
+/// A bare remote, a `seed` clone that publishes to it and the `repo` clone the app manages
+/// (`dev` tracks `origin/dev`), with a configuration listing `repo`.
+struct Remote {
+    dir: Temp,
+    seed: PathBuf,
+    root: PathBuf,
+    config: PathBuf,
+}
+
+impl Remote {
+    fn new(name: &str) -> Remote {
+        let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-{name}-{}", std::process::id())));
+        let _ = std::fs::remove_dir_all(&dir.0);
+        let (remote, seed, root) = (dir.0.join("remote.git"), dir.0.join("seed"), dir.0.join("repo"));
+        std::fs::create_dir_all(&seed).unwrap();
+        git(&dir.0, &["init", "-q", "--bare", "--initial-branch=dev", remote.to_str().unwrap()]);
+        git(&seed, &["init", "-q", "--initial-branch=dev"]);
+        std::fs::write(seed.join("a.txt"), "base\n").unwrap();
+        git(&seed, &["add", "a.txt"]);
+        git(&seed, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+        git(&seed, &["remote", "add", "origin", remote.to_str().unwrap()]);
+        git(&seed, &["push", "-q", "-u", "origin", "dev"]);
+        git(&dir.0, &["clone", "-q", remote.to_str().unwrap(), root.to_str().unwrap()]);
+        let config = dir.0.join("config.json");
+        let repo = root.to_string_lossy().replace('\\', "/");
+        std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
+        Remote { dir, seed, root, config }
+    }
+    /// Commits `file` on the seed's current branch and pushes it.
+    fn publish(&self, file: &str) {
+        std::fs::write(self.seed.join(file), file).unwrap();
+        git(&self.seed, &["add", file]);
+        git(&self.seed, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", file]);
+        git(&self.seed, &["push", "-q", "-u", "origin", "HEAD"]);
+    }
+    fn start(&self) -> App {
+        let mut app = App::start(&self.config, &self.dir.0);
+        app.wait("the repo", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "repo"));
+        app
+    }
+}
+
 #[test]
 fn pull_fast_forwards_at_once_and_asks_only_when_the_branch_diverged() {
-    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-pull-{}", std::process::id())));
-    let _ = std::fs::remove_dir_all(&dir.0);
-    let (remote, seed, root) = (dir.0.join("remote.git"), dir.0.join("seed"), dir.0.join("repo"));
-    std::fs::create_dir_all(&seed).unwrap();
-    git(&dir.0, &["init", "-q", "--bare", "--initial-branch=dev", remote.to_str().unwrap()]);
-    git(&seed, &["init", "-q", "--initial-branch=dev"]);
-    std::fs::write(seed.join("a.txt"), "base\n").unwrap();
-    git(&seed, &["add", "a.txt"]);
-    git(&seed, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
-    git(&seed, &["remote", "add", "origin", remote.to_str().unwrap()]);
-    git(&seed, &["push", "-q", "-u", "origin", "dev"]);
-    git(&dir.0, &["clone", "-q", remote.to_str().unwrap(), root.to_str().unwrap()]);
-    let publish = |file: &str| {
-        std::fs::write(seed.join(file), file).unwrap();
-        git(&seed, &["add", file]);
-        git(&seed, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", file]);
-        git(&seed, &["push", "-q", "origin", "dev"]);
-    };
+    let fixture = Remote::new("pull");
+    let (seed, root) = (&fixture.seed, &fixture.root);
+    let publish = |file: &str| fixture.publish(file);
     publish("b.txt");
-    let config = dir.0.join("config.json");
-    let repo = root.to_string_lossy().replace('\\', "/");
-    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
-
-    let mut app = App::start(&config, &dir.0);
-    app.wait("the repo", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "repo"));
+    let mut app = fixture.start();
     app.send("p");
     let frame = app.wait("the pull result", |f| shows(f, "Đã pull dev"));
     assert!(!shows(&frame, "PULL BRANCH"), "a fast-forward needs no confirmation");
-    assert_eq!(git(&root, &["rev-parse", "dev"]), git(&seed, &["rev-parse", "dev"]));
+    assert_eq!(git(root, &["rev-parse", "dev"]), git(seed, &["rev-parse", "dev"]));
     // Both sides moved: a menu offers rebase or merge, and nothing changes until one is confirmed.
     std::fs::write(root.join("local.txt"), "local\n").unwrap();
-    git(&root, &["add", "local.txt"]);
-    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "local"]);
+    git(root, &["add", "local.txt"]);
+    git(root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "local"]);
     publish("c.txt");
-    let local = git(&root, &["rev-parse", "dev"]);
+    let local = git(root, &["rev-parse", "dev"]);
     app.send("p");
     let frame = app.wait("the divergence menu", |f| shows(f, "PHÂN KỲ"));
     assert!(shows(&frame, "Rebase commit local lên origin/dev") && shows(&frame, "Merge origin/dev vào dev") && shows(&frame, "Hủy"));
-    assert_eq!(git(&root, &["rev-parse", "dev"]), local);
+    assert_eq!(git(root, &["rev-parse", "dev"]), local);
     app.send("\x1b");
     app.wait("the closed menu", |f| !shows(f, "PHÂN KỲ"));
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn pull_all_reports_updated_created_and_skipped_branches() {
+    let fixture = Remote::new("pull-all");
+    let (seed, root) = (&fixture.seed, &fixture.root);
+    fixture.publish("b.txt");
+    git(seed, &["switch", "-q", "-c", "feature/new"]);
+    fixture.publish("feature.txt");
+    // A local branch that diverged from its upstream is skipped, never reset.
+    git(seed, &["switch", "-q", "-c", "topic", "dev"]);
+    fixture.publish("topic.txt");
+    git(root, &["fetch", "-q"]);
+    git(root, &["switch", "-q", "topic"]);
+    std::fs::write(root.join("mine.txt"), "mine\n").unwrap();
+    git(root, &["add", "mine.txt"]);
+    git(root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "mine"]);
+    let mine = git(root, &["rev-parse", "topic"]);
+    git(root, &["switch", "-q", "dev"]);
+    fixture.publish("topic2.txt");
+    let mut app = fixture.start();
+    app.send("u");
+    let frame = app.wait("the pull all report", |f| shows(f, "PULL ALL"));
+    assert!(shows(&frame, "PULL ALL · CÓ NHÁNH BỊ BỎ QUA"), "{}", lines(&frame).join("\n"));
+    assert!(shows(&frame, "↓ dev  thêm 1 commit ← origin/dev"), "{}", lines(&frame).join("\n"));
+    assert!(shows(&frame, "+ feature/new  nhánh mới ← origin/feature/new"));
+    assert!(shows(&frame, "! topic: topic phân kỳ với origin/topic"));
+    assert_eq!(git(root, &["rev-parse", "dev"]), git(seed, &["rev-parse", "dev"]));
+    assert_eq!(git(root, &["rev-parse", "feature/new"]), git(seed, &["rev-parse", "feature/new"]));
+    assert_eq!(git(root, &["rev-parse", "topic"]), mine);
+    app.send("\x1b");
+    app.wait("the closed report", |f| !shows(f, "PULL ALL"));
     assert_eq!(app.quit(), 0);
 }

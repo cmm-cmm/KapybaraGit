@@ -54,6 +54,7 @@ Tên lệnh CLI dùng gạch ngang (`merge-plan`), tên tool MCP dùng gạch d�
 | `check` | Kiểm tra remote có trả lời không | network-read |
 | `fetch` | `git fetch --all --prune` | network-read |
 | `sync` | Fetch rồi fast-forward nhánh local | repository-write |
+| `pull_all` | Pull mọi remote về local: fast-forward mọi nhánh đang chậm hơn upstream, tạo nhánh local cho nhánh chỉ có trên remote; nhánh không di chuyển được thì bỏ qua kèm lý do | repository-write |
 | `merge-plan` / `merge-apply` | Preview rồi merge các nhánh có commit mới vào nhánh đích | read / repository-write |
 | `merge-abort` | `git merge --abort` sau khi có xung đột | repository-write |
 | `logs` | Log hoạt động (giống trang Logs) | read |

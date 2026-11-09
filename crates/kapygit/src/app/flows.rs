@@ -16,6 +16,7 @@ use kapygit_core::git::operations::{GitOperation, OperationPlan};
 use kapygit_core::git::paths::repository;
 use kapygit_core::git::refs::{BranchSelection, TagRemote, TagSelection};
 use kapygit_core::git::status::{assert_merge_target, protected_branch_names};
+use kapygit_core::git::sync::PullSummary;
 use kapygit_core::git::transfer::{BranchTransfer, BranchTransferPlan, TransferKind};
 use kapygit_core::i18n::{Language, language, set_language};
 use kapygit_core::jobs::{self, Task, editing};
@@ -759,6 +760,98 @@ fn diverged_pull_menu(app: &Shared, root: String, plan: BranchTransferPlan, pare
         }),
     ));
     app.set_modal(Some(modal(Modal { title: t!("PULL {0} · PHÂN KỲ", branch), kind: Some(ModalKind::Menu), parent, lines, menu, ..Modal::default() })));
+}
+
+/// Pull all remotes into local in `roots` (u in the Workspace, Y in Branch), then show what moved
+/// and what was skipped. Nothing to confirm: only fast-forwards and new branches are written.
+pub async fn pull_all(app: &Shared, roots: Vec<String>, reload: Reload, return_to: Option<ReturnTo>) {
+    if roots.is_empty() {
+        app.message("PULL ALL", &t!("Chọn repo trước."));
+        return;
+    }
+    let inner = app.clone();
+    run(
+        app,
+        t!("Đang pull all · {0} repo…", roots.len()),
+        async move {
+            let revision = inner.view_revision();
+            let summaries = inner.work_as::<Vec<PullSummary>>(jobs::pull_all(roots), 1).await?;
+            wait_metadata(&inner).await;
+            reload(inner.clone()).await?;
+            if revision == inner.view_revision() {
+                let skipped = summaries.iter().any(|summary| !summary.skipped.is_empty());
+                let title = if skipped { t!("PULL ALL · CÓ NHÁNH BỊ BỎ QUA") } else { t!("PULL ALL HOÀN TẤT") };
+                inner.message(&title, &pull_all_report(&inner, &summaries));
+            }
+            Ok(())
+        },
+        return_to,
+        true,
+    )
+    .await;
+}
+
+/// One block per repository: fast-forwarded, created, unchanged, then skipped branches with why.
+fn pull_all_report(app: &Shared, summaries: &[PullSummary]) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    for summary in summaries {
+        if !lines.is_empty() {
+            lines.push(String::new());
+        }
+        lines.push(app.label(&summary.root));
+        for pulled in &summary.updated {
+            lines.push(t!("  ↓ {0}  thêm {1} commit ← {2}", pulled.branch, pulled.commits, pulled.upstream));
+        }
+        for pulled in &summary.created {
+            lines.push(t!("  + {0}  nhánh mới ← {1}", pulled.branch, pulled.upstream));
+        }
+        let mut quiet = Vec::new();
+        if summary.up_to_date > 0 {
+            quiet.push(t!("{0} nhánh đã mới nhất", summary.up_to_date));
+        }
+        if !summary.ahead.is_empty() {
+            quiet.push(t!("giữ commit local: {0}", summary.ahead.join(", ")));
+        }
+        if quiet.is_empty() && summary.updated.is_empty() && summary.created.is_empty() && summary.skipped.is_empty() {
+            quiet.push(t!("không có nhánh nào theo dõi remote"));
+        }
+        if !quiet.is_empty() {
+            lines.push(format!("  = {}", quiet.join(" · ")));
+        }
+        for skipped in &summary.skipped {
+            lines.push(t!("  ! {0}: {1}", skipped.branch, skipped.reason));
+        }
+    }
+    if summaries.iter().any(|summary| !summary.skipped.is_empty()) {
+        lines.push(String::new());
+        lines.push(t!("Nhánh bị bỏ qua được giữ nguyên."));
+        lines.push(t!("Nhánh phân kỳ: chọn nhánh rồi Pull branch để rebase hoặc merge."));
+    }
+    lines.join("\n")
+}
+
+pub async fn pull_all_graph(app: &Shared) {
+    let Some(browser) = app.graph() else { return };
+    let root = browser.borrow().data.root.to_string_lossy().into_owned();
+    let reload: Reload = {
+        let browser = browser.clone();
+        Rc::new(move |app: Shared| {
+            let browser = browser.clone();
+            Box::pin(async move { reload_graph(&app, &browser, None).await })
+        })
+    };
+    pull_all(app, vec![root], reload, Some(ReturnTo::Graph)).await;
+}
+
+/// The checked repositories, or the current one when none is checked.
+pub async fn pull_all_workspace(app: &Shared) {
+    let roots: Vec<String> = {
+        let s = app.s.borrow();
+        let checked: Vec<String> = s.config.repos.iter().filter(|root| s.checked.contains(*root)).cloned().collect();
+        if checked.is_empty() { app.current().into_iter().collect() } else { checked }
+    };
+    let reload: Reload = Rc::new(|app: Shared| Box::pin(async move { refresh_stale(&app).await }));
+    pull_all(app, roots, reload, None).await;
 }
 
 pub async fn transfer_graph_branch(app: &Shared, kind: TransferKind) {

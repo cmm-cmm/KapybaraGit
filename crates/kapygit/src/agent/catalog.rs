@@ -128,6 +128,13 @@ pub const COMMANDS: &[Command] = &[
         params: &[REPOS, CONFIRM],
     },
     Command {
+        name: "pull_all",
+        group: "workspace",
+        effect: Effect::Git,
+        description: "Pull every remote into local, like u in the Workspace and Y in Branch: fetch all remotes, fast-forward every local branch that trails its upstream and create a local branch for each remote-only one. A branch that cannot move (diverged, used by another worktree, the checked-out branch with changes) is skipped with a reason instead of stopping the rest. Never merges, rebases, resets or forces.",
+        params: &[REPOS, CONFIRM],
+    },
+    Command {
         name: "merge_plan",
         group: "workspace",
         effect: Effect::Read,

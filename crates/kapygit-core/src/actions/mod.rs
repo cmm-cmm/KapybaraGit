@@ -123,7 +123,7 @@ pub struct ActionState {
 /// Why `action` cannot run in `state`, or an empty string when it can.
 pub fn disabled_reason(action: &Action, state: &ActionState) -> String {
     let id = action.id;
-    if ["repo.openFolder", "repo.pull", "repo.push", "repo.rename"].contains(&id) && !state.has_repo {
+    if ["repo.openFolder", "repo.pull", "repo.push", "repo.pullAll", "repo.rename"].contains(&id) && !state.has_repo {
         return t!("Chưa chọn repository.");
     }
     if id == "repo.push" && state.protected {
@@ -187,6 +187,7 @@ pub fn action_buttons(context: Context, focus: usize) -> Vec<(&'static str, Stri
             "repo.menu",
             "repo.pull",
             "repo.push",
+            "repo.pullAll",
             "repo.merge",
             "repo.mergeAll",
             "repo.fetchAll",
@@ -194,7 +195,9 @@ pub fn action_buttons(context: Context, focus: usize) -> Vec<(&'static str, Stri
             "repo.openFolder",
             "repo.add",
         ],
-        Context::Graph if focus == 0 => &["branch.commit", "branch.pull", "branch.push", "branch.create", "branch.delete", "branch.info", "repo.openFolder"],
+        Context::Graph if focus == 0 => {
+            &["branch.commit", "branch.pull", "branch.pullAll", "branch.push", "branch.create", "branch.delete", "branch.info", "repo.openFolder"]
+        }
         Context::Graph => &["branch.commit", "tag.create", "tag.delete", "tag.push", "tag.info", "compare.mark", "compare.open", "history.workflow"],
         Context::Settings => {
             &["settings.export", "settings.import", "settings.savePreset", "settings.loadPreset", "settings.keys", "settings.refresh", "settings.language"]
@@ -280,5 +283,19 @@ mod tests {
         assert!(validate_bindings(&json!({"repo.add": "m"})).unwrap_err().to_string().contains("Trùng phím m"));
         assert_eq!(action_buttons(Context::Workspace, 0)[2], ("p", "Pull".to_string()));
         assert_eq!(text("repo.rename"), "Đổi tên hiển thị");
+    }
+
+    #[test]
+    fn no_screen_has_two_actions_on_one_key() {
+        let mut seen: BTreeMap<(&str, &str), &str> = BTreeMap::new();
+        for action in ACTIONS {
+            for context in action.contexts {
+                if let Some(other) = seen.insert((context.name(), action.key), action.id) {
+                    panic!("{} and {} share {} on {}", other, action.id, action.key, context.name());
+                }
+            }
+        }
+        assert!(context_actions(Context::Workspace, "pull all").iter().any(|action| action.id == "repo.pullAll"));
+        assert_eq!(disabled_reason(find("repo.pullAll").unwrap(), &ActionState::default()), "Chưa chọn repository.");
     }
 }

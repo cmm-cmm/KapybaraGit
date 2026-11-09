@@ -174,6 +174,7 @@ impl Session {
             "check" => self.check(&p),
             "fetch" => self.fetch(&p),
             "sync" => self.sync(&p),
+            "pull_all" => self.pull_all(&p),
             "merge_plan" => self.merge_plan(&p),
             "merge_apply" => self.merge_apply(&p),
             "merge_abort" => self.merge_abort(&p),

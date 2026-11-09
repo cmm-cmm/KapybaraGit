@@ -20,6 +20,7 @@ Git >=2.38.2 required. One executable, no runtime to install.
   m  Merge current repo         b  Merge checked repos / B  Merge all repos
   f  Fetch + sync / F Fetch all  c  Check Git connection / C  Check all
   p / P  Workspace pull (fast-forward at once) / push selected branch (preview)
+  u      Pull all: every remote → local in checked repos (Y in Branch); skips what cannot move
   i  Repo information           e  Edit name, notes, group / E  Rename (also in Branch)
   g  Branch                     w  Session workers and job queue
   C  Commit / Stage HEAD in either Branch pane
@@ -61,6 +62,7 @@ Cần Git >=2.38.2. Một file chạy duy nhất, không cần cài runtime.
   m  Merge repo hiện tại        b  Merge các repo đã tích / B  Merge tất cả
   f  Fetch + sync / F Fetch all  c  Kiểm tra kết nối / C  Kiểm tra tất cả
   p / P  Pull (fast-forward ngay) / push branch đang chọn ở Workspace (push cần preview)
+  u      Pull all: mọi remote → local ở các repo đã chọn (Y ở Branch); bỏ qua nhánh không đi được
   i  Thông tin repo             e  Sửa tên, ghi chú, nhóm / E  Đổi tên (cả ở Branch)
   g  Branch                     w  Worker và hàng đợi trong phiên
   C  Commit / Stage HEAD ở cả hai cột Branch

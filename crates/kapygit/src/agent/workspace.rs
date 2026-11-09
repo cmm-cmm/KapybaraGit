@@ -267,6 +267,43 @@ impl Session {
         Ok(json!({"synced": done}))
     }
 
+    pub(super) fn pull_all(&mut self, params: &Params) -> Outcome {
+        let config = self.config()?;
+        let roots = resolve(&config, &params.texts("repos")?)?;
+        let mut done: Vec<Value> = Vec::new();
+        for root in &roots {
+            let messages = std::cell::RefCell::new(Vec::new());
+            let result = git::pull_all(Path::new(root), &|message| messages.borrow_mut().push(message.to_string()));
+            let messages = messages.into_inner();
+            for message in &messages {
+                self.log(message, "pull.all", Some(root), Level::Info);
+            }
+            let summary = match result {
+                Ok(summary) => summary,
+                Err(error) => {
+                    let failure = Failure::from(error);
+                    return Err(Failure::new(failure.kind, format!("{}: {}", repo_name(&config, root), failure.message))
+                        .with(json!({"pulled": done, "failed": root, "log": messages})));
+                }
+            };
+            let level = if summary.skipped.is_empty() { Level::Success } else { Level::Info };
+            self.log(
+                &t!("Pull all: {0} cập nhật, {1} tạo mới, {2} bỏ qua", summary.updated.len(), summary.created.len(), summary.skipped.len()),
+                "pull.all.complete",
+                Some(root),
+                level,
+            );
+            if config.repos.contains(root) {
+                let at = now_iso();
+                let _ = self.save(|current| update_repo_info(current, root, |info| info.last_sync_at = Some(at.clone())));
+            }
+            let mut entry = serde_json::to_value(&summary).unwrap_or_default();
+            entry["name"] = json!(repo_name(&config, root));
+            done.push(entry);
+        }
+        Ok(json!({"pulled": done}))
+    }
+
     pub(super) fn merge_plan(&mut self, params: &Params) -> Outcome {
         let config = self.config()?;
         let protected = config.protected();

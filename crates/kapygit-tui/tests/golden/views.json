@@ -210,6 +210,10 @@
     "label": "Push"
    },
    {
+    "key": "u",
+    "label": "Pull all"
+   },
+   {
     "key": "m",
     "label": "Merge"
    },
@@ -306,6 +310,10 @@
    {
     "key": "f",
     "label": "Pull branch"
+   },
+   {
+    "key": "Y",
+    "label": "Pull all"
    },
    {
     "key": "I",
@@ -2634,6 +2642,10 @@
     "label": "Push"
    },
    {
+    "key": "u",
+    "label": "Pull all"
+   },
+   {
     "key": "m",
     "label": "Merge"
    },
@@ -2730,6 +2742,10 @@
    {
     "key": "f",
     "label": "Pull branch"
+   },
+   {
+    "key": "Y",
+    "label": "Pull all"
    },
    {
     "key": "I",

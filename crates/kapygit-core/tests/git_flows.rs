@@ -4,7 +4,7 @@ mod common;
 
 use common::{commit, fixture, run};
 use kapygit_core::Error;
-use kapygit_core::git::{abort_merge, check_connection, execute_plans, plan_merge, status, synchronize};
+use kapygit_core::git::{abort_merge, check_connection, execute_plans, plan_merge, pull_all, status, synchronize};
 use std::collections::HashSet;
 
 fn quiet(_: &str) {}
@@ -125,6 +125,86 @@ fn preflights_every_upstream_and_never_resets_a_divergent_branch() {
     assert!(synchronize(&f.local, &quiet, true).unwrap_err().to_string().contains("phân kỳ"));
     assert_eq!(run(&f.local, &["rev-parse", "zzz"]), local_sha);
     assert_eq!(run(&f.local, &["rev-parse", "aaa"]), old_a);
+}
+
+#[test]
+fn pull_all_skips_what_cannot_move_and_still_updates_and_creates_the_rest() {
+    let f = fixture();
+    run(&f.seed, &["switch", "-c", "aaa"]);
+    commit(
+        &f.seed, "aaa.txt", "a
+",
+    );
+    run(&f.seed, &["push", "-u", "origin", "aaa"]);
+    run(&f.seed, &["switch", "-c", "zzz", "dev"]);
+    commit(
+        &f.seed, "zzz.txt", "z
+",
+    );
+    run(&f.seed, &["push", "-u", "origin", "zzz"]);
+    let first = pull_all(&f.local, &quiet).unwrap();
+    let created: Vec<&str> = first.created.iter().map(|pulled| pulled.branch.as_str()).collect();
+    assert_eq!((created, first.up_to_date), (vec!["aaa", "zzz"], 1));
+    // zzz diverges, aaa and dev trail their upstreams, and the checked-out dev has changes.
+    run(&f.local, &["switch", "zzz"]);
+    let local_sha = commit(
+        &f.local,
+        "local.txt",
+        "local
+",
+    );
+    run(&f.local, &["switch", "dev"]);
+    commit(
+        &f.seed,
+        "remote.txt",
+        "remote
+",
+    );
+    run(&f.seed, &["push"]);
+    run(&f.seed, &["switch", "aaa"]);
+    commit(
+        &f.seed, "aaa.txt", "advance
+",
+    );
+    commit(
+        &f.seed, "aaa2.txt", "advance
+",
+    );
+    run(&f.seed, &["push"]);
+    run(&f.seed, &["switch", "dev"]);
+    commit(
+        &f.seed, "dev.txt", "dev
+",
+    );
+    run(&f.seed, &["push"]);
+    run(&f.seed, &["switch", "-c", "new-one"]);
+    run(&f.seed, &["push", "-u", "origin", "new-one"]);
+    let old_dev = run(&f.local, &["rev-parse", "dev"]);
+    std::fs::write(
+        f.local.join("base.txt"),
+        "changed
+",
+    )
+    .unwrap();
+    let summary = pull_all(&f.local, &quiet).unwrap();
+    assert_eq!(summary.updated.iter().map(|p| (p.branch.as_str(), p.commits)).collect::<Vec<_>>(), vec![("aaa", 2)]);
+    assert_eq!(summary.created.iter().map(|p| p.branch.as_str()).collect::<Vec<_>>(), vec!["new-one"]);
+    let skipped: Vec<&str> = summary.skipped.iter().map(|s| s.branch.as_str()).collect();
+    assert_eq!(skipped, vec!["zzz", "dev"], "{:?}", summary.skipped);
+    assert!(summary.skipped[0].reason.contains("phân kỳ"));
+    assert_eq!(run(&f.local, &["rev-parse", "zzz"]), local_sha, "a diverged branch is never reset");
+    assert_eq!(run(&f.local, &["rev-parse", "dev"]), old_dev, "a dirty checked-out branch stays");
+    assert_eq!(run(&f.local, &["rev-parse", "aaa"]), run(&f.seed, &["rev-parse", "aaa"]));
+    assert_eq!(
+        std::fs::read_to_string(f.local.join("base.txt")).unwrap(),
+        "changed
+"
+    );
+    // With a clean tree the checked-out branch fast-forwards too.
+    run(&f.local, &["checkout", "--", "base.txt"]);
+    let again = pull_all(&f.local, &quiet).unwrap();
+    assert_eq!(again.updated.iter().map(|p| p.branch.as_str()).collect::<Vec<_>>(), vec!["dev"]);
+    assert_eq!(run(&f.local, &["rev-parse", "dev"]), run(&f.seed, &["rev-parse", "dev"]));
 }
 
 #[test]
