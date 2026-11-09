@@ -387,6 +387,20 @@ Log mà tiến trình khác ghi vào cùng tệp (một TUI khác, `kapygit ai`,
   - `]` từ đó lọc theo repo thứ nhất, `[` ở repo thứ nhất quay về tất cả;
   - `r` mở danh sách, có thêm mục "Tất cả repo" (`e` của Logs vẫn là "Chỉ lỗi").
 
+**Bảng chi tiết của Stash và Tag** (bộ icon có trang trí; `classic` giữ dạng chữ 1.x):
+
+- **Tag:**
+  - tên và loại (annotated tím, lightweight mờ), message in đậm;
+  - các trường canh cột: commit vàng, đối tượng, ngày `2026-11-09 11:49`, người tạo;
+  - mục **LỊCH SỬ HEAD**: `✓` khi HEAD chứa tag, `← HEAD +N` ở tag gần HEAD nhất;
+  - mục **REMOTE**: mỗi remote một dòng, `✓` xanh (đã push), `≠` vàng (khác bản local), `·` (chưa có), `✗` đỏ (không đọc được).
+- **Stash:**
+  - tên, số file, message;
+  - nhánh cyan, ngày, tác giả, commit;
+  - mục **FILE**: file đã theo dõi `•`, file mới `+ … mới`.
+- **Cuối bảng:** các phím của trang, tự xuống dòng theo chiều rộng.
+- **Bảng xem trước (diff, `c` của Tag) có màu:** tiêu đề file in đậm, `@@` cyan, dòng thêm/bớt xanh/đỏ. Mỗi commit hiện SHA vàng, ngày mờ, tác giả tím.
+
 **Thẻ Stash (`3`):**
 
 - **Danh sách:** stash của repo đang chọn, mỗi dòng `stash@{0} · message · N file`.

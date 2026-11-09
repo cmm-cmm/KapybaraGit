@@ -261,6 +261,168 @@ fn tag_summary(browser: &InspectBrowser) -> String {
     if remotes.is_empty() { t!("{0} tag · chưa có remote", count) } else { t!("{0} tag · {1} chỉ local", count, local) }
 }
 
+/// A line of the preview pane in colour: diff headers, hunks, added and removed lines, and the
+/// `sha  date  author  subject` rows of a tag's changes.
+fn style_preview(line: &str) -> String {
+    let line = safe(line);
+    if line.starts_with("diff --git") {
+        return c::bold(&line);
+    }
+    if line.starts_with("+++") || line.starts_with("---") {
+        return c::dim(&line);
+    }
+    if line.starts_with("@@") {
+        return c::cyan(&line);
+    }
+    if line.starts_with('+') {
+        return c::green(&line);
+    }
+    if line.starts_with('-') {
+        return c::red(&line);
+    }
+    // The title of a tag's changes: `Thay đổi v1.0 → v1.1: 3 commit`.
+    if line.contains(" → ") && !line.starts_with(' ') {
+        return c::bold(&c::cyan(&line));
+    }
+    let parts: Vec<&str> = line.splitn(4, "  ").collect();
+    if parts.len() == 4 && (7..=12).contains(&parts[0].len()) && parts[0].bytes().all(|b| b.is_ascii_hexdigit()) {
+        return format!("{}  {}  {}  {}", c::yellow(parts[0]), c::dim(parts[1]), c::violet(parts[2]), parts[3]);
+    }
+    line
+}
+
+/// `Label     value`: a muted label column, the value as given.
+fn field(label: &str, value: String) -> String {
+    format!("  {} {value}", c::muted(&fit(label, 10)))
+}
+
+fn section(title: &str) -> String {
+    format!("{} {}", c::dim("──"), c::bold(&c::muted(title)))
+}
+
+/// `c thay đổi · n tag mới`: the keys of a page, key in colour, wrapped to `size` cells.
+fn key_hints(keys: &[(&str, String)], size: usize) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    let mut line = String::new();
+    for (key, label) in keys {
+        let hint = format!("{} {}", c::cyan(key), c::muted(label));
+        let joined = if line.is_empty() { hint.clone() } else { format!("{line}{}{hint}", c::dim(" · ")) };
+        if !line.is_empty() && crate::render::screen::width(&joined) > size {
+            lines.push(std::mem::replace(&mut line, hint));
+        } else {
+            line = joined;
+        }
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    lines
+}
+
+fn short_sha(sha: &str) -> &str {
+    &sha[..sha.len().min(8)]
+}
+
+/// `2026-11-09 11:49` for an ISO date with any offset (as Git writes them).
+fn when(date: &str) -> String {
+    if date.is_empty() {
+        return "—".into();
+    }
+    match parse_iso(date) {
+        Some(time) => format_time(time),
+        None => date.get(..16).map(|text| text.replace('T', " ")).unwrap_or_else(|| date.to_string()),
+    }
+}
+
+/// The details of a tag with icons: name and kind, message, fields, HEAD history, each remote.
+fn tag_details(browser: &InspectBrowser, item: &InspectItem, info: &kapygit_core::git::inspect::TagInfo, size: usize) -> Vec<String> {
+    let icons = crate::render::icons::icons();
+    let kind = if info.kind == "annotated" { c::violet("annotated") } else { c::dim("lightweight") };
+    let mut out = vec![format!("{} {}  {kind}", c::cyan(icons.tag), c::bold(&c::cyan(&safe(&item.id))))];
+    if !info.subject.is_empty() {
+        out.push(format!("  {}", c::bold(&safe(&info.subject))));
+    }
+    out.push(String::new());
+    out.push(field("Commit", c::yellow(short_sha(item.sha.as_deref().unwrap_or("")))));
+    if info.kind == "annotated" {
+        out.push(field(&t!("Đối tượng"), c::dim(short_sha(item.object_sha.as_deref().unwrap_or("")))));
+    }
+    out.push(field(&t!("Ngày"), c::muted(&when(&info.date))));
+    out.push(field(&t!("Người tạo"), if info.tagger.is_empty() { c::dim("—") } else { c::violet(&safe(&info.tagger)) }));
+    out.push(String::new());
+    out.push(section(&t!("LỊCH SỬ HEAD")));
+    out.push(if info.contained {
+        format!("  {} {}", c::green(icons.success), t!("Nằm trong lịch sử HEAD"))
+    } else {
+        format!("  {} {}", c::yellow("○"), c::muted(&t!("Không nằm trong lịch sử HEAD")))
+    });
+    match info.head_distance {
+        Some(0) => out.push(format!("  {}", c::cyan(&t!("← HEAD đang ở đúng tag này")))),
+        Some(distance) => out.push(format!("  {}", c::cyan(&t!("← tag gần HEAD nhất · HEAD đi trước {0} commit", distance)))),
+        None => {}
+    }
+    out.push(String::new());
+    out.push(section("REMOTE"));
+    match &browser.remote_tags {
+        None => out.push(format!("  {}", c::dim(&t!("Đang đọc tag trên remote…")))),
+        Some(remotes) if remotes.is_empty() => out.push(format!("  {}", c::muted(&t!("Repo chưa có remote.")))),
+        Some(remotes) => {
+            let object = item.object_sha.clone().unwrap_or_default();
+            for remote in remotes {
+                let name = c::bold(&fit(&safe(&remote.remote), 10));
+                out.push(match (&remote.error, remote.tags.get(&item.id)) {
+                    (Some(error), _) => {
+                        format!("  {} {name} {}", c::red(icons.failure), c::red(&t!("không đọc được · {0}", error.lines().next().unwrap_or(""))))
+                    }
+                    (None, Some(sha)) if *sha == object => format!("  {} {name} {}", c::green(icons.success), c::green(&t!("đã push, cùng đối tượng"))),
+                    (None, Some(sha)) => format!("  {} {name} {}", c::yellow("≠"), c::yellow(&t!("khác bản local ({0})", short_sha(sha)))),
+                    (None, None) => format!("  {} {name} {}", c::dim("·"), c::muted(&t!("chưa có"))),
+                });
+            }
+        }
+    }
+    out.push(String::new());
+    out.extend(key_hints(
+        &[
+            ("c", t!("thay đổi từ tag trước")),
+            ("n", t!("tag mới")),
+            ("b", "branch".into()),
+            ("p", "push".into()),
+            ("d", t!("xóa local")),
+            ("X", t!("xóa remote")),
+        ],
+        size,
+    ));
+    out
+}
+
+/// The details of a stash with icons: name and size, message, fields, its files.
+fn stash_details(item: &InspectItem, info: &kapygit_core::git::inspect::StashInfo, size: usize) -> Vec<String> {
+    let icons = crate::render::icons::icons();
+    let count = info.files.len() + info.untracked.len();
+    let mut out = vec![format!("{} {}  {}", c::cyan(icons.stash), c::bold(&c::cyan(&safe(&item.id))), c::muted(&t!("{0} file", count)))];
+    out.push(format!("  {}", c::bold(&safe(&info.message))));
+    out.push(String::new());
+    out.push(field(&t!("Nhánh"), if info.branch.is_empty() { c::dim("—") } else { c::cyan(&safe(&info.branch)) }));
+    out.push(field(&t!("Ngày"), c::muted(&when(&info.date))));
+    out.push(field(&t!("Tác giả"), c::violet(&safe(&info.author))));
+    out.push(field("Commit", c::yellow(short_sha(item.sha.as_deref().unwrap_or("")))));
+    out.push(String::new());
+    out.push(section(&t!("FILE ({0})", count)));
+    for file in &info.files {
+        out.push(format!("  {} {}", c::blue("•"), safe(file)));
+    }
+    for file in &info.untracked {
+        out.push(format!("  {} {} {}", c::green("+"), safe(file), c::dim(&t!("mới"))));
+    }
+    if count == 0 {
+        out.push(format!("  {}", c::dim("—")));
+    }
+    out.push(String::new());
+    out.extend(key_hints(&[("a", t!("áp dụng")), ("p", t!("áp dụng rồi xóa")), ("b", t!("tạo branch")), ("d", t!("xóa")), ("Enter", "diff".into())], size));
+    out
+}
+
 /// The work tree's list with icons: grouped under titles, a change letter and line counts per
 /// file. `classic` keeps the 1.x flat list.
 fn grouped(browser: &InspectBrowser, items: &[InspectItem]) -> bool {
@@ -347,7 +509,12 @@ pub fn render_inspect(browser: &mut InspectBrowser, size: usize, height: usize, 
                         None => String::new(),
                     };
                     let date = info.date.get(..10).unwrap_or(&info.date).to_string();
-                    align(&format!("{pointer} {kind} {name}{head}"), &format!("{} {}", c::dim(&date), tag_remote_mark(browser, item)), inner)
+                    let left_text = format!("{pointer} {kind} {name}{head}");
+                    let mark = tag_remote_mark(browser, item);
+                    // Short of room the date goes first: the name and the remotes matter more.
+                    let with_date = format!("{} {mark}", c::dim(&date));
+                    let right_text = if crate::render::screen::width(&left_text) + crate::render::screen::width(&with_date) < inner { with_date } else { mark };
+                    align(&left_text, &right_text, inner)
                 }
                 None => format!("{pointer} {mark}{}", safe(&item.label)),
             },
@@ -360,35 +527,26 @@ pub fn render_inspect(browser: &mut InspectBrowser, size: usize, height: usize, 
     while rows.len() < count {
         rows.push(String::new());
     }
-    let lines = if !browser.preview.is_empty() {
-        browser.preview_lines()
+    let decorated = crate::render::icons::icons().decorated;
+    let styled: Vec<String> = if !browser.preview.is_empty() {
+        browser.preview_lines().iter().map(|line| style_preview(line)).collect()
     } else {
         match items.get(browser.cursor) {
+            // With icons: a laid-out card for tags and stashes; classic keeps the 1.x text.
+            Some(item) if decorated && item.tag.is_some() => tag_details(browser, item, item.tag.as_ref().unwrap(), right.saturating_sub(4)),
+            Some(item) if decorated && item.stash.is_some() => stash_details(item, item.stash.as_ref().unwrap(), right.saturating_sub(4)),
             Some(item) if item.tag.is_some() => {
                 let mut lines = item.lines.clone();
                 let hint = lines.pop();
                 lines.extend(tag_remote_lines(browser, item));
                 lines.extend(hint);
-                lines
+                lines.iter().map(|line| style_preview(line)).collect()
             }
-            Some(item) => item.lines.clone(),
+            Some(item) => item.lines.iter().map(|line| style_preview(line)).collect(),
             None => vec![t!("Chọn một mục để xem thông tin.")],
         }
     };
-    let mut preview: Vec<String> = lines
-        .iter()
-        .skip(browser.offset)
-        .take(height.saturating_sub(4).max(1))
-        .map(|line| {
-            if line.starts_with('+') {
-                c::green(&safe(line))
-            } else if line.starts_with('-') {
-                c::red(&safe(line))
-            } else {
-                safe(line)
-            }
-        })
-        .collect();
+    let mut preview: Vec<String> = styled.into_iter().skip(browser.offset).take(height.saturating_sub(4).max(1)).collect();
     while preview.len() < height.saturating_sub(4) {
         preview.push(String::new());
     }
@@ -413,4 +571,28 @@ pub fn render_inspect(browser: &mut InspectBrowser, size: usize, height: usize, 
         ],
         " ",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::render::screen::width;
+
+    #[test]
+    fn dates_with_an_offset_read_short_and_key_hints_wrap_to_the_panel() {
+        assert_eq!(when("2026-11-09T11:49:43+07:00"), "2026-11-09 11:49");
+        assert_eq!(when(""), "—");
+        let keys = [("a", "one".to_string()), ("b", "two".to_string()), ("c", "three".to_string())];
+        let lines = key_hints(&keys, 12);
+        assert!(lines.len() > 1 && lines.iter().all(|line| width(line) <= 12), "{lines:?}");
+        assert_eq!(key_hints(&keys, 80).len(), 1);
+    }
+
+    #[test]
+    fn the_preview_colours_diffs_and_commit_rows_and_keeps_their_text() {
+        let plain = |line: &str| kapygit_core::text::plain(&style_preview(line));
+        for line in ["diff --git a/x b/x", "@@ -1 +1 @@", "+added", "-removed", "abc1234  2026-11-09  Ada  Fix it", " context"] {
+            assert_eq!(plain(line), line);
+        }
+    }
 }

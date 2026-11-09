@@ -157,6 +157,7 @@ fn inspect_data(value: &Value) -> InspectData {
                 stamp: None,
                 change: None,
                 tag: None,
+                stash: None,
             })
             .collect(),
     }

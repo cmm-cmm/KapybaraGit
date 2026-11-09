@@ -37,6 +37,24 @@ pub struct InspectItem {
     /// Tag items only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tag: Option<TagInfo>,
+    /// Stash items only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stash: Option<StashInfo>,
+}
+
+/// What the Stash page shows of one stash.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StashInfo {
+    /// The branch it was saved on; empty when the subject does not say.
+    pub branch: String,
+    pub message: String,
+    pub date: String,
+    pub author: String,
+    /// Tracked files it changed.
+    pub files: Vec<String>,
+    /// New files it holds (`git stash -u`).
+    pub untracked: Vec<String>,
 }
 
 /// What the Tags page shows of one tag.
@@ -463,7 +481,10 @@ static UNTRACKED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap
 /// Stash ref → its files, untracked ones included, in two Git calls whatever the number of
 /// stashes: the tracked files with each stash's parents, then the untracked commits (the third
 /// parent `git stash -u` records) together.
-fn stash_files(root: &Path) -> Result<std::collections::HashMap<String, Vec<String>>> {
+/// Stash ref → (tracked files, untracked files).
+type StashFiles = std::collections::HashMap<String, (Vec<String>, Vec<String>)>;
+
+fn stash_files(root: &Path) -> Result<StashFiles> {
     let listing = git_limited(root, &["stash", "list", "--name-only", "--format=%x1e%gd%x00%P"], LONG, 4_000_000, Overflow::Error)?;
     let records = parse_records(&listing);
     // A stash commit never changes: its untracked files are read once, then remembered.
@@ -484,11 +505,13 @@ fn stash_files(root: &Path) -> Result<std::collections::HashMap<String, Vec<Stri
     }
     Ok(records
         .into_iter()
-        .map(|(reference, parents, mut files)| {
-            if let Some(more) = parents.get(2).and_then(|sha| extra.get(sha)) {
-                files.extend(more.iter().filter(|file| !files.contains(file)).cloned().collect::<Vec<_>>());
-            }
-            (reference, files)
+        .map(|(reference, parents, files)| {
+            let untracked = parents
+                .get(2)
+                .and_then(|sha| extra.get(sha))
+                .map(|more| more.iter().filter(|file| !files.contains(file)).cloned().collect())
+                .unwrap_or_default();
+            (reference, (files, untracked))
         })
         .collect())
 }
@@ -604,7 +627,8 @@ fn inspect_items(root: &Path, kind: InspectKind) -> Result<Vec<InspectItem>> {
                 }
                 if kind == InspectKind::Stash {
                     let (branch, message) = stash_subject(subject);
-                    let changed = files.get(reference).cloned().unwrap_or_default();
+                    let (tracked, untracked) = files.get(reference).cloned().unwrap_or_default();
+                    let changed: Vec<String> = tracked.iter().chain(untracked.iter()).cloned().collect();
                     let mut lines = vec![
                         format!("Stash: {reference}"),
                         t!("Nhánh lúc lưu: {0}", if branch.is_empty() { "—" } else { &branch }),
@@ -622,6 +646,7 @@ fn inspect_items(root: &Path, kind: InspectKind) -> Result<Vec<InspectItem>> {
                         lines,
                         sha: Some(sha),
                         stamp: Some(date.to_string()),
+                        stash: Some(StashInfo { branch, message, date: date.to_string(), author: author.to_string(), files: tracked, untracked }),
                         ..InspectItem::default()
                     });
                     continue;

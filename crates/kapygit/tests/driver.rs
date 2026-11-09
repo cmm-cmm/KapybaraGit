@@ -37,7 +37,13 @@ struct App {
     frames: Receiver<Value>,
     last: Option<Value>,
     errors: std::sync::Arc<std::sync::Mutex<String>>,
+    /// Held while the app runs; see [`ALONE`].
+    _shared: Option<std::sync::RwLockReadGuard<'static, ()>>,
 }
+
+/// The latency test measures the app, not a machine busy with the other driver tests and their
+/// Git processes: every app holds this lock shared, the latency test takes it alone.
+static ALONE: std::sync::RwLock<()> = std::sync::RwLock::new(());
 
 impl App {
     fn start(config: &Path, cwd: &Path) -> App {
@@ -45,6 +51,13 @@ impl App {
     }
 
     fn start_with(config: &Path, cwd: &Path, env: &[(&str, &str)]) -> App {
+        let shared = ALONE.read().unwrap_or_else(|poison| poison.into_inner());
+        let mut app = App::spawn(config, cwd, env);
+        app._shared = Some(shared);
+        app
+    }
+
+    fn spawn(config: &Path, cwd: &Path, env: &[(&str, &str)]) -> App {
         let mut child = Command::new(env!("CARGO_BIN_EXE_kapygit"))
             .args(["--no-color", "--config", config.to_str().unwrap()])
             .current_dir(cwd)
@@ -80,7 +93,7 @@ impl App {
                 }
             }
         });
-        App { child, stdin, frames, last: None, errors }
+        App { child, stdin, frames, last: None, errors, _shared: None }
     }
 
     /// The first frame (after any already received) for which `done` holds.
@@ -515,8 +528,11 @@ fn pull_all_reports_updated_created_and_skipped_branches() {
 #[test]
 fn keys_open_their_screen_within_the_latency_budget() {
     let budget: u128 = std::env::var("KAPYGIT_LATENCY_BUDGET_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(150);
+    // Alone: the other driver tests wait, so a busy machine does not count as a slow app.
+    let _alone = ALONE.write().unwrap_or_else(|poison| poison.into_inner());
     let fixture = Remote::new("latency");
-    let mut app = fixture.start();
+    let mut app = App::spawn(&fixture.config, &fixture.dir.0, &[]);
+    app.wait("the repo", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "repo"));
     type Shown = fn(&Value) -> bool;
     let probes: [(&str, &str, Shown, &str); 8] = [
         ("a", "add repo", |f| f["prompt"] == "add", "\x1b"),
@@ -659,7 +675,7 @@ fn the_tags_page_shows_versions_head_and_remotes_and_deletes_remote_tags() {
     app.send("\t");
     // v1.1.0 (newest) is first: move to v1.0.0 and delete it on origin.
     app.send("j");
-    app.wait("v1.0.0 selected", |f| shows(f, "Remote origin: đã push, cùng đối tượng"));
+    app.wait("v1.0.0 selected", |f| shows(f, "◇ v1.0.0") && shows(f, "đã push, cùng đối tượng"));
     app.send("X");
     app.wait("the remote menu", |f| shows(f, "XÓA TAG v1.0.0 · chọn remote"));
     app.send("\r");
