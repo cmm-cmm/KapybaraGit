@@ -5,6 +5,12 @@ Mọi chức năng của TUI đều có lệnh tương ứng không cần termin
 - `kapygit ai <lệnh>`: chạy một lệnh và in đúng một object JSON. Hợp với AI agent chạy lệnh shell (Claude Code, Codex, Cursor…) và với script, CI.
 - `kapygit mcp`: máy chủ [Model Context Protocol](https://modelcontextprotocol.io) qua stdio, cung cấp cùng các lệnh đó dưới dạng tool cho Claude Desktop, Claude Code và các MCP client khác.
 
+**Không có HTTP API, theo quyết định ngày 09/11/2026.**
+
+- Kapybara Git chỉ chạy trên máy của người dùng, cho người dùng và AI agent ở cùng máy. `kapygit ai` chính là API dạng dòng lệnh (JSON), còn `kapygit mcp` là cùng các lệnh đó qua MCP.
+- Cả hai được sinh từ một bảng lệnh duy nhất (`crates/kapygit/src/agent/catalog.rs`), nên lệnh mới chỉ khai báo một lần.
+- Một máy chủ HTTP sẽ phải có xác thực cho các lệnh push và xóa trên remote, có vòng đời tiến trình nền và một bề mặt nữa phải bảo trì, trong khi chưa có ai cần dùng nó.
+
 Cả hai dùng chung cấu hình, workspace và log với TUI. Việc AI làm hiện ngay trong Activity và trang Logs của TUI đang mở, có icon riêng để phân biệt (`✦` trong bộ `unicode`). Workspace cũng tự cập nhật vì ứng dụng theo dõi thư mục `.git`.
 
 `kapygit ai help` liệt kê mọi lệnh kèm tham số (JSON schema). `kapygit ai help <lệnh>` mô tả một lệnh. `kapygit ai guide` in hướng dẫn cho agent dạng Markdown, gồm quy tắc, quy trình mẫu và mọi lệnh; nội dung này sinh từ cùng bảng lệnh.
