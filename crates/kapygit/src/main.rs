@@ -415,6 +415,8 @@ fn main() {
         flows::read_changed(&app);
         if now.duration_since(last_refresh_tick) >= Duration::from_secs(1) {
             last_refresh_tick = now;
+            // Settings and repos an agent or another TUI saved take effect here first.
+            flows::reload_saved_config(&app);
             flows::refresh_tick(&app);
             sync_watcher(&mut watcher, &app);
             // Entries written by `kapygit ai`, `kapygit mcp` or another TUI.

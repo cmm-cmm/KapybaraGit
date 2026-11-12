@@ -6,7 +6,8 @@ use kapygit_core::actions::{Context, context_actions, disabled_reason};
 use kapygit_core::config::cache::save_status_cache;
 use kapygit_core::config::profiles::{export_workspace, import_workspace, list_presets, save_preset};
 use kapygit_core::config::{
-    RECENT_LIMIT, RepoInfo, WorkspaceContext, parse_config, scan_repos, update_config_file, update_repo_info, update_repo_infos, update_workspace_context,
+    RECENT_LIMIT, RepoInfo, WorkspaceContext, config_stamp, load_config, parse_config, scan_repos, update_config_file, update_repo_info, update_repo_infos,
+    update_workspace_context,
 };
 use kapygit_core::git::commit_context::CommitContext;
 use kapygit_core::git::commit_push::CommitPushPlan;
@@ -2462,8 +2463,81 @@ pub async fn persist(app: &Shared, update: impl FnOnce(&Config) -> Result<Config
         };
         app.s.borrow_mut().config = Rc::new(result);
         adopt_saved_repos(app, &before, active);
+        // The save may have taken in what another process wrote meanwhile (see
+        // `reload_saved_config`); this session's own change is applied a second time, harmlessly.
+        apply_saved_settings(app, &before);
     }
     Ok(())
+}
+
+/// Takes in a configuration another process saved since this session last read or wrote the
+/// file: an AI agent (`kapygit ai`, `kapygit mcp`) or another TUI. Repos it added or removed
+/// join or leave this session, and settings with a visible effect apply at once instead of on
+/// the next save or start. While this session is saving, the next tick looks again.
+pub fn reload_saved_config(app: &Shared) {
+    let changed = |app: &Shared| {
+        let stamp = config_stamp(&app.file);
+        (stamp.is_some() && stamp != app.s.borrow().saved_stamp).then_some(stamp)
+    };
+    if changed(app).is_none() {
+        return;
+    }
+    let Some(_guard) = app.config_lock.try_lock() else { return };
+    // Under the lock: a save of this session that just finished has updated the stamp.
+    let Some(stamp) = changed(app) else { return };
+    let loaded = load_config(&app.file);
+    // Recorded either way, so an invalid file is reported once rather than every second.
+    app.s.borrow_mut().saved_stamp = stamp;
+    let next = match loaded {
+        Ok(next) => next,
+        Err(error) => {
+            app.log(
+                &t!("Không nạp được cấu hình do tiến trình khác lưu, giữ cấu hình đang dùng: {0}", error),
+                LogContext::action("config.reload").level(Level::Error),
+            );
+            app.render();
+            return;
+        }
+    };
+    let (before, active) = {
+        let s = app.s.borrow();
+        (s.config.clone(), s.config.repos.get(s.repo_cursor).cloned())
+    };
+    if *before == next {
+        return;
+    }
+    app.s.borrow_mut().config = Rc::new(next);
+    adopt_saved_repos(app, &before, active);
+    apply_saved_settings(app, &before);
+    app.render();
+}
+
+/// Applies the settings that take effect outside the configuration itself, for those that
+/// differ from `before`. A language set on the command line stays until the saved one changes.
+fn apply_saved_settings(app: &Shared, before: &Config) {
+    let config = app.config();
+    if config.workers() != before.workers()
+        && let Err(error) = app.pool.resize(config.workers() as usize)
+    {
+        app.log(&error.to_string(), LogContext::action("config.reload").level(Level::Error));
+    }
+    let language_saved = config.language != before.language;
+    if language_saved && let Some(next) = config.language() {
+        set_language(next);
+    }
+    let looks = (&config.icons, &config.theme, config.side_panel_percent, config.wrap_diff);
+    if language_saved || looks != (&before.icons, &before.theme, before.side_panel_percent, before.wrap_diff) {
+        set_rendering_from(&config);
+        // Cached dialog backgrounds were drawn with the old symbols, colours or language.
+        language_changed(app);
+    }
+    if config.mouse_enabled != before.mouse_enabled {
+        crate::terminal::mouse_mode(app, config.mouse_enabled != Some(false));
+    }
+    if config.recent_commands != before.recent_commands {
+        app.s.borrow_mut().recent_commands = config.recent_commands.clone().unwrap_or_default();
+    }
+    configure_settings(app);
 }
 
 /// Repos another session added or removed in the shared configuration join or leave this one.

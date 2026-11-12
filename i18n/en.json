@@ -365,6 +365,7 @@
  "Không lưu được thông tin repo: {0}": "Could not save repository information: {0}",
  "Không lập được kế hoạch merge": "Could not build the merge plan",
  "Không mở editor cho symlink trỏ ra ngoài repo.": "The editor is not opened for symlinks pointing outside the repo.",
+ "Không nạp được cấu hình do tiến trình khác lưu, giữ cấu hình đang dùng: {0}": "Could not load the configuration another process saved; keeping the current one: {0}",
  "Không nằm trong lịch sử HEAD": "Not in the history of HEAD",
  "Không phải cấu hình workspace kapygit phiên bản 1.": "Not a version 1 kapygit workspace configuration.",
  "Không phải repository Git: {0}": "Not a Git repository: {0}",

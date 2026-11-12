@@ -318,6 +318,49 @@ fn what_an_ai_agent_does_shows_up_in_the_running_tui() {
 }
 
 #[test]
+fn settings_and_repos_an_agent_saves_apply_without_a_restart() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-reload-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let config = dir.0.join("config.json");
+    let mut roots = Vec::new();
+    for name in ["repo", "other"] {
+        let root = dir.0.join(name);
+        std::fs::create_dir_all(&root).unwrap();
+        git(&root, &["init", "-q", "--initial-branch=dev"]);
+        std::fs::write(root.join("a.txt"), "base\n").unwrap();
+        git(&root, &["add", "a.txt"]);
+        git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+        roots.push(root);
+    }
+    let repo = roots[0].to_string_lossy().replace('\\', "/");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
+    let agent = |args: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_kapygit"))
+            .arg("ai")
+            .args(args)
+            .args(["--lang", "vi", "--config", config.to_str().unwrap()])
+            .current_dir(&dir.0)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
+    };
+
+    let mut app = App::start(&config, &dir.0);
+    app.wait("the Workspace", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "1 repo"));
+    // A repo the agent adds joins the running session.
+    agent(&["repo-add", "--paths", roots[1].to_str().unwrap()]);
+    app.wait("the agent's repo, read and selected", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "other") && shows(f, "2 chọn"));
+    // A setting with a visible effect applies at once.
+    agent(&["settings-set", "--language", "en"]);
+    app.wait("the English interface", |f| shows(f, "2 selected"));
+    assert_eq!(app.quit(), 0);
+    // The session saved on the way out without undoing the agent's changes.
+    let saved = std::fs::read_to_string(&config).unwrap();
+    assert!(saved.contains("\"language\": \"en\"") && saved.contains("other"), "{saved}");
+}
+
+#[test]
 fn a_task_that_panics_is_reported_and_the_tui_keeps_working() {
     let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-panic-{}", std::process::id())));
     let _ = std::fs::remove_dir_all(&dir.0);

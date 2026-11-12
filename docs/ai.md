@@ -308,4 +308,8 @@ Với agent khác, có thể thêm hướng dẫn vào tệp chỉ dẫn của p
 - Log do AI ghi hiện trong Activity và trang Logs sau khoảng 1 giây, có icon `✦` trước tên repo.
 - Header hiện `✦ AI · … phút trước` khi agent vừa làm việc trong 10 phút gần nhất.
 - Ở trang Logs, phím `s` lần lượt lọc: tất cả phiên → phiên hiện tại → chỉ các phiên AI (khi đã có).
-- Thiết lập, preset hay workspace mà agent đổi được lưu vào tệp cấu hình. TUI đang chạy nhận thiết lập mới ở lần lưu kế tiếp hoặc khi mở lại. Workspace hay preset mới thì cần mở lại TUI.
+- Thiết lập, repo, preset hay workspace mà agent lưu vào tệp cấu hình có hiệu lực trong TUI đang chạy sau khoảng 1 giây, không cần mở lại:
+  - repo được thêm hiện trong danh sách và được đọc ngay; repo bị gỡ rời khỏi danh sách;
+  - số worker, bộ icon, theme, ngôn ngữ, chuột và trang Settings áp dụng ngay.
+- Nhánh đang chọn của một repo đã mở trong TUI vẫn theo lựa chọn trong TUI: TUI ghi lại lựa chọn của mình ở lần lưu kế tiếp.
+- Nếu tệp cấu hình bị sửa sai cú pháp, TUI giữ cấu hình đang dùng và ghi một dòng lỗi vào log.
