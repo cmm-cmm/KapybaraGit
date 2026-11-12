@@ -6,7 +6,7 @@ Kapybara Git là ứng dụng terminal (TUI) để quản lý nhiều Git repo c
 
 ![Workspace của Kapybara Git](docs/screenshots/dashboard.png)
 
-> **Trạng thái: 2.0.0-alpha.2.** Toàn bộ ứng dụng đã chạy bằng Rust. Bộ E2E 60 test của bản TypeScript đạt với binary Rust (trừ 4 test giả định hành vi cũ đã được đổi có chủ đích), nhưng chưa được kiểm tra trên Windows/macOS thật và chưa có bản phát hành đóng gói nào được công bố. Bản TypeScript 1.0.9 vẫn có ở [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript). Tiến độ ghi ở [docs/rust-migration.md](docs/rust-migration.md).
+> **Trạng thái: 2.0.0-alpha.3.** Toàn bộ ứng dụng đã chạy bằng Rust. Bộ E2E 60 test của bản TypeScript đạt với binary Rust (trừ 4 test giả định hành vi cũ đã được đổi có chủ đích), nhưng chưa được kiểm tra trên Windows/macOS thật và chưa có bản phát hành đóng gói nào được công bố. Bản TypeScript 1.0.9 vẫn có ở [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript). Tiến độ ghi ở [docs/rust-migration.md](docs/rust-migration.md).
 
 ## Tính năng
 

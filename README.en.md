@@ -6,7 +6,7 @@ Kapybara Git is a terminal dashboard (TUI) for managing many Git repositories at
 
 ![Kapybara Git dashboard in English](docs/screenshots/dashboard-en.png)
 
-> **Status: 2.0.0-alpha.2.** The whole application runs in Rust. The TypeScript version's 60 E2E tests pass against the Rust binary (except 4 that assume behavior changed on purpose), but it has not been tried on real Windows/macOS terminals and no packaged release has been published yet. The TypeScript version 1.0.9 remains at [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript). Progress is tracked in [docs/rust-migration.md](docs/rust-migration.md) and the review with measurements and proposals in [docs/improvements.md](docs/improvements.md) (both Vietnamese).
+> **Status: 2.0.0-alpha.3.** The whole application runs in Rust. The TypeScript version's 60 E2E tests pass against the Rust binary (except 4 that assume behavior changed on purpose), but it has not been tried on real Windows/macOS terminals and no packaged release has been published yet. The TypeScript version 1.0.9 remains at [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript). Progress is tracked in [docs/rust-migration.md](docs/rust-migration.md) and the review with measurements and proposals in [docs/improvements.md](docs/improvements.md) (both Vietnamese).
 
 ## Features
 

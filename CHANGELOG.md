@@ -2,7 +2,9 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
-## Chưa phát hành
+## 2.0.0-alpha.3 · 2026-11-12
+
+Bản alpha.2 chưa từng được phát hành (không có tag); ai dùng bản đó từ mã nguồn nhận mọi thay đổi dưới đây cộng với mục 2.0.0-alpha.2.
 
 - **Commit thông minh và nhanh hơn:**
   - **`K` ở Workspace** mở thẳng ô nhập message commit cho repo đang chọn.
