@@ -2,7 +2,7 @@
 //! A dialog owns the mouse while open: the page behind it never receives clicks.
 
 use crate::mouse::{Areas, Hit};
-use crate::render::screen::{canvas, char_width, color as c, fit, surface, width, wrap_text};
+use crate::render::screen::{canvas, char_width, color as c, fit, surface, width, wrap_text, wrap_words};
 use kapygit_core::t;
 use kapygit_core::text::{plain, safe};
 use regex::Regex;
@@ -187,7 +187,7 @@ impl DialogCache {
         if inner != self.inner || lines != self.source.as_slice() {
             self.inner = inner;
             self.source = lines.to_vec();
-            self.wrapped = lines.iter().flat_map(|line| line.split('\n').flat_map(|part| wrap_text(part, inner, 10_000)).collect::<Vec<_>>()).collect();
+            self.wrapped = lines.iter().flat_map(|line| line.split('\n').flat_map(|part| wrap_words(part, inner, 10_000)).collect::<Vec<_>>()).collect();
         }
         self.wrapped.clone()
     }

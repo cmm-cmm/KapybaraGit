@@ -683,8 +683,10 @@ pub fn status_line(app: &Shared, view: &Option<ModalRef>, activity_rows: usize, 
                 Level::Info => c::muted,
             };
             let time = parse_iso(&entry.timestamp).map(format_time).unwrap_or_default();
-            let repo = entry.repo.as_ref().map(|r| format!("{}: ", app.label(r))).unwrap_or_default();
-            format!("  {} {}", c::dim("│"), paint(&format!("{time} {repo}{}", safe(&entry.message))))
+            // Separated from the repository part and split into time, repository and message,
+            // so the latest activity does not read as one run of text.
+            let repo = entry.repo.as_ref().map(|r| format!("{} ", c::bold(&app.label(r)))).unwrap_or_default();
+            format!("   {}  {}  {repo}{}", c::dim("│"), c::dim(&time), paint(&safe(&entry.message)))
         }
         None => String::new(),
     };

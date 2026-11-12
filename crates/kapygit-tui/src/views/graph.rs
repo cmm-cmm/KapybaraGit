@@ -85,7 +85,14 @@ pub fn render_repo_switcher_with(
         align(&format!("{} · {}", c::bold(&c::cyan(&t!("TẤT CẢ REPO"))), safe(name)), &c::muted(&format!("{total} repo")), middle_size)
     } else {
         let left = format!("{} · {} {}", c::bold(&c::cyan(&format!("REPO {}/{total}", (index + 1).max(0)))), tint("●"), safe(name));
-        align(&left, &tint(&count), middle_size)
+        // With icons, say what the number means: a bare "0" by the picker reads as a stray digit.
+        let icons = crate::render::icons::icons();
+        let state = match snapshot.0 {
+            Some(status) if icons.decorated && status.dirty == 0 => crate::render::icons::with_icon(icons.clean, &t!("sạch")),
+            Some(status) if icons.decorated => crate::render::icons::with_icon(icons.changes, &t!("{0} thay đổi", status.dirty)),
+            _ => count,
+        };
+        align(&left, &tint(&state), middle_size)
     };
     if let Some(mouse) = mouse {
         mouse.add_area(0, 0, width(&previous), 1, has_previous.then(|| Hit::Key("[".into())).or(Some(Hit::Absorb)), None);

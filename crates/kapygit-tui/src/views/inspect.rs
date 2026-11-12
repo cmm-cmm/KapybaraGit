@@ -23,6 +23,21 @@ pub fn inspect_title(kind: InspectKind) -> &'static str {
     }
 }
 
+/// The icon before a page's panel title, from the active set (none in classic, which keeps the 1.x layout).
+fn inspect_icon(kind: InspectKind) -> &'static str {
+    let icons = crate::render::icons::icons();
+    if !icons.decorated {
+        return "";
+    }
+    match kind {
+        InspectKind::Tags => icons.tag,
+        InspectKind::Stash => icons.stash,
+        InspectKind::Working => icons.changes,
+        InspectKind::Conflicts => icons.error,
+        _ => icons.commit,
+    }
+}
+
 pub fn inspect_context(kind: InspectKind) -> Context {
     match kind {
         InspectKind::Tags => Context::Tags,
@@ -513,8 +528,10 @@ pub fn render_inspect(browser: &mut InspectBrowser, size: usize, height: usize, 
                     let mark = tag_remote_mark(browser, item);
                     // Short of room the date goes first: the name and the remotes matter more.
                     let with_date = format!("{} {mark}", c::dim(&date));
-                    let right_text = if crate::render::screen::width(&left_text) + crate::render::screen::width(&with_date) < inner { with_date } else { mark };
-                    align(&left_text, &right_text, inner)
+                    // One cell short of the edge, so the remotes do not touch the panel border.
+                    let room = inner.saturating_sub(1);
+                    let right_text = if crate::render::screen::width(&left_text) + crate::render::screen::width(&with_date) < room { with_date } else { mark };
+                    align(&left_text, &right_text, room)
                 }
                 None => format!("{pointer} {mark}{}", safe(&item.label)),
             },
@@ -566,8 +583,14 @@ pub fn render_inspect(browser: &mut InspectBrowser, size: usize, height: usize, 
     right_lines.extend(preview);
     join_columns(
         &[
-            panel(inspect_title(browser.data.kind), &left_lines, left, height, browser.focus == 0),
-            panel(&t!("CHI TIẾT"), &right_lines, right, height, browser.focus == 1),
+            panel(
+                &crate::render::icons::with_icon(inspect_icon(browser.data.kind), inspect_title(browser.data.kind)),
+                &left_lines,
+                left,
+                height,
+                browser.focus == 0,
+            ),
+            panel(&crate::render::icons::with_icon(crate::render::icons::icons().overview, &t!("CHI TIẾT")), &right_lines, right, height, browser.focus == 1),
         ],
         " ",
     )

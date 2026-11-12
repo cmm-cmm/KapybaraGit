@@ -92,7 +92,6 @@ pub fn buttons(items: &[Button], mouse: Option<&mut dyn Areas>, size: Option<usi
     out
 }
 
-/// Keycaps flowing left to right, wrapping to new rows within `size`.
 /// Keeps the footer to `max_rows` lines: drops the last (least important) actions until it fits.
 /// `?`, `q`, `Ctrl+P` and `Esc` always stay; when something was dropped, `?` says that every key
 /// is listed there (the dropped actions stay reachable through Help and `Ctrl+P`).
@@ -114,7 +113,16 @@ pub fn trim_footer(mut items: Vec<Button>, size: usize, max_rows: usize) -> Vec<
     items
 }
 
+/// Keycaps flowing left to right, wrapping to new rows within `size`. With an icon set, three
+/// blank cells part one action from the next when that costs no extra row; two otherwise and in
+/// classic.
 pub fn flow_buttons(items: &[Button], size: usize, mouse: Option<&mut dyn Areas>) -> Vec<String> {
+    let rows = |gap: usize| flow_buttons_with(items, size, gap, None).len();
+    let gap = if crate::render::icons::icons().decorated && rows(3) <= rows(2) { 3 } else { 2 };
+    flow_buttons_with(items, size, gap, mouse)
+}
+
+fn flow_buttons_with(items: &[Button], size: usize, gap: usize, mouse: Option<&mut dyn Areas>) -> Vec<String> {
     if size == 0 || items.is_empty() {
         return Vec::new();
     }
@@ -124,14 +132,14 @@ pub fn flow_buttons(items: &[Button], size: usize, mouse: Option<&mut dyn Areas>
     for (key, label) in items {
         let raw = keycap(key, label);
         let text = fit(&raw, size.min(width(&raw)));
-        if x > 0 && x + 2 + width(&text) > size {
+        if x > 0 && x + gap + width(&text) > size {
             rows.push(String::new());
             y += 1;
             x = 0;
         }
         if x > 0 {
-            rows[y].push_str("  ");
-            x += 2;
+            rows[y].push_str(&" ".repeat(gap));
+            x += gap;
         }
         if let Some(mouse) = mouse.as_deref_mut() {
             mouse.add_area(x, y, width(&text), 1, Some(Hit::Key(key.clone())), None);

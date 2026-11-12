@@ -227,6 +227,41 @@ pub fn wrap_text(value: &str, size: usize, limit: usize) -> Vec<String> {
     rows
 }
 
+/// Like [`wrap_text`], but breaks prose between words: a row ends at its last space when one is in
+/// its second half, and the space is not carried to the next row. A word longer than a row is
+/// still cut by cells. The first row keeps its indentation.
+pub fn wrap_words(value: &str, size: usize, limit: usize) -> Vec<String> {
+    let mut rows: Vec<String> = Vec::new();
+    let mut rest: Vec<char> = safe(value).chars().collect();
+    while !rest.is_empty() && rows.len() < limit {
+        let (mut cells, mut end, mut space) = (0, 0, None);
+        while end < rest.len() {
+            let cell = char_width(rest[end]);
+            if cells + cell > size && end > 0 {
+                break;
+            }
+            if rest[end] == ' ' && end > 0 {
+                space = Some(end);
+            }
+            cells += cell;
+            end += 1;
+        }
+        let cut = match space {
+            Some(at) if end < rest.len() && rest[end] != ' ' && at * 2 >= end => at,
+            _ => end,
+        };
+        rows.push(rest[..cut].iter().collect::<String>().trim_end().to_string());
+        rest.drain(..cut);
+        while rest.first() == Some(&' ') {
+            rest.remove(0);
+        }
+    }
+    if rows.is_empty() {
+        rows.push(String::new());
+    }
+    rows
+}
+
 fn tint(n: u8, text: &str) -> String {
     format!("{}{text}{}", fg(n), fg(253))
 }
@@ -494,6 +529,9 @@ mod tests {
         assert_eq!(short_path("/home/me/projects/api", 40, "/home/me"), "~/projects/api");
         assert_eq!(short_path("/very/long/path/to/the/repository-name", 22, ""), "…o/the/repository-name");
         assert_eq!(wrap_text("abcdef", 4, 3), vec!["abcd", "ef"]);
+        assert_eq!(wrap_words("nếu xung đột thì dừng", 10, 9), vec!["nếu xung", "đột thì", "dừng"]);
+        assert_eq!(wrap_words("  → abcdefghij", 6, 9), vec!["  →", "abcdef", "ghij"]);
+        assert_eq!(wrap_words("", 6, 9), vec![""]);
         let mut list = ListViewport::default();
         assert_eq!(list.show(10, 0, 4), 0..4);
         assert_eq!(list.show(10, 3, 4), 0..4);

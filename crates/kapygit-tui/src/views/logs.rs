@@ -164,6 +164,12 @@ pub fn render_logs(
     // Room for "✓ SUCCESS" when the set has icons; the 1.x layout otherwise.
     let (time_width, level_width) = (14, if icons.decorated { 9 } else { 7 });
     let (repo_width, action_width) = if size >= 95 { (17, 16) } else { (11, 11) };
+    // With room and icons, one more blank cell after each column so they do not run together.
+    let (time_width, level_width, repo_width, action_width) = if size >= 95 && icons.decorated {
+        (time_width + 1, level_width + 1, repo_width + 1, action_width + 1)
+    } else {
+        (time_width, level_width, repo_width, action_width)
+    };
     let table_head = t!(
         "{0} {1} {2} {3} NỘI DUNG",
         fit(&t!("THỜI GIAN"), time_width),
@@ -191,7 +197,8 @@ pub fn render_logs(
         let agent = entry.from_agent() && !icons.agent.is_empty();
         let row = t!(
             "{0} {1} {2} {3} {4}",
-            fit(&stamp(&entry.timestamp), time_width),
+            // With icons the time steps back, so the level and the message lead the row.
+            if icons.decorated { c::muted(&fit(&stamp(&entry.timestamp), time_width)) } else { fit(&stamp(&entry.timestamp), time_width) },
             severity(&fit(&crate::render::icons::with_icon(if level_width > 7 { level_icon(entry.level) } else { "" }, level_name(entry.level)), level_width)),
             if agent { c::violet(&fit(&format!("{} {repo}", icons.agent), repo_width)) } else { fit(&repo, repo_width) },
             fit(&safe(&entry.action), action_width),

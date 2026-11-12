@@ -231,12 +231,15 @@ pub fn render_settings(browser: &mut SettingsBrowser, size: usize, height: usize
             c::cyan(browser.language.name()),
             c::cyan(&crate::render::icons::with_icon(icons.settings, crate::render::icons::icon_set().name())),
         ];
+        // The longest label plus a gap, so a long name never runs into its value (classic keeps
+        // the 1.x column).
+        let label_size = if icons.decorated { labels.iter().map(|label| width(label)).max().unwrap_or(0).max(19) + 2 } else { 21 };
         for (_, index) in viewport(&labels, browser.app_cursor, count) {
             let y = rows.len() + 2;
             if let Some(mouse) = mouse.as_deref_mut() {
                 mouse.add_area(2, y, size.saturating_sub(4), 1, Some(Hit::Row { list: "settings-app", index }), None);
             }
-            let prefix = format!(" {} {} {}", if browser.app_cursor == index { "›" } else { " " }, fit(&labels[index], 21), values[index]);
+            let prefix = format!(" {} {} {}", if browser.app_cursor == index { "›" } else { " " }, fit(&labels[index], label_size), values[index]);
             let extra = if index == 0 {
                 let x = 2 + width(&prefix) + 2;
                 let keys = buttons(&[button("-", ""), button("+", "")], shift(mouse.as_deref_mut(), x, y).as_mut().map(|m| m as &mut dyn Areas), None);
