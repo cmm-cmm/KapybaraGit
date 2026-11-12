@@ -308,15 +308,15 @@
     "label": "Commit / Stage HEAD"
    },
    {
-    "key": "f",
+    "key": "p",
     "label": "Pull branch"
    },
    {
-    "key": "Y",
+    "key": "u",
     "label": "Pull all"
    },
    {
-    "key": "I",
+    "key": "P",
     "label": "Push branch"
    },
    {
@@ -383,7 +383,7 @@
     "label": "Xóa tag local"
    },
    {
-    "key": "p",
+    "key": "K",
     "label": "Push tag"
    },
    {
@@ -391,7 +391,7 @@
     "label": "Chi tiết tag"
    },
    {
-    "key": "u",
+    "key": "m",
     "label": "Đánh dấu ref A"
    },
    {
@@ -454,7 +454,7 @@
     "label": "Xóa tag local"
    },
    {
-    "key": "p",
+    "key": "K",
     "label": "Push tag"
    },
    {
@@ -2739,15 +2739,15 @@
     "label": "Commit / Stage HEAD"
    },
    {
-    "key": "f",
+    "key": "p",
     "label": "Pull branch"
    },
    {
-    "key": "Y",
+    "key": "u",
     "label": "Pull all"
    },
    {
-    "key": "I",
+    "key": "P",
     "label": "Push branch"
    },
    {
@@ -2814,7 +2814,7 @@
     "label": "Delete local tag"
    },
    {
-    "key": "p",
+    "key": "K",
     "label": "Push tag"
    },
    {
@@ -2822,7 +2822,7 @@
     "label": "Tag details"
    },
    {
-    "key": "u",
+    "key": "m",
     "label": "Mark ref A"
    },
    {
@@ -2885,7 +2885,7 @@
     "label": "Delete local tag"
    },
    {
-    "key": "p",
+    "key": "K",
     "label": "Push tag"
    },
    {

@@ -569,7 +569,7 @@
  "Rebase branch hiện tại": "Rebase the current branch",
  "Rebase commit local lên {0}": "Rebase local commits onto {0}",
  "Rebase hoặc merge cần checkout {0}. Checkout branch này rồi pull lại.": "Rebase or merge needs {0} checked out. Check out this branch, then pull again.",
- "Ref A: {0}. Chọn B rồi nhấn o để so sánh.": "Ref A: {0}. Select B and press o to compare.",
+ "Ref A: {0}. Chọn ref thứ hai rồi nhấn o để so sánh.": "Ref A: {0}. Select the second ref and press o to compare.",
  "Ref custom command cần SHA, HEAD hoặc refs/heads|tags|remotes đầy đủ.": "Custom command refs must be a SHA, HEAD or a full refs/heads|tags|remotes name.",
  "Ref hoặc file không hợp lệ cho difftool.": "Invalid ref or file for difftool.",
  "Ref không hợp lệ.": "Invalid ref.",

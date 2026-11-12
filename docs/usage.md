@@ -21,7 +21,7 @@ The interface is available in **Vietnamese** and **English**. Pick it in Setting
 | `V` | Lọc danh sách repo: tất cả → cần chú ý → có thay đổi → lỗi/offline → từng **nhóm** (theo tên); điều hướng chỉ đi trong danh sách đã lọc; bộ lọc được nhớ cho lần mở sau |
 | `Ctrl+P` (lần sau) | Tối đa 5 lệnh vừa chạy hiện đầu danh sách với dấu `↺` |
 | `Ctrl+P` + gõ tên repo | Dòng `repo` ở cuối danh sách nhảy tới repo đó (Workspace) hoặc chuyển Branch sang repo đó |
-| `Ctrl+P` | Tìm lệnh theo ngữ cảnh; gõ tên, dùng ↑↓ và Enter; hiển thị lý do thao tác bị chặn |
+| `Ctrl+P` hoặc `.` | Tìm lệnh theo ngữ cảnh; gõ tên, dùng ↑↓ và Enter; hiển thị lý do thao tác bị chặn. Dùng `.` trong terminal tích hợp của VS Code, Cursor hay Windsurf: các IDE này giữ Ctrl+P cho Quick Open |
 | `Enter` | Từ danh sách repo sang Repo overview; Enter tiếp xem chi tiết repo. Ở danh sách branch nguồn, mở thông tin branch |
 | `o` | Mở menu thao tác cho repo đang chọn |
 | `Tab`, `Shift+Tab`, `←`, `→` | Tab lần lượt Repo → Overview → Branch; Shift+Tab ngược lại. ← chọn repo, → chọn branch |
@@ -136,7 +136,7 @@ Merge repo/các repo đã chọn/tất cả repo đều mở [dialog xác nhận
 
 ## Settings: ứng dụng và danh tính Git
 
-Nhấn **`5`**, **`,`**, chọn Settings trong `Ctrl+P`, hoặc chạy thẳng:
+Nhấn **`6`**, **`,`**, chọn Settings trong `Ctrl+P` / `.`, hoặc chạy thẳng:
 
 ```bash
 kapygit --settings --color
@@ -248,7 +248,7 @@ Thanh **REPO** trên đầu màn hình dùng chung toàn bộ danh sách Workspa
 
 **Thông tin stage:** với bộ icon có trang trí, working tree chia file thành các nhóm **Xung đột**, **Đã stage**, **Một phần đã stage** (đã stage rồi sửa tiếp), **Chưa stage** và **File mới**. Mỗi nhóm có tiêu đề kèm số file và tổng số dòng. Mỗi file hiện ký hiệu thay đổi (`M` sửa, `A` thêm, `D` xóa, `R` đổi tên kèm `← tên cũ`, `?` mới, `!` xung đột) và số dòng `+/−` ở bên phải. File một phần đã stage hiện cả hai phía: phía staged trước, phần sửa sau đó mờ hơn. File nhị phân ghi `nhị phân`. Dòng cuối panel tóm tắt cả working tree, ví dụ `3 staged (+40 −12) · 2 chưa stage (+5 −1) · 1 mới`. Bảng chi tiết ghi số dòng từng phía. Trong Workspace, dòng nhánh hiện tại và dòng repo ghi `2 staged · 1 chưa stage · 1 mới` thay cho `3 thay đổi`. Bộ icon `classic` giữ danh sách phẳng của 1.x.
 
-Chọn một dòng local `L` hoặc `L/R`, dùng **Pull branch** (`f`) để fetch upstream rồi fast-forward ngay đúng branch đó, không cần xác nhận: fast-forward chỉ đưa branch tới các commit upstream đã có, và Git kiểm tra lại ngay trước khi ghi. Đã mới nhất thì chỉ báo lại. Local ahead được giữ nguyên. Khi local và upstream **phân kỳ**, một menu cho chọn **Rebase commit local lên upstream**, **Merge upstream vào branch** (một merge commit) hoặc **Hủy**; rebase và merge đều có preview và xác nhận riêng, xung đột dừng lại để xử lý bằng Workflow. Rebase/merge chỉ áp dụng cho branch đang checkout và không áp dụng cho nhánh bảo vệ. Working tree bẩn, workflow dang dở hoặc branch ở worktree khác vẫn bị chặn. Pull branch khác không checkout. Dùng **Push branch** (`I`, chữ i hoa), chọn remote, kiểm tra branch đích, URL và SHA rồi `y` xác nhận. Push chỉ gửi branch đã chọn, không force hoặc kèm tag; branch mới chưa có upstream được thiết lập sau push. Đích mặc định là upstream trên remote đã chọn, hoặc branch cùng tên. Remote có nhiều URL push cần tách thành các remote riêng để xác nhận từng đích.
+Chọn một dòng local `L` hoặc `L/R`, dùng **Pull branch** (`p`, như ở Workspace) để fetch upstream rồi fast-forward ngay đúng branch đó, không cần xác nhận: fast-forward chỉ đưa branch tới các commit upstream đã có, và Git kiểm tra lại ngay trước khi ghi. Đã mới nhất thì chỉ báo lại. Local ahead được giữ nguyên. Khi local và upstream **phân kỳ**, một menu cho chọn **Rebase commit local lên upstream**, **Merge upstream vào branch** (một merge commit) hoặc **Hủy**; rebase và merge đều có preview và xác nhận riêng, xung đột dừng lại để xử lý bằng Workflow. Rebase/merge chỉ áp dụng cho branch đang checkout và không áp dụng cho nhánh bảo vệ. Working tree bẩn, workflow dang dở hoặc branch ở worktree khác vẫn bị chặn. Pull branch khác không checkout. Dùng **Push branch** (`I`, chữ i hoa), chọn remote, kiểm tra branch đích, URL và SHA rồi `y` xác nhận. Push chỉ gửi branch đã chọn, không force hoặc kèm tag; branch mới chưa có upstream được thiết lập sau push. Đích mặc định là upstream trên remote đã chọn, hoặc branch cùng tên. Remote có nhiều URL push cần tách thành các remote riêng để xác nhận từng đích.
 
 `main`, `master` và các branch được bảo vệ chỉ được pull; commit/push bị chặn. Git hoặc remote thay đổi sau preview sẽ yêu cầu xác nhận lại. Các tác vụ chạy trong worker của phiên TUI, ghi log tại màn hình Logs và tự cập nhật graph sau thành công.
 
@@ -262,7 +262,7 @@ Nhấn **`x`** hoặc click **Xóa branch local** để xóa nhánh local đang 
 
 Khung xem nhanh hiển thị các tag của commit đang chọn. Nhấn **`t`** để xem tên, ref, SHA commit, loại tag (lightweight/annotated), người tạo, thời gian và tóm tắt chú thích nếu có. Tìm commit bằng `/` cũng nhận tên tag. Thao tác này chỉ đọc Git.
 
-Các nút **Tạo tag**, **Xóa tag local**, **Push tag** nằm ở menu cuối Branch và dùng được bằng chuột. Chọn commit rồi nhấn **`c`**, nhập tên tag và chú thích: bỏ trống chú thích để tạo lightweight tag, nhập nội dung để tạo annotated tag không ký. Nhấn **`d`** để chọn tag của commit và xóa ở local; tag trên remote vẫn còn. Nhấn **`p`** để chọn tag rồi chọn remote; màn hình xác nhận hiển thị cả các địa chỉ push. Nếu commit có nhiều tag, danh sách cho phép chọn đúng tag cần thao tác.
+Các nút **Tạo tag**, **Xóa tag local**, **Push tag** nằm ở menu cuối Branch và dùng được bằng chuột. Chọn commit rồi nhấn **`c`**, nhập tên tag và chú thích: bỏ trống chú thích để tạo lightweight tag, nhập nội dung để tạo annotated tag không ký. Nhấn **`d`** để chọn tag của commit và xóa ở local; tag trên remote vẫn còn. Nhấn **`K`** để chọn tag rồi chọn remote; màn hình xác nhận hiển thị cả các địa chỉ push. Nếu commit có nhiều tag, danh sách cho phép chọn đúng tag cần thao tác.
 
 **Thẻ Tag (`4`, hoặc `T` ở Workspace và Branch):**
 
@@ -292,7 +292,7 @@ Tạo/xóa/push đều có preview và yêu cầu **`y` xác nhận**; `Esc` ho�
 
 Trong Branch, **`R`** đổi tên branch local sau preview, **`i`** xem upstream/worktree, **`T`** mở danh sách tag có tìm kiếm. Branch đang checkout, đang dùng tại worktree khác, tên bảo vệ hoặc tên đích đã tồn tại sẽ bị chặn đổi tên.
 
-Để so sánh: chọn mốc A rồi **`u`**, chọn B rồi **`o`** để xem `A → B`, danh sách file và diff. Ref được chốt thành SHA trước khi đọc; hỗ trợ rename, binary và đường dẫn có khoảng trắng. **`F`** lọc lịch sử theo đường dẫn file; để trống để bỏ lọc. Trong trình xem diff, **`v`** bật word diff, **`E`** mở Git difftool đã cấu hình. Các thao tác duyệt không checkout.
+Để so sánh: chọn mốc A rồi **`m`** (đánh dấu), chọn mốc thứ hai rồi **`o`** để xem `A → B`, danh sách file và diff. Ref được chốt thành SHA trước khi đọc; hỗ trợ rename, binary và đường dẫn có khoảng trắng. **`F`** lọc lịch sử theo đường dẫn file; để trống để bỏ lọc. Trong trình xem diff, **`v`** bật word diff, **`E`** mở Git difftool đã cấu hình. Các thao tác duyệt không checkout.
 
 Chọn branch rồi Enter để chỉ xem lịch sử nhánh đó. Dùng Tab chuyển sang graph, ↑↓ chọn commit và Enter mở **trình xem commit/file diff**. Duyệt branch/commit/diff chỉ đọc dữ liệu: chọn branch không checkout, không thay đổi HEAD hay working tree, kể cả repo đang có thay đổi chưa commit. Thao tác ghi branch/tag chỉ chạy sau xác nhận riêng. Header được thu gọn khi đọc graph/diff để dành diện tích cho lịch sử và code.
 
@@ -300,9 +300,9 @@ Chọn branch rồi Enter để chỉ xem lịch sử nhánh đó. Dùng Tab chu
 | --- | --- |
 | `Tab` | Chuyển cột branch / commit |
 | `C` | Working tree của HEAD: xem diff, stage/unstage và commit |
-| `f` | Pull fast-forward branch local đang chọn theo upstream (chạy ngay; phân kỳ thì chọn Rebase / Merge / Hủy) |
-| `Y` | Pull all cho repo đang xem, như `u` ở Workspace |
-| `I` | Chọn remote, preview và push branch local đang chọn |
+| `p` | Pull fast-forward branch local đang chọn theo upstream (chạy ngay; phân kỳ thì chọn Rebase / Merge / Hủy), như ở Workspace |
+| `u` | Pull all cho repo đang xem, như ở Workspace |
+| `P` | Chọn remote, preview và push branch local đang chọn, như ở Workspace |
 | `↑`/`↓`, `j`/`k` | Chọn branch hoặc commit; bỏ qua các dòng chỉ có đường nối |
 | `Enter` | Ở branch: lọc lịch sử; ở commit: mở thông tin và các file thay đổi |
 | `a` | Trở về tất cả branch |
@@ -316,7 +316,7 @@ Chọn branch rồi Enter để chỉ xem lịch sử nhánh đó. Dùng Tab chu
 | `t` | Xem thông tin các tag gắn với commit đang chọn |
 | `c` | Tạo tag tại commit đang chọn; nhập tên và chú thích tùy chọn |
 | `d` | Chọn và xóa tag local của commit đang chọn |
-| `p` | Chọn tag và remote để push tag |
+| `K` | Chọn tag và remote để push tag |
 | `b` | Tạo branch local từ branch hoặc commit đang chọn theo cột focus |
 | `x` | Xóa branch local đang chọn; ở dòng tất cả mở menu chọn nhánh |
 | `?` | Trợ giúp riêng cho graph |
@@ -489,7 +489,7 @@ Các thao tác ghi branch/index/working tree đều chặn `main`, `master` và 
 
   [Xem menu mở thư mục repo](screenshots/open-folder.png).
 - Trong working tree/xung đột, `e` dùng executable từ `KAPYGIT_EDITOR` (đường dẫn chương trình, không kèm đối số), mặc định Notepad trên Windows hoặc vi trên Unix. `E` trong diff dùng `git difftool`; cài/cấu hình công cụ trước khi dùng.
-- Trong Branch, `y` sao chép SHA bằng clipboard hệ điều hành; `P` mở trang tạo GitHub PR theo remote/branch, không tự tạo PR hoặc push.
+- Trong Branch, `y` sao chép SHA bằng clipboard hệ điều hành; `B` mở trang tạo GitHub PR theo remote/branch, không tự tạo PR hoặc push.
 - `:` trong Workspace/Branch mở custom command. Cấu hình `customCommands` nhận `name`, `executable: "git"`, `args` và `contexts`; hỗ trợ `{sha}`, `{branch}`, `{path}`. Chỉ cho phép nhóm lệnh đọc đã kiểm tra như status/log/show/diff/branch listing; không chạy shell hoặc script tùy ý.
 - `D` xem chẩn đoán phiên: số lệnh Git, thời gian job/Git, bộ nhớ và trạng thái worker. `kapygit --diagnostics` xuất JSON môi trường không mở TUI. Log che credential trong URL, token và Authorization.
 

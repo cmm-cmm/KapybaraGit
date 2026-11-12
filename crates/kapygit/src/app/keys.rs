@@ -727,7 +727,10 @@ async fn input_inner(app: &Shared, mut text: Option<String>, key: Key, canonical
     if k == "escape" && app.prompt().is_none() {
         app.bump_revision();
     }
-    if interaction_dialog(app).is_none() && key.ctrl && k == "p" && !app.busy() {
+    // `.` opens the command menu too: VS Code, Cursor and Windsurf keep Ctrl+P (Quick Open) in
+    // their integrated terminals, so it never reaches the application there.
+    let command_menu = (key.ctrl && k == "p") || (t_ == "." && !key.ctrl && !key.meta);
+    if interaction_dialog(app).is_none() && command_menu && !app.busy() {
         let context = app.action_state(None).context.unwrap_or(Context::Tools);
         let menu = flows::command_items(app, context, "", view.clone());
         app.set_modal(Some(modal(Modal {
@@ -2544,11 +2547,11 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
         flows::load_graph(app, root, reference, limit, true, false).await;
     } else if t_ == "C" {
         flows::open_inspect(app, InspectKind::Working, Some(root)).await;
-    } else if t_ == "f" {
+    } else if t_ == "p" {
         flows::transfer_graph_branch(app, TransferKind::Pull).await;
-    } else if t_ == "Y" {
+    } else if t_ == "u" {
         flows::pull_all_graph(app).await;
-    } else if t_ == "I" {
+    } else if t_ == "P" {
         flows::transfer_graph_branch(app, TransferKind::Push).await;
     } else if t_ == "a" {
         {
@@ -2599,7 +2602,7 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
         }
     } else if t_ == "d" {
         flows::choose_graph_tag(app, true);
-    } else if t_ == "p" {
+    } else if t_ == "K" {
         flows::choose_graph_tag(app, false);
     } else if t_ == "b" {
         let sha = {
@@ -2697,7 +2700,7 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
                 .await;
             }
         }
-    } else if t_ == "P" {
+    } else if t_ == "B" {
         let branch = browser.borrow_mut().selected_branch().branch;
         match branch.filter(|b| b.kind == BranchKind::Local) {
             None => browser.borrow_mut().notice = t!("Chọn branch local để mở trang tạo PR."),
@@ -2778,7 +2781,7 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
                 flows::child_menu(app, &t!("GIT WORKFLOW · local, có preview"), items);
             }
         }
-    } else if t_ == "u" || t_ == "o" {
+    } else if t_ == "m" || t_ == "o" {
         let (sha, label) = {
             let mut b = browser.borrow_mut();
             let branch = if b.focus == 0 { b.selected_branch().branch } else { None };
@@ -2789,9 +2792,9 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
             )
         };
         let marked = app.s.borrow().marked_ref.clone();
-        if let Some(sha) = sha.clone().filter(|_| t_ == "u") {
+        if let Some(sha) = sha.clone().filter(|_| t_ == "m") {
             app.s.borrow_mut().marked_ref = Some((root.clone(), sha, label.clone()));
-            browser.borrow_mut().notice = t!("Ref A: {0}. Chọn B rồi nhấn o để so sánh.", label);
+            browser.borrow_mut().notice = t!("Ref A: {0}. Chọn ref thứ hai rồi nhấn o để so sánh.", label);
         } else if let (Some(sha), Some(marked)) = (sha, marked.filter(|m| m.0 == root)) {
             let parent = Some(view.clone());
             let revision = app.view_revision();

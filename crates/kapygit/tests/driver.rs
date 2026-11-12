@@ -510,6 +510,29 @@ impl Remote {
 }
 
 #[test]
+fn branch_page_pulls_with_the_workspace_key_and_dot_opens_the_command_menu() {
+    let fixture = Remote::new("branch-keys");
+    let (seed, root) = (&fixture.seed, &fixture.root);
+    fixture.publish("b.txt");
+    let mut app = fixture.start();
+    app.send("2");
+    let frame = app.wait("the Branch page", |f| f["view"] == "graph" && !f["busy"].as_bool().unwrap_or(true) && shows(f, "L/R dev"));
+    assert!(shows(&frame, "p  Pull branch   u  Pull all   P  Push branch"), "{}", lines(&frame).join("\n"));
+    // `p` pulls on Branch as on Workspace (it was `f` before 2.0.0-alpha.3).
+    app.send("\x1b[B");
+    app.wait("the dev row", |f| row(f, "L/R dev").contains('›'));
+    app.send("p");
+    app.wait("the pull result", |f| shows(f, "Đã pull dev"));
+    assert_eq!(git(root, &["rev-parse", "dev"]), git(seed, &["rev-parse", "dev"]));
+    // `.` opens the command menu where terminals keep Ctrl+P for themselves.
+    app.send(".");
+    app.wait("the command menu", |f| shows(f, "TÌM LỆNH"));
+    app.send("\x1b");
+    app.wait("the closed menu", |f| !shows(f, "TÌM LỆNH"));
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
 fn pull_fast_forwards_at_once_and_asks_only_when_the_branch_diverged() {
     let fixture = Remote::new("pull");
     let (seed, root) = (&fixture.seed, &fixture.root);

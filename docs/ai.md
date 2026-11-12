@@ -106,7 +106,7 @@ Tên lệnh CLI dùng gạch ngang (`merge-plan`), tên tool MCP dùng gạch d�
 | `tag-changes` | Commit của một tag kể từ tag trước (`--previous`), như `c` ở thẻ Tag (effect `read`) |
 | `tag-remote-status` | Tag trên từng remote (`git ls-remote --tags`): tên → đối tượng, hoặc lỗi của remote đó (effect `network`) |
 | `tag-delete-remote` | Xóa một tag trên một remote khi nó vẫn đúng đối tượng của tag local (`--force-with-lease`); giữ tag local (effect `remote-write`) |
-| `transfer-plan` / `transfer-apply` | Pull (chỉ fast-forward) hoặc push một nhánh, như phím `p`/`P` ở Workspace và `f`/`I` ở Branch |
+| `transfer-plan` / `transfer-apply` | Pull (chỉ fast-forward) hoặc push một nhánh, như phím `p`/`P` ở Workspace và Branch |
 | `operation-plan` / `operation-apply` | Thao tác trên nhánh đang checkout. Xem danh sách ngay dưới bảng |
 | `identity-set` | Đặt `user.name` / `user.email` (global hoặc local) |
 | `identity-inherit` | Xóa `user.name` / `user.email` local để repo dùng danh tính global |

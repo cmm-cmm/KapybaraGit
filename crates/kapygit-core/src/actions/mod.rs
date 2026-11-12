@@ -228,7 +228,8 @@ pub fn action_buttons(context: Context, focus: usize) -> Vec<(&'static str, Stri
 fn valid_key(key: &str) -> bool {
     let mut chars = key.chars();
     match (chars.next(), chars.next()) {
-        (Some(ch), None) => (ch.is_ascii_alphabetic() || "!@#$%^&*()_+=;:,.<>?/-".contains(ch)) && ch != 'q' && ch != '?',
+        // `,` (Settings) and `.` (command menu) work on every page, like `q` and `?`.
+        (Some(ch), None) => (ch.is_ascii_alphabetic() || "!@#$%^&*()_+=;:<>?/-".contains(ch)) && !matches!(ch, 'q' | '?'),
         _ => false,
     }
 }
@@ -280,6 +281,9 @@ mod tests {
         assert!(validate_bindings(&json!({"repo.add": ";"})).is_ok());
         assert!(validate_bindings(&json!({"app.quit": "x"})).is_err());
         assert!(validate_bindings(&json!({"repo.add": "q"})).is_err());
+        // `,` opens Settings and `.` the command menu on every page; neither can be rebound.
+        assert!(validate_bindings(&json!({"repo.add": ","})).is_err());
+        assert!(validate_bindings(&json!({"repo.add": "."})).is_err());
         assert!(validate_bindings(&json!({"repo.add": "m"})).unwrap_err().to_string().contains("Trùng phím m"));
         assert_eq!(action_buttons(Context::Workspace, 0)[2], ("p", "Pull".to_string()));
         assert_eq!(text("repo.rename"), "Đổi tên hiển thị");

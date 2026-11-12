@@ -25,6 +25,12 @@ Bản alpha.2 chưa từng được phát hành (không có tag); ai dùng bản
   - **Footer:** các phím cách nhau ba ô khi không phải thêm dòng.
   - **Hộp thoại:** văn bản xuống dòng giữa hai từ, dòng sau không còn bắt đầu bằng khoảng trắng.
   - **Stash/Tag:** tiêu đề khung có icon; hàng tag chừa một ô trước viền; thanh chọn repo ghi "✓ sạch" hoặc "✎ N thay đổi" thay cho con số trơn.
+- **Phím tắt thống nhất và tránh xung đột với terminal** (đổi phím mặc định):
+  - Branch dùng cùng phím với Workspace: Pull `f` → `p`, Push `I` → `P`, Pull all `Y` → `u`.
+  - Phím bị chiếm ở Branch được dời: push tag `p` → `K`, mở trang tạo pull request `P` → `B`, đánh dấu ref A để so sánh `u` → `m`.
+  - `.` mở bảng tìm lệnh như Ctrl+P. VS Code, Cursor và Windsurf giữ Ctrl+P cho Quick Open trong terminal tích hợp, nên trước đây không mở được bảng này ở đó.
+  - `,` (Settings) và `.` không còn nhận làm phím tùy chỉnh, vì cả hai dùng ở mọi trang. Trước đây gán `,` cho một action làm mất phím mở Settings.
+  - Ai quen phím cũ đặt lại được trong Settings → `K`.
 - **Skill Codex cài đúng chỗ:** `kapygit ai skill install codex` ghi vào `~/.agents/skills/kapybara-git/SKILL.md`, thư mục mà Codex đọc skill người dùng. Trước đây skill nằm ở `$CODEX_HOME/skills` (mặc định `~/.codex/skills`), nơi Codex không đọc. Bản cài cũ: xóa `~/.codex/skills/kapybara-git` rồi cài lại.
 - **TUI tự nạp lại cấu hình do agent hoặc TUI khác lưu:**
   - repo mà `kapygit ai` / `kapygit mcp` thêm hoặc gỡ có hiệu lực trong TUI đang chạy sau khoảng 1 giây, không cần mở lại;

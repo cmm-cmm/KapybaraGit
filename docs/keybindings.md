@@ -1,6 +1,8 @@
 # Kapybara Git · phím tắt
 
-Phím mặc định của từng action, giống bảng `crates/kapygit-core/src/actions/table.rs` (sinh từ bản TypeScript bằng `scripts/rust-oracle/rust-tables.ts`). Đổi phím trong Settings → `K` hoặc mục `keybindings` của cấu hình. Phím trong từng cột có thể khác nhau; Ctrl+P tìm lệnh theo màn hình hiện tại. Các tab 1–6 (Workspace, Branch, Stash, Tag, Logs, Settings), Esc, Ctrl+P và q được giữ cố định.
+Phím mặc định của từng action, giống bảng `crates/kapygit-core/src/actions/table.rs` (sinh từ bản TypeScript bằng `scripts/rust-oracle/rust-tables.ts`). Đổi phím trong Settings → `K` hoặc mục `keybindings` của cấu hình. Phím trong từng cột có thể khác nhau; Ctrl+P hoặc `.` tìm lệnh theo màn hình hiện tại. Các tab 1–6 (Workspace, Branch, Stash, Tag, Logs, Settings), `,` (Settings), Esc, Ctrl+P, `.`, `?` và q được giữ cố định, không đổi được.
+
+Cùng một việc dùng cùng một phím ở mọi trang: Pull `p`, Push `P`, Pull all `u` ở cả Workspace và Branch. Ứng dụng không dùng phím F, tổ hợp Alt hay Ctrl nào ngoài Ctrl+C (thoát), Ctrl+P (tìm lệnh) và Ctrl+U / Ctrl+W khi nhập chữ, để tránh phím mà terminal hoặc IDE giữ lại (F1, F10, F11, Alt+Enter, Ctrl+Shift+…).
 
 | Action ID | Phím mặc định | Thao tác | Ngữ cảnh |
 | --- | --- | --- | --- |
@@ -15,20 +17,20 @@ Phím mặc định của từng action, giống bảng `crates/kapygit-core/src
 | `branch.rename` | `R` | Đổi tên branch local | graph |
 | `branch.info` | `i` | Upstream / worktree | graph |
 | `branch.commit` | `C` | Commit / Stage HEAD | graph |
-| `branch.pull` | `f` | Pull branch | graph |
-| `branch.pullAll` | `Y` | Pull all | graph |
-| `branch.push` | `I` | Push branch | graph |
+| `branch.pull` | `p` | Pull branch | graph |
+| `branch.pullAll` | `u` | Pull all | graph |
+| `branch.push` | `P` | Push branch | graph |
 | `tag.create` | `c` | Tạo tag | graph |
 | `tag.delete` | `d` | Xóa tag local | graph |
-| `tag.push` | `p` | Push tag | graph |
+| `tag.push` | `K` | Push tag | graph |
 | `tag.info` | `t` | Chi tiết tag | graph |
 | `tags.list` | `T` | Danh sách tag | graph, workspace |
-| `compare.mark` | `u` | Đánh dấu ref A | graph |
+| `compare.mark` | `m` | Đánh dấu ref A | graph |
 | `compare.open` | `o` | So sánh A → B | graph |
 | `history.path` | `F` | Lịch sử theo file | graph |
 | `history.workflow` | `M` | Git workflow (local) | graph |
 | `history.copy` | `y` | Sao chép SHA/tên branch | graph |
-| `history.pr` | `P` | Mở trang Pull Request | graph |
+| `history.pr` | `B` | Mở trang Pull Request | graph |
 | `diff.word` | `v` | Word diff / unified diff | commit |
 | `diff.external` | `E` | Mở difftool | commit |
 | `graph.next` | `n` | Kết quả tìm tiếp theo | graph, commit |
@@ -133,7 +135,7 @@ Phím mặc định của từng action, giống bảng `crates/kapygit-core/src
 | `diff.search` | `/` | Tìm file/nội dung diff | commit |
 | `diff.info` | `i` | Chi tiết commit | commit |
 | `view.refresh` | `r` | Tải lại | workspace, graph, commit, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
-| `app.commands` | `Ctrl+P` | Tìm lệnh | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
+| `app.commands` | `Ctrl+P` hoặc `.` | Tìm lệnh | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
 | `app.help` | `?` | Trợ giúp | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
 | `app.back` | `Esc` | Quay lại trong màn hình | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
 | `app.quit` | `q` | Thoát | workspace, graph, commit, settings, logs, workers, tools, working, conflicts, stash, reflog, worktrees, submodules, tags |
