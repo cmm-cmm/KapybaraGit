@@ -1359,6 +1359,10 @@ async fn workspace_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
         flows::load_graph(app, root.clone().unwrap(), None, 200, false, true).await;
     } else if t_ == "c" && root.is_some() {
         flows::check_repos(app, vec![root.clone().unwrap()]);
+    } else if t_ == "K" && root.is_some() {
+        flows::quick_commit(app, root.clone().unwrap()).await;
+    } else if t_ == "Z" && root.is_some() {
+        flows::quick_stash(app, root.clone().unwrap(), None, None).await;
     } else if t_ == "C" {
         flows::check_repos(app, app.config().repos.clone());
     } else if t_ == "w" {
@@ -3208,7 +3212,13 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
             _ => {}
         }
     } else if kind == InspectKind::Stash {
-        if t_ == "n" {
+        if t_ == "s" {
+            let (branch, files) = {
+                let b = browser.borrow();
+                (b.data.branch.clone(), b.data.working.clone())
+            };
+            flows::quick_stash(app, root.clone(), Some(branch), Some(files)).await;
+        } else if t_ == "n" {
             let branch = browser.borrow().data.branch.clone();
             flows::stash_save_menu(app, root.clone(), &branch, &[], Vec::new(), None);
         } else if t_ == "b"

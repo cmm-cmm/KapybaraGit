@@ -15,6 +15,7 @@
 //! - [`runtime`]: is a supported Git installed
 //! - [`operations`]: stage, commit, stash, history edits, bisect, worktrees, submodules
 
+pub mod commit_context;
 pub mod commit_push;
 pub mod connection;
 pub mod custom;

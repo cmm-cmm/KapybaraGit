@@ -226,11 +226,17 @@ Thanh **REPO** trên đầu màn hình dùng chung toàn bộ danh sách Workspa
 
 **Commit, pull và push ngay trong Branch:** ở cả cột branch lẫn Git Graph, click **Commit / Stage HEAD** (`C`) để mở working tree của nhánh đang checkout. Xem diff bằng Enter, chọn file bằng Space, `s` stage, `u` unstage, rồi `c` để commit. Esc quay lại từng cấp về Branch; chọn một branch trong danh sách chỉ lọc lịch sử, không đổi nhánh nhận commit.
 
-**Commit thông minh (`c`):**
+**Commit thông minh (`c` trong working tree, `K` ở Workspace):**
 
+- **`K` ở Workspace** mở ngay ô nhập message cho repo đang chọn, không cần qua Branch → working tree. Working tree sạch thì dòng trạng thái báo "không có gì để commit".
 - **Ô nhập message:**
   - mở ngay, điền sẵn tiền tố lấy từ tên nhánh: mã ticket (`feature/ABC-12-login` → `ABC-12: `) hoặc loại thay đổi (`fix/…` → `fix: `, `feature/…` → `feat: `);
-  - `↑`/`↓` gọi lại các message gần đây của HEAD;
+  - **gợi ý cả tiêu đề** từ các file sẽ commit, hiện ở dòng `↑ gợi ý: …`:
+    - tiền tố của nhánh, hoặc loại suy ra từ file: `docs:` (chỉ `.md`/`docs/`), `test:`, `ci:` (`.github/`…), `build:` (`Cargo.toml`, `package.json`, lockfile…);
+    - động từ theo kiểu thay đổi: `add` (toàn file mới), `remove` (toàn file xóa), `rename`, còn lại `update`;
+    - đối tượng: tên file khi chỉ có một file, thư mục chung khi nhiều file (`update net (2 files)`).
+  - `↑` lần đầu lấy gợi ý, các lần sau gọi lại message gần đây của HEAD; `↓` quay về nội dung đang gõ;
+  - **bảng "SẼ COMMIT"** dưới ô nhập: số file, tổng `+thêm −bớt`, từng file với chữ cái thay đổi (`A` xanh, `M` vàng, `D` đỏ, `R` tím) và số dòng. Chưa stage gì thì bảng ghi **CHƯA STAGE · commit sẽ stage cả N file**. Bảng cũng báo số thay đổi chưa stage sẽ không vào commit, và file đang xung đột cần giải quyết trước;
   - dòng gợi ý đếm độ dài tiêu đề so với mốc 72 ký tự.
 - **Enter mở menu:**
   - **Commit phần đã stage**;
@@ -403,8 +409,13 @@ Log mà tiến trình khác ghi vào cùng tệp (một TUI khác, `kapygit ai`,
 
 **Thẻ Stash (`3`):**
 
-- **Danh sách:** stash của repo đang chọn, mỗi dòng `stash@{0} · message · N file`.
+- **Danh sách:** stash của repo đang chọn. Với bộ icon có trang trí, mỗi dòng là message (in đậm khi lưu trên nhánh đang mở), tuổi (`5p trước`) và số file (`2f`); **`⚠`** vàng khi working tree đang sửa file nào đó của stash. `classic` giữ dạng `stash@{0} · message · N file`.
 - **Bảng chi tiết:** nhánh lúc lưu, ngày, tác giả và danh sách file, gồm cả file mới. Enter xem diff.
+- **Mục ÁP DỤNG** (dự báo trước khi apply):
+  - `✓ Lưu trên nhánh đang mở`, hoặc `○ Lưu trên feature/x, đang mở dev`;
+  - `✓ An toàn` khi working tree không sửa file nào của stash; ngược lại `⚠ N file đang sửa cũng có trong stash: apply có thể xung đột`, kèm gợi ý commit/stash chúng trước hoặc `b` tạo branch từ stash. Các file đó có `⚠` trong mục FILE.
+- **Chưa có stash:** bảng chi tiết giải thích stash dùng làm gì, liệt kê file đang thay đổi và các phím để tạo stash.
+- **Stash nhanh (`s` ở đây, `Z` ở Workspace):** lưu mọi thay đổi kèm file mới với tên tự đặt (`WIP dev: a.rs, b.rs +3`), không qua menu và ô nhập tên. Vẫn có preview và xác nhận (`y`); preview ghi tên stash. Working tree sạch thì chỉ báo trên dòng trạng thái.
 - **Lưu stash (`n` ở đây, `S` trong working tree):**
   - chọn lưu gì: tất cả (kèm file mới), tất cả nhưng giữ phần đã stage trong working tree (`--keep-index`), chỉ phần đã stage (`--staged`), hoặc chỉ các file đang chọn trong working tree;
   - tên được gợi ý dạng `WIP dev: a.rs, b.rs +3`.

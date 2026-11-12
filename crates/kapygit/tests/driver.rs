@@ -593,11 +593,16 @@ fn commit_and_push_runs_behind_one_confirmation() {
     app.send("z");
     app.wait("the working tree", |f| f["view"] == "inspect" && shows(f, "b.txt"));
     app.send("c");
-    let frame = app.wait("the commit prompt", |f| f["prompt"] == "commit-message" && shows(f, "↑↓ message gần đây"));
+    let frame = app.wait("the commit prompt", |f| f["prompt"] == "commit-message" && shows(f, "↑ gợi ý: add b.txt"));
     assert!(shows(&frame, "Tiêu đề 0/72 ký tự"), "{}", lines(&frame).join("\n"));
-    // ↑ recalls the last subject, ↓ goes back to what was typed.
+    // What the commit takes in: nothing is staged, so every change, with its line count.
+    assert!(shows(&frame, "CHƯA STAGE") && shows(&frame, "? b.txt") && shows(&frame, "commit sẽ stage cả 1 file"), "{}", lines(&frame).join("\n"));
+    // ↑ recalls the suggestion, then the last subject; ↓ goes back to what was typed.
+    app.send("\x1b[A");
+    app.wait("the suggested subject", |f| shows(f, "add b.txt") && shows(f, "↑↓ gợi ý và message gần đây"));
     app.send("\x1b[A");
     app.wait("the recalled subject", |f| shows(f, "base"));
+    app.send("\x1b[B");
     app.send("\x1b[B");
     app.send("Add b");
     app.wait("the typed message", |f| shows(f, "Tiêu đề 5/72 ký tự"));
@@ -647,6 +652,71 @@ fn the_stash_tab_and_workers_in_settings() {
     app.wait("the Workspace", |f| f["view"] == "workspace");
     app.send("w");
     app.wait("Settings from w", |f| f["view"] == "settings" && shows(f, "WORKER 1"));
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn quick_stash_and_the_apply_forecast() {
+    let fixture = Remote::new("quick-stash");
+    let root = &fixture.root;
+    // A stash holding a.txt, then a.txt changed again: applying it may conflict.
+    std::fs::write(root.join("a.txt"), "stashed\n").unwrap();
+    git(root, &["stash", "push", "-q", "-m", "hello"]);
+    std::fs::write(root.join("a.txt"), "again\n").unwrap();
+    std::fs::write(root.join("new.txt"), "new\n").unwrap();
+    let mut app = App::start_with(&fixture.config, &fixture.dir.0, &[("KAPYGIT_ICONS", "unicode")]);
+    app.wait("the repo", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "repo"));
+    app.send("3");
+    let frame = app.wait("the forecast", |f| f["page"] == "stash" && shows(f, "1 file đang sửa cũng có trong stash"));
+    assert!(row(&frame, "hello").contains("⚠") && row(&frame, "hello").contains("vừa xong · 1f"), "{}", row(&frame, "hello"));
+    assert!(shows(&frame, "Lưu trên nhánh đang mở (dev)"), "{}", lines(&frame).join("\n"));
+    // s: every change, new files included, under a name that says where and what; one confirmation.
+    app.send("s");
+    let frame = app.wait("the quick stash preview", |f| f["confirm"] == true && shows(f, "Tên stash: WIP dev: a.txt, new.txt"));
+    assert_eq!(git(root, &["stash", "list"]).lines().count(), 1, "nothing is written before y");
+    assert!(shows(&frame, "Stash"), "{}", lines(&frame).join("\n"));
+    app.send("y");
+    let frame = app.wait("the new stash", |f| shows(f, "WIP dev: a.txt, new.txt") && f["confirm"] != true && !f["busy"].as_bool().unwrap_or(true));
+    assert_eq!(git(root, &["status", "--porcelain"]), "", "the work tree is clean");
+    assert_eq!(git(root, &["stash", "list"]).lines().count(), 2);
+    // The new stash is first and the work tree no longer touches either: both are safe now.
+    assert!(shows(&frame, "An toàn: working tree không sửa file nào của stash"), "{}", lines(&frame).join("\n"));
+    // K in the Workspace with nothing to commit says so instead of a prompt.
+    app.send("1");
+    app.wait("the Workspace", |f| f["view"] == "workspace");
+    app.send("K");
+    app.wait("the clean notice", |f| shows(f, "không có gì để commit"));
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn quick_commit_from_the_workspace_suggests_a_subject() {
+    let fixture = Remote::new("quick-commit");
+    let root = &fixture.root;
+    std::fs::create_dir_all(root.join("docs")).unwrap();
+    std::fs::write(root.join("docs/guide.md"), "# Guide\n").unwrap();
+    git(root, &["add", "docs/guide.md"]);
+    std::fs::write(root.join("a.txt"), "left out\n").unwrap();
+    let mut app = fixture.start();
+    app.send("K");
+    let frame = app.wait("the commit prompt", |f| f["prompt"] == "commit-message" && shows(f, "↑ gợi ý: docs: add guide.md"));
+    assert!(
+        shows(&frame, "SẼ COMMIT") && shows(&frame, "A docs/guide.md") && shows(&frame, "1 thay đổi chưa stage không vào commit này"),
+        "{}",
+        lines(&frame).join("\n")
+    );
+    app.send("\x1b[A");
+    app.wait("the suggestion in the field", |f| shows(f, "Tiêu đề 18/72 ký tự"));
+    app.send("\r");
+    app.wait("the commit menu", |f| shows(f, "COMMIT · đã có nội dung staged"));
+    app.send("\r");
+    app.wait("the commit preview", |f| f["confirm"] == true);
+    app.send("y");
+    app.wait("the commit", |f| {
+        f["confirm"] != true && !f["busy"].as_bool().unwrap_or(true) && git(root, &["log", "-1", "--format=%s"]) == "docs: add guide.md"
+    });
+    // (the helper trims the leading space of " M a.txt")
+    assert_eq!(git(root, &["status", "--porcelain"]), "M a.txt", "the unstaged change stays");
     assert_eq!(app.quit(), 0);
 }
 

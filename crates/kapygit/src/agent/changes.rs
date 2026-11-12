@@ -129,16 +129,21 @@ impl Session {
 
     pub(super) fn commit_suggest(&mut self, params: &Params) -> Outcome {
         let root = self.repo(params)?;
-        let path = Path::new(&root);
-        let branch = git::git(path, &["branch", "--show-current"]).unwrap_or_default();
-        let staged = !git::git(path, &["diff", "--cached", "--name-only"]).unwrap_or_default().is_empty();
+        // The same reading as the TUI's commit prompt: what the commit takes in, and a subject.
+        let context = kapygit_core::git::commit_context::commit_context(Path::new(&root))?;
         Ok(json!({
             "path": root,
-            "branch": branch,
-            "prefix": kapygit_core::git::operations::commit_prefix(&branch),
-            "recent": kapygit_core::git::operations::recent_subjects(path),
+            "branch": context.branch,
+            "prefix": context.prefix,
+            "suggestion": context.suggestion,
+            "recent": context.recent,
             "subjectLimit": kapygit_core::git::operations::SUBJECT_LIMIT,
-            "staged": staged,
+            "staged": context.staged,
+            "files": context.files,
+            "added": context.added,
+            "removed": context.removed,
+            "leftOut": context.left_out,
+            "conflicts": context.conflicts,
         }))
     }
 

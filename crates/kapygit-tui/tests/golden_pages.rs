@@ -141,6 +141,7 @@ fn inspect_data(value: &Value) -> InspectData {
         kind: InspectKind::parse(value["kind"].as_str().unwrap()).unwrap(),
         branch: s(&value["branch"]),
         read_at: s(&value["readAt"]),
+        working: Vec::new(),
         items: value["items"]
             .as_array()
             .unwrap()

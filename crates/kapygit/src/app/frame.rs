@@ -239,10 +239,10 @@ fn dialog_model(app: &Shared) -> DialogModel {
                 } else {
                     t!("Tiêu đề {0}/{1} ký tự", length, limit)
                 },
-                if p.history.is_empty() {
-                    t!("Enter: chọn Commit, Commit & Push hoặc Amend")
-                } else {
-                    t!("↑↓ message gần đây ({0}) · Enter: chọn Commit, Commit & Push hoặc Amend", p.history.len())
+                match p.commit.as_ref().map(|context| context.suggestion.as_str()).filter(|suggestion| !suggestion.is_empty()) {
+                    Some(suggestion) if p.history_index.is_none() => t!("↑ gợi ý: {0} · Enter: Commit, Commit & Push hoặc Amend", suggestion),
+                    _ if p.history.is_empty() => t!("Enter: chọn Commit, Commit & Push hoặc Amend"),
+                    _ => t!("↑↓ gợi ý và message gần đây ({0}) · Enter: Commit, Commit & Push hoặc Amend", p.history.len()),
                 },
             ]
         } else if p.kind == "add" {
@@ -268,6 +268,7 @@ fn dialog_model(app: &Shared) -> DialogModel {
             focus,
             lines,
             folders,
+            commit: p.commit.clone(),
             ..DialogModel::new(DialogKind::Input, &title)
         };
     }

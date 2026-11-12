@@ -4,6 +4,18 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 
 ## Chưa phát hành
 
+- **Commit thông minh và nhanh hơn:**
+  - **`K` ở Workspace** mở thẳng ô nhập message commit cho repo đang chọn.
+  - **Gợi ý cả tiêu đề** từ các file sẽ commit (`docs: update README.md`, `fix: update net (2 files)`, `test: add tests (2 files)`): tiền tố của nhánh hoặc loại suy từ file, động từ theo kiểu thay đổi, tên file hay thư mục chung. `↑` lấy gợi ý trước, rồi tới các message gần đây.
+  - **Bảng SẼ COMMIT** dưới ô nhập: số file, `+thêm −bớt`, từng file với chữ cái thay đổi và số dòng; báo thay đổi chưa stage bị bỏ ngoài và file đang xung đột.
+  - Lệnh AI `commit_suggest` trả thêm `suggestion`, `files` (kèm số dòng), `added`/`removed`, `leftOut`, `conflicts`.
+  - Commit từ menu mở trực tiếp trên trang (như `K`) giờ quay về trang sau khi xong, không kẹt lại ở menu.
+- **Stash thông minh, dễ dùng:**
+  - **Stash nhanh:** `s` trong thẻ Stash, `Z` ở Workspace; lưu mọi thay đổi kèm file mới với tên tự đặt, vẫn có preview (ghi tên stash) và xác nhận.
+  - **Dự báo khi áp dụng:** mục ÁP DỤNG ghi stash lưu trên nhánh nào so với nhánh đang mở, và cảnh báo `⚠` khi working tree đang sửa file của stash (apply có thể xung đột); danh sách cũng có `⚠`.
+  - **Danh sách gọn:** message (đậm nếu cùng nhánh), tuổi (`5p trước`) và số file.
+  - **Chưa có stash:** bảng chi tiết giải thích và liệt kê file đang thay đổi cùng phím tạo stash.
+  - Dữ liệu Stash (`InspectData.working`, `StashInfo.overlap`) có cho AI qua lệnh đọc stash.
 - **Giao diện thoáng hơn, không còn chữ dính nhau** (bộ icon unicode/nerd/ascii; bộ classic giữ nguyên bố cục 1.x):
   - **Settings:** cột tên rộng theo tên dài nhất, "Về nhánh cũ sau merge" không còn dính vào "◉ BẬT".
   - **Logs:** thêm một ô trống giữa các cột khi đủ chỗ; giờ chuyển sang màu nhạt để mức và nội dung nổi lên.

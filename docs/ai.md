@@ -83,7 +83,7 @@ Tên lệnh CLI dùng gạch ngang (`merge-plan`), tên tool MCP dùng gạch d�
 | `commit` | Một commit: tác giả, ngày, parent, message đầy đủ, file thay đổi |
 | `diff` | Diff của một file trong commit (theo số thứ tự hoặc đường dẫn); `--word` để diff theo từ |
 | `compare` / `compare-diff` | So sánh hai ref: danh sách file, rồi diff từng file |
-| `inspect` | `--kind` là `tags`, `working`, `stash`, `reflog`, `worktrees`, `submodules` hoặc `conflicts` |
+| `inspect` | `--kind` là `tags`, `working`, `stash`, `reflog`, `worktrees`, `submodules` hoặc `conflicts`. Với `stash`: `working` là các file đang thay đổi, mỗi stash có `overlap` (file của stash mà working tree đang sửa: apply có thể xung đột) |
 | `inspect-diff` | Diff của một mục trong `inspect` |
 | `hunks` | Các hunk chưa stage của một file, đánh số cho `stage_hunk` / `stage_lines` |
 | `identity` | `user.name` / `user.email`: global, local, giá trị hiệu lực và nơi khai báo |
@@ -100,7 +100,7 @@ Tên lệnh CLI dùng gạch ngang (`merge-plan`), tên tool MCP dùng gạch d�
 | `tag-create` | Tạo tag: có `--message` là annotated, không có là lightweight. Không ký, không push |
 | `tag-delete` | Xóa tag local |
 | `tag-push` | Push một tag lên một remote (effect `remote-write`) |
-| `commit-suggest` | Gợi ý cho message commit: tiền tố từ tên nhánh, các subject gần đây, giới hạn 72 ký tự, có nội dung staged hay không (effect `read`) |
+| `commit-suggest` | Gợi ý cho message commit, giống bảng SẼ COMMIT của TUI: `suggestion` (cả tiêu đề), tiền tố từ tên nhánh, các subject gần đây, giới hạn 72 ký tự, có nội dung staged hay không, `files` sẽ commit kèm số dòng, `added`/`removed`, `leftOut`, `conflicts` (effect `read`) |
 | `commit-push-plan` | Preview Commit & Push (commit phần staged, hoặc tất cả với `--all`, rồi push nhánh đang checkout); một lần duyệt cho cả hai (effect `read`) |
 | `commit-push-apply` | Chạy plan của `commit-push-plan`: commit rồi push đúng remote/nhánh/URL đã duyệt; push lỗi thì giữ commit và báo lại (effect `remote-write`) |
 | `tag-changes` | Commit của một tag kể từ tag trước (`--previous`), như `c` ở thẻ Tag (effect `read`) |

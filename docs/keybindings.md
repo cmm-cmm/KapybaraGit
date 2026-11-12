@@ -66,6 +66,7 @@ Phím mặc định của từng action, giống bảng `crates/kapygit-core/src
 | `tools.stashApply` | `a` | Apply stash | stash |
 | `tools.stashPop` | `p` | Pop stash | stash |
 | `tools.stashDrop` | `d` | Drop stash | stash |
+| `tools.stashQuick` | `s` | Stash nhanh | stash |
 | `tools.stashNew` | `n` | Lưu stash | stash |
 | `tools.stashBranch` | `b` | Tạo branch từ stash | stash |
 | `tools.recover` | `b` | Tạo branch phục hồi | reflog |
@@ -81,6 +82,8 @@ Phím mặc định của từng action, giống bảng `crates/kapygit-core/src
 | `tools.search` | `/` | Tìm trong danh sách | working, conflicts, stash, reflog, worktrees, submodules, tags |
 | `tools.select` | `Space` | Chọn/bỏ file | working, conflicts |
 | `worktree.open` | `z` | Working tree | workspace, graph |
+| `workspace.commit` | `K` | Commit nhanh | workspace |
+| `workspace.stash` | `Z` | Stash nhanh | workspace |
 | `stash.open` | `S` | Stash | workspace, graph |
 | `reflog.open` | `G` | Reflog / phục hồi | workspace, graph |
 | `worktrees.open` | `W` | Worktrees | workspace, graph |

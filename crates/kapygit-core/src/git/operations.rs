@@ -427,9 +427,12 @@ pub fn prepare_operation(root: &Path, operation: &GitOperation, protected: &[Str
                 lines.push(t!("Thay commit cuối: {0}", git(root, &["log", "-1", "--format=%h %s"])?));
             }
         }
-        StashSave { mode, .. } => {
+        StashSave { mode, message } => {
             if state.dirty == 0 {
                 return Err(Error::refused(t!("Working tree sạch, không có gì để stash.")));
+            }
+            if !message.is_empty() {
+                lines.push(t!("Tên stash: {0}", message));
             }
             let items = working_items(root, None)?;
             match mode {

@@ -45,7 +45,9 @@ impl Page {
 
 /// "vừa xong", "5p trước"… for an ISO time, or "chưa chạy".
 pub fn ago(value: Option<&str>) -> String {
-    let Some(millis) = value.and_then(parse_iso) else { return t!("chưa chạy") };
+    // Git writes times with an offset (`2026-11-09T11:49:43+07:00`); the app's own end in `Z`.
+    let parse = |text: &str| parse_iso(text).or_else(|| chrono::DateTime::parse_from_rfc3339(text).ok().map(|time| time.timestamp_millis()));
+    let Some(millis) = value.and_then(parse) else { return t!("chưa chạy") };
     let seconds = ((now_millis() - millis) / 1000).max(0);
     if seconds < 60 {
         t!("vừa xong")

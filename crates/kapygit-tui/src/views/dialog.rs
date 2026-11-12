@@ -36,6 +36,8 @@ pub struct DialogModel {
     pub danger: bool,
     /// An input dialog for a path lists the folders it points into.
     pub folders: Option<FolderList>,
+    /// The commit message dialog shows what the commit takes in.
+    pub commit: Option<kapygit_core::git::commit_context::CommitContext>,
 }
 
 /// The folder browser under a path field, as read by the application.
@@ -75,6 +77,7 @@ impl DialogModel {
             primary: None,
             danger: false,
             folders: None,
+            commit: None,
         }
     }
 }
@@ -244,6 +247,51 @@ fn emphasis() -> &'static Regex {
     PATTERN.get_or_init(|| Regex::new(r"(?i)(?:→|Branch:|Nhánh đích|Target:|Target branch)").unwrap())
 }
 
+/// What a commit takes in, in at most `rows` lines: a title with the file count and line counts,
+/// then the files (change letter, path, +/−), then what is left out or in the way.
+pub fn commit_card(context: &kapygit_core::git::commit_context::CommitContext, inner: usize, rows: usize) -> Vec<String> {
+    let counts = |added: Option<u64>, removed: Option<u64>| match (added, removed) {
+        (Some(added), Some(removed)) => format!("{} {}", c::green(&format!("+{added}")), c::red(&format!("−{removed}"))),
+        _ => c::dim("bin"),
+    };
+    let mut out = Vec::new();
+    if context.files.is_empty() {
+        out.push(c::muted(&t!("Không có thay đổi để commit.")));
+        return out;
+    }
+    let total = counts(Some(context.added), Some(context.removed));
+    out.push(if context.staged {
+        format!("{} {} {total}", c::bold(&c::cyan(&t!("SẼ COMMIT"))), c::muted(&t!("· {0} file đã stage ·", context.files.len())))
+    } else {
+        format!("{} {} {total}", c::bold(&c::yellow(&t!("CHƯA STAGE"))), c::muted(&t!("· commit sẽ stage cả {0} file ·", context.files.len())))
+    });
+    let mut notes: Vec<String> = Vec::new();
+    if context.conflicts > 0 {
+        notes.push(c::red(&t!("! {0} file đang xung đột: giải quyết trước khi commit", context.conflicts)));
+    }
+    if context.staged && context.left_out > 0 {
+        notes.push(c::dim(&t!("{0} thay đổi chưa stage không vào commit này", context.left_out)));
+    }
+    let room = rows.saturating_sub(1 + notes.len());
+    let shown = if context.files.len() > room { room.saturating_sub(1) } else { context.files.len() };
+    for file in context.files.iter().take(shown) {
+        let code = match file.code {
+            'A' | '?' => c::green(&file.code.to_string()),
+            'D' => c::red(&file.code.to_string()),
+            'R' | 'C' => c::violet(&file.code.to_string()),
+            _ => c::yellow(&file.code.to_string()),
+        };
+        let lines = counts(file.added.map(u64::from), file.removed.map(u64::from));
+        out.push(crate::render::screen::align(&format!("  {code} {}", safe(&file.path)), &lines, inner));
+    }
+    if shown < context.files.len() {
+        out.push(c::dim(&t!("  … và {0} file khác", context.files.len() - shown)));
+    }
+    out.extend(notes);
+    out.truncate(rows);
+    out
+}
+
 /// Renders `model` over a dimmed `background`; registers its controls on `mouse`.
 pub fn render_dialog(
     background: &[String],
@@ -291,6 +339,14 @@ pub fn render_dialog(
                 detail.push(String::new());
             }
             content.extend(detail);
+            if let Some(context) = &model.commit {
+                // What fits between the field and the buttons (16 rows are the dialog's own).
+                let room = max_height.saturating_sub(17);
+                if room >= 2 {
+                    content.push(String::new());
+                    content.extend(commit_card(context, inner, room));
+                }
+            }
             if let Some(list) = &model.folders {
                 visible_rows = folder_rows(max_height);
                 // Keep the highlighted row in view, as low as it can go.

@@ -412,7 +412,7 @@ fn tag_details(browser: &InspectBrowser, item: &InspectItem, info: &kapygit_core
 }
 
 /// The details of a stash with icons: name and size, message, fields, its files.
-fn stash_details(item: &InspectItem, info: &kapygit_core::git::inspect::StashInfo, size: usize) -> Vec<String> {
+fn stash_details(item: &InspectItem, info: &kapygit_core::git::inspect::StashInfo, current: &str, size: usize) -> Vec<String> {
     let icons = crate::render::icons::icons();
     let count = info.files.len() + info.untracked.len();
     let mut out = vec![format!("{} {}  {}", c::cyan(icons.stash), c::bold(&c::cyan(&safe(&item.id))), c::muted(&t!("{0} file", count)))];
@@ -423,18 +423,60 @@ fn stash_details(item: &InspectItem, info: &kapygit_core::git::inspect::StashInf
     out.push(field(&t!("Tác giả"), c::violet(&safe(&info.author))));
     out.push(field("Commit", c::yellow(short_sha(item.sha.as_deref().unwrap_or("")))));
     out.push(String::new());
+    // Before applying: whether it was saved here, and whether the work tree is in the way.
+    out.push(section(&t!("ÁP DỤNG")));
+    if info.branch.is_empty() || info.branch == current {
+        out.push(format!("  {} {}", c::green(icons.success), t!("Lưu trên nhánh đang mở ({0})", current)));
+    } else {
+        out.push(format!("  {} {}", c::yellow("○"), c::muted(&t!("Lưu trên {0}, đang mở {1}", info.branch, current))));
+    }
+    if info.overlap.is_empty() {
+        out.push(format!("  {} {}", c::green(icons.success), c::green(&t!("An toàn: working tree không sửa file nào của stash"))));
+    } else {
+        out.push(format!("  {} {}", c::yellow("⚠"), c::yellow(&t!("{0} file đang sửa cũng có trong stash: apply có thể xung đột", info.overlap.len()))));
+        out.push(format!("    {}", c::dim(&t!("Commit hoặc stash chúng trước (s stash nhanh), hoặc b tạo branch từ stash."))));
+    }
+    out.push(String::new());
     out.push(section(&t!("FILE ({0})", count)));
+    let overlap = |file: &String| if info.overlap.contains(file) { format!(" {}", c::yellow("⚠")) } else { String::new() };
     for file in &info.files {
-        out.push(format!("  {} {}", c::blue("•"), safe(file)));
+        out.push(format!("  {} {}{}", c::blue("•"), safe(file), overlap(file)));
     }
     for file in &info.untracked {
-        out.push(format!("  {} {} {}", c::green("+"), safe(file), c::dim(&t!("mới"))));
+        out.push(format!("  {} {} {}{}", c::green("+"), safe(file), c::dim(&t!("mới")), overlap(file)));
     }
     if count == 0 {
         out.push(format!("  {}", c::dim("—")));
     }
     out.push(String::new());
-    out.extend(key_hints(&[("a", t!("áp dụng")), ("p", t!("áp dụng rồi xóa")), ("b", t!("tạo branch")), ("d", t!("xóa")), ("Enter", "diff".into())], size));
+    out.extend(key_hints(
+        &[("a", t!("áp dụng")), ("p", t!("áp dụng rồi xóa")), ("b", t!("tạo branch")), ("d", t!("xóa")), ("Enter", "diff".into()), ("s", t!("stash nhanh"))],
+        size,
+    ));
+    out
+}
+
+/// The Stash page without stashes: what a stash is for, what the work tree holds now, and the
+/// keys that make one.
+fn stash_empty(data: &kapygit_core::git::inspect::InspectData, size: usize) -> Vec<String> {
+    let icons = crate::render::icons::icons();
+    let mut out = vec![format!("{} {}", c::cyan(icons.stash), c::bold(&c::cyan(&t!("Chưa có stash nào")))), String::new()];
+    out.push(c::muted(&t!("Stash cất tạm thay đổi đang làm để chuyển nhánh, pull hoặc thử việc khác, rồi lấy lại sau.")));
+    out.push(String::new());
+    out.push(section(&t!("WORKING TREE")));
+    if data.working.is_empty() {
+        out.push(format!("  {} {}", c::green(icons.success), c::green(&t!("Sạch: không có gì để stash"))));
+    } else {
+        out.push(format!("  {} {}", c::yellow(icons.changes), t!("{0} file đang thay đổi", data.working.len())));
+        for file in data.working.iter().take(6) {
+            out.push(format!("    {} {}", c::blue("•"), safe(file)));
+        }
+        if data.working.len() > 6 {
+            out.push(c::dim(&t!("    … và {0} file khác", data.working.len() - 6)));
+        }
+        out.push(String::new());
+        out.extend(key_hints(&[("s", t!("stash nhanh mọi thay đổi")), ("n", t!("chọn cách stash: staged, giữ index, file đã chọn"))], size));
+    }
     out
 }
 
@@ -533,7 +575,20 @@ pub fn render_inspect(browser: &mut InspectBrowser, size: usize, height: usize, 
                     let right_text = if crate::render::screen::width(&left_text) + crate::render::screen::width(&with_date) < room { with_date } else { mark };
                     align(&left_text, &right_text, room)
                 }
-                None => format!("{pointer} {mark}{}", safe(&item.label)),
+                None => match item.stash.as_ref().filter(|_| crate::render::icons::icons().decorated) {
+                    // A stash row: its message (bold when saved on this branch), then how old it
+                    // is, how many files, and ⚠ when the work tree touches some of them.
+                    Some(info) => {
+                        let here = !info.branch.is_empty() && info.branch == browser.data.branch;
+                        let message = if here { c::bold(&safe(&info.message)) } else { safe(&info.message) };
+                        let left_text = format!("{pointer} {message}");
+                        let files = info.files.len() + info.untracked.len();
+                        let warn = if info.overlap.is_empty() { String::new() } else { format!("{} ", c::yellow("⚠")) };
+                        let right_text = format!("{warn}{}", c::dim(&format!("{} · {files}f", crate::views::common::ago(Some(&info.date)))));
+                        align(&left_text, &right_text, inner.saturating_sub(1))
+                    }
+                    None => format!("{pointer} {mark}{}", safe(&item.label)),
+                },
             },
         };
         rows.push(if index == browser.cursor { surface(&fit(&line, inner), 24) } else { line });
@@ -551,7 +606,7 @@ pub fn render_inspect(browser: &mut InspectBrowser, size: usize, height: usize, 
         match items.get(browser.cursor) {
             // With icons: a laid-out card for tags and stashes; classic keeps the 1.x text.
             Some(item) if decorated && item.tag.is_some() => tag_details(browser, item, item.tag.as_ref().unwrap(), right.saturating_sub(4)),
-            Some(item) if decorated && item.stash.is_some() => stash_details(item, item.stash.as_ref().unwrap(), right.saturating_sub(4)),
+            Some(item) if decorated && item.stash.is_some() => stash_details(item, item.stash.as_ref().unwrap(), &browser.data.branch, right.saturating_sub(4)),
             Some(item) if item.tag.is_some() => {
                 let mut lines = item.lines.clone();
                 let hint = lines.pop();
@@ -560,6 +615,7 @@ pub fn render_inspect(browser: &mut InspectBrowser, size: usize, height: usize, 
                 lines.iter().map(|line| style_preview(line)).collect()
             }
             Some(item) => item.lines.iter().map(|line| style_preview(line)).collect(),
+            None if decorated && browser.data.kind == InspectKind::Stash && browser.notice.is_empty() => stash_empty(&browser.data, right.saturating_sub(4)),
             None => vec![t!("Chọn một mục để xem thông tin.")],
         }
     };

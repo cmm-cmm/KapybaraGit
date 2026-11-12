@@ -147,6 +147,8 @@ pub struct Prompt {
     pub history_index: Option<usize>,
     /// The value typed before recalling, restored by ↓ past the newest entry.
     pub typed: Option<String>,
+    /// The commit message prompt: what the commit takes in and the suggested subject.
+    pub commit: Option<kapygit_core::git::commit_context::CommitContext>,
 }
 pub type PromptRef = Rc<RefCell<Prompt>>;
 

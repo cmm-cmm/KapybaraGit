@@ -504,7 +504,7 @@ pub const COMMANDS: &[Command] = &[
         name: "commit_suggest",
         group: "changes",
         effect: Effect::Read,
-        description: "What the commit prompt offers: a message prefix from the branch name (ticket key like ABC-12: or a conventional type like fix:), the recent subjects of HEAD, the subject length limit and whether anything is staged.",
+        description: "What the commit prompt offers: a whole suggested subject (branch prefix or a conventional type the files imply, a verb, what changed), the prefix alone, the recent subjects of HEAD, the subject length limit, whether anything is staged, and the files the commit takes with their line counts (leftOut: changes a staged commit leaves out; conflicts: files to resolve first).",
         params: &[REPO],
     },
     Command {

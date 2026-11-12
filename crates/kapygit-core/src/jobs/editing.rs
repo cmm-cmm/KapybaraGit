@@ -59,6 +59,24 @@ pub fn recent_subjects(root: &str) -> Task {
     read("recentSubjects", root, String::new(), Box::new(move |_| done::<Vec<String>>(crate::git::operations::recent_subjects(&path))))
 }
 
+/// What the commit prompt shows: the files a commit takes, their line counts and a suggested
+/// subject (see [`crate::git::commit_context`]).
+pub fn commit_context(root: &str) -> Task {
+    let path = PathBuf::from(root);
+    read(
+        "commitContext",
+        root,
+        String::new(),
+        Box::new(move |_| done::<crate::git::commit_context::CommitContext>(crate::git::commit_context::commit_context(&path)?)),
+    )
+}
+
+/// Every changed path of the work tree (what a quick stash takes).
+pub fn working_paths(root: &str) -> Task {
+    let path = PathBuf::from(root);
+    read("workingPaths", root, String::new(), Box::new(move |_| done::<Vec<String>>(crate::git::inspect::working_paths(&path)?)))
+}
+
 pub fn inspect(root: &str, kind: InspectKind) -> Task {
     let path = PathBuf::from(root);
     read("inspect", root, kind.as_str().to_string(), Box::new(move |_| done::<InspectData>(run_inspect(&path, kind)?)))

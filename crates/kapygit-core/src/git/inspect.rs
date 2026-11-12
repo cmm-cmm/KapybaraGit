@@ -3,7 +3,7 @@
 
 use super::graph::{ChangedFile, CommitData, FileDiff, diff_paths, parse_changed_files, parse_diff, read_tags};
 use super::refs::is_sha;
-use super::runner::{Overflow, git, git_limited, git_read, joined};
+use super::runner::{Overflow, git, git_limited, git_read, git_read_raw, joined};
 use crate::error::{Error, Result};
 use crate::t;
 use crate::time::now_iso;
@@ -55,6 +55,8 @@ pub struct StashInfo {
     pub files: Vec<String>,
     /// New files it holds (`git stash -u`).
     pub untracked: Vec<String>,
+    /// Its files the work tree has changed now: applying it may conflict on these.
+    pub overlap: Vec<String>,
 }
 
 /// What the Tags page shows of one tag.
@@ -275,6 +277,9 @@ pub struct InspectData {
     pub items: Vec<InspectItem>,
     pub read_at: String,
     pub branch: String,
+    /// Changed paths of the work tree (Stash only, read with the stashes): what a new stash
+    /// would take, and what an applied one may collide with.
+    pub working: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -536,13 +541,44 @@ fn same_location(a: &Path, b: &Path) -> bool {
 
 pub fn inspect(root: &Path, kind: InspectKind) -> Result<InspectData> {
     // The branch name alongside the items: separate Git reads, run at once.
-    let (branch, items) = std::thread::scope(|scope| {
+    let (branch, items, working) = std::thread::scope(|scope| {
         let branch = scope.spawn(|| git(root, &["branch", "--show-current"]));
+        let working = scope.spawn(|| if kind == InspectKind::Stash { working_paths(root) } else { Ok(Vec::new()) });
         let items = inspect_items(root, kind);
-        (joined(branch), items)
+        (joined(branch), items, joined(working))
     });
-    let (branch, items) = (branch?, items?);
-    Ok(InspectData { root: root.to_path_buf(), kind, items, branch: if branch.is_empty() { "(detached)".into() } else { branch }, read_at: now_iso() })
+    let (branch, mut items, working) = (branch?, items?, working?);
+    if kind == InspectKind::Stash {
+        let changed: std::collections::HashSet<&str> = working.iter().map(String::as_str).collect();
+        for info in items.iter_mut().filter_map(|item| item.stash.as_mut()) {
+            info.overlap = info.files.iter().chain(info.untracked.iter()).filter(|file| changed.contains(file.as_str())).cloned().collect();
+        }
+    }
+    Ok(InspectData { root: root.to_path_buf(), kind, items, branch: if branch.is_empty() { "(detached)".into() } else { branch }, read_at: now_iso(), working })
+}
+
+/// Every changed path of the work tree (staged, unstaged, untracked), one `git status` call.
+pub fn working_paths(root: &Path) -> Result<Vec<String>> {
+    // Raw: the first entry may start with a space (" M path") that trimming would eat.
+    let output = git_read_raw(root, &["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all"])?;
+    Ok(parse_status_paths(&output))
+}
+
+/// `git status --porcelain=v1 -z` → paths; a rename or copy is listed by its new path.
+pub fn parse_status_paths(output: &str) -> Vec<String> {
+    let mut paths = Vec::new();
+    let mut fields = output.split('\0');
+    while let Some(field) = fields.next() {
+        if field.len() < 4 {
+            continue;
+        }
+        let code = field.as_bytes()[0];
+        paths.push(field[3..].to_string());
+        if code == b'R' || code == b'C' {
+            fields.next();
+        }
+    }
+    paths
 }
 
 fn inspect_items(root: &Path, kind: InspectKind) -> Result<Vec<InspectItem>> {
@@ -646,7 +682,15 @@ fn inspect_items(root: &Path, kind: InspectKind) -> Result<Vec<InspectItem>> {
                         lines,
                         sha: Some(sha),
                         stamp: Some(date.to_string()),
-                        stash: Some(StashInfo { branch, message, date: date.to_string(), author: author.to_string(), files: tracked, untracked }),
+                        stash: Some(StashInfo {
+                            branch,
+                            message,
+                            date: date.to_string(),
+                            author: author.to_string(),
+                            files: tracked,
+                            untracked,
+                            overlap: Vec::new(),
+                        }),
                         ..InspectItem::default()
                     });
                     continue;

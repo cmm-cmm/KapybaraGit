@@ -8,6 +8,7 @@ use kapygit_core::config::profiles::{export_workspace, import_workspace, list_pr
 use kapygit_core::config::{
     RECENT_LIMIT, RepoInfo, WorkspaceContext, parse_config, scan_repos, update_config_file, update_repo_info, update_repo_infos, update_workspace_context,
 };
+use kapygit_core::git::commit_context::CommitContext;
 use kapygit_core::git::commit_push::CommitPushPlan;
 use kapygit_core::git::graph::{CommitData, FileDiff, GraphData, GraphTag};
 use kapygit_core::git::identity::{GitIdentity, IdentityKey, IdentityScope};
@@ -1279,7 +1280,14 @@ async fn open_inspect_page(app: &Shared, view: InspectKind, root: Option<String>
     let revision = app.view_revision();
     let parent = app.modal();
     // The page opens at once with an empty list; the items fill in when Git answers.
-    let empty = InspectData { root: std::path::PathBuf::from(&root), kind: view, items: Vec::new(), read_at: String::new(), branch: String::new() };
+    let empty = InspectData {
+        root: std::path::PathBuf::from(&root),
+        kind: view,
+        items: Vec::new(),
+        read_at: String::new(),
+        branch: String::new(),
+        working: Vec::new(),
+    };
     let browser = Rc::new(RefCell::new(InspectBrowser::new(empty)));
     browser.borrow_mut().notice = loading_notice();
     let parent = if main_page.is_some() { None } else { parent };
@@ -1516,6 +1524,50 @@ pub fn stash_save_menu(app: &Shared, root: String, branch: &str, files: &[String
     child_menu(app, &t!("STASH · lưu gì?"), menu);
 }
 
+/// `Z` in Workspace and `s` on the Stash page: every change, new files included, under the name
+/// [`stash_name`] gives, behind the usual preview and confirmation (no menu, no name prompt).
+/// Without `files` the work tree is read first; a clean one says so instead of a dialog.
+pub async fn quick_stash(app: &Shared, root: String, branch: Option<String>, files: Option<Vec<String>>) {
+    let inner = app.clone();
+    run_read(app, async move {
+        let app = inner;
+        let files = match files {
+            Some(files) => files,
+            None => app.work_as::<Vec<String>>(editing::working_paths(&root), 1).await?,
+        };
+        if files.is_empty() {
+            app.notify(&t!("Working tree sạch: không có gì để stash."), NoticeLevel::Info);
+            return Ok(());
+        }
+        let branch = match branch {
+            Some(branch) => branch,
+            None => app.s.borrow().snapshots.get(&root).map(|s| s.branch.clone()).unwrap_or_default(),
+        };
+        let message = stash_name(&branch, &files);
+        preview_operation(&app, GitOperation::StashSave { message, mode: kapygit_core::git::operations::StashMode::All }, root).await;
+        Ok(())
+    })
+    .await;
+}
+
+/// `K` in Workspace: the commit message prompt for the current repository, with what the commit
+/// takes in already read (a clean work tree says so instead).
+pub async fn quick_commit(app: &Shared, root: String) {
+    let inner = app.clone();
+    run_read(app, async move {
+        let app = inner;
+        let context = app.work_as::<CommitContext>(editing::commit_context(&root), 1).await?;
+        if context.files.is_empty() {
+            app.notify(&t!("Working tree sạch: không có gì để commit."), NoticeLevel::Info);
+            return Ok(());
+        }
+        let (branch, staged) = (context.branch.clone(), context.staged);
+        open_commit_prompt(&app, root, &branch, staged, Some(context));
+        Ok(())
+    })
+    .await;
+}
+
 /// `WIP dev: a.rs, b.rs +3`: a stash name that says where and what.
 fn stash_name(branch: &str, files: &[String]) -> String {
     let names: Vec<&str> = files.iter().take(2).map(|path| path.rsplit(['/', '\\']).next().unwrap_or(path)).collect();
@@ -1531,6 +1583,11 @@ fn stash_name(branch: &str, files: &[String]) -> String {
 /// `c` in the working tree: the message prompt opens at once, prefilled from the branch name
 /// (`feature/ABC-12` → `ABC-12: `); ↑↓ recall recent subjects once the worker has read them.
 pub fn ask_commit_message(app: &Shared, root: String, branch: &str, staged: bool) {
+    open_commit_prompt(app, root, branch, staged, None);
+}
+
+/// The commit message prompt; `context` when the caller already read it.
+fn open_commit_prompt(app: &Shared, root: String, branch: &str, staged: bool, context: Option<CommitContext>) {
     let r = root.clone();
     let accept = accept(move |app, message| {
         let root = r.clone();
@@ -1547,10 +1604,24 @@ pub fn ask_commit_message(app: &Shared, root: String, branch: &str, staged: bool
     app.render();
     let inner = app.clone();
     runtime::spawn(async move {
-        if let Ok(subjects) = inner.work_as::<Vec<String>>(editing::recent_subjects(&root), 1).await
+        // What the commit takes in and a suggested subject; ↑ recalls the suggestion first, then
+        // the recent subjects.
+        let context = match context {
+            Some(context) => Ok(context),
+            None => inner.work_as::<CommitContext>(editing::commit_context(&root), 1).await,
+        };
+        if let Ok(context) = context
             && let Some(prompt_ref) = prompt_ref.filter(|p| inner.prompt().is_some_and(|current| Rc::ptr_eq(&current, p)))
         {
-            prompt_ref.borrow_mut().history = subjects;
+            let mut history: Vec<String> = Vec::new();
+            if !context.suggestion.is_empty() {
+                history.push(context.suggestion.clone());
+            }
+            history.extend(context.recent.iter().filter(|subject| **subject != context.suggestion).cloned());
+            let mut p = prompt_ref.borrow_mut();
+            p.history = history;
+            p.commit = Some(context);
+            drop(p);
             inner.render();
         }
     });
@@ -1656,7 +1727,8 @@ fn owner_page(app: &Shared) -> Option<ModalRef> {
             None => break,
         }
     }
-    owner
+    // A menu opened over the page itself (K in the Workspace) is not a page: back to the page.
+    owner.filter(|page| page.borrow().kind != Some(ModalKind::Menu))
 }
 
 /// After a write: the inspector it came from and this repo's graph show the new state.
