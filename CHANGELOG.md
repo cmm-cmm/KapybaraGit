@@ -23,6 +23,7 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
   - **Footer:** các phím cách nhau ba ô khi không phải thêm dòng.
   - **Hộp thoại:** văn bản xuống dòng giữa hai từ, dòng sau không còn bắt đầu bằng khoảng trắng.
   - **Stash/Tag:** tiêu đề khung có icon; hàng tag chừa một ô trước viền; thanh chọn repo ghi "✓ sạch" hoặc "✎ N thay đổi" thay cho con số trơn.
+- **Test chạy được trên máy không có danh tính Git global:** test driver Commit & Push tự đặt `user.name`/`user.email` cho repo test. Trước đây test này đỏ trên Ubuntu, Windows và Git 2.38.2 của CI.
 - **Pull không cần xác nhận:** `p` ở Workspace và `f` ở Branch fetch rồi fast-forward ngay, báo "Đã pull … · thêm N commit" hoặc "đã mới nhất". Chỉ khi local và upstream phân kỳ mới mở menu **Rebase commit local lên upstream / Merge upstream vào branch / Hủy**; rebase và merge đều có preview và xác nhận. Trước đây nhánh phân kỳ chỉ bị từ chối. AI agent: `transfer_plan` trả thêm `ahead`/`behind` và `operation_plan` có thao tác `merge {sha, from}`.
 - **Chi tiết Stash và Tag trực quan hơn:**
   - **Bảng chi tiết** có bố cục thẻ nhiều màu: tên nổi bật, các trường canh cột, mục LỊCH SỬ HEAD và REMOTE với biểu tượng theo tình trạng, danh sách file phân biệt file mới, các phím tắt ở cuối.

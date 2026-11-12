@@ -444,6 +444,9 @@ impl Remote {
         git(&seed, &["remote", "add", "origin", remote.to_str().unwrap()]);
         git(&seed, &["push", "-q", "-u", "origin", "dev"]);
         git(&dir.0, &["clone", "-q", remote.to_str().unwrap(), root.to_str().unwrap()]);
+        // The app commits in this clone itself: CI runners have no global identity to fall back on.
+        git(&root, &["config", "user.name", "Driver"]);
+        git(&root, &["config", "user.email", "driver@example.test"]);
         let config = dir.0.join("config.json");
         let repo = root.to_string_lossy().replace('\\', "/");
         std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
