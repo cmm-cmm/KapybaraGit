@@ -23,6 +23,7 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
   - **Footer:** các phím cách nhau ba ô khi không phải thêm dòng.
   - **Hộp thoại:** văn bản xuống dòng giữa hai từ, dòng sau không còn bắt đầu bằng khoảng trắng.
   - **Stash/Tag:** tiêu đề khung có icon; hàng tag chừa một ô trước viền; thanh chọn repo ghi "✓ sạch" hoặc "✎ N thay đổi" thay cho con số trơn.
+- **Skill Codex cài đúng chỗ:** `kapygit ai skill install codex` ghi vào `~/.agents/skills/kapybara-git/SKILL.md`, thư mục mà Codex đọc skill người dùng. Trước đây skill nằm ở `$CODEX_HOME/skills` (mặc định `~/.codex/skills`), nơi Codex không đọc. Bản cài cũ: xóa `~/.codex/skills/kapybara-git` rồi cài lại.
 - **TUI tự nạp lại cấu hình do agent hoặc TUI khác lưu:**
   - repo mà `kapygit ai` / `kapygit mcp` thêm hoặc gỡ có hiệu lực trong TUI đang chạy sau khoảng 1 giây, không cần mở lại;
   - số worker, bộ icon, theme, ngôn ngữ, chuột và trang Settings áp dụng ngay;

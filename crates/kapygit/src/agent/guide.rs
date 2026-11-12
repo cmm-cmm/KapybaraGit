@@ -81,8 +81,9 @@ fn skill_file(client: &str, project: bool) -> Option<PathBuf> {
     let dir = match (client, project) {
         ("claude-code" | "claude", false) => home.join(".claude").join("skills"),
         ("claude-code" | "claude", true) => cwd.join(".claude").join("skills"),
-        ("codex", false) => std::env::var_os("CODEX_HOME").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| home.join(".codex")).join("skills"),
-        // Codex reads repository skills from .agents/skills.
+        // Codex reads user skills from $HOME/.agents/skills and repository skills from
+        // .agents/skills; it does not look in $CODEX_HOME/skills (developers.openai.com/codex/skills).
+        ("codex", false) => home.join(".agents").join("skills"),
         ("codex", true) => cwd.join(".agents").join("skills"),
         _ => return None,
     };

@@ -293,7 +293,9 @@ Agent không dùng MCP vẫn gọi được `kapygit ai`. `kapygit ai skill inst
 | Client | Người dùng | `--project` |
 | --- | --- | --- |
 | `claude-code` | `~/.claude/skills/kapybara-git/SKILL.md` | `.claude/skills/kapybara-git/SKILL.md` |
-| `codex` | `$CODEX_HOME/skills/kapybara-git/SKILL.md` (mặc định `~/.codex/skills`) | `.agents/skills/kapybara-git/SKILL.md` |
+| `codex` | `~/.agents/skills/kapybara-git/SKILL.md` | `.agents/skills/kapybara-git/SKILL.md` |
+
+Codex đọc skill người dùng ở `~/.agents/skills`, không đọc `$CODEX_HOME/skills` (theo [tài liệu Codex](https://developers.openai.com/codex/skills)). Nếu đã cài bằng bản cũ hơn, xóa thư mục `~/.codex/skills/kapybara-git` rồi cài lại.
 
 Một số tùy chọn khác:
 

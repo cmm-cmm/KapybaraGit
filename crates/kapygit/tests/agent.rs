@@ -659,7 +659,9 @@ fn skills_and_the_other_clients_install_into_their_folders() {
     assert_eq!(run(&["ai", "skill", "install", "codex", "--project"]).0, Some(0));
     assert!(ws.dir.join(".agents/skills/kapybara-git/SKILL.md").exists());
     assert_eq!(run(&["ai", "skill", "install", "codex"]).0, Some(0));
-    assert!(home.join(".codex/skills/kapybara-git/SKILL.md").exists());
+    // Codex reads user skills from ~/.agents/skills, not from $CODEX_HOME (set above).
+    assert!(home.join(".agents/skills/kapybara-git/SKILL.md").exists());
+    assert!(!home.join(".codex/skills").exists());
 
     for (client, file) in [("cursor", ".cursor/mcp.json"), ("gemini", ".gemini/settings.json"), ("windsurf", ".codeium/windsurf/mcp_config.json")] {
         assert_eq!(run(&["mcp", "install", client, "--command", "kapygit"]).0, Some(0), "{client}");
