@@ -1,0 +1,23 @@
+name: Feature request / Đề xuất tính năng
+description: An idea for Kapybara Git. / Một ý tưởng cho Kapybara Git.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / Vấn đề
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal / Đề xuất
+      description: How it could work, including keys or an agent command if you have one in mind.
+    validations:
+      required: true
+  - type: textarea
+    id: safety
+    attributes:
+      label: Writes and safety / Thao tác ghi và an toàn
+      description: Does it write to a repository, a remote or the configuration? Every write needs a preview and a confirmation, and never forces or resets.

@@ -34,6 +34,7 @@ formula = '''class Kapygit < Formula
   desc "Terminal dashboard for many Git repositories"
   homepage "https://github.com/cmm-cmm/kapybara-git"
   version "%(version)s"
+  license "MIT"
 
   on_macos do
     on_arm do
@@ -76,8 +77,8 @@ url, digest, folder = archive("x86_64-pc-windows-msvc", "zip")
 manifest = {
     "version": version,
     "description": "Terminal dashboard for many Git repositories",
-    "homepage": "https://github.com/cmm-cmm/kapybara-git",
-    "license": "Proprietary",
+    "homepage": "https://github.com/cmm-cmm/KapybaraGit",
+    "license": "MIT",
     "depends": "git",
     "architecture": {"64bit": {"url": url, "hash": digest, "extract_dir": folder}},
     "bin": "kapygit.exe",

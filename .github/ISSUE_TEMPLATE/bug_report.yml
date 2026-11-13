@@ -1,0 +1,51 @@
+name: Bug report / Báo lỗi
+description: Something does not work as described. / Một chức năng không chạy đúng như mô tả.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Vietnamese or English are both fine. / Viết tiếng Việt hoặc tiếng Anh đều được.
+        Security problems go through SECURITY.md, not a public issue. / Lỗi bảo mật xin báo theo SECURITY.md, không mở issue công khai.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened / Chuyện gì xảy ra
+      description: What you did, what you expected and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / Các bước tái hiện
+      placeholder: |
+        1. kapygit ~/projects/api
+        2. Press 2, select the branch, press p
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: kapygit --version
+    validations:
+      required: true
+  - type: input
+    id: git
+    attributes:
+      label: git --version
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: OS and terminal / Hệ điều hành và terminal
+      placeholder: Windows 11, Windows Terminal · macOS 15, iTerm2 · Ubuntu 24.04, GNOME Terminal · VS Code terminal
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log or crash.log (optional) / Log hoặc crash.log (tùy chọn)
+      description: From `<config>.logs/activity.jsonl` or `crash.log` in the same folder. Remove anything private.
+      render: text
