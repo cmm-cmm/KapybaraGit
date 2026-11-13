@@ -740,7 +740,11 @@ fn an_unusable_git_is_reported_with_the_steps_that_fix_it() {
     assert_eq!(code, 1, "{value}");
     assert_eq!(value["error"]["kind"], "git_unavailable");
     let git = &value["data"]["git"];
-    assert_eq!((git["problem"].as_str(), git["found"].as_str(), git["minimum"].as_str()), (Some("outdated"), Some("git version 2.30.1"), Some("2.38.2")), "{value}");
+    assert_eq!(
+        (git["problem"].as_str(), git["found"].as_str(), git["minimum"].as_str()),
+        (Some("outdated"), Some("git version 2.30.1"), Some("2.38.2")),
+        "{value}"
+    );
     assert!(!git["steps"].as_array().unwrap().is_empty() && value["data"]["next"].is_string(), "{value}");
     // Hung: no install steps, a hint to check PATH and permissions; the TUI exits with the same.
     let (code, _, stderr) = run("sleep 30", &[]);
