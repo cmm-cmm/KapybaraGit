@@ -1,6 +1,13 @@
-# Kapybara Git
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="icon/kapybara-git-brand-kit/kapybara-git-logo-dark-transparent.png">
+    <img alt="Kapybara Git" src="icon/kapybara-git-brand-kit/kapybara-git-logo-full-transparent.png" width="340">
+  </picture>
+</h1>
 
-[Tiếng Việt](README.md) · **English**
+<p align="center"><b>&gt;_ MULTI-REPO • SYNC • MERGE • GRAPH</b></p>
+
+<p align="center"><a href="README.md">Tiếng Việt</a> · <b>English</b></p>
 
 Kapybara Git is a terminal dashboard (TUI) for managing many Git repositories at once. It synchronizes every remote, previews and merges branches into `dev` (or a target branch set per repository), and lets you browse branches, history and diffs without leaving the terminal. This repository is the **Rust rewrite**, and its interface matches the TypeScript version character for character.
 
@@ -77,9 +84,16 @@ crates/
 i18n/en.json      English catalog (keys are the Vietnamese text)
 schema/           JSON Schema of the configuration
 docs/             guide, architecture, migration plan, screenshots
+icon/             brand kit: logo, icons, mascot, wordmark, .ico
 ```
 
 Each layer depends only on the layers below it. See [docs/architecture.md](docs/architecture.md).
+
+## Logo and brand
+
+<img alt="" src="icon/kapybara-git-brand-kit/kapybara-git-icon-128.png" width="64" align="right">
+
+The logo is a capybara head next to a terminal prompt `>_` and a yellow commit line. The full brand kit lives in [`icon/kapybara-git-brand-kit`](icon/kapybara-git-brand-kit): the logo for light and dark backgrounds, icons from 16 to 1024 px, `kapybara-git.ico` for Windows, a mascot, a wordmark and a terminal banner. Which file to use where is in the [brand kit README](icon/kapybara-git-brand-kit/README.md).
 
 ## Development
 

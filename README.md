@@ -1,6 +1,13 @@
-# Kapybara Git
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="icon/kapybara-git-brand-kit/kapybara-git-logo-dark-transparent.png">
+    <img alt="Kapybara Git" src="icon/kapybara-git-brand-kit/kapybara-git-logo-full-transparent.png" width="340">
+  </picture>
+</h1>
 
-**Tiếng Việt** · [English](README.en.md)
+<p align="center"><b>&gt;_ MULTI-REPO • SYNC • MERGE • GRAPH</b></p>
+
+<p align="center"><b>Tiếng Việt</b> · <a href="README.en.md">English</a></p>
 
 Kapybara Git là ứng dụng terminal (TUI) để quản lý nhiều Git repo cùng lúc. Nó đồng bộ mọi remote, xem trước rồi merge các nhánh vào `dev` (hoặc nhánh đích riêng của từng repo), và cho xem branch, lịch sử, diff mà không rời terminal. Repo này là bản **viết lại bằng Rust**; giao diện giữ nguyên từng ký tự so với bản TypeScript.
 
@@ -95,9 +102,16 @@ crates/
 i18n/en.json      bản dịch tiếng Anh (khóa là câu tiếng Việt)
 schema/           JSON Schema của cấu hình
 docs/             hướng dẫn, kiến trúc, kế hoạch chuyển đổi, ảnh chụp màn hình
+icon/             bộ nhận diện: logo, biểu tượng, mascot, wordmark, .ico
 ```
 
 Mỗi lớp chỉ phụ thuộc lớp bên dưới. Chi tiết module và quy tắc bảo trì ở [docs/architecture.md](docs/architecture.md).
+
+## Logo và nhận diện
+
+<img alt="" src="icon/kapybara-git-brand-kit/kapybara-git-icon-128.png" width="64" align="right">
+
+Logo là đầu con capybara cạnh một ô terminal `>_` và đường commit màu vàng. Bộ nhận diện đầy đủ nằm ở [`icon/kapybara-git-brand-kit`](icon/kapybara-git-brand-kit): logo cho nền sáng và nền tối, biểu tượng từ 16 đến 1024 px, `kapybara-git.ico` cho Windows, mascot, wordmark và banner cho terminal. Cách chọn file cho từng chỗ dùng ghi ở [README của bộ nhận diện](icon/kapybara-git-brand-kit/README.md).
 
 ## Phát triển
 
