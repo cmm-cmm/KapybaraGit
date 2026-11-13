@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem / Lỗi bảo mật
+    url: https://github.com/cmm-cmm/KapybaraGit/security/advisories/new
+    about: Report privately; please do not open a public issue.
+  - name: Usage guide / Hướng dẫn sử dụng
+    url: https://github.com/cmm-cmm/KapybaraGit/blob/main/docs/usage.md
+    about: Every screen, key and flow.

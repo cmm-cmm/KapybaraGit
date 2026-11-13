@@ -69,7 +69,7 @@ kapygit --help
 
 Khi có tag `v*`, workflow phát hành build file chạy cho Linux (x86_64, ARM64), macOS (Apple Silicon/Intel) và Windows x86_64 và đính kèm vào [GitHub Releases](https://github.com/cmm-cmm/KapybaraGit/releases), kèm `kapygit.rb` (Homebrew) và `kapygit.json` (Scoop). Tải gói cho máy bạn, giải nén rồi đặt `kapygit` vào một thư mục trong `PATH`. Đối chiếu file với `SHA256SUMS.txt` trước khi chạy.
 
-Hoặc build và cài thẳng bằng Cargo (cần quyền đọc repo):
+Hoặc build và cài thẳng bằng Cargo:
 
 ```bash
 cargo install --locked --git https://github.com/cmm-cmm/KapybaraGit kapygit
@@ -152,3 +152,11 @@ Bộ E2E `test/tui.test.ts` của bản TypeScript điều khiển ứng dụng 
 - [Hiệu năng: phản hồi phím dưới 150 ms](docs/performance.md)
 - [Đánh giá và đề xuất cải thiện](docs/improvements.md)
 - [Changelog](CHANGELOG.md)
+
+## Đóng góp
+
+Issue và pull request bằng tiếng Việt hay tiếng Anh đều được. Đọc [CONTRIBUTING.md](CONTRIBUTING.md) trước khi gửi thay đổi, và [Quy tắc ứng xử](CODE_OF_CONDUCT.md). Lỗi bảo mật xin báo riêng theo [SECURITY.md](SECURITY.md).
+
+## Giấy phép
+
+[MIT](LICENSE) © 2026 cmm-cmm.

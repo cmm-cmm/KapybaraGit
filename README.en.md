@@ -56,7 +56,7 @@ cargo build --release
 ./target/release/kapygit --version
 ```
 
-It takes the same options as the TypeScript version: repository paths, `--scan`, `--logs`, `--settings`, `--workspace`, `--config`, `--lang`, `--color`/`--no-color`, `--help`. When a `v*` tag is pushed, the release workflow builds binaries for Linux (x86_64, ARM64), macOS (Apple Silicon/Intel) and Windows x86_64 and attaches them to [GitHub Releases](https://github.com/cmm-cmm/KapybaraGit/releases), with `kapygit.rb` (Homebrew) and `kapygit.json` (Scoop). Download the archive for your machine, unpack it and put `kapygit` in a directory on your `PATH`. Check the file against `SHA256SUMS.txt` before running it. Or build and install it with Cargo (needs read access to the repository): `cargo install --locked --git https://github.com/cmm-cmm/KapybaraGit kapygit`.
+It takes the same options as the TypeScript version: repository paths, `--scan`, `--logs`, `--settings`, `--workspace`, `--config`, `--lang`, `--color`/`--no-color`, `--help`. When a `v*` tag is pushed, the release workflow builds binaries for Linux (x86_64, ARM64), macOS (Apple Silicon/Intel) and Windows x86_64 and attaches them to [GitHub Releases](https://github.com/cmm-cmm/KapybaraGit/releases), with `kapygit.rb` (Homebrew) and `kapygit.json` (Scoop). Download the archive for your machine, unpack it and put `kapygit` in a directory on your `PATH`. Check the file against `SHA256SUMS.txt` before running it. Or build and install it with Cargo: `cargo install --locked --git https://github.com/cmm-cmm/KapybaraGit kapygit`.
 
 **Configuration:**
 
@@ -114,3 +114,11 @@ CI runs these commands on Linux, Windows and macOS. It also runs the integration
 `cargo test` then compares the Rust output with it cell for cell. Its E2E suite `test/tui.test.ts` drives the Rust binary through `KAPYGIT_TEST_ENTRY` (56/60 pass; the other 4 assume behavior that changed on purpose, see docs/rust-migration.md).
 
 **UI text.** Write the Vietnamese sentence in `t!("…")`, with `{0}`, `{1}` for values, and add the English translation to `i18n/en.json`. `cargo test` fails when a translation is missing or its placeholders differ.
+
+## Contributing
+
+Issues and pull requests are welcome in English or Vietnamese. Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md) first. Report security problems privately as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE) © 2026 cmm-cmm.

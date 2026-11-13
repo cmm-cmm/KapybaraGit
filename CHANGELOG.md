@@ -6,6 +6,8 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 
 Bản alpha.2 chưa từng được phát hành (không có tag); ai dùng bản đó từ mã nguồn nhận mọi thay đổi dưới đây cộng với mục 2.0.0-alpha.2.
 
+- **Mã nguồn mở theo giấy phép MIT:** thêm `LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1), `SECURITY.md`, `SUPPORT.md`, mẫu báo lỗi, đề xuất và pull request. `Cargo.toml` ghi `MIT` kèm repository; manifest Homebrew và Scoop ghi `MIT`.
+- **Logo mới:** bộ nhận diện trong `icon/kapybara-git-brand-kit`; README mở đầu bằng logo, tự đổi bản chữ sáng trên nền tối.
 - **Commit thông minh và nhanh hơn:**
   - **`K` ở Workspace** mở thẳng ô nhập message commit cho repo đang chọn.
   - **Gợi ý cả tiêu đề** từ các file sẽ commit (`docs: update README.md`, `fix: update net (2 files)`, `test: add tests (2 files)`): tiền tố của nhánh hoặc loại suy từ file, động từ theo kiểu thay đổi, tên file hay thư mục chung. `↑` lấy gợi ý trước, rồi tới các message gần đây.
