@@ -208,15 +208,42 @@ Tên và email không được rỗng; email được kiểm tra định dạng 
 
 ### Khi máy chưa có Git
 
-Ứng dụng kiểm tra `git --version` **trước khi mở worker, đọc repo hoặc ghi cấu hình ứng dụng**. Nếu không tìm thấy Git trong PATH, terminal sẽ thông báo rõ và hiển thị lệnh cài đặt phù hợp:
+Ứng dụng kiểm tra `git --version` **trước khi mở worker, đọc repo hoặc ghi cấu hình ứng dụng**. Khi Git không dùng được, TUI không mở mà in lý do và cách sửa cho đúng máy đang chạy, rồi thoát với mã 1. Có bốn trường hợp:
 
-- Ubuntu/Debian: `sudo apt install git`.
-- Fedora/RHEL: `sudo dnf install git`.
-- Arch Linux: `sudo pacman -S git`.
+| Trường hợp | Thông báo | Hướng dẫn |
+| --- | --- | --- |
+| **Chưa cài Git** | Không tìm thấy Git | Lệnh cài của hệ điều hành; trên Linux chọn theo bản phân phối (đọc `/etc/os-release`) |
+| **Đã cài nhưng không có trong PATH** | Đã cài Git ở `…` nhưng thư mục này không có trong PATH | Thêm thư mục đó vào PATH. Trên Windows, nếu vừa cài thì chỉ cần mở terminal mới |
+| **Git cũ hơn 2.38.2** | `git version 2.30.1`: cần Git >= 2.38.2 | Lệnh **cập nhật**, không phải lệnh cài: PPA `git-core` cho Ubuntu (kho mặc định của Ubuntu 22.04 chỉ có 2.34), backports cho Debian, `winget upgrade` cho Windows, Homebrew cho macOS |
+| **Git lỗi hoặc treo** (quá 5 giây) | Không thể xác nhận Git hoạt động / Git không phản hồi | Kiểm tra PATH và quyền thực thi; cài lại nếu `git --version` cũng lỗi |
+
+Lệnh cài theo từng hệ:
+
+- Windows: `winget install --id Git.Git --exact` (cập nhật: `winget upgrade --id Git.Git --exact`), hoặc tải Git for Windows.
 - macOS: `xcode-select --install` hoặc `brew install git`.
-- Windows: `winget install --id Git.Git --exact`.
+- Ubuntu: `sudo apt install git`; Debian: `sudo apt install git`.
+- Fedora/RHEL/Rocky: `sudo dnf install git`.
+- Arch/Manjaro: `sudo pacman -S git`.
+- openSUSE: `sudo zypper install git`.
+- Alpine: `sudo apk add git`.
+- Bản phân phối khác: cả ba lệnh phổ biến, kèm https://git-scm.com/downloads/linux.
 
-Sau khi cài, kiểm tra bằng `git --version` rồi mở lại ứng dụng. Ứng dụng chỉ hướng dẫn, không tự cài Git. Trường hợp Git có nhưng thiếu quyền chạy hoặc không phản hồi được thông báo riêng. `--help` và `--version` vẫn dùng được khi chưa cài Git.
+Nơi tìm Git khi nó không có trong PATH:
+
+- Windows: `Program Files\Git\cmd`, `%LOCALAPPDATA%\Programs\Git\cmd`, Scoop.
+- macOS/Linux: `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin`, Linuxbrew, MacPorts.
+
+Sau khi cài, kiểm tra bằng `git --version` rồi mở lại ứng dụng. Ứng dụng chỉ hướng dẫn, không tự cài Git. `--help` và `--version` vẫn dùng được khi chưa cài Git.
+
+**Agent và MCP:** máy chủ MCP vẫn khởi động và liệt kê tool khi thiếu Git, để agent đọc được lỗi. Lệnh cần Git trả lỗi `git_unavailable` (MCP đánh dấu `isError`), kèm `data.git`:
+
+- `problem`: `missing`, `notOnPath`, `outdated` hoặc `broken`;
+- `found`: dòng `git version` nếu Git có chạy;
+- `minimum`: phiên bản tối thiểu;
+- `steps`: các lệnh như TUI hiển thị;
+- `data.next`: việc cần làm tiếp.
+
+Agent dùng các trường này để hướng dẫn người dùng.
 
 ## Branch và chi tiết commit
 

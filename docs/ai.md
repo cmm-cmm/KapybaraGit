@@ -164,7 +164,7 @@ Thất bại:
 | `refused` | Một quy tắc an toàn từ chối (tree có thay đổi, ref đã đổi, nhánh được bảo vệ…) | 1 |
 | `git` | Lệnh Git lỗi; `message` là output của Git | 1 |
 | `io` | Lỗi file hoặc tiến trình | 1 |
-| `git_unavailable` | Chưa cài Git, hoặc Git cũ hơn 2.38.2 | 1 |
+| `git_unavailable` | Git không dùng được. `data.git.problem` là `missing` (chưa cài), `notOnPath` (đã cài nhưng thiếu PATH), `outdated` (cũ hơn 2.38.2) hoặc `broken` (lỗi/treo). `data.git.steps` là các lệnh cài/cập nhật cho máy này, `data.git.found` là phiên bản đang có | 1 |
 
 Thông báo dùng ngôn ngữ của ứng dụng (`--lang`, `KAPYGIT_LANG` hoặc Settings). Tên trường JSON luôn bằng tiếng Anh.
 

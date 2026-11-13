@@ -709,3 +709,42 @@ fn a_command_that_panics_fails_alone() {
     assert_eq!(replies[0]["result"]["isError"], true);
     assert_eq!(replies[1]["result"]["isError"], false, "the server keeps serving");
 }
+
+/// Without a usable Git the agent says why and what to run, in data an agent can act on; the TUI
+/// shows the same steps instead of starting. A fake `git` stands in for an old and a hung one.
+#[cfg(unix)]
+#[test]
+fn an_unusable_git_is_reported_with_the_steps_that_fix_it() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("kapygit-agent-nogit-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let run = |script: &str, args: &[&str]| {
+        let bin = dir.join(format!("bin-{}", script.len()));
+        std::fs::create_dir_all(&bin).unwrap();
+        let git = bin.join("git");
+        std::fs::write(&git, format!("#!/bin/sh\n{script}\n")).unwrap();
+        std::fs::set_permissions(&git, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_kapygit"))
+            .args(args)
+            .args(["--config", dir.join("config.json").to_str().unwrap(), "--lang", "en"])
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+            .env("HOME", &dir)
+            .stdin(Stdio::null())
+            .output()
+            .expect("run kapygit");
+        (output.status.code().unwrap_or(-1), String::from_utf8_lossy(&output.stdout).into_owned(), String::from_utf8_lossy(&output.stderr).into_owned())
+    };
+    // Too old: the agent gets the problem, the version found, the minimum and update steps.
+    let (code, stdout, _) = run("echo 'git version 2.30.1'", &["ai", "status"]);
+    let value: Value = serde_json::from_str(&stdout).unwrap_or_else(|error| panic!("not JSON ({error}): {stdout}"));
+    assert_eq!(code, 1, "{value}");
+    assert_eq!(value["error"]["kind"], "git_unavailable");
+    let git = &value["data"]["git"];
+    assert_eq!((git["problem"].as_str(), git["found"].as_str(), git["minimum"].as_str()), (Some("outdated"), Some("git version 2.30.1"), Some("2.38.2")), "{value}");
+    assert!(!git["steps"].as_array().unwrap().is_empty() && value["data"]["next"].is_string(), "{value}");
+    // Hung: no install steps, a hint to check PATH and permissions; the TUI exits with the same.
+    let (code, _, stderr) = run("sleep 30", &[]);
+    assert_eq!(code, 1, "{stderr}");
+    assert!(stderr.contains("Git is not ready") && stderr.contains("did not respond") && stderr.contains("git --version"), "{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

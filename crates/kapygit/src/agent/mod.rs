@@ -28,7 +28,7 @@ mod workspace;
 
 use catalog::{COMMANDS, Command, Kind};
 use kapygit_core::config::{Config, config_file, load_config, update_config_file};
-use kapygit_core::git::runtime::{GitAvailability, note_git_version, probe_git};
+use kapygit_core::git::runtime::{GitAvailability, git_help, note_git_version, probe_git};
 use kapygit_core::git::{self, same_path};
 use kapygit_core::journal::{Journal, Level, LogContext, journal_path};
 use kapygit_core::t;
@@ -39,7 +39,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// Why a command did not complete.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Failure {
     kind: &'static str,
     message: String,
@@ -76,7 +76,7 @@ type Outcome = Result<Value, Failure>;
 pub struct Session {
     file: PathBuf,
     journal: Journal,
-    git_ready: Option<Result<(), String>>,
+    git_ready: Option<Result<(), Failure>>,
 }
 
 impl Session {
@@ -113,9 +113,17 @@ impl Session {
                 note_git_version(&version);
                 Ok(())
             }
-            GitAvailability::Missing(message) | GitAvailability::Unavailable(message) => Err(message),
+            // Why, and what to tell the person: install, update or fix PATH.
+            problem => {
+                let help = git_help(&problem);
+                let message = help.as_ref().map(|help| help.message.clone()).unwrap_or_default();
+                Err(Failure::new("git_unavailable", message).with(json!({
+                    "git": help,
+                    "next": t!("Cài hoặc cập nhật Git theo git.steps, kiểm tra bằng git --version, rồi gọi lại lệnh."),
+                })))
+            }
         });
-        ready.clone().map_err(|message| Failure::new("git_unavailable", message))
+        ready.clone()
     }
 
     /// Runs `name` with `params` (a JSON object) and returns the response envelope.

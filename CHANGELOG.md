@@ -4,6 +4,12 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 
 ## 2.0.0-alpha.3 · 2026-11-12
 
+- **Thiếu Git: hướng dẫn đúng máy và đúng trường hợp:**
+  - **Bốn trường hợp được tách riêng:** chưa cài, đã cài nhưng không có trong PATH, quá cũ, lỗi/treo.
+  - **Đã cài nhưng không có trong PATH:** nhận ra Git ở các thư mục cài mặc định (Windows `Program Files\Git\cmd`, Homebrew, `/usr/bin`…) và nhắc thêm vào PATH hoặc mở terminal mới.
+  - **Git quá cũ:** hiện lệnh cập nhật, không phải lệnh cài, ví dụ PPA `git-core` cho Ubuntu LTS (kho mặc định chỉ có 2.34) hay `winget upgrade`.
+  - **Linux:** chọn lệnh theo bản phân phối trong `/etc/os-release`; thêm openSUSE và Alpine.
+  - **Agent/MCP:** lỗi `git_unavailable` kèm `data.git` (`problem`, `found`, `minimum`, `steps`) và `data.next`.
 Bản alpha.2 chưa từng được phát hành (không có tag); ai dùng bản đó từ mã nguồn nhận mọi thay đổi dưới đây cộng với mục 2.0.0-alpha.2.
 
 - **Mã nguồn mở theo giấy phép MIT:** thêm `LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1), `SECURITY.md`, `SUPPORT.md`, mẫu báo lỗi, đề xuất và pull request. `Cargo.toml` ghi `MIT` kèm repository; manifest Homebrew và Scoop ghi `MIT`.
