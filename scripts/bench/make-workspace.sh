@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the benchmark workspace used in docs/improvements.md: 40 repositories, each with a bare
+# Builds the benchmark workspace used in docs/history/improvements.md and docs/performance.md: 40 repositories, each with a bare
 # remote; repo1 has 500 branches, the others 60, every branch tracking its remote.
 # Usage: scripts/bench/make-workspace.sh <empty-directory>
 set -euo pipefail

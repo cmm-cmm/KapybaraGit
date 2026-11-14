@@ -9,11 +9,11 @@
 
 <p align="center"><b>Tiếng Việt</b> · <a href="README.en.md">English</a></p>
 
-Kapybara Git là ứng dụng terminal (TUI) để quản lý nhiều Git repo cùng lúc. Nó đồng bộ mọi remote, xem trước rồi merge các nhánh vào `dev` (hoặc nhánh đích riêng của từng repo), và cho xem branch, lịch sử, diff mà không rời terminal. Repo này là bản **viết lại bằng Rust**; giao diện giữ nguyên từng ký tự so với bản TypeScript.
+Kapybara Git là ứng dụng terminal (TUI) để quản lý nhiều Git repo cùng lúc. Nó đồng bộ mọi remote, xem trước rồi merge các nhánh vào `dev` (hoặc nhánh đích riêng của từng repo), và cho xem branch, lịch sử, diff mà không rời terminal. Bản 2.x viết bằng Rust: một file chạy duy nhất, không cần cài runtime.
 
 ![Workspace của Kapybara Git](docs/screenshots/dashboard.png)
 
-> **Trạng thái: 2.0.0-alpha.3.** Toàn bộ ứng dụng đã chạy bằng Rust. Bộ E2E 60 test của bản TypeScript đạt với binary Rust (trừ 4 test giả định hành vi cũ đã được đổi có chủ đích), nhưng chưa được kiểm tra trên Windows/macOS thật và chưa có bản phát hành đóng gói nào được công bố. Bản TypeScript 1.0.9 vẫn có ở [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript). Tiến độ ghi ở [docs/rust-migration.md](docs/rust-migration.md).
+> **Trạng thái: 2.0.0-alpha.3.** Đang phát triển; chưa có bản phát hành đóng gói nào được công bố và chưa được kiểm tra tay trên Windows/macOS thật. Hiện chỉ build từ mã nguồn (bên dưới). Bản TypeScript 1.x nằm ở [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript) và do nhóm khác phụ trách.
 
 ## Tính năng
 
@@ -56,7 +56,7 @@ cargo build --release
 ./target/release/kapygit --version
 ```
 
-Bản Rust nhận cùng tham số như bản TypeScript:
+Tham số dòng lệnh:
 
 ```bash
 kapygit                                  # mở Workspace, hoặc Branch nếu đang ở trong repo Git
@@ -123,22 +123,7 @@ cargo test
 
 CI chạy các lệnh trên trên Linux, Windows và macOS, cộng một job chạy test tích hợp với Git 2.38.2. Test tích hợp tạo repo tạm và bare remote, không cần mạng hay tài khoản.
 
-**Đối chiếu với bản TypeScript.** Bản TypeScript ở [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript) là chuẩn để so sánh. Các script `scripts/rust-oracle/*` bên đó ghi kết quả mẫu vào repo này:
-
-- `crates/kapygit-tui/tests/golden/*.json`;
-- `crates/kapygit-core/src/actions/table.rs`;
-- `i18n/en.json`.
-
-Sau đó `cargo test` so từng ký tự với bản Rust. Clone hai repo cạnh nhau rồi chạy:
-
-```bash
-cd ../Kapybara-Git-Type-Stript && npm ci
-node scripts/rust-oracle/render-golden.ts --no-color
-node scripts/rust-oracle/input-golden.ts
-cd ../KapybaraGit && cargo fmt && cargo test
-```
-
-Bộ E2E `test/tui.test.ts` của bản TypeScript điều khiển ứng dụng qua giao thức JSON frame và chạy với binary Rust: `KAPYGIT_TEST_ENTRY=../KapybaraGit/target/release/kapygit node scripts/test.ts test/tui.test.ts` (56/60 đạt; 4 test còn lại giả định hành vi cũ, xem [docs/rust-migration.md](docs/rust-migration.md#khác-biệt-có-chủ-đích)).
+**Golden test.** `crates/kapygit-tui/tests/golden/*.json` là kết quả mẫu của bố cục 1.x, ghi từ bản TypeScript khi chuyển sang Rust; `cargo test` so từng ký tự. Không sửa tay. Thay đổi bố cục có chủ đích ghi ở [docs/differences.md](docs/differences.md) rồi ghi lại golden (xem [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 **Chuỗi hiển thị.** Viết câu tiếng Việt trong `t!("…")`, kèm `{0}`, `{1}` cho giá trị, rồi thêm bản dịch vào `i18n/en.json`. `cargo test` báo nếu thiếu bản dịch hoặc placeholder lệch.
 
@@ -148,9 +133,9 @@ Bộ E2E `test/tui.test.ts` của bản TypeScript điều khiển ứng dụng 
 - [Phím tắt](docs/keybindings.md)
 - [Dùng từ AI agent và script (`kapygit ai`, MCP)](docs/ai.md)
 - [Kiến trúc](docs/architecture.md)
-- [Kế hoạch chuyển sang Rust và hiệu năng](docs/rust-migration.md)
 - [Hiệu năng: phản hồi phím dưới 150 ms](docs/performance.md)
-- [Đánh giá và đề xuất cải thiện](docs/improvements.md)
+- [Khác biệt có chủ đích so với bản 1.x](docs/differences.md)
+- Lưu trữ: [quá trình chuyển sang Rust](docs/history/rust-migration.md), [đánh giá và đề xuất 11/2026](docs/history/improvements.md)
 - [Changelog](CHANGELOG.md)
 
 ## Đóng góp

@@ -31,7 +31,7 @@ Mục tiêu: **mọi phím và click có phản hồi trên màn hình trong 150
 | Phím | Trước: đầu tiên / xong | Sau: đầu tiên / xong |
 |---|---|---|
 | `a` Thêm repo | 11–27 / 11–27 ms | 13–27 / 13–27 ms |
-| `?`, Tab, `3` Logs, `4` Workers, Ctrl+P | 11–30 / 11–30 ms | 12–28 / 12–28 ms |
+| `?`, Tab, `3` Logs, `4` Workers (sơ đồ thẻ lúc đo), Ctrl+P | 11–30 / 11–30 ms | 12–28 / 12–28 ms |
 | `5` Settings | 11–16 / **khoảng 1.000 ms** | 12–16 / **12–16 ms** |
 | `2` Branch | 12–17 / **275–1.361 ms** | 13–16 / 200–270 ms (trang đã hiện ở 13–16 ms, graph điền vào sau) |
 

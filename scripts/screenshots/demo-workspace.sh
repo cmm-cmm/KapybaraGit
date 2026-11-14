@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A small demo workspace for screenshots: api, web, mobile and docs with local bare remotes,
-# feature branches (some already merged into dev), a dirty file and a tag.
+# feature branches (some already merged into dev), a dirty file, a tag and two stashes in api.
 # Usage: scripts/screenshots/demo-workspace.sh <empty-directory>
 set -euo pipefail
 out="$(mkdir -p "${1:?usage: demo-workspace.sh <directory>}" && cd "$1" && pwd)"
@@ -30,6 +30,15 @@ for name in api web mobile docs; do
   git -C "$repo" fetch -q origin
   for b in feature/login feature/payments fix/timeout main dev; do git -C "$repo" branch -q --set-upstream-to="origin/$b" "$b"; done
 done
+# Two stashes in api for the Stash tab: one from a feature branch, one on dev.
+api="$out/projects/api"
+git -C "$api" switch -q feature/login
+echo "remember=true" >> "$api/login.txt"
+git -C "$api" stash push -q -m "remember-me draft"
+git -C "$api" switch -q dev
+echo "timeout=30" >> "$api/config.txt"
+echo "draft" > "$api/scratch.md"
+git -C "$api" stash push -q -u -m "WIP dev: config.txt, scratch.md"
 echo "local change" >> "$out/projects/web/readme.txt"
 echo "draft" > "$out/projects/mobile/notes.md"
 echo "$out"

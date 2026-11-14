@@ -1,0 +1,90 @@
+# Chuyển Kapybara Git từ TypeScript sang Rust
+
+> **Lưu trữ.** Quá trình chuyển sang Rust đã xong (11/2026); bản TypeScript do nhóm khác phụ trách và không còn là nguồn so sánh. Tài liệu này giữ lại để tra cứu lịch sử. Bảng khác biệt có chủ đích nằm ở [docs/differences.md](../differences.md).
+
+Quyết định ngày 07/11/2026: viết lại toàn bộ bằng Rust, **giao diện TUI giữ nguyên như bản TypeScript**. Bản TS đã chuyển sang repo riêng [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript), giữ nguyên lịch sử. Nó chỉ nhận sửa lỗi và là chuẩn đối chiếu cho bản Rust. Đường dẫn `src/…`, `test/…`, `scripts/…` trong tài liệu này và trong comment mã Rust trỏ tới repo đó.
+
+## Cách đảm bảo TUI không đổi
+
+Bộ E2E `test/tui.test.ts` điều khiển ứng dụng qua chế độ test driver (`KAPYGIT_TEST_DRIVER=1`): mỗi frame là một dòng JSON gồm `view`, `page`, `busy`, `lines` (nội dung màn hình), `selection`, `dialog`, `statusReads`… Bản Rust phát cùng giao thức, nên cùng một bộ test chạy được cho cả hai bản: trong repo TS, `KAPYGIT_TEST_ENTRY=../KapybaraGit/target/release/kapygit node scripts/test.ts test/tui.test.ts` (driver chạy thẳng file không phải JS). Bản Rust chỉ được thay bản TS khi **toàn bộ** bộ E2E đạt mà không sửa kỳ vọng của test (trừ các khác biệt được ghi rõ ở cuối tài liệu này).
+
+Các module giao diện (`screen`, `views`, `*-view`) được port sát từng hàm để cho ra đúng từng ký tự.
+
+## Bảng đối chiếu
+
+| TypeScript | Rust | Trạng thái |
+| --- | --- | --- |
+| `git.ts` (runner, paths, status, sync, merge, connection) | `core::git::{runner,paths,status,sync,merge,connection}` | ✅ đã port |
+| `i18n.ts`, `i18n-en.ts` | `core::i18n`, `i18n/en.json` | ✅ |
+| — | `core::time` | ✅ |
+| `store.ts` | `core::config` | ✅ |
+| `cache.ts`, `profiles.ts` | `core::config::{cache,profiles}` | ✅ |
+| `journal.ts` | `core::journal`, `core::text` (redact/plain/safe) | ✅ |
+| `pool.ts`, `worker.ts`, `work.ts` | `core::jobs::{pool, mod}` | ✅ pool + status/clean/check/fetch/sync/prepare/merge/abort (các job còn lại theo từng module Git) |
+| `git-graph.ts`, `git-branches.ts`, `git-branch-transfer.ts`, `git-tags.ts` | `core::git::{graph,refs,transfer}` | ✅ (9 test tích hợp trong `tests/git_editing.rs`) |
+| `custom-commands.ts` | `core::git::custom` | ✅ |
+| `git-operations.ts`, `git-inspect.ts`, `git-identity.ts`, `git-runtime.ts` | `core::git::{operations,inspect,identity,runtime}` | ✅ |
+| `external-tools.ts` | `core::tools` | ✅ |
+| `search.ts` | `core::search` | ✅ |
+| `repo-state.ts`, `merge-preview.ts` | `core::workspace` | ✅ |
+| `screen.ts` | `tui::render::screen` (golden: 163 trường hợp khớp bản TS) | ✅ |
+| `terminal-render.ts` (TerminalFrame) | `tui::render::terminal` (golden: từng byte) | ✅ |
+| `mouse.ts` (MouseMap) | `tui::mouse` (vùng click trả về `Hit`) | ✅ |
+| `terminal-keys.ts`, `mouse.ts` (TerminalInput), readline | `tui::input` (golden: 54 chuỗi byte, so với TerminalInput + readline thật) | ✅ |
+| `actions.ts`, `ui-text.ts` | `core::actions` (bảng sinh bằng `scripts/rust-oracle/rust-tables.ts` của repo TS) | ✅ |
+| `navigation.ts`, `help-text.ts` | `tui::{navigation,help}` | ✅ |
+| `views.ts` | `tui::views::common` (golden: 142 trường hợp, vi + en) | ✅ |
+| `dialog-view.ts` | `tui::views::dialog` (golden: 48 trường hợp) | ✅ |
+| `log-view.ts` | `tui::views::logs` (golden: 36 trường hợp) | ✅ |
+| `graph-view.ts`, `commit-view.ts`, `inspect-view.ts`, `inspect-controller.ts`, `settings-view.ts` | `tui::views::{graph,commit,inspect,settings}` (golden: 198 trường hợp trong `pages.json`) | ✅ |
+| `cli.ts`, `cli-args.ts`, `startup.ts`, `version.ts`, `bin/kapygit.js` | `kapygit` (bin): `app::{flows,keys,frame}`, `runtime`, `terminal`, `args` | ✅ |
+| `test/*.test.ts` (unit, tích hợp Git) | `#[test]` trong từng crate | ⏳ theo từng module |
+| `test/tui.test.ts` (E2E) | giữ ở repo TS, chạy với binary Rust qua `KAPYGIT_TEST_ENTRY` | ✅ 60/60 với binary Rust |
+| `scripts/package-smoke.ts`, `acceptance.ts`, `screenshots.ts` | dùng binary Rust | ⏳ |
+| `.github/workflows/*` | CI Rust trên 3 hệ điều hành + Git 2.38.2; `release.yml` build binary khi có tag `v*` | ✅; chưa phát hành bản nào |
+| tách repo TS / Rust | `cmm-cmm/Kapybara-Git-Type-Stript` / repo này | ✅ |
+
+## Tiêu chí hoàn tất
+
+- [ ] `cargo test`, `cargo clippy --all-targets` (không cảnh báo) và `cargo fmt --check` đạt trên Linux, Windows, macOS.
+- [x] Toàn bộ `test/tui.test.ts` đạt với binary Rust (60/60, Linux).
+- [ ] `npm run acceptance` và ảnh `docs/` tạo lại từ binary Rust giống bản TS.
+- [x] Workflow phát hành đính kèm binary Linux/macOS/Windows (bản nháp khi có tag `v*`); README có cách cài đặt.
+- [x] Mã TS tách sang repo riêng; repo này chỉ còn Rust.
+
+## Cách kiểm tra từng module giao diện
+
+Trong repo TS (clone cạnh repo này, hoặc chỉ đường dẫn bằng `--rust <thư mục>` / `KAPYGIT_RUST_REPO`):
+
+```bash
+node scripts/rust-oracle/render-golden.ts --no-color   # screen, views, dialog, logs, terminal → crates/kapygit-tui/tests/golden/
+node scripts/rust-oracle/input-golden.ts               # byte → phím → golden/input.json
+node scripts/rust-oracle/rust-tables.ts                # crates/kapygit-core/src/actions/table.rs (sau đó cargo fmt)
+node scripts/rust-oracle/i18n-export.ts                # gộp bản dịch TS vào i18n/en.json, giữ khóa chỉ Rust dùng
+```
+
+Rồi `cargo test` ở repo này so từng ký tự với bản Rust. Mỗi module port xong thêm trường hợp vào `render-golden.ts` trước khi đánh dấu ✅.
+
+## Bước tiếp theo
+
+1. ~~`tui::input`~~ (xong).
+2. ~~`tui::render::terminal`~~ (xong; RenderQueue được thay bằng vòng lặp sự kiện của binary).
+3. Các view còn lại: ~~`dialog-view.ts`~~, `settings-view.ts`, ~~`log-view.ts`~~, `graph-view.ts`, `commit-view.ts`, `inspect-view.ts` (+ golden).
+4. Các module Git còn lại: graph, branches, transfer, tags, operations, inspect, identity, runtime, tools; job tương ứng.
+5. Binary `kapygit`: vòng lặp sự kiện, trạng thái app (port `cli.ts` theo từng hàm `*Keys`), chế độ test driver JSON frame; chạy `test/tui.test.ts` với `KAPYGIT_TEST_ENTRY`.
+
+## Hiệu năng: thay đổi cách xử lý bên trong (giao diện giữ nguyên)
+
+Số đo hiện tại (bản TS, 501 branch): đọc trạng thái 1 repo 10,9 ms = 4 tiến trình `git` (~2,6 ms mỗi tiến trình tạo); 40 repo × 4 = 160 tiến trình mỗi lần làm mới; làm mới tự động mỗi 15 s cho mọi repo dù không có gì đổi. Bản Rust đổi cách xử lý theo thứ tự rủi ro tăng dần:
+
+1. **Bớt tiến trình khi đọc** (✅ theo cách khác: cache có chữ ký file, xem [improvements.md](improvements.md); làm mới định kỳ còn 1 tiến trình mỗi repo khi không có gì đổi). Đọc `remote.*`, thư mục Git chung và dấu hiệu operation (`MERGE_HEAD`, `rebase-merge`…) trực tiếp từ file trong `.git` thay vì `git remote` và `git rev-parse`; status còn 2 tiến trình (`status --porcelain=v2` và `for-each-ref`).
+2. **Theo dõi file thay cho làm mới định kỳ.** Crate `notify` (inotify / FSEvents / ReadDirectoryChangesW) theo dõi `HEAD`, `index`, `refs/`, `packed-refs`, `FETCH_HEAD` của từng repo; chỉ đọc lại repo vừa đổi, gộp sự kiện trong ~100 ms. Khi không có thay đổi, CPU gần như 0; vẫn giữ lần làm mới định kỳ thưa (dự phòng khi hệ thống không hỗ trợ theo dõi, ví dụ ổ mạng).
+3. **Đọc Git ngay trong tiến trình cho các lệnh chỉ đọc nóng** (status, danh sách ref, ahead/behind, log cho graph) bằng `gix` (gitoxide), sau cờ bật/tắt. Mọi thao tác ghi (sync `update-ref`, merge, push, fetch, stash, rebase…) vẫn chạy bằng `git` để giữ đúng hook, credential helper, `includeIf` và các lớp bảo vệ. Test so sánh kết quả `gix` với `git` trên các fixture (rename, conflict, worktree, submodule, sparse, ignore) trước khi bật mặc định; khác biệt → tự quay về `git`.
+4. **Luồng đọc theo số nhân CPU, luồng ghi riêng.** Đọc chạy song song tối đa bằng số nhân; ghi vẫn tuần tự theo repo/thư mục Git chung như hiện tại.
+5. **Kiểm tra kết nối theo máy chủ.** Gộp `ls-remote` cho các remote cùng host trong một lần kiểm tra; kết quả được cache theo phiên.
+
+Ước tính (sẽ đo lại bằng benchmark khi xong từng bước): status 1 repo ~11 ms → 3–5 ms (bước 1) → dưới 2 ms (bước 3); làm mới 40 repo chỉ khi có thay đổi thay vì 160 tiến trình mỗi 15 s; khởi động ~90 ms → dưới 10 ms; bộ nhớ ~110 MB → 15–30 MB.
+
+## Khác biệt có chủ đích
+
+Bảng này đã chuyển sang [docs/differences.md](../differences.md) và vẫn được cập nhật ở đó.

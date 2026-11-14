@@ -2,13 +2,13 @@
 
 **Tiếng Việt** · [README](../README.md) · [Phím tắt](keybindings.md)
 
-Giao diện bản Rust giống hệt bản TypeScript từng ký tự, nên hướng dẫn này đúng cho cả hai. Ảnh trong `screenshots/` được chụp từ TUI thật với các repo mẫu local.
+Hướng dẫn cho bản 2.x (Rust). Ảnh trong `screenshots/` được chụp từ TUI thật với các repo mẫu local (`scripts/screenshots/all.sh`); vài ảnh chụp trước đợt đổi giao diện tháng 11 nên có thể khác chi tiết nhỏ. Khác biệt so với bản 1.x nằm ở [differences.md](differences.md).
 
 ## Ngôn ngữ / Language
 
-Giao diện hỗ trợ **tiếng Việt** và **English**. Chọn trong Settings (`5` → `n`) và ứng dụng ghi nhớ lựa chọn; chỉ cho một lần chạy thì dùng `kapygit --lang en` hoặc biến `KAPYGIT_LANG=en` (hai cách này được ưu tiên hơn giá trị đã lưu). Log đã ghi trước đó giữ nguyên ngôn ngữ lúc ghi.
+Giao diện hỗ trợ **tiếng Việt** và **English**. Chọn trong Settings (`6` → `n`) và ứng dụng ghi nhớ lựa chọn; chỉ cho một lần chạy thì dùng `kapygit --lang en` hoặc biến `KAPYGIT_LANG=en` (hai cách này được ưu tiên hơn giá trị đã lưu). Log đã ghi trước đó giữ nguyên ngôn ngữ lúc ghi.
 
-The interface is available in **Vietnamese** and **English**. Pick it in Settings (`5` → `n`) to save it, or use `--lang en` / `KAPYGIT_LANG=en` for a single run.
+The interface is available in **Vietnamese** and **English**. Pick it in Settings (`6` → `n`) to save it, or use `--lang en` / `KAPYGIT_LANG=en` for a single run.
 
 ## Thao tác
 
@@ -43,7 +43,7 @@ The interface is available in **Vietnamese** and **English**. Pick it in Setting
 | `E` (Shift+E) | Chỉ đổi tên hiển thị của repo (tối đa 120 ký tự; để trống = tên thư mục). Dùng được trong Workspace, Branch, menu `o` và Ctrl+P; không đổi tên thư mục hay remote |
 | `g` | Git graph với danh sách branch local/remote; chọn commit để xem file và diff |
 | `O` (Shift+O) | Mở thư mục repo đang chọn bằng trình quản lý tệp của hệ điều hành; dùng được trong Workspace và Branch |
-| `w` | Trạng thái worker, heartbeat, hàng đợi, tiến trình và kết quả từng job |
+| `w` | Mở Settings, nơi có thẻ worker (trạng thái, heartbeat, job đang chạy) và bảng JOB QUEUE |
 | `y` | Xác nhận thao tác trong hộp thoại |
 | `Esc` | Đóng preview/hộp thoại hoặc hủy nhập |
 | `t` | Đổi nhánh đích riêng của repo hiện tại; để trống để kế thừa mặc định `dev` |
@@ -111,7 +111,7 @@ Chọn bộ icon ở **Settings → Bộ icon** (←/→ hoặc Enter), trong c�
 | `ascii` | Console không có font Unicode |
 | `classic` | Giao diện của bản 1.x (chấm `●`/`○`, góc vuông) |
 
-Footer là nơi duy nhất liệt kê phím của màn hình đang mở (Workspace, Branch, Commit, Logs, Workers, Settings, Inspector đều lấy từ cùng action registry với Ctrl+P và `?`); panel không lặp lại gợi ý phím. Header hiển thị breadcrumb vị trí, ví dụ `Branch › web › d393460`. Mọi thao tác ghi dùng chung một hộp xác nhận: nút chính ghi rõ hành động (`y · Tạo`, `y · Xóa`, `y · Push`…), `y` xác nhận, Esc/chuột phải hủy; xong việc dòng trạng thái báo `✓`. Thông báo của mọi màn hình hiện trên dòng trạng thái và tự xóa ở phím kế tiếp.
+Footer là nơi duy nhất liệt kê phím của màn hình đang mở (Workspace, Branch, Stash, Tag, Commit, Logs, Settings, Inspector đều lấy từ cùng action registry với Ctrl+P và `?`); panel không lặp lại gợi ý phím. Header hiển thị breadcrumb vị trí, ví dụ `Branch › web › d393460`. Mọi thao tác ghi dùng chung một hộp xác nhận: nút chính ghi rõ hành động (`y · Tạo`, `y · Xóa`, `y · Push`…), `y` xác nhận, Esc/chuột phải hủy; xong việc dòng trạng thái báo `✓`. Thông báo của mọi màn hình hiện trên dòng trạng thái và tự xóa ở phím kế tiếp.
 
 Menu phím tắt chạy từ trái sang phải với khoảng cách gọn, tự xuống dòng khi hết chiều rộng và tự bố trí lại khi đổi kích thước cửa sổ. Footer tối đa **2 dòng**: khi không đủ chỗ, các thao tác ít dùng nhất được bỏ khỏi footer và `?` đổi thành **tất cả phím** (mọi phím vẫn có trong `?` và `Ctrl+P`). Nút **Fetch all** (`F`) nằm ngay trong menu. Các tab 1–5 chỉ nằm ở header (click được) nên footer không lặp lại chúng; chiều cao footer giữ nguyên khi đổi cột để bố cục không nhảy. Khung **ACTIVITY** chỉ hiện ở Workspace (5 dòng nội dung khi cửa sổ cao từ 40 dòng, 3 dòng từ 30 dòng); một loạt kết quả "remote online" liên tiếp được gộp thành một dòng `N repo đã kiểm tra: remote online`, còn lỗi và repo local vẫn hiện riêng; Branch, commit, Logs, Workers và Settings dành chỗ đó cho nội dung, còn dòng trạng thái hiện repo · nhánh và bản ghi log mới nhất (click để mở Logs). Thẻ tổng quan chỉ hiện ở Workspace khi cửa sổ từ 90 × 40; các trường hợp khác dùng header gọn hai dòng.
 
@@ -293,6 +293,8 @@ Các nút **Tạo tag**, **Xóa tag local**, **Push tag** nằm ở menu cuối 
 
 **Thẻ Tag (`4`, hoặc `T` ở Workspace và Branch):**
 
+![Thẻ Tag: phiên bản, lịch sử HEAD và tình trạng trên remote](screenshots/tags.png)
+
 - **Thứ tự:** tag mới nhất theo phiên bản đứng đầu (`v1.10.0` trước `v1.9.2`, bản `-rc` sau bản chính thức). Tên không phải phiên bản xếp theo tên.
 - **Mỗi dòng (bộ icon có trang trí):**
   - loại `A` (annotated) / `L` (lightweight);
@@ -373,6 +375,8 @@ Merge commit được so sánh với **parent đầu tiên**; root commit hiển
 
 ## Ghi log và xem log trong TUI
 
+![Trang Logs: lọc theo repo, mức và phiên](screenshots/logs.png)
+
 Các tác vụ repo, kiểm tra kết nối, fetch/sync, merge, worker và lỗi được tự động ghi xuống đĩa. Nhấn `l` để mở bảng log hoặc `L` để chỉ xem repo đang chọn. **`kapygit --logs`** mở thẳng trình xem log và không tự kiểm tra kết nối remote lúc khởi động. Log từ các lần chạy trước được nạp lại.
 
 Bảng log hiển thị **thời gian, mức, repo, tác vụ, nội dung** và tô màu theo mức `INFO`/`SUCCESS`/`ERROR`. Chọn một dòng rồi nhấn Enter để đọc đầy đủ nội dung, đường dẫn repo, timestamp, session ID và loại tác vụ; Esc quay lại bảng và giữ bộ lọc.
@@ -435,6 +439,8 @@ Log mà tiến trình khác ghi vào cùng tệp (một TUI khác, `kapygit ai`,
 - **Bảng xem trước (diff, `c` của Tag) có màu:** tiêu đề file in đậm, `@@` cyan, dòng thêm/bớt xanh/đỏ. Mỗi commit hiện SHA vàng, ngày mờ, tác giả tím.
 
 **Thẻ Stash (`3`):**
+
+![Thẻ Stash: danh sách stash và mục ÁP DỤNG dự báo xung đột](screenshots/stash.png)
 
 - **Danh sách:** stash của repo đang chọn. Với bộ icon có trang trí, mỗi dòng là message (in đậm khi lưu trên nhánh đang mở), tuổi (`5p trước`) và số file (`2f`); **`⚠`** vàng khi working tree đang sửa file nào đó của stash. `classic` giữ dạng `stash@{0} · message · N file`.
 - **Bảng chi tiết:** nhánh lúc lưu, ngày, tác giả và danh sách file, gồm cả file mới. Enter xem diff.

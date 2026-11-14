@@ -9,11 +9,11 @@
 
 <p align="center"><a href="README.md">Tiếng Việt</a> · <b>English</b></p>
 
-Kapybara Git is a terminal dashboard (TUI) for managing many Git repositories at once. It synchronizes every remote, previews and merges branches into `dev` (or a target branch set per repository), and lets you browse branches, history and diffs without leaving the terminal. This repository is the **Rust rewrite**, and its interface matches the TypeScript version character for character.
+Kapybara Git is a terminal dashboard (TUI) for managing many Git repositories at once. It synchronizes every remote, previews and merges branches into `dev` (or a target branch set per repository), and lets you browse branches, history and diffs without leaving the terminal. Version 2.x is written in Rust: a single executable, no runtime to install.
 
 ![Kapybara Git dashboard in English](docs/screenshots/dashboard-en.png)
 
-> **Status: 2.0.0-alpha.3.** The whole application runs in Rust. The TypeScript version's 60 E2E tests pass against the Rust binary (except 4 that assume behavior changed on purpose), but it has not been tried on real Windows/macOS terminals and no packaged release has been published yet. The TypeScript version 1.0.9 remains at [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript). Progress is tracked in [docs/rust-migration.md](docs/rust-migration.md) and the review with measurements and proposals in [docs/improvements.md](docs/improvements.md) (both Vietnamese).
+> **Status: 2.0.0-alpha.3.** In development: no packaged release has been published yet and it has not been tried by hand on real Windows/macOS terminals. For now, build it from source (below). The TypeScript version 1.x lives at [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript) and is maintained by another team.
 
 ## Features
 
@@ -56,7 +56,7 @@ cargo build --release
 ./target/release/kapygit --version
 ```
 
-It takes the same options as the TypeScript version: repository paths, `--scan`, `--logs`, `--settings`, `--workspace`, `--config`, `--lang`, `--color`/`--no-color`, `--help`. When a `v*` tag is pushed, the release workflow builds binaries for Linux (x86_64, ARM64), macOS (Apple Silicon/Intel) and Windows x86_64 and attaches them to [GitHub Releases](https://github.com/cmm-cmm/KapybaraGit/releases), with `kapygit.rb` (Homebrew) and `kapygit.json` (Scoop). Download the archive for your machine, unpack it and put `kapygit` in a directory on your `PATH`. Check the file against `SHA256SUMS.txt` before running it. Or build and install it with Cargo: `cargo install --locked --git https://github.com/cmm-cmm/KapybaraGit kapygit`.
+Command-line options: repository paths, `--scan`, `--logs`, `--settings`, `--workspace`, `--config`, `--lang`, `--color`/`--no-color`, `--help`. When a `v*` tag is pushed, the release workflow builds binaries for Linux (x86_64, ARM64), macOS (Apple Silicon/Intel) and Windows x86_64 and attaches them to [GitHub Releases](https://github.com/cmm-cmm/KapybaraGit/releases), with `kapygit.rb` (Homebrew) and `kapygit.json` (Scoop). Download the archive for your machine, unpack it and put `kapygit` in a directory on your `PATH`. Check the file against `SHA256SUMS.txt` before running it. Or build and install it with Cargo: `cargo install --locked --git https://github.com/cmm-cmm/KapybaraGit kapygit`.
 
 **Configuration:**
 
@@ -105,13 +105,7 @@ cargo test
 
 CI runs these commands on Linux, Windows and macOS. It also runs the integration tests against Git 2.38.2. The integration tests use temporary repositories and bare remotes, so they need no network and no accounts.
 
-**Checking against the TypeScript version.** The TypeScript version in [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript) is the reference. Its `scripts/rust-oracle/*` scripts write the expected output into this repository:
-
-- `crates/kapygit-tui/tests/golden/*.json`;
-- `crates/kapygit-core/src/actions/table.rs`;
-- `i18n/en.json`.
-
-`cargo test` then compares the Rust output with it cell for cell. Its E2E suite `test/tui.test.ts` drives the Rust binary through `KAPYGIT_TEST_ENTRY` (56/60 pass; the other 4 assume behavior that changed on purpose, see docs/rust-migration.md).
+**Golden tests.** `crates/kapygit-tui/tests/golden/*.json` hold the 1.x layout, recorded from the TypeScript version during the port; `cargo test` compares cell for cell. Never edit them by hand. An intended layout change is recorded in [docs/differences.md](docs/differences.md) before the affected cases are re-recorded (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 **UI text.** Write the Vietnamese sentence in `t!("…")`, with `{0}`, `{1}` for values, and add the English translation to `i18n/en.json`. `cargo test` fails when a translation is missing or its placeholders differ.
 
