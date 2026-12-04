@@ -134,6 +134,7 @@ CI chạy các lệnh trên trên Linux, Windows và macOS, cộng một job ch�
 - [Dùng từ AI agent và script (`kapygit ai`, MCP)](docs/ai.md)
 - [Kiến trúc](docs/architecture.md)
 - [Hiệu năng: phản hồi phím dưới 150 ms](docs/performance.md)
+- [Đánh giá xử lý và hiệu suất 04/12/2026](docs/audit-2026-12-04.md)
 - [Khác biệt có chủ đích so với bản 1.x](docs/differences.md)
 - Lưu trữ: [quá trình chuyển sang Rust](docs/history/rust-migration.md), [đánh giá và đề xuất 11/2026](docs/history/improvements.md)
 - [Changelog](CHANGELOG.md)
