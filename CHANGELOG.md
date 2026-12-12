@@ -2,6 +2,10 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
+## Chưa phát hành
+
+- **Thanh phím dưới cùng vẽ nhanh hơn:** mỗi phím được vẽ và đo một lần cho mỗi khung hình thay vì ba lần (hai lần thử khoảng cách 2 và 3 ô, một lần vẽ thật). Callgrind khi giữ j/k trên 40 repo: phần thanh phím giảm khoảng 66%, toàn bộ thời gian vẽ giảm khoảng 11%.
+
 ## 2.0.0-alpha.3 · 2026-11-12
 
 - **Tài liệu gọn lại:** bảng "Khác biệt có chủ đích" tách ra `docs/differences.md`; `rust-migration.md` và `improvements.md` chuyển vào `docs/history/`. README bỏ phần đối chiếu với bản TypeScript và các câu "giống hệt bản TypeScript". `docs/architecture.md` liệt kê đủ module hiện có. Ảnh chụp: bỏ 7 ảnh không dùng, chụp lại theo 6 thẻ và thêm ảnh Stash, Tag, Logs (`scripts/screenshots/all.sh`; repo mẫu có thêm hai stash).

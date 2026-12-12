@@ -98,16 +98,22 @@ pub fn buttons(items: &[Button], mouse: Option<&mut dyn Areas>, size: Option<usi
 /// `?`, `q`, `Ctrl+P` and `Esc` always stay; when something was dropped, `?` says that every key
 /// is listed there (the dropped actions stay reachable through Help and `Ctrl+P`).
 pub fn trim_footer(mut items: Vec<Button>, size: usize, max_rows: usize) -> Vec<Button> {
+    if size == 0 {
+        return items;
+    }
     let essential = |key: &str| matches!(key, "?" | "q" | "Ctrl+P" | "Esc");
+    let mut caps = keycaps(&items, size);
     let mut trimmed = false;
-    while flow_buttons(&items, size, None).len() > max_rows {
+    while row_count(&caps, size, gap_for(&caps, size)) > max_rows {
         let Some(index) = items.iter().rposition(|(key, _)| !essential(key)) else { break };
         items.remove(index);
+        caps.remove(index);
         if !trimmed {
             trimmed = true;
-            for (key, label) in items.iter_mut() {
+            for (index, (key, label)) in items.iter_mut().enumerate() {
                 if key == "?" {
                     *label = t!("tất cả phím");
+                    caps[index] = Keycap::new(key, label, size);
                 }
             }
         }
@@ -117,24 +123,18 @@ pub fn trim_footer(mut items: Vec<Button>, size: usize, max_rows: usize) -> Vec<
 
 /// Keycaps flowing left to right, wrapping to new rows within `size`. With an icon set, three
 /// blank cells part one action from the next when that costs no extra row; two otherwise and in
-/// classic.
+/// classic. Each keycap is drawn and measured once, then laid out.
 pub fn flow_buttons(items: &[Button], size: usize, mouse: Option<&mut dyn Areas>) -> Vec<String> {
-    let rows = |gap: usize| flow_buttons_with(items, size, gap, None).len();
-    let gap = if crate::render::icons::icons().decorated && rows(3) <= rows(2) { 3 } else { 2 };
-    flow_buttons_with(items, size, gap, mouse)
-}
-
-fn flow_buttons_with(items: &[Button], size: usize, gap: usize, mouse: Option<&mut dyn Areas>) -> Vec<String> {
     if size == 0 || items.is_empty() {
         return Vec::new();
     }
+    let caps = keycaps(items, size);
+    let gap = gap_for(&caps, size);
     let mut rows = vec![String::new()];
     let (mut x, mut y) = (0usize, 0usize);
     let mut mouse = mouse;
-    for (key, label) in items {
-        let raw = keycap(key, label);
-        let text = fit(&raw, size.min(width(&raw)));
-        if x > 0 && x + gap + width(&text) > size {
+    for cap in &caps {
+        if x > 0 && x + gap + cap.width > size {
             rows.push(String::new());
             y += 1;
             x = 0;
@@ -144,10 +144,54 @@ fn flow_buttons_with(items: &[Button], size: usize, gap: usize, mouse: Option<&m
             x += gap;
         }
         if let Some(mouse) = mouse.as_deref_mut() {
-            mouse.add_area(x, y, width(&text), 1, Some(Hit::Key(key.clone())), None);
+            mouse.add_area(x, y, cap.width, 1, Some(Hit::Key(cap.key.clone())), None);
         }
-        rows[y].push_str(&text);
-        x += width(&text);
+        rows[y].push_str(&cap.text);
+        x += cap.width;
+    }
+    rows
+}
+
+/// A footer keycap drawn and cut to the footer width, with its width.
+struct Keycap {
+    key: String,
+    text: String,
+    width: usize,
+}
+
+impl Keycap {
+    fn new(key: &str, label: &str, size: usize) -> Keycap {
+        let raw = keycap(key, label);
+        let text = fit(&raw, size.min(width(&raw)));
+        let width = width(&text);
+        Keycap { key: key.to_string(), text, width }
+    }
+}
+
+fn keycaps(items: &[Button], size: usize) -> Vec<Keycap> {
+    items.iter().map(|(key, label)| Keycap::new(key, label, size)).collect()
+}
+
+/// Three cells between actions when the icon set is decorated and it costs no extra row.
+fn gap_for(caps: &[Keycap], size: usize) -> usize {
+    if crate::render::icons::icons().decorated && row_count(caps, size, 3) <= row_count(caps, size, 2) { 3 } else { 2 }
+}
+
+/// How many rows `caps` take within `size` with `gap` cells between them (as `flow_buttons`).
+fn row_count(caps: &[Keycap], size: usize, gap: usize) -> usize {
+    if caps.is_empty() {
+        return 0;
+    }
+    let (mut rows, mut x) = (1, 0usize);
+    for cap in caps {
+        if x > 0 && x + gap + cap.width > size {
+            rows += 1;
+            x = 0;
+        }
+        if x > 0 {
+            x += gap;
+        }
+        x += cap.width;
     }
     rows
 }
@@ -717,4 +761,25 @@ fn worker_jobs(
     lines.extend(rows);
     out.extend(panel(&with_icon(crate::render::icons::icons().workers, "JOB QUEUE"), &lines, size, table_height, true));
     out
+}
+
+#[cfg(test)]
+mod footer_tests {
+    use super::*;
+
+    /// The row count used to choose the gap and to trim the footer matches the rows drawn.
+    #[test]
+    fn counted_rows_match_the_drawn_footer() {
+        let items = footer_actions(false, true, None);
+        for size in [0, 12, 30, 48, 80, 110, 160, 240] {
+            let caps = keycaps(&items, size);
+            let drawn = flow_buttons(&items, size, None);
+            let expected = if size == 0 { 0 } else { row_count(&caps, size, gap_for(&caps, size)) };
+            assert_eq!(drawn.len(), expected, "size {size}");
+            let trimmed = trim_footer(items.clone(), size, 2);
+            if size >= 80 {
+                assert!(flow_buttons(&trimmed, size, None).len() <= 2, "size {size}");
+            }
+        }
+    }
 }
