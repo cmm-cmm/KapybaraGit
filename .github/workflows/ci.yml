@@ -1,5 +1,10 @@
 name: Check
-on: [push, pull_request, workflow_dispatch]
+# Runs on pull requests into main and when started by hand (Actions > Check > Run workflow), not on
+# every push to dev, to keep runner minutes for release candidates.
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 # A newer push to the same branch replaces a run that is still going.
@@ -8,9 +13,6 @@ concurrency:
   cancel-in-progress: true
 jobs:
   rust:
-    # A pull request from a branch of this repository is already checked by that branch's push;
-    # the push run reports on the same commit, so the pull request still shows it.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     strategy:
       fail-fast: false
       matrix:
@@ -32,7 +34,6 @@ jobs:
       - run: cargo test
   minimum-git:
     # The oldest Git the application supports runs the integration tests too.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     env:
       GIT_PREFIX: /home/runner/.cache/kapygit-git-2.38.2

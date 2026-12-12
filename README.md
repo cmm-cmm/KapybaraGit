@@ -121,7 +121,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-CI chạy các lệnh trên trên Linux, Windows và macOS, cộng một job chạy test tích hợp với Git 2.38.2. Test tích hợp tạo repo tạm và bare remote, không cần mạng hay tài khoản.
+CI chạy các lệnh trên trên Linux, Windows và macOS, cộng một job chạy test tích hợp với Git 2.38.2. CI chạy khi mở pull request vào `main` và khi bấm chạy tay (Actions > Check > Run workflow), không chạy mỗi lần push lên `dev`. Test tích hợp tạo repo tạm và bare remote, không cần mạng hay tài khoản.
 
 **Golden test.** `crates/kapygit-tui/tests/golden/*.json` là kết quả mẫu của bố cục 1.x, ghi từ bản TypeScript khi chuyển sang Rust; `cargo test` so từng ký tự. Không sửa tay. Thay đổi bố cục có chủ đích ghi ở [docs/differences.md](docs/differences.md) rồi ghi lại golden (xem [CONTRIBUTING.md](CONTRIBUTING.md)).
 
