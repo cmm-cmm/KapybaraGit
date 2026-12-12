@@ -245,8 +245,15 @@ fn the_unicode_icon_set_draws_boxes_tabs_and_states() {
     assert!(rows[divider - 1].contains("topic") && rows[divider + 1].contains("same-as-dev"), "{all}");
     // Settings lists the set and can switch to ASCII on the spot.
     app.send("6");
-    app.wait("Settings", |f| f["view"] == "settings" && shows(f, "Bộ icon"));
-    app.send(&"j".repeat(11));
+    let settings = app.wait("Settings", |f| f["view"] == "settings" && shows(f, "Bộ icon") && shows(f, "Chuột trong TUI"));
+    // How to change a value shows on the selected row only.
+    let hints = |frame: &Value| lines(frame).iter().filter(|l| l.contains("← tắt · → bật · Enter đổi")).count();
+    assert_eq!(hints(&settings), 0, "{}", lines(&settings).join("\n"));
+    app.send("jjj");
+    let toggle = app.wait("the cache row", |f| f["selection"]["settings"] == 3);
+    assert_eq!(hints(&toggle), 1, "{}", lines(&toggle).join("\n"));
+    assert!(row(&toggle, "← tắt · → bật").contains("Cache trạng thái Git"), "{}", lines(&toggle).join("\n"));
+    app.send(&"j".repeat(8));
     app.wait("the icon row", |f| f["selection"]["settings"] == 11);
     app.send("\x1b[D");
     app.wait("the classic set", |f| shows(f, "Bộ icon") && shows(f, "classic") && shows(f, "┌"));
