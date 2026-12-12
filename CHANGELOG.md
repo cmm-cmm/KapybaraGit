@@ -2,6 +2,10 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
+## Chưa phát hành
+
+- **Vẽ màn hình nhẹ hơn:** mã màu (escape SGR) của cả 256 màu chữ và nền được dựng sẵn một lần khi chọn theme, thay vì khóa bảng màu, tra bảng và định dạng lại chuỗi mỗi lần tô màu một đoạn chữ. Đo với 40 repo, 400 phím j/k: CPU mỗi phím từ khoảng 4,0 ms còn khoảng 3,45 ms trên `dev`, và từ khoảng 1,08 ms còn khoảng 0,94 ms khi gộp cùng các PR đợt 2. Kết quả trên màn hình không đổi (các golden test giữ nguyên).
+
 ## 2.0.0-alpha.3 · 2026-11-12
 
 - **Tài liệu gọn lại:** bảng "Khác biệt có chủ đích" tách ra `docs/differences.md`; `rust-migration.md` và `improvements.md` chuyển vào `docs/history/`. README bỏ phần đối chiếu với bản TypeScript và các câu "giống hệt bản TypeScript". `docs/architecture.md` liệt kê đủ module hiện có. Ảnh chụp: bỏ 7 ảnh không dùng, chụp lại theo 6 thẻ và thêm ảnh Stash, Tag, Logs (`scripts/screenshots/all.sh`; repo mẫu có thêm hai stash).
