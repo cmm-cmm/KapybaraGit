@@ -471,8 +471,9 @@ Theo chế độ đã chọn, worker **chỉ chạy trong phiên TUI**. Khi nh�
 2. Chạy **`git fetch --all --prune`**. Remote được cấu hình `skipFetchAll` hoặc clone chỉ fetch một nhánh cũng được fetch bổ sung toàn bộ `refs/heads/*`. Với clone có refspec hẹp, ứng dụng thêm wildcard fetch refspec vào `.git/config` để các nhánh mới có upstream hợp lệ.
 3. Đồng bộ mọi nhánh local có upstream remote. Nhánh chưa có upstream được ghép với nhánh remote cùng tên. Chỉ fast-forward; giữ nguyên các commit local đang ahead. Nếu phân kỳ hoặc upstream đã bị xóa, dừng và báo lỗi trước khi cập nhật các local ref của repo đó.
 4. Tạo local branch cho nhánh remote còn thiếu và đặt upstream (bỏ qua bước này khi tắt `import remote` / `importRemoteBranches: false`). Nếu nhiều remote có cùng tên nhánh, ưu tiên `origin`; nếu không có `origin`, yêu cầu bạn chọn upstream thủ công. Mỗi local branch chỉ theo dõi một upstream.
-5. Mở preview các nhánh nguồn và số commit chưa có trong nhánh đích. Mặc định chọn các local branch trừ nhánh đích và hai nhánh protected `main`/`master`. Lần đầu đọc một repo, mọi nhánh không protected **có commit chưa có trong nhánh đích** được chọn. Nhánh mà nhánh đích đã chứa (cùng SHA hoặc đã merge) hiện mờ với `✓ đã có trong đích`, xếp cuối danh sách và không bao giờ tự được chọn. Khi nhánh đó có commit mới, nó được xét như nhánh mới. Sau đó, nhánh mới tạo local được tự chọn, còn nhánh mới có upstream remote (như nhánh sync vừa import) **không** được tự chọn để bạn xem lại trước; bật `auto-select new` (`autoSelectNewBranches: true`) để tự chọn như trước. Nhánh protected không bao giờ được chọn.
-6. Sau khi nhấn `y`, kiểm tra lại các commit trong preview, chặn cả nguồn/đích protected, chuyển sang nhánh đích của từng repo và merge lần lượt theo tên nhánh. Bỏ qua nhánh đã nằm trong lịch sử nhánh đích. Nhánh đích phải tồn tại local hoặc được tạo từ remote trong bước sync.
+5. Dự báo xung đột bằng `git merge-tree` (không đụng vào working tree, index hay ref). Nếu có nhánh nguồn sẽ xung đột, bảng **DỰ BÁO XUNG ĐỘT** liệt kê các nhánh đó và hỏi cách xử lý: **Dừng cả lượt ở xung đột đầu tiên** (như trước) hoặc **Bỏ qua repo bị xung đột, chạy tiếp repo khác**. Không có dự báo xung đột thì bỏ qua bước này.
+6. Mở preview các nhánh nguồn và số commit chưa có trong nhánh đích. Mặc định chọn các local branch trừ nhánh đích và hai nhánh protected `main`/`master`. Lần đầu đọc một repo, mọi nhánh không protected **có commit chưa có trong nhánh đích** được chọn. Nhánh mà nhánh đích đã chứa (cùng SHA hoặc đã merge) hiện mờ với `✓ đã có trong đích`, xếp cuối danh sách và không bao giờ tự được chọn. Khi nhánh đó có commit mới, nó được xét như nhánh mới. Sau đó, nhánh mới tạo local được tự chọn, còn nhánh mới có upstream remote (như nhánh sync vừa import) **không** được tự chọn để bạn xem lại trước; bật `auto-select new` (`autoSelectNewBranches: true`) để tự chọn như trước. Nhánh protected không bao giờ được chọn.
+7. Sau khi nhấn `y`, kiểm tra lại các commit trong preview, chặn cả nguồn/đích protected, chuyển sang nhánh đích của từng repo và merge lần lượt theo tên nhánh. Bỏ qua nhánh đã nằm trong lịch sử nhánh đích. Nhánh đích phải tồn tại local hoặc được tạo từ remote trong bước sync.
 
 Fast-forward các nhánh không đang checkout dùng `git update-ref` kèm kiểm tra SHA cũ; nhánh đang checkout dùng `git merge --ff-only`. Đây là cách cập nhật tương đương phần fast-forward của `git pull --ff-only`, đồng thời không cần lần lượt checkout mọi nhánh. Nhánh cần cập nhật hoặc nhánh đích đang mở ở worktree khác sẽ bị chặn.
 
@@ -490,7 +491,11 @@ Nếu bật **ask push merge all** (`askPushAfterMergeAll: true`), sau khi toàn
 
 ## Xử lý xung đột
 
-Ứng dụng dừng ngay khi merge bị xung đột, giữ trạng thái Git và hiển thị các tệp cần xử lý. Toàn bộ batch còn lại sẽ dừng.
+Trước khi merge, ứng dụng dự báo xung đột cho từng nhánh nguồn. Preview ghi `⚠ dự báo xung đột: <file>` dưới nhánh sẽ xung đột, và dòng cuối của preview nói rõ điều gì xảy ra khi gặp xung đột. Dự báo dựa trên `git merge-tree` nên hook, driver merge riêng hoặc thay đổi xảy ra sau preview có thể làm kết quả thật khác dự báo.
+
+Mặc định (**Dừng cả lượt ở xung đột đầu tiên**), ứng dụng dừng ngay khi merge bị xung đột, giữ trạng thái Git và hiển thị các tệp cần xử lý. Toàn bộ batch còn lại sẽ dừng.
+
+Với **Bỏ qua repo bị xung đột, chạy tiếp repo khác**, ứng dụng `git merge --abort` merge bị xung đột, giữ các merge đã xong trước đó trong repo, bỏ qua các nhánh còn lại của repo đó và chạy tiếp repo sau. Hộp thoại cuối liệt kê repo đã merge và repo bị bỏ qua cùng file xung đột; dialog push sau Merge all không mở khi có repo bị bỏ qua.
 
 - Chọn repo báo `MERGE_HEAD`, nhấn `A`, rồi `y` để hủy merge đang chờ. Các merge thành công trước đó vẫn được giữ.
 - Hoặc nhấn `z` mở working tree, `f` mở danh sách xung đột, `e` sửa file bằng editor, `s` stage file đã giải quyết, rồi `m` chọn tiếp tục workflow. Có thể xử lý bằng Git bên ngoài và tải lại bằng `r`.

@@ -6,6 +6,7 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 
 - **Merge all chọn được nhánh đích:** `m`, `b` và `B` mở bảng chọn nhánh đích trước khi sync. Dòng đầu giữ nhánh đích theo cấu hình (nhấn `Enter` là như trước); các dòng sau là nhánh local không protected của các repo đang merge, kèm số repo có nhánh đó; dòng cuối nhập tên nhánh khác. Lựa chọn chỉ dùng cho lượt merge đó, không đổi cấu hình.
 - **Merge all vào nhánh khác gồm cả đích theo cấu hình:** khi chọn `release` trong khi đích là `dev`, `dev` cũng được merge vào `release` nếu có commit mà `release` chưa có. Trước đây cột BRANCHES không cho chọn `dev` nên không merge được nó.
+- **Dự báo xung đột trước khi merge:** preview ghi các file `git merge-tree` dự báo sẽ xung đột dưới từng nhánh nguồn. Khi có dự báo, bảng **DỰ BÁO XUNG ĐỘT** hỏi dừng cả lượt ở xung đột đầu tiên (như trước) hay bỏ qua repo bị xung đột: abort merge đó, giữ các merge trước của repo và chạy tiếp repo khác. Lệnh AI `merge_plan` trả `conflicts`, `merge_apply` nhận `on_conflict` (`stop` hoặc `skip_repo`).
 
 ## 2.0.0-alpha.3 · 2026-11-12
 

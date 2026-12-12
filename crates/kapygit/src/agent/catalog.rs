@@ -138,7 +138,7 @@ pub const COMMANDS: &[Command] = &[
         name: "merge_plan",
         group: "workspace",
         effect: Effect::Read,
-        description: "Preview merging local branches into the merge target of repositories, without changing anything. By default every branch with commits the target lacks (protected branches and the target excluded). Returns `plans` (exact SHAs) for merge_apply and a `preview` to show the user. Does not fetch: run sync first to merge the latest remote state.",
+        description: "Preview merging local branches into the merge target of repositories, without changing anything. By default every branch with commits the target lacks (protected branches and the target excluded). Returns `plans` (exact SHAs) for merge_apply and a `preview` to show the user; a source Git predicts will conflict lists the files in `conflicts`. Does not fetch: run sync first to merge the latest remote state.",
         params: &[
             REPOS,
             param("target", Kind::Text, "Merge target for every repository. Default: each repository's configured target."),
@@ -154,8 +154,16 @@ pub const COMMANDS: &[Command] = &[
         name: "merge_apply",
         group: "workspace",
         effect: Effect::Git,
-        description: "Run the plans of merge_plan after the user approved the preview: checks again that no branch moved, every tree is clean and nothing is protected, then merges each source SHA into its target. A conflict stops the batch (merges already done are kept). Returns to the branch that was checked out when that setting is on. Never pushes.",
-        params: &[needed("plans", Kind::Objects, "The `plans` returned by merge_plan, unchanged."), CONFIRM],
+        description: "Run the plans of merge_plan after the user approved the preview: checks again that no branch moved, every tree is clean and nothing is protected, then merges each source SHA into its target. By default a conflict stops the batch (merges already done are kept); with on_conflict skip_repo that merge is aborted, the repository keeps its earlier merges and the batch goes on, and `skipped` lists what was left out. Returns to the branch that was checked out when that setting is on. Never pushes.",
+        params: &[
+            needed("plans", Kind::Objects, "The `plans` returned by merge_plan, unchanged."),
+            param(
+                "on_conflict",
+                Kind::Text,
+                "stop (default): a conflict stops the batch. skip_repo: abort that merge, skip the rest of that repository and go on.",
+            ),
+            CONFIRM,
+        ],
     },
     Command {
         name: "merge_abort",

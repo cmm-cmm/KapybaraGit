@@ -368,6 +368,51 @@ fn merge_asks_for_the_target_branch_and_merges_into_the_one_chosen() {
 }
 
 #[test]
+fn predicted_conflicts_ask_whether_to_stop_or_skip_the_repository() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-merge-conflict-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let root = dir.0.join("repo");
+    std::fs::create_dir_all(&root).unwrap();
+    let commit = |file: &str, text: &str, message: &str| {
+        std::fs::write(root.join(file), text).unwrap();
+        git(&root, &["add", file]);
+        git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", message]);
+    };
+    git(&root, &["init", "-q", "--initial-branch=dev"]);
+    commit("a.txt", "base\n", "base");
+    git(&root, &["switch", "-q", "-c", "topic"]);
+    commit("a.txt", "topic\n", "topic");
+    git(&root, &["switch", "-q", "dev"]);
+    commit("a.txt", "dev\n", "dev");
+    let dev = git(&root, &["rev-parse", "dev"]);
+    let config = dir.0.join("config.json");
+    let repo = root.to_string_lossy().replace('\\', "/");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
+
+    let mut app = App::start(&config, &dir.0);
+    app.wait("the Workspace", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "topic"));
+    app.send("m");
+    app.wait("the target picker", |f| shows(f, "Đích theo cấu hình: dev"));
+    app.send("\r");
+    let frame = app.wait("the conflict question", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "DỰ BÁO XUNG ĐỘT · 1 NHÁNH: repo · topic"));
+    assert!(shows(&frame, "Dừng cả lượt ở xung đột đầu tiên") && shows(&frame, "Bỏ qua repo bị xung đột"), "{}", lines(&frame).join("\n"));
+    assert_eq!(git(&root, &["rev-parse", "dev"]), dev, "nothing merged yet");
+    app.send("\x1b[B");
+    app.send("\r");
+    let frame = app.wait("the preview", |f| f["confirm"] == true && shows(f, "MERGE 1 REPO → dev"));
+    assert!(shows(&frame, "⚠ dự báo xung đột: a.txt") && shows(&frame, "Gặp xung đột: abort merge đó"), "{}", lines(&frame).join("\n"));
+    app.send("y");
+    app.wait("the summary", |f| f["view"] == "dialog" && !f["busy"].as_bool().unwrap_or(true) && shows(f, "Merge xong, bỏ qua 1 repo xung đột"));
+    // The conflicting merge was aborted: no merge in progress, dev unchanged, back on dev.
+    assert_eq!(git(&root, &["rev-parse", "dev"]), dev);
+    assert_eq!(git(&root, &["status", "--porcelain"]), "");
+    assert!(!root.join(".git").join("MERGE_HEAD").exists());
+    app.send("\r");
+    app.wait("the closed message", |f| f["view"] != "dialog");
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
 fn what_an_ai_agent_does_shows_up_in_the_running_tui() {
     let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-agent-{}", std::process::id())));
     let _ = std::fs::remove_dir_all(&dir.0);
