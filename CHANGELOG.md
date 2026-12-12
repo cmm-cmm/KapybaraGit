@@ -23,6 +23,7 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 - **Phụ thuộc:** cập nhật 24 gói lên bản vá tương thích mới nhất còn chạy với Rust 1.88 (ví dụ `notify` 8.2.2, `serde_json` 1.0.157, `regex` 1.13.2). Ba bản lớn `crossterm` 0.29, `notify` 9 (cần Rust 1.91) và `sha2` 0.11 để sau bản phát hành đầu tiên.
 - **CI:** workflow `Check` chạy khi mở pull request vào `main` và khi bấm chạy tay, không chạy mỗi lần push. Workflow vẫn đang tắt trên GitHub; cần bật lại trong Actions để có hiệu lực.
 - **Workspace nhẹ hơn khi di con trỏ:** đồ thị và stash của repo chỉ được đọc trước khi con trỏ dừng ở repo đó khoảng 150 ms, và không đọc lại repo vừa đọc trong 30 giây. Trước đây mỗi lần di con trỏ chạy khoảng ba lệnh Git (`status`, `stash list` hai lần, `branch --show-current`). Đo với 40 repo, 400 phím j/k: từ khoảng 880 lệnh Git còn khoảng 4, CPU mỗi phím 4,25 ms còn 1,35 ms.
+- **Thanh phím dưới cùng vẽ nhanh hơn:** mỗi phím được vẽ và đo một lần cho mỗi khung hình thay vì ba lần (hai lần thử khoảng cách 2 và 3 ô, một lần vẽ thật). Callgrind khi giữ j/k trên 40 repo: phần thanh phím giảm khoảng 66%, toàn bộ thời gian vẽ giảm khoảng 11%.
 
 ## 2.0.0-alpha.3 · 2026-11-12
 
