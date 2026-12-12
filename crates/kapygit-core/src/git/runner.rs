@@ -6,8 +6,8 @@ use crate::t;
 use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -82,8 +82,13 @@ pub fn run(cwd: &Path, args: &[&str], options: &GitOptions) -> Result<String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
+    }
+    // Its own process group, so a timeout can stop hooks, SSH and aliases that Git started too.
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
     }
     let mut child = command.spawn().map_err(|error| Error::Io(t!("Không chạy được git: {0}", error)))?;
     if let Some(input) = options.input.clone() {
@@ -97,8 +102,14 @@ pub fn run(cwd: &Path, args: &[&str], options: &GitOptions) -> Result<String> {
     let stdout = child.stdout.take().expect("stdout is piped");
     let stderr = child.stderr.take().expect("stderr is piped");
     let (limit, overflow, flag) = (options.max_output, options.overflow, too_large.clone());
-    let out_thread = thread::spawn(move || collect(stdout, limit, overflow, Some(flag)));
-    let err_thread = thread::spawn(move || collect(stderr, limit, Overflow::Tail, None));
+    let (out_sender, out_receiver) = mpsc::channel();
+    let (err_sender, err_receiver) = mpsc::channel();
+    thread::spawn(move || {
+        let _ = out_sender.send(collect(stdout, limit, overflow, Some(flag)));
+    });
+    thread::spawn(move || {
+        let _ = err_sender.send(collect(stderr, limit, Overflow::Tail, None));
+    });
 
     // Poll with a short, growing interval: most Git reads finish in a few milliseconds.
     let deadline = started + options.timeout;
@@ -110,15 +121,36 @@ pub fn run(cwd: &Path, args: &[&str], options: &GitOptions) -> Result<String> {
         }
         if too_large.load(Ordering::Relaxed) || Instant::now() >= deadline {
             timed_out = !too_large.load(Ordering::Relaxed);
-            let _ = child.kill();
-            let _ = child.wait();
+            stop_tree(&mut child);
             break None;
         }
         thread::sleep(pause);
         pause = (pause * 2).min(Duration::from_millis(5));
     };
-    let out = out_thread.join().unwrap_or_default();
-    let err = err_thread.join().unwrap_or_default();
+    // Git has ended, but a process it started may still hold the pipes open. Wait for the output
+    // until the deadline (a short grace once Git was stopped), then stop what is left and give up.
+    let mut wait_until = if status.is_some() { deadline } else { Instant::now() + STOP_GRACE };
+    let mut out = None;
+    let mut err = None;
+    let mut stopped = status.is_none();
+    loop {
+        if out.is_none() {
+            out = received(&out_receiver, wait_until);
+        }
+        if err.is_none() {
+            err = received(&err_receiver, wait_until);
+        }
+        if (out.is_some() && err.is_some()) || stopped {
+            break;
+        }
+        // Git itself finished; only what it left behind still holds the output. Stop that too.
+        timed_out = true;
+        stopped = true;
+        stop_group(child.id());
+        wait_until = Instant::now() + STOP_GRACE;
+    }
+    let out = out.unwrap_or_default();
+    let err = err.unwrap_or_default();
     let micros = started.elapsed().as_micros() as u64;
     TOTAL_MICROS.fetch_add(micros, Ordering::Relaxed);
     let code = status.and_then(|status| status.code());
@@ -143,6 +175,58 @@ pub fn run(cwd: &Path, args: &[&str], options: &GitOptions) -> Result<String> {
     }
     Ok(if options.raw { out } else { out.trim_end().to_string() })
 }
+
+/// How long to wait for the output of a stopped Git before giving up on it.
+const STOP_GRACE: Duration = Duration::from_millis(250);
+
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// The output a reader thread sent before `until`; an empty one if the thread ended without it.
+fn received(receiver: &mpsc::Receiver<String>, until: Instant) -> Option<String> {
+    match receiver.recv_timeout(until.saturating_duration_since(Instant::now())) {
+        Ok(text) => Some(text),
+        Err(mpsc::RecvTimeoutError::Disconnected) => Some(String::new()),
+        Err(mpsc::RecvTimeoutError::Timeout) => None,
+    }
+}
+
+/// Stops Git and every process it started, then reaps Git.
+fn stop_tree(child: &mut std::process::Child) {
+    stop_group(child.id());
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// Stops the processes Git started: its process group on Unix, its process tree on Windows.
+#[cfg(unix)]
+fn stop_group(pid: u32) {
+    unsafe extern "C" {
+        fn kill(pid: i32, signal: i32) -> i32;
+    }
+    const SIGKILL: i32 = 9;
+    if let Ok(pid) = i32::try_from(pid) {
+        // SAFETY: `kill` takes no pointers; a negative pid names the group Git leads (`process_group(0)`).
+        unsafe {
+            kill(-pid, SIGKILL);
+        }
+    }
+}
+
+#[cfg(windows)]
+fn stop_group(pid: u32) {
+    use std::os::windows::process::CommandExt;
+    let _ = Command::new("taskkill")
+        .args(["/T", "/F", "/PID", &pid.to_string()])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .status();
+}
+
+#[cfg(not(any(unix, windows)))]
+fn stop_group(_pid: u32) {}
 
 fn collect(mut source: impl Read, limit: usize, overflow: Overflow, flag: Option<Arc<AtomicBool>>) -> String {
     let mut kept: Vec<u8> = Vec::new();
@@ -222,5 +306,43 @@ mod tests {
         assert!(error.to_string().contains("vượt giới hạn") || error.to_string().contains("too"));
         let tail = GitOptions { max_output: 12, ..GitOptions::default() };
         assert!(run(&dir, &["help", "-a"], &tail).unwrap().len() <= 12);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_timeout_ends_the_wait_even_when_a_child_of_git_keeps_its_output_open() {
+        let dir = std::env::temp_dir();
+        let options = GitOptions { timeout: Duration::from_millis(100), ..GitOptions::default() };
+        let started = Instant::now();
+        let error = run(&dir, &["-c", "alias.audit-sleep=!sleep 3", "audit-sleep"], &options).unwrap_err();
+        assert!(error.to_string().contains("timeout"), "{error}");
+        assert!(started.elapsed() < Duration::from_millis(1500), "waited {:?}", started.elapsed());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_timeout_stops_the_processes_git_started() {
+        let dir = std::env::temp_dir().join(format!("kapygit-runner-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let marker = dir.join("still-running");
+        let _ = std::fs::remove_file(&marker);
+        let options = GitOptions { timeout: Duration::from_millis(100), ..GitOptions::default() };
+        let alias = format!("alias.audit-late=!sleep 1; touch '{}'", marker.display());
+        assert!(run(&dir, &["-c", &alias, "audit-late"], &options).is_err());
+        thread::sleep(Duration::from_millis(1500));
+        assert!(!marker.exists(), "a process Git started kept running after the timeout");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn output_left_open_after_git_exits_is_bounded_by_the_timeout() {
+        let dir = std::env::temp_dir();
+        let options = GitOptions { timeout: Duration::from_millis(300), ..GitOptions::default() };
+        let started = Instant::now();
+        // Git's alias exits at once and leaves `sleep` holding stdout.
+        let error = run(&dir, &["-c", "alias.audit-bg=!sleep 3 & echo started", "audit-bg"], &options).unwrap_err();
+        assert!(error.to_string().contains("timeout"), "{error}");
+        assert!(started.elapsed() < Duration::from_millis(1500), "waited {:?}", started.elapsed());
     }
 }

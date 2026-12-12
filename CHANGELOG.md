@@ -2,6 +2,10 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
+## Chưa phát hành
+
+- **Timeout của Git dừng cả các tiến trình Git đã mở (F4 trong `docs/audit-2026-12-04.md`):** hook, SSH hay alias `!…` còn giữ output không làm lệnh chờ quá timeout nữa. Trên Linux/macOS mỗi lệnh Git chạy trong nhóm tiến trình riêng và timeout dừng cả nhóm; trên Windows dừng cả cây tiến trình bằng `taskkill /T`. Khi Git đã thoát mà tiến trình nó để lại vẫn giữ output, lệnh chờ tới hết timeout rồi dừng chúng và báo timeout. Sau khi dừng, chỉ chờ thêm tối đa 250 ms để lấy output.
+
 ## 2.0.0-alpha.3 · 2026-11-12
 
 - **Tài liệu gọn lại:** bảng "Khác biệt có chủ đích" tách ra `docs/differences.md`; `rust-migration.md` và `improvements.md` chuyển vào `docs/history/`. README bỏ phần đối chiếu với bản TypeScript và các câu "giống hệt bản TypeScript". `docs/architecture.md` liệt kê đủ module hiện có. Ảnh chụp: bỏ 7 ảnh không dùng, chụp lại theo 6 thẻ và thêm ảnh Stash, Tag, Logs (`scripts/screenshots/all.sh`; repo mẫu có thêm hai stash).
