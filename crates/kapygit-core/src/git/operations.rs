@@ -355,6 +355,35 @@ pub fn commit_prefix(branch: &str) -> String {
     if branch.contains('/') { format!("{kind}: ") } else { String::new() }
 }
 
+/// Checks the source of a [`GitOperation::Merge`] against the repository, not its label: `from`
+/// must name a local branch or a remote-tracking branch of a configured remote that points at
+/// `sha` right now, and the branch it stands for must not be protected. The bulk merge refuses
+/// protected sources the same way.
+fn merge_source(root: &Path, from: &str, sha: &str, protected: &[String]) -> Result<()> {
+    let unknown = || Error::refused(t!("Nguồn merge {0} không phải nhánh local hay nhánh remote đã fetch. Tải lại rồi thử lại.", from));
+    let remotes = git(root, &["remote"])?;
+    // `origin/dev` names the branch `dev`; a remote name may itself contain `/`.
+    let tracked = remotes
+        .lines()
+        .filter(|remote| !remote.is_empty())
+        .filter_map(|remote| from.strip_prefix(remote).and_then(|rest| rest.strip_prefix('/')).filter(|branch| !branch.is_empty()))
+        .max_by_key(|branch| std::cmp::Reverse(branch.len()));
+    let (reference, branch) = match tracked {
+        Some(branch) if git(root, &["rev-parse", "--verify", "--quiet", &format!("refs/remotes/{from}^{{commit}}")]).is_ok() => {
+            (format!("refs/remotes/{from}"), branch)
+        }
+        _ if git(root, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{from}^{{commit}}")]).is_ok() => (format!("refs/heads/{from}"), from),
+        _ => return Err(unknown()),
+    };
+    if is_protected_branch(branch, protected) {
+        return Err(Error::refused(t!("{0} là nhánh PROTECTED (read only), chỉ được xem hoặc pull; không được làm nguồn merge.", from)));
+    }
+    if git(root, &["rev-parse", "--verify", &format!("{reference}^{{commit}}")])? != sha {
+        return Err(Error::refused(t!("{0} không còn trỏ tới commit đã chọn. Tải lại rồi thử lại.", from)));
+    }
+    Ok(())
+}
+
 pub fn prepare_operation(root: &Path, operation: &GitOperation, protected: &[String]) -> Result<OperationPlan> {
     use GitOperation::*;
     let state = status(root)?;
@@ -541,6 +570,7 @@ pub fn prepare_operation(root: &Path, operation: &GitOperation, protected: &[Str
                 lines.push(t!("Các commit có thể được viết lại:"));
                 lines.push(git_limited(root, &["log", "--reverse", "--oneline", &format!("{sha}..HEAD")], LONG, 1_000_000, Overflow::Error)?);
             } else if let Merge { from, .. } = operation {
+                merge_source(root, from, sha, protected)?;
                 lines.push(t!("Từ: {0}", from));
                 lines.push(t!("Commit sẽ được đưa vào:"));
                 lines.push(git_limited(root, &["log", "--reverse", "--oneline", &format!("HEAD..{sha}")], LONG, 1_000_000, Overflow::Error)?);

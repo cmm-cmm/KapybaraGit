@@ -429,3 +429,37 @@ fn a_diverged_pull_is_reported_and_merges_or_rebases_only_through_an_operation()
     // Merge is refused on a protected branch like every other write.
     assert!(prepare_operation(&f.local, &merge, &["dev".into()]).is_err());
 }
+
+#[test]
+fn an_operation_merge_refuses_a_protected_or_mislabelled_source() {
+    let f = fixture();
+    // main, release and topic each carry a commit that dev lacks, locally and on origin.
+    run(&f.seed, &["switch", "-q", "-c", "main"]);
+    let main = commit(&f.seed, "main.txt", "main\n");
+    run(&f.seed, &["switch", "-q", "-c", "release", "dev"]);
+    let release = commit(&f.seed, "release.txt", "release\n");
+    run(&f.seed, &["switch", "-q", "-c", "topic", "dev"]);
+    let topic = commit(&f.seed, "topic.txt", "topic\n");
+    run(&f.seed, &["push", "-q", "origin", "main", "release", "topic"]);
+    run(&f.local, &["fetch", "-q", "origin"]);
+    run(&f.local, &["branch", "-q", "main", "origin/main"]);
+    let dev = run(&f.local, &["rev-parse", "dev"]);
+    let extra = vec!["release".to_string()];
+    let refused = |sha: &str, from: &str| prepare_operation(&f.local, &GitOperation::Merge { sha: sha.into(), from: from.into() }, &extra).is_err();
+    // Protected sources, local or remote-tracking, built-in or added in Settings.
+    assert!(refused(&main, "main"));
+    assert!(refused(&main, "origin/main"));
+    assert!(refused(&release, "origin/release"));
+    // The label must name a real ref that points at the SHA.
+    assert!(refused(&main, "origin/topic"), "a protected SHA under another name");
+    assert!(refused(&main, "dev-of-main"), "a name that is no branch");
+    assert!(refused(&topic, "nowhere/topic"), "a remote that does not exist");
+    // execute_operation checks again right before the write, so a plan made earlier is refused too.
+    let plan = prepare_operation(&f.local, &GitOperation::Merge { sha: topic.clone(), from: "origin/topic".into() }, &[]).unwrap();
+    assert!(execute_operation(&plan, &["topic".into()]).is_err());
+    assert_eq!(run(&f.local, &["rev-parse", "dev"]), dev, "nothing was merged");
+    // A source that is not protected still merges.
+    execute_operation(&plan, &extra).unwrap();
+    assert_eq!(run(&f.local, &["log", "-1", "--format=%s"]), "Merge origin/topic into dev");
+    assert_eq!(run(&f.local, &["rev-list", "--parents", "-n", "1", "HEAD"]).split(' ').count(), 3);
+}
