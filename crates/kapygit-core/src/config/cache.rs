@@ -46,10 +46,45 @@ pub fn load_status_cache_now(config_file: &Path, roots: &[String]) -> HashMap<St
 }
 
 pub fn save_status_cache<S: std::borrow::Borrow<RepoStatus>>(config_file: &Path, snapshots: &HashMap<String, S>, roots: &[String]) -> Result<()> {
-    let saved_at = now_iso();
-    let repos: serde_json::Map<String, Value> =
-        roots.iter().filter_map(|root| snapshots.get(root).map(|status| (root.clone(), json!({"savedAt": saved_at, "status": status.borrow()})))).collect();
-    write_private(&cache_path(config_file), &(serde_json::to_string(&json!({"version": 1, "repos": repos})).unwrap_or_default() + "\n"))
+    write_private(&cache_path(config_file), &cache_text(snapshots, roots, &now_iso()))
+}
+
+/// The text of the cache file. Written straight to text, without building a JSON tree first:
+/// with many repositories the tree costs more than the writing itself.
+fn cache_text<S: std::borrow::Borrow<RepoStatus>>(snapshots: &HashMap<String, S>, roots: &[String], saved_at: &str) -> String {
+    let repos: Vec<(&str, &RepoStatus)> = roots.iter().filter_map(|root| snapshots.get(root).map(|status| (root.as_str(), status.borrow()))).collect();
+    let file = CacheFile { version: 1, repos: CacheRepos { saved_at, repos } };
+    serde_json::to_string(&file).unwrap_or_default() + "\n"
+}
+
+#[derive(serde::Serialize)]
+struct CacheFile<'a> {
+    version: u32,
+    repos: CacheRepos<'a>,
+}
+
+/// The `repos` object of the cache file, in the order of the workspace.
+struct CacheRepos<'a> {
+    saved_at: &'a str,
+    repos: Vec<(&'a str, &'a RepoStatus)>,
+}
+
+#[derive(serde::Serialize)]
+struct CacheEntry<'a> {
+    #[serde(rename = "savedAt")]
+    saved_at: &'a str,
+    status: &'a RepoStatus,
+}
+
+impl serde::Serialize for CacheRepos<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(Some(self.repos.len()))?;
+        for (root, status) in &self.repos {
+            map.serialize_entry(root, &CacheEntry { saved_at: self.saved_at, status })?;
+        }
+        map.end()
+    }
 }
 
 /// What [`CacheWriter`] is asked to do.
@@ -154,6 +189,18 @@ mod tests {
         std::fs::write(cache_path(&file), "{broken").unwrap();
         assert!(load_status_cache(&file, &["/r".into()], now_millis()).is_empty());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_cache_text_matches_the_json_tree_it_replaces() {
+        let snapshots: HashMap<String, RepoStatus> =
+            [("/b", "dev"), ("/a", "main"), ("/c", "release/1.0")].iter().map(|(root, branch)| (root.to_string(), snapshot(root, branch))).collect();
+        let roots: Vec<String> = ["/b", "/missing", "/a", "/c"].iter().map(|root| root.to_string()).collect();
+        let saved_at = "2026-12-13T00:00:00.000Z";
+        let repos: serde_json::Map<String, Value> =
+            roots.iter().filter_map(|root| snapshots.get(root).map(|status| (root.clone(), json!({"savedAt": saved_at, "status": status})))).collect();
+        let tree = serde_json::to_string(&json!({"version": 1, "repos": repos})).unwrap() + "\n";
+        assert_eq!(cache_text(&snapshots, &roots, saved_at), tree);
     }
 
     fn snapshot(path: &str, branch: &str) -> RepoStatus {
