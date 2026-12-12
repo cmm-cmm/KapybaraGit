@@ -390,8 +390,8 @@ pub fn working_items(root: &Path, selected: Option<&str>) -> Result<Vec<InspectI
         Ok(git_limited(root, &args, LONG, 4_000_000, Overflow::Error).map(|output| parse_numstat(&output)).unwrap_or_default())
     };
     let (output, unstaged_counts, staged_counts) = std::thread::scope(|scope| {
-        let unstaged = scope.spawn(|| numstat(false));
-        let staged = scope.spawn(|| numstat(true));
+        let unstaged = super::runner::spawn(scope, || numstat(false));
+        let staged = super::runner::spawn(scope, || numstat(true));
         let output = git_limited(root, &["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all"], LONG, 4_000_000, Overflow::Error);
         (output, joined(unstaged), joined(staged))
     });
@@ -542,8 +542,8 @@ fn same_location(a: &Path, b: &Path) -> bool {
 pub fn inspect(root: &Path, kind: InspectKind) -> Result<InspectData> {
     // The branch name alongside the items: separate Git reads, run at once.
     let (branch, items, working) = std::thread::scope(|scope| {
-        let branch = scope.spawn(|| git(root, &["branch", "--show-current"]));
-        let working = scope.spawn(|| if kind == InspectKind::Stash { working_paths(root) } else { Ok(Vec::new()) });
+        let branch = super::runner::spawn(scope, || git(root, &["branch", "--show-current"]));
+        let working = super::runner::spawn(scope, || if kind == InspectKind::Stash { working_paths(root) } else { Ok(Vec::new()) });
         let items = inspect_items(root, kind);
         (joined(branch), items, joined(working))
     });
@@ -594,9 +594,9 @@ fn inspect_items(root: &Path, kind: InspectKind) -> Result<Vec<InspectItem>> {
             // The tags, which of them HEAD contains and the newest of those, at once; without a
             // HEAD (unborn branch) the last two fail and are empty.
             let (tags, contained, described) = std::thread::scope(|scope| {
-                let contained = scope.spawn(|| git(root, &["tag", "--merged", "HEAD"]).unwrap_or_default());
+                let contained = super::runner::spawn(scope, || git(root, &["tag", "--merged", "HEAD"]).unwrap_or_default());
                 // `v1.2.0-3-gabc`: the newest tag HEAD contains, 3 commits ago.
-                let described = scope.spawn(|| git(root, &["describe", "--tags", "--long", "HEAD"]).unwrap_or_default());
+                let described = super::runner::spawn(scope, || git(root, &["describe", "--tags", "--long", "HEAD"]).unwrap_or_default());
                 (read_tags(root), joined(contained), joined(described))
             });
             let mut tags = tags?;
@@ -648,7 +648,7 @@ fn inspect_items(root: &Path, kind: InspectKind) -> Result<Vec<InspectItem>> {
             let args: Vec<&str> = if kind == InspectKind::Stash { vec!["stash", "list", format] } else { vec!["reflog", "--all", "--max-count=300", format] };
             // The files of every stash alongside the list (Stash only).
             let (output, files) = std::thread::scope(|scope| {
-                let files = scope.spawn(|| if kind == InspectKind::Stash { stash_files(root) } else { Ok(std::collections::HashMap::new()) });
+                let files = super::runner::spawn(scope, || if kind == InspectKind::Stash { stash_files(root) } else { Ok(std::collections::HashMap::new()) });
                 (git_limited(root, &args, LONG, 4_000_000, Overflow::Error), joined(files))
             });
             let (output, files) = (output?, files?);

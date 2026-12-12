@@ -2,6 +2,10 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
+## Chưa phát hành
+
+- **Số liệu job tính đủ lệnh Git chạy song song (F8 trong `docs/audit-2026-12-04.md`):** các lượt đọc chạy nhiều lệnh Git cùng lúc (Graph, Inspect, trạng thái, ngữ cảnh commit) giờ cộng số lệnh, số lệnh lỗi và thời gian Git của các thread phụ vào job khi gộp kết quả. Trước đây Graph chạy 7 lệnh nhưng job chỉ ghi 1. Hai job chạy cùng lúc không cộng nhầm lệnh của nhau. Số liệu hiện trong màn hình chẩn đoán `D`.
+
 ## 2.0.0-alpha.3 · 2026-11-12
 
 - **Tài liệu gọn lại:** bảng "Khác biệt có chủ đích" tách ra `docs/differences.md`; `rust-migration.md` và `improvements.md` chuyển vào `docs/history/`. README bỏ phần đối chiếu với bản TypeScript và các câu "giống hệt bản TypeScript". `docs/architecture.md` liệt kê đủ module hiện có. Ảnh chụp: bỏ 7 ảnh không dùng, chụp lại theo 6 thẻ và thêm ảnh Stash, Tag, Logs (`scripts/screenshots/all.sh`; repo mẫu có thêm hai stash).

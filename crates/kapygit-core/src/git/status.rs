@@ -265,9 +265,9 @@ pub fn remote_urls(cwd: &Path) -> Result<Vec<(String, String)>> {
 pub fn status(cwd: &Path) -> Result<RepoStatus> {
     // Four independent reads; Git does the work, so run them side by side.
     let (state, refs, remotes, operation) = std::thread::scope(|scope| {
-        let refs = scope.spawn(|| read_refs(cwd));
-        let remotes = scope.spawn(|| read_remotes(cwd));
-        let operation = scope.spawn(|| operation_and_common_dir(cwd));
+        let refs = super::runner::spawn(scope, || read_refs(cwd));
+        let remotes = super::runner::spawn(scope, || read_remotes(cwd));
+        let operation = super::runner::spawn(scope, || operation_and_common_dir(cwd));
         let state = read_working_state(cwd);
         (state, refs.join().expect("thread"), remotes.join().expect("thread"), operation.join().expect("thread"))
     });
@@ -335,7 +335,7 @@ pub fn status_for_display(cwd: &Path, target: Option<&str>) -> Result<RepoStatus
         // of them the target contains come from one process.
         let against = target.filter(|t| crate::git::runtime::has_ahead_behind() && fingerprint::branch_exists(&layout, t) == Some(true));
         let (state, refs) = std::thread::scope(|scope| {
-            let refs = scope.spawn(|| match against {
+            let refs = super::runner::spawn(scope, || match against {
                 Some(target) => fingerprint::refs(&layout, cwd, &format!("against:{target}"), || read_refs_against(cwd, target)).map(|refs| {
                     let (plain, merged) = split_against(&refs);
                     (plain, Some(merged))
@@ -405,7 +405,7 @@ fn base_name(cwd: &Path) -> String {
 /// Refuses an operation in progress, uncommitted or untracked changes, and a detached HEAD.
 pub fn assert_clean(cwd: &Path) -> Result<()> {
     let (state, operation) = std::thread::scope(|scope| {
-        let operation = scope.spawn(|| operation(cwd));
+        let operation = super::runner::spawn(scope, || operation(cwd));
         (read_working_state(cwd), operation.join().expect("thread"))
     });
     let (state, operation) = (state?, operation?);

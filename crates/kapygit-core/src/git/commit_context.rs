@@ -46,8 +46,8 @@ pub struct CommitContext {
 /// Reads the work tree, the branch and the recent subjects at once.
 pub fn commit_context(root: &Path) -> Result<CommitContext> {
     let (items, branch, recent) = std::thread::scope(|scope| {
-        let branch = scope.spawn(|| git(root, &["branch", "--show-current"]).unwrap_or_default());
-        let recent = scope.spawn(|| recent_subjects(root));
+        let branch = super::runner::spawn(scope, || git(root, &["branch", "--show-current"]).unwrap_or_default());
+        let recent = super::runner::spawn(scope, || recent_subjects(root));
         (working_items(root, None), branch.join().unwrap_or_default(), recent.join().unwrap_or_default())
     });
     let items = items?;

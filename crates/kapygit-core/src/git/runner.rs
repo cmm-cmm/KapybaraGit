@@ -185,13 +185,38 @@ pub fn exit_code(error: &Error) -> Option<i32> {
     }
 }
 
-/// `git` with the default options.
+/// A scoped thread started with [`spawn`]: joining it adds the Git commands it ran to the
+/// metrics of the joining thread, so a job counts the reads it ran in parallel too.
+pub struct Counted<'scope, T>(std::thread::ScopedJoinHandle<'scope, (T, (u64, u64, u64))>);
+
+impl<T> Counted<'_, T> {
+    /// Like [`std::thread::ScopedJoinHandle::join`]. A thread that panicked adds nothing.
+    pub fn join(self) -> std::thread::Result<T> {
+        self.0.join().map(|(value, (count, failed, micros))| {
+            LOCAL.with(|local| {
+                let (total_count, total_failed, total_micros) = local.get();
+                local.set((total_count + count, total_failed + failed, total_micros + micros));
+            });
+            value
+        })
+    }
+}
+
+/// Runs `work` on a thread of `scope`, counting its Git commands for whoever joins it.
+pub fn spawn<'scope, 'env, T: Send + 'scope>(scope: &'scope std::thread::Scope<'scope, 'env>, work: impl FnOnce() -> T + Send + 'scope) -> Counted<'scope, T> {
+    Counted(scope.spawn(move || {
+        let value = work();
+        (value, LOCAL.with(|local| local.replace((0, 0, 0))))
+    }))
+}
+
 /// The result of a scoped thread, re-raising its panic: independent Git reads run at once (each
 /// Git process costs 40–80 ms on Windows), so a page waits for the slowest, not for their sum.
-pub fn joined<T>(handle: std::thread::ScopedJoinHandle<'_, T>) -> T {
+pub fn joined<T>(handle: Counted<'_, T>) -> T {
     handle.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
 
+/// `git` with the default options.
 pub fn git(cwd: &Path, args: &[&str]) -> Result<String> {
     run(cwd, args, &GitOptions::default())
 }
@@ -222,5 +247,18 @@ mod tests {
         assert!(error.to_string().contains("vượt giới hạn") || error.to_string().contains("too"));
         let tail = GitOptions { max_output: 12, ..GitOptions::default() };
         assert!(run(&dir, &["help", "-a"], &tail).unwrap().len() <= 12);
+    }
+
+    #[test]
+    fn joining_a_counted_thread_adds_its_commands_and_failures() {
+        let dir = std::env::temp_dir();
+        take_thread_metrics();
+        std::thread::scope(|scope| {
+            let ok = spawn(scope, || git(&dir, &["--version"]).is_ok());
+            let failing = spawn(scope, || git(&dir, &["no-such-command"]).is_err());
+            assert!(joined(ok) && joined(failing));
+        });
+        let (count, failed, _) = take_thread_metrics();
+        assert_eq!((count, failed), (2, 1));
     }
 }

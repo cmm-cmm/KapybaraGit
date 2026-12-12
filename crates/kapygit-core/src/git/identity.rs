@@ -113,7 +113,7 @@ pub fn read_identity(root: Option<&Path>) -> Result<GitIdentity> {
     // not a repository still answers with the global entries, the only ones used then.
     let cwd = root.filter(|root| root.is_dir()).map(Path::to_path_buf).unwrap_or_else(current_dir);
     let (checked, entries) = std::thread::scope(|scope| {
-        let checked = scope.spawn(|| root.map(repository));
+        let checked = super::runner::spawn(scope, || root.map(repository));
         (super::runner::joined(checked), read_entries(&cwd))
     });
     match checked {
