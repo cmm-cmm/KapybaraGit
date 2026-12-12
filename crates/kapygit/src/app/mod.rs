@@ -320,6 +320,10 @@ pub struct State {
     pub ignored_key: String,
     /// What was read ahead in the background: the graph of a repo, the commit selected in Branch.
     pub graph_prefetched: Option<String>,
+    /// When each repo's graph and stashes were last read ahead, so coming back to it reads nothing.
+    pub graph_prefetched_at: HashMap<String, std::time::Instant>,
+    /// Counts the moves of the read-ahead target, so a wait that the cursor moved past is dropped.
+    pub graph_prefetch_generation: u64,
     pub commit_prefetched: Option<String>,
     pub notice: String,
     pub notice_level: NoticeLevel,

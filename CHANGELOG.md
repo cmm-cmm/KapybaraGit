@@ -22,6 +22,7 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 - **Watcher không còn bỏ qua repo nằm dưới thư mục tên `logs`:** reflog và file lock tạm được nhận ra theo đường dẫn bên trong thư mục `.git` của từng repo, nên repo như `…/logs/api` (hay nhánh tên `logs`) lại được cập nhật ngay khi HEAD hoặc refs đổi. Reflog của worktree phụ (`worktrees/<tên>/logs`) vẫn bị bỏ qua như trước.
 - **Phụ thuộc:** cập nhật 24 gói lên bản vá tương thích mới nhất còn chạy với Rust 1.88 (ví dụ `notify` 8.2.2, `serde_json` 1.0.157, `regex` 1.13.2). Ba bản lớn `crossterm` 0.29, `notify` 9 (cần Rust 1.91) và `sha2` 0.11 để sau bản phát hành đầu tiên.
 - **CI:** workflow `Check` chạy khi mở pull request vào `main` và khi bấm chạy tay, không chạy mỗi lần push. Workflow vẫn đang tắt trên GitHub; cần bật lại trong Actions để có hiệu lực.
+- **Workspace nhẹ hơn khi di con trỏ:** đồ thị và stash của repo chỉ được đọc trước khi con trỏ dừng ở repo đó khoảng 150 ms, và không đọc lại repo vừa đọc trong 30 giây. Trước đây mỗi lần di con trỏ chạy khoảng ba lệnh Git (`status`, `stash list` hai lần, `branch --show-current`). Đo với 40 repo, 400 phím j/k: từ khoảng 880 lệnh Git còn khoảng 4, CPU mỗi phím 4,25 ms còn 1,35 ms.
 
 ## 2.0.0-alpha.3 · 2026-11-12
 

@@ -254,6 +254,8 @@ fn main() {
         external_active: false,
         ignored_key: String::new(),
         graph_prefetched: None,
+        graph_prefetched_at: Default::default(),
+        graph_prefetch_generation: 0,
         commit_prefetched: None,
         notice: String::new(),
         notice_level: NoticeLevel::Info,
