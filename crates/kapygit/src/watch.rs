@@ -41,17 +41,29 @@ impl Watched {
 /// The repositories a changed `path` belongs to (linked worktrees share refs, so a ref change
 /// reports every worktree of that repository).
 pub fn roots_for(path: &Path, watched: &[Watched]) -> Vec<String> {
-    let ignored = path.extension().is_some_and(|ext| ext == "lock") || path.components().any(|part| part.as_os_str() == "logs");
-    if ignored {
+    if path.extension().is_some_and(|ext| ext == "lock") {
         return Vec::new();
     }
     let mut roots: Vec<String> = Vec::new();
-    for w in watched.iter().filter(|w| path.starts_with(&w.git_dir) || path.starts_with(&w.common_dir)) {
-        if !roots.contains(&w.root) {
+    for w in watched {
+        // Judged inside the Git directory only: a folder named `logs` above the repository (or a
+        // branch named `logs`) is not a reflog.
+        let Ok(inside) = path.strip_prefix(&w.git_dir).or_else(|_| path.strip_prefix(&w.common_dir)) else { continue };
+        if !is_reflog(inside) && !roots.contains(&w.root) {
             roots.push(w.root.clone());
         }
     }
     roots
+}
+
+/// `logs/…` of a Git directory, or `worktrees/<name>/logs/…` of a common directory.
+fn is_reflog(inside: &Path) -> bool {
+    let mut parts = inside.components().map(|part| part.as_os_str());
+    match parts.next() {
+        Some(first) if first == "logs" => true,
+        Some(first) if first == "worktrees" => parts.nth(1).is_some_and(|part| part == "logs"),
+        _ => false,
+    }
 }
 
 #[derive(Default)]
@@ -163,6 +175,20 @@ mod tests {
         assert!(roots_for(Path::new("/w/a/.git/refs/heads/dev.lock"), &all).is_empty());
         assert!(roots_for(Path::new("/w/a/.git/logs/HEAD"), &all).is_empty());
         assert!(roots_for(Path::new("/elsewhere/HEAD"), &all).is_empty());
+        assert!(roots_for(Path::new("/w/a/.git/worktrees/b/logs/HEAD"), &all).is_empty());
+    }
+
+    #[test]
+    fn a_folder_or_branch_named_logs_is_not_a_reflog() {
+        let api = Watched { root: "/w/logs/api".into(), git_dir: "/w/logs/api/.git".into(), common_dir: "/w/logs/api/.git".into() };
+        let all = [api];
+        assert_eq!(roots_for(Path::new("/w/logs/api/.git/HEAD"), &all), vec!["/w/logs/api"]);
+        assert_eq!(roots_for(Path::new("/w/logs/api/.git/refs/heads/dev"), &all), vec!["/w/logs/api"]);
+        assert_eq!(roots_for(Path::new("/w/logs/api/.git/refs/heads/logs"), &all), vec!["/w/logs/api"]);
+        // The repository's own reflogs and lock files are still left out.
+        assert!(roots_for(Path::new("/w/logs/api/.git/logs/HEAD"), &all).is_empty());
+        assert!(roots_for(Path::new("/w/logs/api/.git/logs/refs/heads/dev"), &all).is_empty());
+        assert!(roots_for(Path::new("/w/logs/api/.git/HEAD.lock"), &all).is_empty());
     }
 
     #[test]
