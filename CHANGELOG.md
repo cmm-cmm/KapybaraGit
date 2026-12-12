@@ -30,6 +30,7 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 - **Thẻ worker không còn cắt chữ:** khi thẻ hẹp (ví dụ bốn worker ở 120 cột), dòng heartbeat rút gọn thành `heartbeat 0s · 3 xong` hoặc `0s · 3 xong`, cùng một dạng cho mọi thẻ, thay vì `3 hoàn t…`.
 - **Vẽ màn hình nhẹ hơn:** mã màu (escape SGR) của cả 256 màu chữ và nền được dựng sẵn một lần khi chọn theme, thay vì khóa bảng màu, tra bảng và định dạng lại chuỗi mỗi lần tô màu một đoạn chữ. Đo với 40 repo, 400 phím j/k: CPU mỗi phím từ khoảng 4,0 ms còn khoảng 3,45 ms trên `dev`, và từ khoảng 1,08 ms còn khoảng 0,94 ms khi gộp cùng các PR đợt 2. Kết quả trên màn hình không đổi (các golden test giữ nguyên).
 - **Phụ thuộc lớn:** `crossterm` 0.28 → 0.29 và `sha2` 0.10 → 0.11 (kéo theo `rustix` 1.x thay cho 0.38). Vẫn chạy với Rust 1.89: 174 test qua trên stable và 1.89, clippy cho Windows (`x86_64-pc-windows-gnu`) sạch. `notify` 9 chưa nâng vì cần Rust 1.91.
+- **Trang Branch nhẹ hơn khi di con trỏ:** danh sách nhánh được dùng chung thay vì sao chép lại cả danh sách ở mỗi phím và mỗi khung hình; nhãn nhánh/tag trên commit và dấu nhánh lệch remote chỉ tính lại khi nhánh hoặc tag đổi; dòng chọn repo phía trên chỉ chép các nhánh đang đi trước/sau. Đo 40 repo, 400 phím j/k ở Branch (Linux, bản release): 3,8–4,4 ms còn khoảng 2 ms mỗi phím; callgrind phần vẽ trang Branch giảm khoảng 70%.
 
 ## 2.0.0-alpha.3 · 2026-11-12
 

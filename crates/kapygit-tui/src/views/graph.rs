@@ -4,12 +4,13 @@
 use crate::mouse::{Areas, Hit};
 use crate::render::screen::{ListViewport, align, color as c, fit, join_columns, keycap, panel, panel_width, stack_panels, surface, width};
 use crate::views::common::{branch_label_parts, repository_state};
-use kapygit_core::git::graph::{BranchKind, GraphBranch, GraphCommit, GraphData, GraphRow};
+use kapygit_core::git::graph::{BranchKind, GraphBranch, GraphCommit, GraphData, GraphRow, GraphTag};
 use kapygit_core::git::status::{RepoStatus, is_protected_branch};
 use kapygit_core::t;
 use kapygit_core::text::{plain, safe};
 use kapygit_core::time::{now_millis, parse_iso};
 use std::collections::HashMap;
+use std::rc::Rc;
 
 /// One row of the branch list: "all branches", or a branch with the remotes it matches.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -116,7 +117,8 @@ pub struct GraphBrowser {
     pub notice: String,
     pub branch_viewport: ListViewport,
     pub graph_viewport: ListViewport,
-    cache: Option<(String, Vec<GraphBranch>, Vec<BranchOption>)>,
+    cache: Option<(String, Vec<GraphBranch>, Rc<Vec<BranchOption>>)>,
+    derived: Option<(Vec<GraphBranch>, Vec<GraphTag>, Rc<Derived>)>,
 }
 
 impl GraphBrowser {
@@ -134,17 +136,20 @@ impl GraphBrowser {
             branch_viewport: ListViewport::default(),
             graph_viewport: ListViewport::default(),
             cache: None,
+            derived: None,
         }
     }
 
-    pub fn options(&mut self) -> Vec<BranchOption> {
+    /// The branch list rows. Shared, not copied: the list is read on every key and frame, and a
+    /// workspace can have hundreds of branches per repository.
+    pub fn options(&mut self) -> Rc<Vec<BranchOption>> {
         let query = self.branch_query.to_lowercase();
         let key = format!("{:?}\0{query}\0{}", self.branch_mode, self.data.reference.clone().unwrap_or_default());
         if let Some((cached_key, branches, options)) = &self.cache
             && *cached_key == key
             && *branches == self.data.branches
         {
-            return options.clone();
+            return Rc::clone(options);
         }
         let mut grouped: HashMap<String, Vec<GraphBranch>> = HashMap::new();
         let mut hidden: std::collections::HashSet<String> = std::collections::HashSet::new();
@@ -199,8 +204,24 @@ impl GraphBrowser {
             };
             options.push(BranchOption { reference: Some(reference), name: branch.name.clone(), branch: Some(branch.clone()), refs, remotes });
         }
-        self.cache = Some((key, self.data.branches.clone(), options.clone()));
+        let options = Rc::new(options);
+        self.cache = Some((key, self.data.branches.clone(), Rc::clone(&options)));
         options
+    }
+
+    /// What the page draws from the branches and tags alone: commit badges, and which branches
+    /// point elsewhere than their remote counterpart. Rebuilt only when the branches or tags
+    /// change, not on every frame.
+    fn derived(&mut self) -> Rc<Derived> {
+        if let Some((branches, tags, derived)) = &self.derived
+            && *branches == self.data.branches
+            && *tags == self.data.tags
+        {
+            return Rc::clone(derived);
+        }
+        let derived = Rc::new(Derived::new(&self.data));
+        self.derived = Some((self.data.branches.clone(), self.data.tags.clone(), Rc::clone(&derived)));
+        derived
     }
 
     pub fn selected_branch(&mut self) -> BranchOption {
@@ -336,6 +357,71 @@ struct Decorations {
     tags: HashMap<String, Vec<String>>,
 }
 
+#[derive(Default)]
+struct Derived {
+    decorations: Decorations,
+    /// References of branches whose remote counterpart (or local one) points to another commit.
+    different: std::collections::HashSet<String>,
+}
+
+impl Derived {
+    fn new(data: &GraphData) -> Derived {
+        let mut decorations = Decorations::default();
+        for tag in &data.tags {
+            decorations.tags.entry(tag.sha.clone()).or_default().push(tag.name.clone());
+        }
+        let mut local_by_name: HashMap<&str, &GraphBranch> = HashMap::new();
+        let mut remote_by_name: HashMap<&str, &GraphBranch> = HashMap::new();
+        let mut local_by_upstream: HashMap<&str, &GraphBranch> = HashMap::new();
+        let mut remotes_by_short: HashMap<&str, Vec<&GraphBranch>> = HashMap::new();
+        for branch in &data.branches {
+            let badge = decorations.branches.entry(branch.sha.clone()).or_default();
+            if branch.kind == BranchKind::Local && badge.0.len() < 2 {
+                badge.0.push(branch.name.clone());
+            } else if branch.kind == BranchKind::Remote && badge.1.is_none() {
+                badge.1 = Some(branch.name.clone());
+            }
+            if branch.kind == BranchKind::Local {
+                local_by_name.insert(&branch.name, branch);
+                if !branch.upstream.is_empty() {
+                    local_by_upstream.insert(&branch.upstream, branch);
+                }
+            } else {
+                remote_by_name.insert(&branch.name, branch);
+                if let Some(prefix) = &branch.remote {
+                    remotes_by_short.entry(branch.name.get(prefix.len() + 1..).unwrap_or("")).or_default().push(branch);
+                }
+            }
+        }
+        let mut different = std::collections::HashSet::new();
+        for branch in &data.branches {
+            let name = match &branch.remote {
+                Some(prefix) if branch.kind == BranchKind::Remote => branch.name.get(prefix.len() + 1..).unwrap_or(""),
+                _ => branch.name.as_str(),
+            };
+            let peer = if branch.kind == BranchKind::Remote {
+                local_by_upstream.get(branch.name.as_str()).or_else(|| local_by_name.get(name)).copied()
+            } else if !branch.upstream.is_empty() {
+                remote_by_name.get(branch.upstream.as_str()).copied()
+            } else {
+                None
+            };
+            let differs = match peer {
+                Some(peer) => peer.sha != branch.sha,
+                None => {
+                    branch.kind == BranchKind::Local
+                        && branch.upstream.is_empty()
+                        && remotes_by_short.get(name).is_some_and(|remotes| remotes.iter().any(|remote| remote.sha != branch.sha))
+                }
+            };
+            if differs {
+                different.insert(branch.reference.clone());
+            }
+        }
+        Derived { decorations, different }
+    }
+}
+
 fn tag_names(commit: &GraphCommit, decorations: &Decorations) -> Vec<String> {
     decorations.tags.get(&commit.sha).cloned().unwrap_or_default()
 }
@@ -413,34 +499,8 @@ pub fn render_graph(
     let info_height = if height >= 15 { 6 } else { 0 };
     let timeline_height = height - if info_height > 0 { info_height - 1 } else { 0 };
     let all_options = browser.options();
-    let data = &browser.data;
-    let mut decorations = Decorations::default();
-    for tag in &data.tags {
-        decorations.tags.entry(tag.sha.clone()).or_default().push(tag.name.clone());
-    }
-    let mut local_by_name: HashMap<&str, &GraphBranch> = HashMap::new();
-    let mut remote_by_name: HashMap<&str, &GraphBranch> = HashMap::new();
-    let mut local_by_upstream: HashMap<&str, &GraphBranch> = HashMap::new();
-    let mut remotes_by_short: HashMap<String, Vec<&GraphBranch>> = HashMap::new();
-    for branch in &data.branches {
-        let badge = decorations.branches.entry(branch.sha.clone()).or_default();
-        if branch.kind == BranchKind::Local && badge.0.len() < 2 {
-            badge.0.push(branch.name.clone());
-        } else if branch.kind == BranchKind::Remote && badge.1.is_none() {
-            badge.1 = Some(branch.name.clone());
-        }
-        if branch.kind == BranchKind::Local {
-            local_by_name.insert(&branch.name, branch);
-            if !branch.upstream.is_empty() {
-                local_by_upstream.insert(&branch.upstream, branch);
-            }
-        } else {
-            remote_by_name.insert(&branch.name, branch);
-            if let Some(prefix) = &branch.remote {
-                remotes_by_short.entry(branch.name.get(prefix.len() + 1..).unwrap_or("").to_string()).or_default().push(branch);
-            }
-        }
-    }
+    let derived = browser.derived();
+    let decorations = &derived.decorations;
     browser.branch_cursor = browser.branch_cursor.min(all_options.len().saturating_sub(1));
     let list_count = height.saturating_sub(5).max(1);
     let range = browser.branch_viewport.show(all_options.len(), browser.branch_cursor, list_count);
@@ -478,21 +538,7 @@ pub fn render_graph(
         };
         let text = match &item.branch {
             Some(branch) => {
-                let peer = if branch.kind == BranchKind::Remote {
-                    local_by_upstream.get(branch.name.as_str()).or_else(|| local_by_name.get(name.as_str())).copied()
-                } else if !branch.upstream.is_empty() {
-                    remote_by_name.get(branch.upstream.as_str()).copied()
-                } else {
-                    None
-                };
-                let different = match peer {
-                    Some(peer) => peer.sha != branch.sha,
-                    None => {
-                        branch.kind == BranchKind::Local
-                            && branch.upstream.is_empty()
-                            && remotes_by_short.get(&name).is_some_and(|remotes| remotes.iter().any(|remote| remote.sha != branch.sha))
-                    }
-                };
+                let different = derived.different.contains(&branch.reference);
                 branch_label_parts(
                     &item.name,
                     (branch.ahead, branch.behind, branch.current),
@@ -548,7 +594,7 @@ pub fn render_graph(
             let commit_index = data.commits.iter().position(|commit| &commit.sha == sha).unwrap_or(0);
             mouse.add_area(left_size + 3, row + 3, right_size.saturating_sub(4), 1, Some(Hit::Row { list: "graph-commits", index: commit_index }), None);
         }
-        let text = graph_line(item, data, &commits, browser.horizontal, &decorations);
+        let text = graph_line(item, data, &commits, browser.horizontal, decorations);
         rows.push(if item.sha.is_some() && item.sha == selected_sha && browser.focus == 1 {
             surface(&fit(&text, right_size.saturating_sub(4)), 24)
         } else {
@@ -587,7 +633,7 @@ pub fn render_graph(
     if info_height > 0 {
         let preview = match browser.selected_commit() {
             Some(commit) => {
-                let tags = tag_names(commit, &decorations);
+                let tags = tag_names(commit, decorations);
                 let date: String = commit.date.chars().take(19).collect::<String>().replacen('T', " ", 1);
                 let third = if !tags.is_empty() {
                     c::yellow(&t!("Tags: {0} · t chi tiết", tags.iter().map(|tag| safe(tag)).collect::<Vec<_>>().join(" · ")))

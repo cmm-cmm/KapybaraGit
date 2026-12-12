@@ -907,11 +907,14 @@ pub fn render_now(app: &Shared) {
                             dirty,
                             operation: snapshot.map(|s| s.operation.clone()).unwrap_or_default(),
                             common_dir: None,
+                            // The switcher only asks whether a branch is ahead or behind: copy those alone,
+                            // not every branch of the repo on every frame.
                             branches: browser
                                 .borrow()
                                 .data
                                 .branches
                                 .iter()
+                                .filter(|b| b.ahead > 0 || b.behind > 0)
                                 .map(|b| kapygit_core::git::status::Branch {
                                     name: b.name.clone(),
                                     sha: b.sha.clone(),
