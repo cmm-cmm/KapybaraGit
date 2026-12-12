@@ -2,6 +2,10 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
+## Chưa phát hành
+
+- **Cuộn diff dài ở Stash, Working tree, Reflog… nhẹ hơn (F7 trong `docs/audit-2026-12-04.md`):** mỗi khung chỉ tách và tô màu các dòng preview đang hiện, không còn xử lý cả diff; danh sách được đọc theo vị trí thay vì sao chép mỗi khung. Đo bản release trên Linux, khung 108 × 24: preview 50.000 dòng từ 13,8 ms còn 0,06 ms; danh sách 5.000 mục từ 0,96 ms còn 0,07 ms.
+
 ## 2.0.0-alpha.3 · 2026-11-12
 
 - **Tài liệu gọn lại:** bảng "Khác biệt có chủ đích" tách ra `docs/differences.md`; `rust-migration.md` và `improvements.md` chuyển vào `docs/history/`. README bỏ phần đối chiếu với bản TypeScript và các câu "giống hệt bản TypeScript". `docs/architecture.md` liệt kê đủ module hiện có. Ảnh chụp: bỏ 7 ảnh không dùng, chụp lại theo 6 thẻ và thêm ảnh Stash, Tag, Logs (`scripts/screenshots/all.sh`; repo mẫu có thêm hai stash).
