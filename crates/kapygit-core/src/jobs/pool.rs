@@ -40,7 +40,8 @@ pub struct Task {
     pub roots: Vec<String>,
     /// Reads never change repository state; identical reads share one run.
     pub read: bool,
-    /// Identifies identical reads (kind and payload); ignored for writes.
+    /// Identifies identical reads together with `kind` and `roots`, which the pool adds itself;
+    /// ignored for writes.
     pub read_key: String,
     /// Writes that cannot change branch or working-tree status (Git identity) skip the epoch.
     pub changes_status: bool,
@@ -248,7 +249,9 @@ impl WorkerPool {
             }
             let read = task.read && !task.roots.is_empty();
             let epochs: Vec<u64> = task.roots.iter().map(|root| inner.epochs.get(root).copied().unwrap_or(0)).collect();
-            let read_key = if read { format!("{}\u{0}{}\u{0}{:?}", task.kind, task.read_key, epochs) } else { String::new() };
+            // The repositories are part of the key: two repositories at the same epoch with the
+            // same payload are different reads (many constructors leave the root out of read_key).
+            let read_key = if read { format!("{}\u{0}{:?}\u{0}{}\u{0}{:?}", task.kind, task.roots, task.read_key, epochs) } else { String::new() };
             if read {
                 if let Some(existing) = inner.reads.get(&read_key).cloned() {
                     if let Some(queued) = inner.queue.iter_mut().find(|pending| pending.job_index_id == existing) {
@@ -566,6 +569,41 @@ mod tests {
         let _ = finished.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!(runs.load(Ordering::SeqCst), 2);
         assert_eq!(pool.change_epoch("/r"), 0);
+    }
+
+    #[test]
+    fn identical_reads_of_two_repositories_are_two_jobs_with_their_own_results() {
+        let (pool, finished) = pool(1);
+        // Keep the only worker busy so both reads are queued at the same time, at epoch 0.
+        let order = Arc::new(Mutex::new(Vec::new()));
+        pool.submit(sleeper("busy", "/busy", 100, false, order)).unwrap();
+        let read = |root: &str| Task {
+            kind: "graph",
+            roots: vec![root.into()],
+            read: true,
+            // The same payload for both, as Graph and Inspect constructors build it.
+            read_key: "all\u{0}200".into(),
+            changes_status: false,
+            network: false,
+            priority: 0,
+            work: Box::new({
+                let root = root.to_string();
+                move |_| Ok(Arc::new(root.clone()) as Output)
+            }),
+        };
+        let a = pool.submit(read("/a")).unwrap();
+        let b = pool.submit(read("/b")).unwrap();
+        assert_ne!(a, b, "a read of /b never reuses the job of /a");
+        // The same read of the same repository is still shared.
+        assert_eq!(pool.submit(read("/a")).unwrap(), a);
+        let mut results = HashMap::new();
+        for _ in 0..3 {
+            let (id, result) = finished.recv_timeout(Duration::from_secs(5)).unwrap();
+            results.insert(id, result);
+        }
+        let root_of = |id: &str| results[id].as_ref().unwrap().clone().downcast::<String>().unwrap();
+        assert_eq!(*root_of(&a), "/a");
+        assert_eq!(*root_of(&b), "/b");
     }
 
     #[test]
