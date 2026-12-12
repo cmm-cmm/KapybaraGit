@@ -464,6 +464,7 @@ fn an_operation_merge_refuses_a_protected_or_mislabelled_source() {
     assert_eq!(run(&f.local, &["rev-list", "--parents", "-n", "1", "HEAD"]).split(' ').count(), 3);
 }
 
+#[test]
 fn the_graph_leaves_out_the_internal_commits_of_stashes() {
     let f = fixture();
     let head = run(&f.local, &["rev-parse", "HEAD"]);
