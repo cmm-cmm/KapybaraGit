@@ -47,7 +47,7 @@ Cần có:
 
 - **Git ≥ 2.38.2**;
 - terminal ANSI/UTF-8 rộng tối thiểu 74 × 24 ký tự, chạy được ở cỡ mặc định 80 × 24 (nên từ 110 × 36);
-- để build từ mã nguồn: **Rust ≥ 1.88** (edition 2024).
+- để build từ mã nguồn: **Rust ≥ 1.89** (edition 2024).
 
 ```bash
 git clone https://github.com/cmm-cmm/KapybaraGit

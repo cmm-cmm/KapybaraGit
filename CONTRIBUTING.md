@@ -12,7 +12,7 @@ By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md). Co
 
 ## Development setup
 
-Requires Rust ≥ 1.88 and Git ≥ 2.38.2.
+Requires Rust ≥ 1.89 and Git ≥ 2.38.2.
 
 ```sh
 git clone https://github.com/cmm-cmm/KapybaraGit

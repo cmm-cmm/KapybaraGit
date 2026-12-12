@@ -9,7 +9,7 @@ license = "MIT"
 repository = "https://github.com/cmm-cmm/KapybaraGit"
 homepage = "https://github.com/cmm-cmm/KapybaraGit"
 authors = ["cmm-cmm"]
-rust-version = "1.88"
+rust-version = "1.89"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }

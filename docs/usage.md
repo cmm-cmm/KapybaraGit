@@ -539,6 +539,8 @@ Menu báo khi thiếu công cụ; clipboard/editor/trình duyệt không bắt b
 
 Cấu hình mặc định: `$XDG_CONFIG_HOME/kapybara-git/config.json`, hoặc `~/.config/kapybara-git/config.json`. Có thể ghi đè bằng `KAPYBARA_GIT_CONFIG` hoặc `--config`.
 
+Mỗi lần lưu, ứng dụng khóa file `config.json.lock` cạnh cấu hình, đọc lại cấu hình nếu file đã đổi, áp thay đổi rồi ghi qua file tạm. Nhờ vậy nhiều TUI, `kapygit ai` và `kapygit mcp` cùng lưu một lúc vẫn giữ đủ thay đổi của nhau; tiến trình nào chờ khóa quá 5 giây thì báo lỗi và không ghi. Nếu file cấu hình bị sửa bên ngoài và đang lỗi JSON, ứng dụng từ chối lưu và giữ nguyên file cho tới khi bạn sửa xong.
+
 Bản đổi tên tự dùng lại cấu hình cũ trong thư mục `repo-fleet` nếu cấu hình mới chưa tồn tại, để giữ danh sách repo và log. Biến `REPO_FLEET_CONFIG` cũ vẫn được hỗ trợ; `KAPYBARA_GIT_CONFIG` được ưu tiên khi cả hai cùng được đặt.
 
 ```json
