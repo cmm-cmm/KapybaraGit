@@ -873,3 +873,56 @@ fn stash_tag_and_logs_switch_repositories_like_branch() {
     app.send("1");
     assert_eq!(app.quit(), 0);
 }
+
+/// Moving the Workspace cursor quickly across repositories reads ahead (graph and stashes) only
+/// for the one it stops on, and not again for a repo read moments ago. Git is counted with a
+/// wrapper put first in PATH (a shell script, so Unix only).
+#[cfg(unix)]
+#[test]
+fn a_quick_scroll_reads_ahead_only_where_the_cursor_stops() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-prefetch-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let mut roots = Vec::new();
+    for name in ["alpha", "beta", "gamma"] {
+        let root = dir.0.join(name);
+        std::fs::create_dir_all(&root).unwrap();
+        git(&root, &["init", "-q", "--initial-branch=dev"]);
+        std::fs::write(root.join("a.txt"), "base\n").unwrap();
+        git(&root, &["add", "a.txt"]);
+        git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+        roots.push(root.to_string_lossy().into_owned());
+    }
+    let real_git = std::env::var_os("PATH").and_then(|path| std::env::split_paths(&path).map(|p| p.join("git")).find(|p| p.is_file())).expect("git in PATH");
+    let wrap = dir.0.join("wrap");
+    std::fs::create_dir_all(&wrap).unwrap();
+    let log = dir.0.join("git.log");
+    std::fs::write(&log, "").unwrap();
+    std::fs::write(wrap.join("git"), format!("#!/bin/sh\necho \"${{PWD##*/}}\t$1 $2\" >> '{}'\nexec '{}' \"$@\"\n", log.display(), real_git.display()))
+        .unwrap();
+    std::fs::set_permissions(wrap.join("git"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:{}", wrap.display(), std::env::var("PATH").unwrap());
+    let config = dir.0.join("config.json");
+    let repos = roots.iter().map(|r| format!("\"{r}\"")).collect::<Vec<_>>().join(",");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":[{repos}]}}"#)).unwrap();
+
+    let mut app = App::start_with(&config, &dir.0, &[("PATH", &path)]);
+    app.wait("the Workspace", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "gamma"));
+    // The first repo is read ahead once the cursor has rested on it.
+    std::thread::sleep(Duration::from_millis(1500));
+    let stash_reads =
+        |name: &str| std::fs::read_to_string(&log).unwrap().lines().filter(|l| l.starts_with(&format!("{name}\t")) && l.ends_with("stash list")).count();
+    assert!(stash_reads("alpha") > 0, "alpha was not read ahead:\n{}", std::fs::read_to_string(&log).unwrap());
+    let alpha_before = stash_reads("alpha");
+    // Down to gamma and back to alpha, many times over, faster than the cursor settles.
+    for key in "jjkk".repeat(20).chars() {
+        app.send(&key.to_string());
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    std::thread::sleep(Duration::from_millis(1500));
+    // beta and gamma were only passed over; alpha, where it stopped, was read moments ago.
+    assert_eq!(stash_reads("beta"), 0, "{}", std::fs::read_to_string(&log).unwrap());
+    assert_eq!(stash_reads("gamma"), 0, "{}", std::fs::read_to_string(&log).unwrap());
+    assert_eq!(stash_reads("alpha"), alpha_before, "{}", std::fs::read_to_string(&log).unwrap());
+    assert_eq!(app.quit(), 0);
+}

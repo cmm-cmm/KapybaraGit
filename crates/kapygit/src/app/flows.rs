@@ -33,7 +33,7 @@ use kapygit_tui::views::inspect::inspect_title;
 use kapygit_tui::views::settings::{AppSettings, SettingsBrowser, Toggle};
 use serde_json::Value;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub type R<T = ()> = Result<T, String>;
 
@@ -2717,19 +2717,46 @@ pub async fn refresh_stale(app: &Shared) -> R {
 
 /// Reads the current repo's graph and stashes in the background while the Workspace shows, so
 /// Branch and Stash open with them already in the core caches (`fingerprint::graph`, the stash
-/// files): low priority, once per repo.
+/// files): low priority. It waits for the cursor to settle, so a quick scroll through the list
+/// reads only the repo it stops on, and a repo read in the last [`PREFETCH_FRESH`] is not read
+/// again (each read runs `status`, `stash list` and `branch --show-current`).
 pub fn prefetch_graph(app: &Shared) {
     let Some(root) = app.current() else { return };
     if app.s.borrow().graph_prefetched.as_deref() == Some(root.as_str()) || app.busy() {
         return;
     }
-    app.s.borrow_mut().graph_prefetched = Some(root.clone());
+    let fresh = app.s.borrow().graph_prefetched_at.get(&root).is_some_and(|at| at.elapsed() < PREFETCH_FRESH);
+    let generation = {
+        let mut state = app.s.borrow_mut();
+        state.graph_prefetched = Some(root.clone());
+        state.graph_prefetch_generation += 1;
+        state.graph_prefetch_generation
+    };
+    if fresh {
+        return;
+    }
     let inner = app.clone();
     runtime::spawn(async move {
+        sleep(PREFETCH_SETTLE).await;
+        // Any move since, even away and back (j then k), starts the wait again.
+        if inner.s.borrow().graph_prefetch_generation != generation {
+            return;
+        }
+        if inner.busy() {
+            // Tried again on a later frame, once the work in hand is done.
+            inner.s.borrow_mut().graph_prefetched = None;
+            return;
+        }
+        inner.s.borrow_mut().graph_prefetched_at.insert(root.clone(), Instant::now());
         let _ = inner.work_as::<GraphData>(editing::graph(&root, None, 200, None), -1).await;
         let _ = inner.work_as::<InspectData>(editing::inspect(&root, InspectKind::Stash), -1).await;
     });
 }
+
+/// How long the Workspace cursor rests on a repo before its graph and stashes are read ahead.
+const PREFETCH_SETTLE: Duration = Duration::from_millis(150);
+/// How long a repo read ahead stays fresh enough not to be read again when the cursor comes back.
+const PREFETCH_FRESH: Duration = Duration::from_secs(30);
 
 /// Reads the commit selected in Branch and its first file diff in the background, so Enter shows
 /// them at once (both are cached by SHA in the core). The latest selection wins.

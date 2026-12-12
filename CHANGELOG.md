@@ -2,6 +2,10 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
+## Chưa phát hành
+
+- **Workspace nhẹ hơn khi di con trỏ:** đồ thị và stash của repo chỉ được đọc trước khi con trỏ dừng ở repo đó khoảng 150 ms, và không đọc lại repo vừa đọc trong 30 giây. Trước đây mỗi lần di con trỏ chạy khoảng ba lệnh Git (`status`, `stash list` hai lần, `branch --show-current`). Đo với 40 repo, 400 phím j/k: từ khoảng 880 lệnh Git còn khoảng 4, CPU mỗi phím 4,25 ms còn 1,35 ms.
+
 ## 2.0.0-alpha.3 · 2026-11-12
 
 - **Tài liệu gọn lại:** bảng "Khác biệt có chủ đích" tách ra `docs/differences.md`; `rust-migration.md` và `improvements.md` chuyển vào `docs/history/`. README bỏ phần đối chiếu với bản TypeScript và các câu "giống hệt bản TypeScript". `docs/architecture.md` liệt kê đủ module hiện có. Ảnh chụp: bỏ 7 ảnh không dùng, chụp lại theo 6 thẻ và thêm ảnh Stash, Tag, Logs (`scripts/screenshots/all.sh`; repo mẫu có thêm hai stash).
