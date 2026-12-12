@@ -240,15 +240,22 @@ pub fn render_settings(browser: &mut SettingsBrowser, size: usize, height: usize
                 mouse.add_area(2, y, size.saturating_sub(4), 1, Some(Hit::Row { list: "settings-app", index }), None);
             }
             let prefix = format!(" {} {} {}", if browser.app_cursor == index { "›" } else { " " }, fit(&labels[index], label_size), values[index]);
+            // With an icon set, how to change a value shows on the selected row only, so the list
+            // reads as names and values (classic keeps a hint on every row, as in 1.x).
+            let hint = !icons.decorated || browser.app_cursor == index;
             let extra = if index == 0 {
                 let x = 2 + width(&prefix) + 2;
                 let keys = buttons(&[button("-", ""), button("+", "")], shift(mouse.as_deref_mut(), x, y).as_mut().map(|m| m as &mut dyn Areas), None);
+                let range = t!("←→ · 1–4 · mặc định theo CPU (2–4)");
                 // The live status first (it is what the row is for now), the editing hint after.
-                if browser.workers.is_empty() {
-                    t!("  {0} {1}", keys, c::dim(&t!("←→ · 1–4 · mặc định theo CPU (2–4)")))
-                } else {
-                    format!("  {keys} {} {}", c::cyan(&browser.workers), c::dim(&format!("· {}", t!("←→ · 1–4 · mặc định theo CPU (2–4)"))))
+                match (browser.workers.is_empty(), hint) {
+                    (true, true) => t!("  {0} {1}", keys, c::dim(&range)),
+                    (true, false) => format!("  {keys}"),
+                    (false, true) => format!("  {keys} {} {}", c::cyan(&browser.workers), c::dim(&format!("· {range}"))),
+                    (false, false) => format!("  {keys} {}", c::cyan(&browser.workers)),
                 }
+            } else if !hint {
+                String::new()
             } else if index == 2 {
                 c::dim(&t!(" · u kế thừa"))
             } else if toggle_row(index).is_some() {
