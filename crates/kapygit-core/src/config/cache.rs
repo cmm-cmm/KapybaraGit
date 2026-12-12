@@ -8,6 +8,9 @@ use crate::time::{now_iso, now_millis, parse_iso};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread;
+use std::time::Duration;
 
 const MAX_AGE_MS: i64 = 24 * 60 * 60 * 1000;
 
@@ -49,6 +52,83 @@ pub fn save_status_cache<S: std::borrow::Borrow<RepoStatus>>(config_file: &Path,
     write_private(&cache_path(config_file), &(serde_json::to_string(&json!({"version": 1, "repos": repos})).unwrap_or_default() + "\n"))
 }
 
+/// What [`CacheWriter`] is asked to do.
+enum Request {
+    /// Keep only `present` (in this order); add or replace `changed`.
+    Update { present: Vec<String>, changed: Vec<(String, RepoStatus)> },
+    /// Answer once everything sent before is written.
+    Flush(mpsc::Sender<()>),
+}
+
+/// Writes the status cache on a thread of its own, so the interface never waits for the disk.
+/// It keeps its own copy of the snapshots: each update carries only what changed, and updates
+/// that arrive while a write runs are folded into one write of the newest state.
+#[derive(Clone)]
+pub struct CacheWriter {
+    sender: mpsc::Sender<Request>,
+    error: Arc<Mutex<Option<String>>>,
+}
+
+impl CacheWriter {
+    /// `delay` stretches every write, for tests that reproduce slow disks.
+    pub fn new(config_file: &Path, delay: Duration) -> CacheWriter {
+        let (sender, receiver) = mpsc::channel::<Request>();
+        let error = Arc::new(Mutex::new(None));
+        let file = config_file.to_path_buf();
+        let failed = error.clone();
+        thread::Builder::new()
+            .name("kapygit-cache".into())
+            .spawn(move || {
+                let mut order: Vec<String> = Vec::new();
+                let mut kept: HashMap<String, RepoStatus> = HashMap::new();
+                while let Ok(first) = receiver.recv() {
+                    let mut waiting = Vec::new();
+                    let mut dirty = false;
+                    let mut next = Some(first);
+                    while let Some(request) = next {
+                        match request {
+                            Request::Update { present, changed } => {
+                                kept.retain(|root, _| present.contains(root));
+                                kept.extend(changed);
+                                order = present;
+                                dirty = true;
+                            }
+                            Request::Flush(reply) => waiting.push(reply),
+                        }
+                        next = receiver.try_recv().ok();
+                    }
+                    if dirty {
+                        thread::sleep(delay);
+                        let result = save_status_cache(&file, &kept, &order);
+                        *failed.lock().unwrap_or_else(|poison| poison.into_inner()) = result.err().map(|error| error.to_string());
+                    }
+                    for reply in waiting {
+                        let _ = reply.send(());
+                    }
+                }
+            })
+            .expect("start the cache writer");
+        CacheWriter { sender, error }
+    }
+
+    /// Queues a write: `present` are the repositories with a snapshot, in order; `changed` holds
+    /// the snapshots that differ from the previous update.
+    pub fn update(&self, present: Vec<String>, changed: Vec<(String, RepoStatus)>) {
+        let _ = self.sender.send(Request::Update { present, changed });
+    }
+
+    /// Waits up to `timeout` for every queued write; false when it did not finish in time.
+    pub fn flush(&self, timeout: Duration) -> bool {
+        let (reply, answer) = mpsc::channel();
+        self.sender.send(Request::Flush(reply)).is_ok() && answer.recv_timeout(timeout).is_ok()
+    }
+
+    /// The error of the latest write, once.
+    pub fn take_error(&self) -> Option<String> {
+        self.error.lock().unwrap_or_else(|poison| poison.into_inner()).take()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -73,6 +153,39 @@ mod tests {
         assert!(load_status_cache(&file, &["/r".into()], now_millis() + MAX_AGE_MS + 1000).is_empty());
         std::fs::write(cache_path(&file), "{broken").unwrap();
         assert!(load_status_cache(&file, &["/r".into()], now_millis()).is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    fn snapshot(path: &str, branch: &str) -> RepoStatus {
+        RepoStatus {
+            changes: Default::default(),
+            path: path.into(),
+            branch: branch.into(),
+            dirty: 0,
+            operation: String::new(),
+            common_dir: None,
+            branches: Vec::new(),
+            remotes: Vec::new(),
+            read_at: None,
+        }
+    }
+
+    #[test]
+    fn the_writer_folds_updates_into_the_newest_state_and_flushes_it() {
+        let dir = std::env::temp_dir().join(format!("kapygit-cache-writer-{}", std::process::id()));
+        let file = dir.join("config.json");
+        let writer = CacheWriter::new(&file, Duration::from_millis(50));
+        let roots = |list: &[&str]| list.iter().map(|root| root.to_string()).collect::<Vec<_>>();
+        writer.update(roots(&["/a", "/b"]), vec![("/a".into(), snapshot("/a", "one")), ("/b".into(), snapshot("/b", "dev"))]);
+        // Sent while the first write sleeps: only what changed, and /b no longer has a snapshot.
+        writer.update(roots(&["/a"]), vec![("/a".into(), snapshot("/a", "two"))]);
+        writer.update(roots(&["/a", "/c"]), vec![("/c".into(), snapshot("/c", "main"))]);
+        assert!(writer.flush(Duration::from_secs(5)));
+        let saved = load_status_cache_now(&file, &roots(&["/a", "/b", "/c"]));
+        assert_eq!(saved.get("/a").map(|s| s.branch.as_str()), Some("two"));
+        assert_eq!(saved.get("/c").map(|s| s.branch.as_str()), Some("main"));
+        assert!(!saved.contains_key("/b"));
+        assert_eq!(writer.take_error(), None);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

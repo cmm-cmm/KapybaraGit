@@ -998,3 +998,37 @@ fn stash_tag_and_logs_switch_repositories_like_branch() {
     app.send("1");
     assert_eq!(app.quit(), 0);
 }
+
+#[test]
+fn keys_keep_working_while_a_slow_disk_saves_and_the_change_is_kept() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-slow-save-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let root = dir.0.join("repo");
+    std::fs::create_dir_all(&root).unwrap();
+    git(&root, &["init", "-q", "--initial-branch=dev"]);
+    std::fs::write(root.join("a.txt"), "base\n").unwrap();
+    git(&root, &["add", "a.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+    let config = dir.0.join("config.json");
+    let repo = root.to_string_lossy().replace('\\', "/");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
+
+    // Every write of the configuration and of the cache takes 1.5 s.
+    let mut app = App::start_with(&config, &dir.0, &[("KAPYGIT_ICONS", "unicode"), ("KAPYGIT_TEST_SAVE_DELAY_MS", "1500")]);
+    app.wait("the Workspace", |f| !f["busy"].as_bool().unwrap_or(true) && f["view"] == "workspace");
+    app.send("6");
+    app.wait("Settings", |f| f["view"] == "settings" && shows(f, "Bộ icon"));
+    app.send(&"j".repeat(11));
+    app.wait("the icon row", |f| f["selection"]["settings"] == 11);
+    app.send("\x1b[D");
+    let started = Instant::now();
+    // Keys pressed while the save runs: the cursor moves at once, not after the disk.
+    app.send("k");
+    app.wait("the cursor moved during the save", |f| f["selection"]["settings"] == 10);
+    assert!(started.elapsed() < Duration::from_millis(1000), "the key waited {:?} for the disk", started.elapsed());
+    app.wait("the classic set", |f| shows(f, "classic") && shows(f, "┌"));
+    // Quitting right away still leaves the change on disk.
+    assert_eq!(app.quit(), 0);
+    let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
+    assert_eq!(saved["icons"], "classic");
+}

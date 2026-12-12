@@ -14,6 +14,10 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 - **Rust tối thiểu là 1.89** (trước là 1.88) để dùng khóa file của thư viện chuẩn (`File::try_lock`), không thêm phụ thuộc.
 - **Timeout của Git dừng cả các tiến trình Git đã mở (F4 trong `docs/audit-2026-12-04.md`):** hook, SSH hay alias `!…` còn giữ output không làm lệnh chờ quá timeout nữa. Trên Linux/macOS mỗi lệnh Git chạy trong nhóm tiến trình riêng và timeout dừng cả nhóm; trên Windows dừng cả cây tiến trình bằng `taskkill /T`. Khi Git đã thoát mà tiến trình nó để lại vẫn giữ output, lệnh chờ tới hết timeout rồi dừng chúng và báo timeout. Sau khi dừng, chỉ chờ thêm tối đa 250 ms để lấy output.
 - **Số liệu job tính đủ lệnh Git chạy song song (F8 trong `docs/audit-2026-12-04.md`):** các lượt đọc chạy nhiều lệnh Git cùng lúc (Graph, Inspect, trạng thái, ngữ cảnh commit) giờ cộng số lệnh, số lệnh lỗi và thời gian Git của các thread phụ vào job khi gộp kết quả. Trước đây Graph chạy 7 lệnh nhưng job chỉ ghi 1. Hai job chạy cùng lúc không cộng nhầm lệnh của nhau. Số liệu hiện trong màn hình chẩn đoán `D`.
+- **Lưu cấu hình, ngữ cảnh và cache không còn chặn phím (F6 trong `docs/audit-2026-12-04.md`):**
+  - **Cấu hình và ngữ cảnh** được đọc lại, gộp và ghi trên một thread riêng; các lần lưu vẫn chạy lần lượt theo thứ tự. Trên đĩa chậm (antivirus Windows, ổ mạng), phím vẫn phản hồi trong lúc lưu.
+  - **Ngữ cảnh không đổi thì không lưu:** di chuyển con trỏ qua lại hay refresh không còn sao chép và ghi lại cả cấu hình khi các repo được chọn, nhánh được chọn và repo đang mở vẫn như lần lưu trước.
+  - **Cache trạng thái** do một thread ghi riêng đảm nhận: luồng giao diện chỉ gửi các repo có trạng thái mới, thread ghi gộp các yêu cầu đến dồn dập thành một lần ghi bản mới nhất. Khi thoát, ứng dụng chờ lần ghi cuối, tối đa 5 giây.
 
 ## 2.0.0-alpha.3 · 2026-11-12
 
