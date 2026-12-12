@@ -2,6 +2,10 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
+## Chưa phát hành
+
+- **Thẻ worker không còn cắt chữ:** khi thẻ hẹp (ví dụ bốn worker ở 120 cột), dòng heartbeat rút gọn thành `heartbeat 0s · 3 xong` hoặc `0s · 3 xong`, cùng một dạng cho mọi thẻ, thay vì `3 hoàn t…`.
+
 ## 2.0.0-alpha.3 · 2026-11-12
 
 - **Tài liệu gọn lại:** bảng "Khác biệt có chủ đích" tách ra `docs/differences.md`; `rust-migration.md` và `improvements.md` chuyển vào `docs/history/`. README bỏ phần đối chiếu với bản TypeScript và các câu "giống hệt bản TypeScript". `docs/architecture.md` liệt kê đủ module hiện có. Ảnh chụp: bỏ 7 ảnh không dùng, chụp lại theo 6 thẻ và thêm ảnh Stash, Tag, Logs (`scripts/screenshots/all.sh`; repo mẫu có thêm hai stash).
