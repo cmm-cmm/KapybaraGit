@@ -18,6 +18,7 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
   - **Cấu hình và ngữ cảnh** được đọc lại, gộp và ghi trên một thread riêng; các lần lưu vẫn chạy lần lượt theo thứ tự. Trên đĩa chậm (antivirus Windows, ổ mạng), phím vẫn phản hồi trong lúc lưu.
   - **Ngữ cảnh không đổi thì không lưu:** di chuyển con trỏ qua lại hay refresh không còn sao chép và ghi lại cả cấu hình khi các repo được chọn, nhánh được chọn và repo đang mở vẫn như lần lưu trước.
   - **Cache trạng thái** do một thread ghi riêng đảm nhận: luồng giao diện chỉ gửi các repo có trạng thái mới, thread ghi gộp các yêu cầu đến dồn dập thành một lần ghi bản mới nhất. Khi thoát, ứng dụng chờ lần ghi cuối, tối đa 5 giây.
+- **Cuộn diff dài ở Stash, Working tree, Reflog… nhẹ hơn (F7 trong `docs/audit-2026-12-04.md`):** mỗi khung chỉ tách và tô màu các dòng preview đang hiện, không còn xử lý cả diff; danh sách được đọc theo vị trí thay vì sao chép mỗi khung. Đo bản release trên Linux, khung 108 × 24: preview 50.000 dòng từ 13,8 ms còn 0,06 ms; danh sách 5.000 mục từ 0,96 ms còn 0,07 ms.
 
 ## 2.0.0-alpha.3 · 2026-11-12
 

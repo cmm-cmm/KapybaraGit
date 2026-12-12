@@ -95,11 +95,21 @@ impl InspectBrowser {
         }
     }
     pub fn items(&self) -> Vec<InspectItem> {
+        self.filtered().into_iter().map(|index| self.data.items[index].clone()).collect()
+    }
+    /// Positions in `data.items` of the items the search keeps, without copying them.
+    pub fn filtered(&self) -> Vec<usize> {
         if self.query.trim().is_empty() {
-            return self.data.items.clone();
+            return (0..self.data.items.len()).collect();
         }
         let matcher = Matcher::new(&self.query);
-        self.data.items.iter().filter(|item| matcher.matches(&format!("{} {}", item.label, item.lines.join(" ")))).cloned().collect()
+        self.data
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| matcher.matches(&format!("{} {}", item.label, item.lines.join(" "))))
+            .map(|(index, _)| index)
+            .collect()
     }
     pub fn preview_lines(&self) -> Vec<String> {
         if self.preview.is_empty() { Vec::new() } else { self.preview.split('\n').map(str::to_string).collect() }
@@ -482,7 +492,7 @@ fn stash_empty(data: &kapygit_core::git::inspect::InspectData, size: usize) -> V
 
 /// The work tree's list with icons: grouped under titles, a change letter and line counts per
 /// file. `classic` keeps the 1.x flat list.
-fn grouped(browser: &InspectBrowser, items: &[InspectItem]) -> bool {
+fn grouped(browser: &InspectBrowser, items: &[&InspectItem]) -> bool {
     crate::render::icons::icons().decorated
         && matches!(browser.data.kind, InspectKind::Working | InspectKind::Conflicts)
         && !items.is_empty()
@@ -494,26 +504,30 @@ pub fn render_inspect(browser: &mut InspectBrowser, size: usize, height: usize, 
     let left = panel_width(size, 0.4, 24, None);
     let right = size - left - 1;
     let count = height.saturating_sub(5).max(1);
-    let items = browser.items();
-    browser.cursor = browser.cursor.min(items.len().saturating_sub(1));
+    // Positions only: the list is borrowed below, never copied for a frame.
+    let filtered = browser.filtered();
+    browser.cursor = browser.cursor.min(filtered.len().saturating_sub(1));
     if let Some(mouse) = mouse.as_deref_mut() {
         mouse.add_area(0, 0, left, height, Some(Hit::Target { name: "inspect-focus", index: 0 }), Some(Hit::Scroll { list: "inspect-items" }));
         mouse.add_area(left + 1, 0, right, height, Some(Hit::Target { name: "inspect-focus", index: 1 }), Some(Hit::Scroll { list: "inspect-preview" }));
     }
     let multi = multi_select(browser.data.kind);
-    let grouped = grouped(browser, &items);
-    let groups: Vec<WorkingGroup> = {
+    let (grouped, groups) = {
+        let items: Vec<&InspectItem> = filtered.iter().map(|&index| &browser.data.items[index]).collect();
         let mut groups: Vec<WorkingGroup> = items.iter().filter_map(|item| item.change.as_ref().map(WorkingChange::group)).collect();
         groups.dedup();
-        if grouped { groups } else { Vec::new() }
+        let grouped = grouped(browser, &items);
+        (grouped, if grouped { groups } else { Vec::new() })
     };
     // Each group title takes a row of the list.
-    let range = browser.viewport.show(items.len(), browser.cursor, count.saturating_sub(groups.len()).max(1));
+    let range = browser.viewport.show(filtered.len(), browser.cursor, count.saturating_sub(groups.len()).max(1));
+    let browser = &*browser;
+    let items: Vec<&InspectItem> = filtered.iter().map(|&index| &browser.data.items[index]).collect();
     let inner = left.saturating_sub(4);
     let mut rows: Vec<String> = Vec::new();
     let mut last_group: Option<WorkingGroup> = None;
     for index in range {
-        let item = &items[index];
+        let item = items[index];
         let change = item.change.as_ref().filter(|_| grouped);
         if let Some(group) = change.map(WorkingChange::group)
             && last_group != Some(group)
@@ -600,26 +614,33 @@ pub fn render_inspect(browser: &mut InspectBrowser, size: usize, height: usize, 
         rows.push(String::new());
     }
     let decorated = crate::render::icons::icons().decorated;
-    let styled: Vec<String> = if !browser.preview.is_empty() {
-        browser.preview_lines().iter().map(|line| style_preview(line)).collect()
+    // Only the rows in view are split out and coloured: scrolling a long diff costs one screen.
+    let (skip, take) = (browser.offset, height.saturating_sub(4).max(1));
+    let mut preview: Vec<String> = if !browser.preview.is_empty() {
+        browser.preview.split('\n').skip(skip).take(take).map(style_preview).collect()
     } else {
-        match items.get(browser.cursor) {
+        match items.get(browser.cursor).copied() {
             // With icons: a laid-out card for tags and stashes; classic keeps the 1.x text.
-            Some(item) if decorated && item.tag.is_some() => tag_details(browser, item, item.tag.as_ref().unwrap(), right.saturating_sub(4)),
-            Some(item) if decorated && item.stash.is_some() => stash_details(item, item.stash.as_ref().unwrap(), &browser.data.branch, right.saturating_sub(4)),
+            Some(item) if decorated && item.tag.is_some() => {
+                tag_details(browser, item, item.tag.as_ref().unwrap(), right.saturating_sub(4)).into_iter().skip(skip).take(take).collect()
+            }
+            Some(item) if decorated && item.stash.is_some() => {
+                stash_details(item, item.stash.as_ref().unwrap(), &browser.data.branch, right.saturating_sub(4)).into_iter().skip(skip).take(take).collect()
+            }
             Some(item) if item.tag.is_some() => {
                 let mut lines = item.lines.clone();
                 let hint = lines.pop();
                 lines.extend(tag_remote_lines(browser, item));
                 lines.extend(hint);
-                lines.iter().map(|line| style_preview(line)).collect()
+                lines.iter().skip(skip).take(take).map(|line| style_preview(line)).collect()
             }
-            Some(item) => item.lines.iter().map(|line| style_preview(line)).collect(),
-            None if decorated && browser.data.kind == InspectKind::Stash && browser.notice.is_empty() => stash_empty(&browser.data, right.saturating_sub(4)),
-            None => vec![t!("Chọn một mục để xem thông tin.")],
+            Some(item) => item.lines.iter().skip(skip).take(take).map(|line| style_preview(line)).collect(),
+            None if decorated && browser.data.kind == InspectKind::Stash && browser.notice.is_empty() => {
+                stash_empty(&browser.data, right.saturating_sub(4)).into_iter().skip(skip).take(take).collect()
+            }
+            None => vec![t!("Chọn một mục để xem thông tin.")].into_iter().skip(skip).take(take).collect(),
         }
     };
-    let mut preview: Vec<String> = styled.into_iter().skip(browser.offset).take(height.saturating_sub(4).max(1)).collect();
     while preview.len() < height.saturating_sub(4) {
         preview.push(String::new());
     }
@@ -656,6 +677,7 @@ pub fn render_inspect(browser: &mut InspectBrowser, size: usize, height: usize, 
 mod tests {
     use super::*;
     use crate::render::screen::width;
+    use kapygit_core::git::inspect::{InspectData, InspectItem, InspectKind};
 
     #[test]
     fn dates_with_an_offset_read_short_and_key_hints_wrap_to_the_panel() {
@@ -673,5 +695,56 @@ mod tests {
         for line in ["diff --git a/x b/x", "@@ -1 +1 @@", "+added", "-removed", "abc1234  2026-11-09  Ada  Fix it", " context"] {
             assert_eq!(plain(line), line);
         }
+    }
+
+    fn reflog(items: usize) -> InspectBrowser {
+        InspectBrowser::new(InspectData {
+            root: "/r".into(),
+            kind: InspectKind::Reflog,
+            items: (0..items)
+                .map(|index| InspectItem {
+                    id: format!("HEAD@{{{index}}}"),
+                    label: format!("entry {index}"),
+                    lines: vec![format!("line of {index}")],
+                    ..InspectItem::default()
+                })
+                .collect(),
+            read_at: String::new(),
+            branch: "dev".into(),
+            working: Vec::new(),
+        })
+    }
+
+    #[test]
+    fn a_long_preview_shows_the_rows_at_its_offset_and_search_keeps_rows_and_clicks_aligned() {
+        let mut browser = reflog(5_000);
+        browser.preview = (0..50_000).map(|line| format!("+added {line}")).collect::<Vec<_>>().join("\n");
+        browser.offset = 20_000;
+        let height = 24;
+        let plain: Vec<String> = render_inspect(&mut browser, 108, height, None).iter().map(|line| kapygit_core::text::plain(line)).collect();
+        let all = plain.join("\n");
+        // The first preview row is the one at the offset, the last fits the panel.
+        assert!(all.contains("+added 20000") && all.contains(&format!("+added {}", 20_000 + height - 5)), "{all}");
+        assert!(!all.contains("+added 19999") && !all.contains(&format!("+added {}", 20_000 + height - 4)), "{all}");
+        let row = plain.iter().find(|line| line.contains("+added 20000")).unwrap();
+        assert!(row.contains("entry 0"), "the list and the preview share the row: {row}");
+
+        // Searching keeps only the matches; the row clicked is the match on that row.
+        browser.query = "entry 4999".into();
+        browser.preview.clear();
+        browser.offset = 0;
+        let mut mouse = crate::mouse::MouseMap::new();
+        let lines = render_inspect(&mut browser, 108, height, Some(&mut mouse));
+        let plain: Vec<String> = lines.iter().map(|line| kapygit_core::text::plain(line)).collect();
+        let y = plain.iter().position(|line| line.contains("entry 4999")).expect("the match is listed");
+        assert!(plain.iter().all(|line| !line.contains("entry 4998")), "{plain:?}");
+        let rows: Vec<Hit> = (0..height)
+            .filter_map(|y| mouse.hit(&crate::mouse::MouseEvent { x: 3, y, scroll: 0, double: false, button: crate::mouse::Button::Left }))
+            .filter(|hit| matches!(hit, Hit::Row { .. }))
+            .collect();
+        assert_eq!(rows, vec![Hit::Row { list: "inspect-items", index: 0 }], "one clickable row, for the one match");
+        assert!(y > 0);
+        assert!(plain.iter().any(|line| line.contains("line of 4999")), "the preview shows the selected match");
+        assert!(plain.iter().any(|line| line.contains("1/5000")), "{plain:?}");
     }
 }
