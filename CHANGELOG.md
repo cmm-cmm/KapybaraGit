@@ -27,6 +27,7 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 - **Thanh thẻ ghi đủ tên khi đủ chỗ:** ở 110–120 cột, các thẻ không đang chọn hiện cả tên (Branch, Stash, Tag, Logs, Settings) thay vì chỉ icon. Số đếm phụ ở cuối dòng (`chọn`, `chạy/chờ`) nhường chỗ trước; thẻ chỉ thu gọn còn icon khi không còn chỗ cho `N repo · N online`.
 - **Settings gọn hơn:** gợi ý cách đổi giá trị (`← tắt · → bật · Enter đổi` và các gợi ý khác) chỉ hiện trên dòng đang chọn, không lặp trên mọi dòng bật/tắt. Bộ icon `classic` giữ như cũ.
 - **Đồ thị Branch chỉ còn commit thật:** không vẽ các commit nội bộ của stash (`WIP on…`, `index on…`, `untracked files on…`). Stash vẫn ở thẻ Stash như cũ.
+- **Thẻ worker không còn cắt chữ:** khi thẻ hẹp (ví dụ bốn worker ở 120 cột), dòng heartbeat rút gọn thành `heartbeat 0s · 3 xong` hoặc `0s · 3 xong`, cùng một dạng cho mọi thẻ, thay vì `3 hoàn t…`.
 
 ## 2.0.0-alpha.3 · 2026-11-12
 

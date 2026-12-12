@@ -647,6 +647,9 @@ pub fn worker_cards(workers: &[WorkerStatus], size: usize, now: i64) -> Vec<Stri
     let mut out: Vec<String> = Vec::new();
     if !workers.is_empty() {
         let available = size.saturating_sub(workers.len() - 1);
+        let age = |w: &WorkerStatus| if w.heartbeat > 0 { format!("{}s", (now - w.heartbeat).max(0) / 1000) } else { "—".into() };
+        let beats: Vec<(String, u64)> = workers.iter().filter(|w| !w.retiring).map(|w| (age(w), w.completed)).collect();
+        let form = heartbeat_form(&beats, (available / workers.len()).saturating_sub(4));
         let cards: Vec<Vec<String>> = workers
             .iter()
             .enumerate()
@@ -657,7 +660,6 @@ pub fn worker_cards(workers: &[WorkerStatus], size: usize, now: i64) -> Vec<Stri
                     WorkerState::Busy => c::yellow,
                     _ => c::green,
                 };
-                let age = if w.heartbeat > 0 { format!("{}s", (now - w.heartbeat).max(0) / 1000) } else { "—".into() };
                 panel(
                     &format!("WORKER {} · T{}", w.number, w.thread_id),
                     &[
@@ -670,7 +672,7 @@ pub fn worker_cards(workers: &[WorkerStatus], size: usize, now: i64) -> Vec<Stri
                             },
                             worker_name(w.status)
                         ))),
-                        c::muted(&if w.retiring { t!("Đang dừng sau job") } else { t!("heartbeat {0} · {1} hoàn tất", age, w.completed) }),
+                        c::muted(&if w.retiring { t!("Đang dừng sau job") } else { heartbeat_line(&age(w), w.completed, form) }),
                         c::muted(&match &w.job {
                             Some(job) => format!("Job {}", job.chars().take(8).collect::<String>()),
                             None => t!("Sẵn sàng nhận tác vụ"),
@@ -685,6 +687,21 @@ pub fn worker_cards(workers: &[WorkerStatus], size: usize, now: i64) -> Vec<Stri
         out.extend(join_columns(&cards, " "));
     }
     out
+}
+
+/// The heartbeat line of a worker card: the long form, then shorter ones (`form` 0 to 2).
+fn heartbeat_line(age: &str, completed: u64, form: usize) -> String {
+    match form {
+        0 => t!("heartbeat {0} · {1} hoàn tất", age, completed),
+        1 => t!("heartbeat {0} · {1} xong", age, completed),
+        _ => t!("{0} · {1} xong", age, completed),
+    }
+}
+
+/// The longest heartbeat form that fits every card (`lines` are age and finished count, `room`
+/// the narrowest card's inside), so the counts are never cut off and the cards read alike.
+fn heartbeat_form(lines: &[(String, u64)], room: usize) -> usize {
+    (0..2).find(|&form| lines.iter().all(|(age, completed)| width(&heartbeat_line(age, *completed, form)) <= room)).unwrap_or(2)
 }
 
 /// The job table alone, `height` rows, newest first and nothing selected (the Settings page).
@@ -782,5 +799,22 @@ mod footer_tests {
                 assert!(flow_buttons(&trimmed, size, None).len() <= 2, "size {size}");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod worker_card_tests {
+    use super::*;
+
+    /// The finished counts stay whole on narrow cards, and every card uses the same form.
+    #[test]
+    fn the_heartbeat_line_shortens_for_every_card_before_it_is_cut() {
+        let beats = vec![("0s".to_string(), 4), ("0s".to_string(), 11)];
+        assert_eq!(heartbeat_form(&beats, 40), 0);
+        let form = heartbeat_form(&beats, 24);
+        assert_eq!(form, 1);
+        assert!(beats.iter().all(|(age, n)| width(&heartbeat_line(age, *n, form)) <= 24));
+        assert_eq!(heartbeat_form(&beats, 14), 2);
+        assert_eq!(heartbeat_line("0s", 11, 2), t!("{0} · {1} xong", "0s", 11));
     }
 }
