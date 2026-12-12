@@ -92,12 +92,44 @@ fn dark() -> Palette {
 
 struct State {
     options: RenderingOptions,
-    palette: Palette,
+    /// The SGR sequence of every color number for this palette, built once per theme: frames
+    /// ask for colors thousands of times, and formatting each one cost more than drawing.
+    escapes: Escapes,
+}
+
+struct Escapes {
+    fg: Vec<String>,
+    bg: Vec<String>,
+}
+
+impl Escapes {
+    fn new(palette: &Palette) -> Escapes {
+        let sequence = |layer: u8, n: u8| match palette.get(&n) {
+            Some([r, g, b]) => format!("\x1b[{layer};2;{r};{g};{b}m"),
+            None => format!("\x1b[{layer};5;{n}m"),
+        };
+        Escapes { fg: (0..=255).map(|n| sequence(38, n)).collect(), bg: (0..=255).map(|n| sequence(48, n)).collect() }
+    }
 }
 
 fn state() -> &'static RwLock<State> {
     static STATE: OnceLock<RwLock<State>> = OnceLock::new();
-    STATE.get_or_init(|| RwLock::new(State { options: RenderingOptions::default(), palette: dark() }))
+    STATE.get_or_init(|| RwLock::new(State { options: RenderingOptions::default(), escapes: Escapes::new(&dark()) }))
+}
+
+/// Runs `read` with the current escape table (a poisoned lock still holds a whole table).
+fn with_escapes<T>(read: impl FnOnce(&Escapes) -> T) -> T {
+    let state = state().read().unwrap_or_else(|poisoned| poisoned.into_inner());
+    read(&state.escapes)
+}
+
+/// `parts` joined into one string sized up front, without the formatting machinery.
+fn join(parts: &[&str]) -> String {
+    let mut out = String::with_capacity(parts.iter().map(|part| part.len()).sum());
+    for part in parts {
+        out.push_str(part);
+    }
+    out
 }
 
 pub fn rendering() -> RenderingOptions {
@@ -139,34 +171,25 @@ pub fn set_rendering(options: RenderingOptions) {
     }
     let normalized = RenderingOptions { theme: if options.theme.is_empty() { "dark".into() } else { options.theme }, ..options };
     if let Ok(mut state) = state().write() {
-        *state = State { options: normalized, palette };
+        *state = State { options: normalized, escapes: Escapes::new(&palette) };
     }
 }
 
-fn rgb(n: u8) -> Option<[u8; 3]> {
-    state().read().ok().and_then(|state| state.palette.get(&n).copied())
-}
 pub fn fg(n: u8) -> String {
     if !colored() {
         return String::new();
     }
-    match rgb(n) {
-        Some([r, g, b]) => format!("\x1b[38;2;{r};{g};{b}m"),
-        None => format!("\x1b[38;5;{n}m"),
-    }
+    with_escapes(|escapes| escapes.fg[n as usize].clone())
 }
 pub fn bg(n: u8) -> String {
     if !colored() {
         return String::new();
     }
-    match rgb(n) {
-        Some([r, g, b]) => format!("\x1b[48;2;{r};{g};{b}m"),
-        None => format!("\x1b[48;5;{n}m"),
-    }
+    with_escapes(|escapes| escapes.bg[n as usize].clone())
 }
 /// Reset plus the page background and text color.
 pub fn canvas() -> String {
-    if colored() { format!("\x1b[0m{}{}", bg(234), fg(253)) } else { String::new() }
+    if colored() { with_escapes(|escapes| join(&["\x1b[0m", &escapes.bg[234], &escapes.fg[253]])) } else { String::new() }
 }
 
 pub fn panel_width(size: usize, fraction: f64, minimum: usize, maximum: Option<usize>) -> usize {
@@ -263,7 +286,10 @@ pub fn wrap_words(value: &str, size: usize, limit: usize) -> Vec<String> {
 }
 
 fn tint(n: u8, text: &str) -> String {
-    format!("{}{text}{}", fg(n), fg(253))
+    if !colored() {
+        return text.to_string();
+    }
+    with_escapes(|escapes| join(&[&escapes.fg[n as usize], text, &escapes.fg[253]]))
 }
 
 /// The palette of `src/screen.ts` (`color.*`).
@@ -297,10 +323,10 @@ pub mod color {
         tint(240, s)
     }
     pub fn bold(s: &str) -> String {
-        if colored() { format!("\x1b[1m{s}\x1b[22m") } else { s.to_string() }
+        if colored() { join(&["\x1b[1m", s, "\x1b[22m"]) } else { s.to_string() }
     }
     pub fn selected(s: &str) -> String {
-        if colored() { format!("{}{}{}\x1b[49m{}", bg(24), fg(231), plain(s), fg(253)) } else { s.to_string() }
+        if colored() { with_escapes(|escapes| join(&[&escapes.bg[24], &escapes.fg[231], &plain(s), "\x1b[49m", &escapes.fg[253]])) } else { s.to_string() }
     }
     /// A color function chosen at run time (`(active ? color.cyan : color.edge)(…)`).
     pub type Paint = fn(&str) -> String;
@@ -310,13 +336,17 @@ pub fn surface(text: &str, background: u8) -> String {
     if !colored() {
         return plain(text);
     }
-    let back = bg(background);
-    let prefix = format!("{back}{}", fg(253));
-    // Most text carries no reset to rewrite: skip the two copies `replace` makes.
-    if !text.contains("\x1b[0m") && !text.contains("\x1b[49m") {
-        return format!("{prefix}{text}{}", canvas());
-    }
-    format!("{prefix}{}{}", text.replace("\x1b[0m", &prefix).replace("\x1b[49m", &back), canvas())
+    with_escapes(|escapes| {
+        let (back, text_color) = (&escapes.bg[background as usize], &escapes.fg[253]);
+        let canvas = ["\x1b[0m", &escapes.bg[234], text_color];
+        // Most text carries no reset to rewrite: skip the two copies `replace` makes.
+        if !text.contains("\x1b[0m") && !text.contains("\x1b[49m") {
+            return join(&[back, text_color, text, canvas[0], canvas[1], canvas[2]]);
+        }
+        let prefix = join(&[back, text_color]);
+        let body = text.replace("\x1b[0m", &prefix).replace("\x1b[49m", back);
+        join(&[&prefix, &body, canvas[0], canvas[1], canvas[2]])
+    })
 }
 pub fn surface_default(text: &str) -> String {
     surface(text, 235)
