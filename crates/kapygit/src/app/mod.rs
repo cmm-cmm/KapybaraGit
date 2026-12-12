@@ -316,6 +316,8 @@ pub struct State {
     pub driver_input_revision: u64,
     pub previous_driver_input_revision: Option<u64>,
     pub metadata_pending: usize,
+    /// Repo metadata changes from workers not yet saved; saved together, see `flows::metadata_event`.
+    pub metadata_queue: Vec<(String, serde_json::Value)>,
     pub external_active: bool,
     pub ignored_key: String,
     /// What was read ahead in the background: the graph of a repo, the commit selected in Branch.

@@ -251,6 +251,7 @@ fn main() {
         driver_input_revision: 0,
         previous_driver_input_revision: None,
         metadata_pending: 0,
+        metadata_queue: Vec::new(),
         external_active: false,
         ignored_key: String::new(),
         graph_prefetched: None,

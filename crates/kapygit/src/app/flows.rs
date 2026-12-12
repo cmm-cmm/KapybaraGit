@@ -3322,39 +3322,62 @@ fn merge_confirmation(app: &Shared, plans: Vec<MergePlan>, merge_all: bool, skip
 // ---- Worker events and lifecycle -----------------------------------------------------------
 
 /// A worker reported a metadata change for `root` (last sync, connection…).
+///
+/// Changes that arrive while a save runs are saved together by the next one: a connection check of
+/// 40 repos reports 40 changes, and each save reads, merges and writes the whole file.
 pub fn metadata_event(app: &Shared, root: String, patch: Value) {
-    app.s.borrow_mut().metadata_pending += 1;
+    {
+        let mut s = app.s.borrow_mut();
+        s.metadata_pending += 1;
+        s.metadata_queue.push((root, patch));
+    }
     let app = app.clone();
     runtime::spawn(async move {
         let _guard = app.metadata_lock.lock().await;
-        if app.config().repos.contains(&root) {
-            let key = root.clone();
+        let queued = std::mem::take(&mut app.s.borrow_mut().metadata_queue);
+        let repos = app.config().repos.clone();
+        let changes: Vec<(String, Value)> = queued.into_iter().filter(|(root, _)| repos.contains(root)).collect();
+        if !changes.is_empty() {
+            let roots: Vec<String> = changes.iter().map(|(root, _)| root.clone()).collect();
             let result = persist(&app, move |current| {
-                update_repo_info(current, &key, |info| {
-                    let mut value = serde_json::to_value(&*info).unwrap_or(Value::Null);
-                    if let (Some(object), Some(patch)) = (value.as_object_mut(), patch.as_object()) {
-                        for (k, v) in patch {
-                            if v.is_null() {
-                                object.remove(k);
-                            } else {
-                                object.insert(k.clone(), v.clone());
-                            }
-                        }
+                let mut next = current.clone();
+                for (root, patch) in &changes {
+                    // Another process may have removed the repo meanwhile: its change is dropped.
+                    if !next.repos.contains(root) {
+                        continue;
                     }
-                    if let Ok(next) = serde_json::from_value::<RepoInfo>(value) {
-                        *info = next;
-                    }
-                })
+                    next = update_repo_info(&next, root, |info| apply_metadata_patch(info, patch))?;
+                }
+                Ok(next)
             })
             .await;
             if let Err(error) = result {
-                app.log(&t!("Không lưu được thông tin repo: {0}", error_string(&error)), LogContext::action("storage").repo(&root).level(Level::Error));
+                for root in roots.iter().collect::<std::collections::BTreeSet<_>>() {
+                    app.log(&t!("Không lưu được thông tin repo: {0}", error_string(&error)), LogContext::action("storage").repo(root).level(Level::Error));
+                }
             }
             app.render();
         }
         app.s.borrow_mut().metadata_pending -= 1;
         app.render();
     });
+}
+
+/// Sets the fields `patch` names on `info`; a null value removes the field.
+fn apply_metadata_patch(info: &mut RepoInfo, patch: &Value) {
+    let mut value = serde_json::to_value(&*info).unwrap_or(Value::Null);
+    if let (Some(object), Some(patch)) = (value.as_object_mut(), patch.as_object()) {
+        for (k, v) in patch {
+            if v.is_null() {
+                object.remove(k);
+            } else {
+                object.insert(k.clone(), v.clone());
+            }
+        }
+    }
+    if let Ok(next) = serde_json::from_value::<RepoInfo>(value) {
+        *info = next;
+    }
 }
 
 pub fn request_quit(app: &Shared) {
