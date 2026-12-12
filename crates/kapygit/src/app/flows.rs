@@ -3103,10 +3103,16 @@ pub async fn prepare(app: &Shared, roots: Vec<String>, merge_all: bool, skipped:
     for root in &roots {
         assert_merge_target(&target_of(root), &protected).map_err(e)?;
         let s = app.s.borrow();
-        picks.insert(
-            root.clone(),
-            s.selected.get(root).map(|set| set.iter().filter(|n| !is_protected_branch(n, &protected)).cloned().collect()).unwrap_or_default(),
-        );
+        let mut chosen: Vec<String> =
+            s.selected.get(root).map(|set| set.iter().filter(|n| !is_protected_branch(n, &protected)).cloned().collect()).unwrap_or_default();
+        // Merging into another branch than the configured target: the configured target is a
+        // source too, since it holds what earlier merges collected. The BRANCHES column never
+        // lists it, so it could not be picked there.
+        let configured = app.target_for(Some(root));
+        if target.as_ref().is_some_and(|t| *t != configured) && !is_protected_branch(&configured, &protected) && !chosen.contains(&configured) {
+            chosen.push(configured);
+        }
+        picks.insert(root.clone(), chosen);
         known.insert(root.clone(), s.known.get(root).map(|set| set.iter().cloned().collect()).unwrap_or_default());
     }
     // Check every repo first so a dirty tree stops the batch before anything is synced.
@@ -3131,7 +3137,15 @@ pub async fn prepare(app: &Shared, roots: Vec<String>, merge_all: bool, skipped:
         .collect();
     let results = runtime::join_all(prepares).await;
     failed_repos(app, &t!("Không lập được kế hoạch merge"), &roots, &results)?;
-    let plans: Vec<MergePlan> = results.into_iter().flat_map(|r| r.unwrap_or_default()).collect();
+    let mut plans: Vec<MergePlan> = results.into_iter().flat_map(|r| r.unwrap_or_default()).collect();
+    if target.is_some() {
+        // The configured target added above stays out when the chosen target already has it all.
+        for plan in &mut plans {
+            let configured = app.target_for(Some(&plan.path.to_string_lossy()));
+            plan.sources.retain(|source| source.name != configured || source.commits > 0);
+        }
+        plans.retain(|plan| !plan.sources.is_empty());
+    }
     wait_metadata(app).await;
     refresh_stale(app).await?;
     if revision != app.view_revision() {
