@@ -433,9 +433,10 @@ pub fn header(size: usize, compact: bool, state: &HeaderState, mouse: Option<&mu
         (Page::Settings, "6", with_icon(icons.settings, "Settings")),
     ];
     let mut mouse = mouse;
-    // Inactive tabs shrink to key + icon when the full row would not leave room for the stats.
+    // Tab names come before the optional counts: inactive tabs shrink to key + icon only when the
+    // full row would not leave room for the counts that always stay (repos and online).
     let full_width: usize = tabs.iter().map(|(_, key, text)| width(&format!(" {key} {text} "))).sum::<usize>() + 2 * (tabs.len() - 1);
-    let stats_width = if compact { width(&compact_stats(state)) } else { 0 };
+    let stats_width = if compact { width(&compact_stats_within(state, 0)) } else { 0 };
     let short = icons.decorated && compact && full_width + 2 + stats_width > size;
     let mut tab_x = 0;
     let nav = tabs
