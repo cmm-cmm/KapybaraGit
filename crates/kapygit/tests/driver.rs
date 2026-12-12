@@ -300,6 +300,10 @@ fn merge_asks_for_the_target_branch_and_merges_into_the_one_chosen() {
     git(&root, &["add", "a.txt"]);
     git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
     git(&root, &["branch", "release"]);
+    // dev collected work since release was cut.
+    std::fs::write(root.join("c.txt"), "c\n").unwrap();
+    git(&root, &["add", "c.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "collected on dev"]);
     git(&root, &["switch", "-q", "-c", "topic"]);
     std::fs::write(root.join("b.txt"), "b\n").unwrap();
     git(&root, &["add", "b.txt"]);
@@ -323,16 +327,28 @@ fn merge_asks_for_the_target_branch_and_merges_into_the_one_chosen() {
     assert_eq!(frame["confirm"], false);
     app.send("\x1b[B");
     app.send("\r");
-    app.wait("the merge confirmation into release", |f| f["confirm"] == true && shows(f, "MERGE 1 REPO → release"));
+    let frame = app.wait("the merge confirmation into release", |f| f["confirm"] == true && shows(f, "MERGE 1 REPO → release"));
+    assert!(shows(&frame, "→ dev") && shows(&frame, "→ topic"), "{}", lines(&frame).join("\n"));
     app.send("y");
     app.wait("the merge result", |f| f["view"] == "dialog" && !f["busy"].as_bool().unwrap_or(true) && shows(f, "Đã merge vào nhánh đích"));
     let release = git(&root, &["rev-parse", "release"]);
     assert_eq!(git(&root, &["merge-base", "--is-ancestor", "topic", "release"]), "");
+    // The configured target joins as a source when merging elsewhere.
+    assert_eq!(git(&root, &["merge-base", "--is-ancestor", "dev", "release"]), "");
     assert_ne!(release, dev, "release moved");
     assert_eq!(git(&root, &["rev-parse", "dev"]), dev, "the configured target is untouched");
     assert_eq!(git(&root, &["branch", "--show-current"]), "dev", "back on the branch it started on");
     app.send("\r");
     app.wait("the closed message", |f| f["view"] != "dialog");
+    // Again into release: release already has dev, so dev is not a source this time.
+    app.send("m");
+    app.wait("the target picker again", |f| shows(f, "Nhập tên nhánh khác"));
+    app.send("\x1b[B");
+    app.send("\r");
+    let frame = app.wait("the second confirmation", |f| f["confirm"] == true && !f["busy"].as_bool().unwrap_or(true) && shows(f, "MERGE 1 REPO → release"));
+    assert!(!shows(&frame, " dev  · ") && shows(&frame, "topic  · 0 commit"), "{}", lines(&frame).join("\n"));
+    app.send("\x1b");
+    app.wait("the Workspace", |f| f["confirm"] == false && f["view"] != "dialog");
     // The last item takes a typed name; a repo without that branch stops before any merge.
     app.send("m");
     app.wait("the target picker again", |f| shows(f, "Nhập tên nhánh khác"));
