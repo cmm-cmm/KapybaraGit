@@ -1390,23 +1390,21 @@ async fn workspace_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
         )
         .await;
     } else if t_ == "m" && root.is_some() {
-        let (inner, root) = (app.clone(), root.clone().unwrap());
-        run(app, t!("Đồng bộ + lập kế hoạch merge…"), async move { flows::prepare(&inner, vec![root], false, Vec::new()).await }, None, true).await;
+        let root = root.clone().unwrap();
+        merge_with_target(app, vec![root], false, Vec::new(), t!("Đồng bộ + lập kế hoạch merge…"));
     } else if t_ == "b" {
-        let inner = app.clone();
         let roots: Vec<String> = {
             let s = app.s.borrow();
             s.config.repos.iter().filter(|r| s.checked.contains(*r)).cloned().collect()
         };
-        run(app, t!("Đồng bộ batch + lập kế hoạch…"), async move { flows::prepare(&inner, roots, false, Vec::new()).await }, None, true).await;
+        merge_with_target(app, roots, false, Vec::new(), t!("Đồng bộ batch + lập kế hoạch…"));
     } else if t_ == "B" {
         // Repos added by starting inside their folder stay out of Merge all until checked once.
         let config = app.config();
         let skipped: Vec<String> =
             config.repos.iter().filter(|r| config.metadata.as_ref().and_then(|m| m.get(*r)).and_then(|i| i.merge_all) == Some(false)).cloned().collect();
         let roots: Vec<String> = config.repos.iter().filter(|r| !skipped.contains(r)).cloned().collect();
-        let inner = app.clone();
-        run(app, t!("Đồng bộ toàn bộ danh sách + lập kế hoạch…"), async move { flows::prepare(&inner, roots, true, skipped).await }, None, true).await;
+        merge_with_target(app, roots, true, skipped, t!("Đồng bộ toàn bộ danh sách + lập kế hoạch…"));
     } else if t_ == "x" && root.is_some() {
         let root = root.clone().unwrap();
         let action_root = root.clone();
@@ -3495,5 +3493,15 @@ trait FilterNone {
 impl FilterNone for (Option<usize>, Option<usize>) {
     fn filter_none(self, keep: bool) -> Self {
         if keep { self } else { (None, None) }
+    }
+}
+
+/// m, b and B open the target picker first; nothing is synced until a target is chosen.
+fn merge_with_target(app: &Shared, roots: Vec<String>, merge_all: bool, skipped: Vec<String>, label: String) {
+    if app.busy() {
+        return;
+    }
+    if let Err(text) = flows::choose_target(app, roots, merge_all, skipped, label) {
+        app.message(&t!("Đã dừng · xem chi tiết"), &text);
     }
 }

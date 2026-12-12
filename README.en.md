@@ -9,7 +9,7 @@
 
 <p align="center"><a href="README.md">Tiếng Việt</a> · <b>English</b></p>
 
-Kapybara Git is a terminal dashboard (TUI) for managing many Git repositories at once. It synchronizes every remote, previews and merges branches into `dev` (or a target branch set per repository), and lets you browse branches, history and diffs without leaving the terminal. Version 2.x is written in Rust: a single executable, no runtime to install.
+Kapybara Git is a terminal dashboard (TUI) for managing many Git repositories at once. It synchronizes every remote, previews and merges branches into `dev` (or a target branch set per repository, or one you pick when you merge), and lets you browse branches, history and diffs without leaving the terminal. Version 2.x is written in Rust: a single executable, no runtime to install.
 
 ![Kapybara Git dashboard in English](docs/screenshots/dashboard-en.png)
 

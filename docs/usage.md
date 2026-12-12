@@ -34,9 +34,9 @@ The interface is available in **Vietnamese** and **English**. Pick it in Setting
 | `p`, `P` | Pull fast-forward / Push một branch: danh sách branch dùng dòng đang chọn; danh sách repo/overview dùng HEAD. Pull fast-forward chạy ngay không cần xác nhận; nhánh phân kỳ mở menu Rebase / Merge / Hủy (mỗi lựa chọn có preview). Push có preview và xác nhận, chọn remote trước |
 | `F` | Fetch tất cả remote của mọi repo, giữ nguyên nhánh local và working tree |
 | `u` | **Pull all** cho các repo đã chọn (chưa chọn repo nào thì dùng repo hiện tại): fetch mọi remote, fast-forward mọi nhánh local chậm hơn upstream, tạo nhánh local cho nhánh chỉ có trên remote. Nhánh phân kỳ, đang ở worktree khác, nhánh đang checkout có thay đổi hoặc có ở nhiều remote được bỏ qua kèm lý do; các nhánh khác vẫn được cập nhật. Cuối lượt hiện bảng tổng kết. Không cần xác nhận vì chỉ fast-forward và tạo nhánh mới |
-| `m` | Tự sync repo hiện tại, sau đó mở preview merge |
-| `b` | Tự sync các repo đã tích, sau đó mở preview merge hàng loạt |
-| `B` | Tự sync và preview merge **toàn bộ danh sách**, bao gồm repo không được tích — trừ repo được thêm tự động khi mở trong thư mục Git, cho tới khi bạn tích nó một lần (preview ghi rõ repo bị bỏ qua) |
+| `m` | Chọn nhánh đích, tự sync repo hiện tại, sau đó mở preview merge |
+| `b` | Chọn nhánh đích, tự sync các repo đã tích, sau đó mở preview merge hàng loạt |
+| `B` | **Merge all**: chọn nhánh đích, tự sync và preview merge **toàn bộ danh sách**, bao gồm repo không được tích — trừ repo được thêm tự động khi mở trong thư mục Git, cho tới khi bạn tích nó một lần (preview ghi rõ repo bị bỏ qua) |
 | `c`, `C` | Kiểm tra kết nối remote của repo hiện tại / toàn bộ danh sách |
 | `i` | Chi tiết repo, trạng thái Git, upstream, kết nối và mốc thời gian |
 | `e` | Sửa tên hiển thị, ghi chú và **nhóm** (bước thứ ba; trống = không nhóm); `Ctrl+U` xóa ô nhập |
@@ -464,6 +464,8 @@ Kết nối remote được kiểm tra bằng `git ls-remote`, timeout 15 giây 
 Theo chế độ đã chọn, worker **chỉ chạy trong phiên TUI**. Khi nhấn `q`/`Ctrl+C`, ứng dụng chờ các job đã nhận hoàn tất, lưu metadata/log rồi dừng worker. Bạn có thể dùng `w`, `l`, `i` và điều hướng trong lúc tác vụ đang chạy. Khi một worker bị lỗi bất ngờ, ứng dụng không tự chạy lại thao tác ghi Git.
 
 ## Luồng đồng bộ và merge
+
+`m`, `b` và `B` mở bảng **CHỌN NHÁNH ĐÍCH** trước khi làm gì khác. Dòng đầu, **Đích theo cấu hình**, giữ nhánh đích riêng của từng repo (`target` hoặc nhánh đích trong Thông tin repo), nên nhấn `Enter` ngay là chạy như trước. Các dòng sau là nhánh local không protected của các repo đang merge, kèm số repo có nhánh đó khi merge nhiều repo; dòng cuối cho nhập tên nhánh khác. Nhánh chọn ở đây chỉ dùng cho lượt merge này, không đổi cấu hình. Repo không có nhánh đó (sau khi sync và tạo nhánh local từ remote) báo lỗi ở bước lập kế hoạch và không repo nào bị merge. `Esc` đóng bảng, chưa sync gì.
 
 1. Kiểm tra tất cả repo được chọn có working tree sạch, không detached HEAD và không có merge/rebase/cherry-pick đang chờ.
 2. Chạy **`git fetch --all --prune`**. Remote được cấu hình `skipFetchAll` hoặc clone chỉ fetch một nhánh cũng được fetch bổ sung toàn bộ `refs/heads/*`. Với clone có refspec hẹp, ứng dụng thêm wildcard fetch refspec vào `.git/config` để các nhánh mới có upstream hợp lệ.

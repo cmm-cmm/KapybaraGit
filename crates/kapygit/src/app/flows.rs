@@ -3005,7 +3005,92 @@ pub async fn offer_push_merged_targets(app: &Shared, merged: Vec<MergePlan>, rev
     })));
 }
 
-pub async fn prepare(app: &Shared, roots: Vec<String>, merge_all: bool, skipped: Vec<String>) -> R {
+/// Merge all starts here: pick the target branch before anything is synced. The first item
+/// keeps the configured target of each repo; the others are local branches the chosen repos
+/// have (protected ones left out), the repos that have them counted when there are several,
+/// and the last item takes a typed name.
+pub fn choose_target(app: &Shared, roots: Vec<String>, merge_all: bool, skipped: Vec<String>, label: String) -> R {
+    if roots.is_empty() {
+        return Err(t!("Chưa chọn repo. Dùng Space trong cột REPOSITORIES."));
+    }
+    let protected = app.protected();
+    let mut configured: Vec<String> = Vec::new();
+    for root in &roots {
+        let target = app.target_for(Some(root));
+        if !configured.contains(&target) {
+            configured.push(target);
+        }
+    }
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    {
+        let s = app.s.borrow();
+        for root in &roots {
+            if let Some(snapshot) = s.snapshots.get(root) {
+                for branch in &snapshot.branches {
+                    if !is_protected_branch(&branch.name, &protected) {
+                        *counts.entry(branch.name.clone()).or_default() += 1;
+                    }
+                }
+            }
+        }
+    }
+    // The single configured target already has the first item.
+    if configured.len() == 1 {
+        counts.remove(&configured[0]);
+    }
+    let mut names: Vec<(String, usize)> = counts.into_iter().collect();
+    names.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| kapygit_core::text::natural_cmp(&a.0, &b.0)));
+    let total = roots.len();
+    let start = move |target: Option<String>| {
+        let (roots, skipped, label) = (roots.clone(), skipped.clone(), label.clone());
+        act(move |app| {
+            let (roots, skipped, label, target) = (roots.clone(), skipped.clone(), label.clone(), target.clone());
+            async move {
+                let inner = app.clone();
+                run(&app, label, async move { prepare(&inner, roots, merge_all, skipped, target).await }, None, true).await;
+                Ok(())
+            }
+        })
+    };
+    let mut menu = vec![MenuItem::new(t!("Đích theo cấu hình: {0}", configured.join(", ")), start(None))];
+    for (name, count) in names {
+        let text = if total > 1 { t!("{0} · có ở {1}/{2} repo", name, count, total) } else { name.clone() };
+        menu.push(MenuItem::new(text, start(Some(name))));
+    }
+    let typed = start.clone();
+    menu.push(MenuItem::new(
+        t!("Nhập tên nhánh khác…"),
+        act(move |app| {
+            let typed = typed.clone();
+            async move {
+                ask_value(
+                    &app,
+                    &t!("Nhánh đích:"),
+                    "",
+                    accept(move |app, value| {
+                        let typed = typed.clone();
+                        async move {
+                            let name = value.trim().to_string();
+                            if name.is_empty() {
+                                return Err(t!("Nhập tên nhánh đích."));
+                            }
+                            let go = typed(Some(name));
+                            go(app).await
+                        }
+                    }),
+                );
+                Ok(())
+            }
+        }),
+    ));
+    let title = if merge_all { t!("MERGE ALL · CHỌN NHÁNH ĐÍCH") } else { t!("MERGE · CHỌN NHÁNH ĐÍCH") };
+    child_menu(app, &title, menu);
+    Ok(())
+}
+
+/// Syncs the repos, then plans the merge into `target`, or into each repo's configured target
+/// when `target` is `None`.
+pub async fn prepare(app: &Shared, roots: Vec<String>, merge_all: bool, skipped: Vec<String>, target: Option<String>) -> R {
     let revision = app.view_revision();
     if roots.is_empty() {
         return Err(t!("Chưa chọn repo. Dùng Space trong cột REPOSITORIES."));
@@ -3014,8 +3099,9 @@ pub async fn prepare(app: &Shared, roots: Vec<String>, merge_all: bool, skipped:
     let protected = config.protected();
     let mut picks: HashMap<String, Vec<String>> = HashMap::new();
     let mut known: HashMap<String, Vec<String>> = HashMap::new();
+    let target_of = |root: &str| target.clone().unwrap_or_else(|| app.target_for(Some(root)));
     for root in &roots {
-        assert_merge_target(&app.target_for(Some(root)), &protected).map_err(e)?;
+        assert_merge_target(&target_of(root), &protected).map_err(e)?;
         let s = app.s.borrow();
         picks.insert(
             root.clone(),
@@ -3032,8 +3118,8 @@ pub async fn prepare(app: &Shared, roots: Vec<String>, merge_all: bool, skipped:
         .map(|root| {
             let request = jobs::PrepareRequest {
                 roots: vec![root.clone()],
-                target: config.target.clone(),
-                targets: [(root.clone(), app.target_for(Some(root)))].into_iter().collect(),
+                target: target.clone().unwrap_or_else(|| config.target.clone()),
+                targets: [(root.clone(), target_of(root))].into_iter().collect(),
                 protected: protected.clone(),
                 selected: [(root.clone(), picks[root].clone())].into_iter().collect(),
                 known: [(root.clone(), known[root].clone())].into_iter().collect(),

@@ -281,9 +281,73 @@ fn the_common_80_by_24_terminal_gets_the_full_interface() {
     assert!(all[1].contains("1 ⌂ Workspace") && all[1].contains("1 repo · 0 online"), "{}", all[1]);
     assert!(all[2].starts_with('╭'), "{}", all[2]);
     app.send("m");
+    app.wait("the target picker", |f| shows(f, "CHỌN NHÁNH ĐÍCH") && shows(f, "Đích theo cấu hình: dev"));
+    app.send("\r");
     app.wait("the merge confirmation", |f| f["confirm"] == true && shows(f, "MERGE 1 REPO"));
     app.send("\x1b");
     app.wait("the Workspace again", |f| f["confirm"] == false);
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn merge_asks_for_the_target_branch_and_merges_into_the_one_chosen() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-merge-target-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let root = dir.0.join("repo");
+    std::fs::create_dir_all(&root).unwrap();
+    git(&root, &["init", "-q", "--initial-branch=dev"]);
+    std::fs::write(root.join("a.txt"), "base\n").unwrap();
+    git(&root, &["add", "a.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+    git(&root, &["branch", "release"]);
+    git(&root, &["switch", "-q", "-c", "topic"]);
+    std::fs::write(root.join("b.txt"), "b\n").unwrap();
+    git(&root, &["add", "b.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "topic"]);
+    git(&root, &["switch", "-q", "dev"]);
+    let dev = git(&root, &["rev-parse", "dev"]);
+    let config = dir.0.join("config.json");
+    let repo = root.to_string_lossy().replace('\\', "/");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
+
+    let mut app = App::start(&config, &dir.0);
+    app.wait("the Workspace", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "topic"));
+    app.send("m");
+    let frame = app.wait("the target picker", |f| shows(f, "MERGE · CHỌN NHÁNH ĐÍCH"));
+    // The configured target comes first; the other local branches follow in natural order.
+    let all = lines(&frame).join("\n");
+    let (configured, release, typed) = (all.find("Đích theo cấu hình: dev"), all.find("release"), all.find("Nhập tên nhánh khác"));
+    assert!(configured.is_some() && release.is_some() && typed.is_some(), "{all}");
+    assert!(configured < release && release < typed, "{all}");
+    // Nothing is synced or planned until a target is chosen.
+    assert_eq!(frame["confirm"], false);
+    app.send("\x1b[B");
+    app.send("\r");
+    app.wait("the merge confirmation into release", |f| f["confirm"] == true && shows(f, "MERGE 1 REPO → release"));
+    app.send("y");
+    app.wait("the merge result", |f| f["view"] == "dialog" && !f["busy"].as_bool().unwrap_or(true) && shows(f, "Đã merge vào nhánh đích"));
+    let release = git(&root, &["rev-parse", "release"]);
+    assert_eq!(git(&root, &["merge-base", "--is-ancestor", "topic", "release"]), "");
+    assert_ne!(release, dev, "release moved");
+    assert_eq!(git(&root, &["rev-parse", "dev"]), dev, "the configured target is untouched");
+    assert_eq!(git(&root, &["branch", "--show-current"]), "dev", "back on the branch it started on");
+    app.send("\r");
+    app.wait("the closed message", |f| f["view"] != "dialog");
+    // The last item takes a typed name; a repo without that branch stops before any merge.
+    app.send("m");
+    app.wait("the target picker again", |f| shows(f, "Nhập tên nhánh khác"));
+    app.send("\x1b[B\x1b[B\x1b[B");
+    app.send("\r");
+    app.wait("the branch prompt", |f| shows(f, "Nhánh đích:"));
+    app.send("nope");
+    app.send("\r");
+    // The error stays under the prompt so the name can be fixed.
+    app.wait("the missing branch", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "nope|") && shows(f, "Không có nhánh local no"));
+    assert_eq!(git(&root, &["rev-parse", "release"]), release, "nothing merged");
+    app.send("\x1b");
+    app.wait("the picker behind the prompt", |f| f["view"] == "menu" && !shows(f, "Nhánh đích:"));
+    app.send("\x1b");
+    app.wait("the Workspace", |f| f["view"] != "menu");
     assert_eq!(app.quit(), 0);
 }
 

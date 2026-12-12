@@ -9,7 +9,7 @@
 
 <p align="center"><b>Tiếng Việt</b> · <a href="README.en.md">English</a></p>
 
-Kapybara Git là ứng dụng terminal (TUI) để quản lý nhiều Git repo cùng lúc. Nó đồng bộ mọi remote, xem trước rồi merge các nhánh vào `dev` (hoặc nhánh đích riêng của từng repo), và cho xem branch, lịch sử, diff mà không rời terminal. Bản 2.x viết bằng Rust: một file chạy duy nhất, không cần cài runtime.
+Kapybara Git là ứng dụng terminal (TUI) để quản lý nhiều Git repo cùng lúc. Nó đồng bộ mọi remote, xem trước rồi merge các nhánh vào `dev` (hoặc nhánh đích riêng của từng repo, hay nhánh bạn chọn ngay lúc merge), và cho xem branch, lịch sử, diff mà không rời terminal. Bản 2.x viết bằng Rust: một file chạy duy nhất, không cần cài runtime.
 
 ![Workspace của Kapybara Git](docs/screenshots/dashboard.png)
 
