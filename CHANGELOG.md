@@ -26,6 +26,7 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 - **Thanh phím dưới cùng vẽ nhanh hơn:** mỗi phím được vẽ và đo một lần cho mỗi khung hình thay vì ba lần (hai lần thử khoảng cách 2 và 3 ô, một lần vẽ thật). Callgrind khi giữ j/k trên 40 repo: phần thanh phím giảm khoảng 66%, toàn bộ thời gian vẽ giảm khoảng 11%.
 - **Thanh thẻ ghi đủ tên khi đủ chỗ:** ở 110–120 cột, các thẻ không đang chọn hiện cả tên (Branch, Stash, Tag, Logs, Settings) thay vì chỉ icon. Số đếm phụ ở cuối dòng (`chọn`, `chạy/chờ`) nhường chỗ trước; thẻ chỉ thu gọn còn icon khi không còn chỗ cho `N repo · N online`.
 - **Settings gọn hơn:** gợi ý cách đổi giá trị (`← tắt · → bật · Enter đổi` và các gợi ý khác) chỉ hiện trên dòng đang chọn, không lặp trên mọi dòng bật/tắt. Bộ icon `classic` giữ như cũ.
+- **Đồ thị Branch chỉ còn commit thật:** không vẽ các commit nội bộ của stash (`WIP on…`, `index on…`, `untracked files on…`). Stash vẫn ở thẻ Stash như cũ.
 
 ## 2.0.0-alpha.3 · 2026-11-12
 
