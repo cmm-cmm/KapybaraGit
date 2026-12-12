@@ -28,6 +28,7 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 - **Settings gọn hơn:** gợi ý cách đổi giá trị (`← tắt · → bật · Enter đổi` và các gợi ý khác) chỉ hiện trên dòng đang chọn, không lặp trên mọi dòng bật/tắt. Bộ icon `classic` giữ như cũ.
 - **Đồ thị Branch chỉ còn commit thật:** không vẽ các commit nội bộ của stash (`WIP on…`, `index on…`, `untracked files on…`). Stash vẫn ở thẻ Stash như cũ.
 - **Thẻ worker không còn cắt chữ:** khi thẻ hẹp (ví dụ bốn worker ở 120 cột), dòng heartbeat rút gọn thành `heartbeat 0s · 3 xong` hoặc `0s · 3 xong`, cùng một dạng cho mọi thẻ, thay vì `3 hoàn t…`.
+- **Vẽ màn hình nhẹ hơn:** mã màu (escape SGR) của cả 256 màu chữ và nền được dựng sẵn một lần khi chọn theme, thay vì khóa bảng màu, tra bảng và định dạng lại chuỗi mỗi lần tô màu một đoạn chữ. Đo với 40 repo, 400 phím j/k: CPU mỗi phím từ khoảng 4,0 ms còn khoảng 3,45 ms trên `dev`, và từ khoảng 1,08 ms còn khoảng 0,94 ms khi gộp cùng các PR đợt 2. Kết quả trên màn hình không đổi (các golden test giữ nguyên).
 
 ## 2.0.0-alpha.3 · 2026-11-12
 
