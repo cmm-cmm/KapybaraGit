@@ -120,6 +120,7 @@ Tên lệnh CLI dùng gạch ngang (`merge-plan`), tên tool MCP dùng gạch d�
 | `stash_save` | `message` |
 | `stash_apply`, `stash_pop`, `stash_drop` | `id`, `sha` (lấy từ `inspect --kind stash`) |
 | `cherry_pick`, `revert`, `rebase`, `squash`, `fixup` | `sha` |
+| `merge` | `sha`, `from`: tên nhánh local hoặc nhánh remote đã fetch (ví dụ `origin/dev`) đang trỏ đúng vào `sha`. Nhánh protected (`main`, `master`, nhánh bảo vệ thêm, kể cả bản remote như `origin/main`) bị từ chối |
 | `continue`, `abort`, `skip` | — (cho rebase, cherry-pick, revert hoặc merge đang dở) |
 | `bisect_start` | `good`, `bad` |
 | `bisect_good`, `bisect_bad`, `bisect_skip`, `bisect_reset` | — |

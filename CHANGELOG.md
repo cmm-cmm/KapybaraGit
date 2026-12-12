@@ -2,6 +2,10 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
+## Chưa phát hành
+
+- **Thao tác merge không còn nhận nhánh protected làm nguồn (F2 trong `docs/audit-2026-12-04.md`):** thao tác `merge {sha, from}` (menu Merge khi pull bị phân kỳ, và `operation_plan`/`operation_apply` của AI) trước đây chỉ kiểm tra nhánh đang checkout, nên merge được `main` vào `dev`. Nay `from` phải là nhánh local hoặc nhánh remote đã fetch đang trỏ đúng vào `sha`, và nhánh đó (kể cả `origin/main`, `origin/master` và nhánh bảo vệ thêm trong Settings) không được protected. Kiểm tra chạy cả lúc lập preview lẫn ngay trước khi ghi.
+
 ## 2.0.0-alpha.3 · 2026-11-12
 
 - **Tài liệu gọn lại:** bảng "Khác biệt có chủ đích" tách ra `docs/differences.md`; `rust-migration.md` và `improvements.md` chuyển vào `docs/history/`. README bỏ phần đối chiếu với bản TypeScript và các câu "giống hệt bản TypeScript". `docs/architecture.md` liệt kê đủ module hiện có. Ảnh chụp: bỏ 7 ảnh không dùng, chụp lại theo 6 thẻ và thêm ảnh Stash, Tag, Logs (`scripts/screenshots/all.sh`; repo mẫu có thêm hai stash).

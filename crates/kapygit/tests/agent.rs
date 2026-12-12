@@ -159,6 +159,19 @@ fn writes_keep_the_dirty_tree_and_protected_branch_safeguards() {
     assert_eq!(code, 1, "{refused}");
     let merged = Command::new("git").args(["merge-base", "--is-ancestor", "feature/a", "dev"]).current_dir(&ws.repo).status().unwrap();
     assert!(!merged.success(), "nothing was merged");
+
+    // The merge operation refuses main as a source too, under its own name or another one.
+    for from in ["main", "feature/a"] {
+        let operation = json!({"kind": "merge", "sha": main, "from": from}).to_string();
+        let (code, refused) = ai(&ws, &["operation-plan", "--repo", "repo", "--operation", &operation]);
+        assert_eq!((code, refused["error"]["kind"].as_str()), (1, Some("refused")), "{from}: {refused}");
+    }
+    let dev = git(&ws.repo, &["rev-parse", "dev"]);
+    let feature = git(&ws.repo, &["rev-parse", "feature/a"]);
+    let operation = json!({"kind": "merge", "sha": feature, "from": "feature/a"}).to_string();
+    let (code, plan) = ai(&ws, &["operation-plan", "--repo", "repo", "--operation", &operation]);
+    assert_eq!(code, 0, "a source that is not protected still plans: {plan}");
+    assert_eq!(git(&ws.repo, &["rev-parse", "dev"]), dev);
 }
 
 #[test]
