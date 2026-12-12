@@ -233,7 +233,8 @@ fn the_unicode_icon_set_draws_boxes_tabs_and_states() {
     let mut app = App::start_with(&config, &dir.0, &[("KAPYGIT_ICONS", "unicode")]);
     let frame = app.wait("the Workspace with icons", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "topic"));
     let all = lines(&frame).join("\n");
-    for expected in ["1 ⌂ Workspace", "╭", "╰", "⌂ REPOSITORIES", "⎇ BRANCHES", "[■]", "✎ repo"] {
+    // At 110 columns every tab keeps its name: the optional counts make room first.
+    for expected in ["1 ⌂ Workspace", "2 ⎇ Branch", "6 ☼ Settings", "╭", "╰", "⌂ REPOSITORIES", "⎇ BRANCHES", "[■]", "✎ repo"] {
         assert!(all.contains(expected), "missing {expected:?} in:\n{all}");
     }
     // The box no longer repeats the ✓ that marks a clean repository next to it.
