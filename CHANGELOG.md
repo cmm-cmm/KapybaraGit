@@ -2,6 +2,10 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
+## Chưa phát hành
+
+- **Phụ thuộc:** cập nhật 24 gói lên bản vá tương thích mới nhất còn chạy với Rust 1.88 (ví dụ `notify` 8.2.2, `serde_json` 1.0.157, `regex` 1.13.2). Ba bản lớn `crossterm` 0.29, `notify` 9 (cần Rust 1.91) và `sha2` 0.11 để sau bản phát hành đầu tiên.
+
 ## 2.0.0-alpha.3 · 2026-11-12
 
 - **Tài liệu gọn lại:** bảng "Khác biệt có chủ đích" tách ra `docs/differences.md`; `rust-migration.md` và `improvements.md` chuyển vào `docs/history/`. README bỏ phần đối chiếu với bản TypeScript và các câu "giống hệt bản TypeScript". `docs/architecture.md` liệt kê đủ module hiện có. Ảnh chụp: bỏ 7 ảnh không dùng, chụp lại theo 6 thẻ và thêm ảnh Stash, Tag, Logs (`scripts/screenshots/all.sh`; repo mẫu có thêm hai stash).
