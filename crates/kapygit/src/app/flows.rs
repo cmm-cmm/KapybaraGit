@@ -14,7 +14,7 @@ use kapygit_core::git::commit_push::CommitPushPlan;
 use kapygit_core::git::graph::{CommitData, FileDiff, GraphData, GraphTag};
 use kapygit_core::git::identity::{GitIdentity, IdentityKey, IdentityScope};
 use kapygit_core::git::inspect::{InspectData, InspectKind};
-use kapygit_core::git::merge::MergePlan;
+use kapygit_core::git::merge::{MergePlan, OnConflict, SkippedMerge};
 use kapygit_core::git::operations::{GitOperation, OperationPlan};
 use kapygit_core::git::paths::repository;
 use kapygit_core::git::refs::{BranchSelection, TagRemote, TagSelection};
@@ -3158,9 +3158,46 @@ pub async fn prepare(app: &Shared, roots: Vec<String>, merge_all: bool, skipped:
         );
         return Ok(());
     }
-    let return_to_branch = config.return_after_merge != Some(false);
     let skipped_names: Vec<String> = skipped.iter().map(|r| app.label(r)).collect();
-    let (title, lines) = merge_preview(&plans, return_to_branch, &skipped_names);
+    let predicted: Vec<String> = plans
+        .iter()
+        .flat_map(|plan| {
+            plan.sources
+                .iter()
+                .filter(|source| !source.conflicts.is_empty())
+                .map(move |source| format!("{} · {}", app.label(&plan.path.to_string_lossy()), source.name))
+        })
+        .collect();
+    if predicted.is_empty() {
+        merge_confirmation(app, plans, merge_all, skipped_names, OnConflict::Stop);
+        return Ok(());
+    }
+    // Git predicts conflicts: choose what a conflict does before the preview.
+    let choice = |on_conflict: OnConflict| {
+        let (plans, skipped_names) = (plans.clone(), skipped_names.clone());
+        act(move |app| {
+            let (plans, skipped_names) = (plans.clone(), skipped_names.clone());
+            async move {
+                merge_confirmation(&app, plans, merge_all, skipped_names, on_conflict);
+                Ok(())
+            }
+        })
+    };
+    let menu = vec![
+        MenuItem::new(t!("Dừng cả lượt ở xung đột đầu tiên"), choice(OnConflict::Stop)),
+        MenuItem::new(t!("Bỏ qua repo bị xung đột, chạy tiếp repo khác"), choice(OnConflict::SkipRepo)),
+    ];
+    // A menu shows only its title and items, so the branches go in the title; the preview lists the files.
+    let title = t!("DỰ BÁO XUNG ĐỘT · {0} NHÁNH: {1}", predicted.len(), predicted.join(", "));
+    app.set_modal(Some(modal(Modal { title, kind: Some(ModalKind::Menu), menu, ..Modal::default() })));
+    Ok(())
+}
+
+/// The merge preview with its confirmation; `y` runs the merge.
+fn merge_confirmation(app: &Shared, plans: Vec<MergePlan>, merge_all: bool, skipped_names: Vec<String>, on_conflict: OnConflict) {
+    let config = app.config();
+    let return_to_branch = config.return_after_merge != Some(false);
+    let (title, lines) = merge_preview(&plans, return_to_branch, &skipped_names, on_conflict);
     app.set_modal(Some(modal(Modal {
         title,
         lines,
@@ -3171,30 +3208,42 @@ pub async fn prepare(app: &Shared, roots: Vec<String>, merge_all: bool, skipped:
             async move {
                 let revision = app.view_revision();
                 let config = app.config();
-                app.work(jobs::merge(plans.clone(), config.protected(), config.return_after_merge != Some(false))).await?;
+                let skipped = app
+                    .work_as::<Vec<SkippedMerge>>(jobs::merge(plans.clone(), config.protected(), config.return_after_merge != Some(false), on_conflict), 0)
+                    .await?;
                 wait_metadata(&app).await;
-                app.log(&t!("Hoàn tất merge {0} repo", plans.len()), LogContext::action("merge.batch").level(Level::Success));
-                if revision == app.view_revision() && merge_all && config.ask_push_after_merge_all == Some(true) {
-                    offer_push_merged_targets(&app, plans, revision).await;
+                let left_out: Vec<String> = skipped.iter().map(|item| item.path.to_string_lossy().into_owned()).collect();
+                let merged: Vec<MergePlan> = plans.iter().filter(|plan| !left_out.contains(&plan.path.to_string_lossy().into_owned())).cloned().collect();
+                app.log(&t!("Hoàn tất merge {0} repo", merged.len()), LogContext::action("merge.batch").level(Level::Success));
+                if revision == app.view_revision() && skipped.is_empty() && merge_all && config.ask_push_after_merge_all == Some(true) {
+                    offer_push_merged_targets(&app, merged, revision).await;
                     return Ok(());
                 }
                 if revision == app.view_revision() {
-                    let summary = plans
-                        .iter()
-                        .map(|p| format!("{} → {}", p.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), p.target))
-                        .collect::<Vec<_>>()
-                        .join("\n");
-                    app.message(
-                        &t!("Merge hoàn tất"),
-                        &t!("Đã merge vào nhánh đích của từng repo.\n{0}\nCác thay đổi hiện ở local. Có thể kiểm tra và push bằng Git khi cần.", summary),
-                    );
+                    let name = |path: &std::path::Path| path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    let summary = merged.iter().map(|p| format!("{} → {}", name(&p.path), p.target)).collect::<Vec<_>>().join("\n");
+                    if skipped.is_empty() {
+                        app.message(
+                            &t!("Merge hoàn tất"),
+                            &t!("Đã merge vào nhánh đích của từng repo.\n{0}\nCác thay đổi hiện ở local. Có thể kiểm tra và push bằng Git khi cần.", summary),
+                        );
+                    } else {
+                        let left = skipped
+                            .iter()
+                            .map(|item| t!("{0}: {1} → {2} xung đột ở {3}", name(&item.path), item.source, item.target, item.files.join(", ")))
+                            .collect::<Vec<_>>()
+                            .join("\n");
+                        app.message(
+                            &t!("Merge xong, bỏ qua {0} repo xung đột", skipped.len()),
+                            &t!("Đã merge:\n{0}\n\nBỏ qua vì xung đột (đã abort, các merge trước đó của repo vẫn giữ):\n{1}\n\nXử lý các nhánh này bằng Git rồi merge lại.", summary, left),
+                        );
+                    }
                 }
                 Ok(())
             }
         })),
         ..Modal::default()
     })));
-    Ok(())
 }
 
 // ---- Worker events and lifecycle -----------------------------------------------------------

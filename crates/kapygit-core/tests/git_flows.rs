@@ -4,12 +4,12 @@ mod common;
 
 use common::{commit, fixture, run};
 use kapygit_core::Error;
-use kapygit_core::git::{abort_merge, check_connection, execute_plans, plan_merge, pull_all, status, synchronize};
+use kapygit_core::git::{OnConflict, abort_merge, check_connection, execute_plans, plan_merge, predict_conflicts, pull_all, status, synchronize};
 use std::collections::HashSet;
 
 fn quiet(_: &str) {}
 fn execute(plans: &[kapygit_core::git::MergePlan], back: bool) -> kapygit_core::Result<()> {
-    execute_plans(plans, &|_, _| {}, &mut |_| {}, &[], back)
+    execute_plans(plans, &|_, _| {}, &mut |_| {}, &[], back, OnConflict::Stop).map(|skipped| assert!(skipped.is_empty()))
 }
 fn set(names: &[&str]) -> HashSet<String> {
     names.iter().map(|name| name.to_string()).collect()
@@ -287,6 +287,60 @@ fn a_conflict_stops_the_batch_preserves_state_and_can_be_aborted() {
 }
 
 #[test]
+fn conflicts_are_predicted_without_touching_the_repository() {
+    let f = fixture();
+    run(&f.local, &["switch", "-c", "a-clean"]);
+    commit(&f.local, "clean.txt", "clean\n");
+    run(&f.local, &["switch", "-c", "b-conflict", "dev"]);
+    commit(&f.local, "base.txt", "feature\n");
+    // c-later conflicts only with what a-clean brings first: the prediction merges in order.
+    run(&f.local, &["switch", "-c", "c-later", "dev"]);
+    commit(&f.local, "clean.txt", "other\n");
+    run(&f.local, &["switch", "dev"]);
+    let dev = commit(&f.local, "base.txt", "dev\n");
+    let refs = run(&f.local, &["for-each-ref"]);
+    let mut plan = plan_merge(&f.local, "dev", None, &[]).unwrap();
+    predict_conflicts(&mut plan).unwrap();
+    let conflicts: Vec<(&str, Vec<String>)> = plan.sources.iter().map(|s| (s.name.as_str(), s.conflicts.clone())).collect();
+    assert_eq!(conflicts, vec![("a-clean", vec![]), ("b-conflict", vec!["base.txt".to_string()]), ("c-later", vec!["clean.txt".to_string()])]);
+    // Nothing moved: refs, HEAD, index and tree are as before.
+    assert_eq!(run(&f.local, &["for-each-ref"]), refs);
+    assert_eq!(run(&f.local, &["rev-parse", "HEAD"]), dev);
+    let state = status(&f.local).unwrap();
+    assert_eq!((state.branch.as_str(), state.operation.as_str(), state.dirty), ("dev", "", 0));
+}
+
+#[test]
+fn skip_repo_aborts_the_conflict_keeps_earlier_merges_and_goes_on() {
+    let (first, second) = (fixture(), fixture());
+    run(&first.local, &["switch", "-c", "a-clean"]);
+    commit(&first.local, "clean.txt", "clean\n");
+    run(&first.local, &["switch", "-c", "b-conflict", "dev"]);
+    commit(&first.local, "base.txt", "feature\n");
+    run(&first.local, &["switch", "-c", "c-after", "dev"]);
+    commit(&first.local, "after.txt", "after\n");
+    run(&first.local, &["switch", "dev"]);
+    commit(&first.local, "base.txt", "dev\n");
+    run(&first.local, &["switch", "-c", "work"]);
+    run(&second.local, &["switch", "-c", "feature"]);
+    commit(&second.local, "feature.txt", "second\n");
+    run(&second.local, &["switch", "dev"]);
+    let plans = [plan_merge(&first.local, "dev", None, &[]).unwrap(), plan_merge(&second.local, "dev", None, &[]).unwrap()];
+    let mut completed = Vec::new();
+    let skipped = execute_plans(&plans, &|_, _| {}, &mut |plan| completed.push(plan.path.clone()), &[], true, OnConflict::SkipRepo).unwrap();
+    assert_eq!(skipped.len(), 1);
+    assert_eq!((skipped[0].source.as_str(), skipped[0].files.clone()), ("b-conflict", vec!["base.txt".to_string()]));
+    assert_eq!(completed, vec![second.local.clone()]);
+    // The first repo keeps a-clean, has no merge in progress, skipped c-after and is back on work.
+    let state = status(&first.local).unwrap();
+    assert_eq!((state.branch.as_str(), state.operation.as_str(), state.dirty), ("work", "", 0));
+    assert!(run(&first.local, &["log", "--format=%s", "dev"]).contains("Merge branch 'a-clean' into dev"));
+    assert!(!run(&first.local, &["log", "--format=%s", "dev"]).contains("c-after"));
+    // The second repo was merged.
+    assert_eq!(std::fs::read_to_string(second.local.join("feature.txt")).unwrap(), "second\n");
+}
+
+#[test]
 fn return_to_branch_after_a_clean_merge_and_stay_on_the_target_after_a_conflict() {
     let (clean, conflict) = (fixture(), fixture());
     run(&clean.local, &["switch", "-c", "feature/a"]);
@@ -331,7 +385,7 @@ fn protected_branches_are_never_merge_targets_or_sources() {
     let plan = plan_merge(&f.local, "dev", None, &[]).unwrap();
     assert!(plan.sources.iter().all(|source| source.name != "main"));
     let mut forged = plan.clone();
-    forged.sources.push(kapygit_core::git::MergeSource { name: "main".into(), sha: run(&f.local, &["rev-parse", "main"]), commits: 0 });
+    forged.sources.push(kapygit_core::git::MergeSource { name: "main".into(), sha: run(&f.local, &["rev-parse", "main"]), commits: 0, conflicts: Vec::new() });
     assert!(execute(&[forged], false).unwrap_err().to_string().contains("PROTECTED"));
 }
 

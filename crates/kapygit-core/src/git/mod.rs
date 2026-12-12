@@ -34,7 +34,7 @@ pub mod sync;
 pub mod transfer;
 
 pub use connection::{Connection, RemoteCheck, check_connection};
-pub use merge::{MergePlan, MergeSource, abort_merge, execute_plans, plan_merge, validate_plan};
+pub use merge::{MergePlan, MergeSource, OnConflict, SkippedMerge, abort_merge, execute_plans, plan_merge, predict_conflicts, validate_plan};
 pub use paths::{canonical_path, repository, same_path};
 pub use refs::is_sha;
 pub use runner::{GitOptions, Overflow, git, git_limited, git_read};
