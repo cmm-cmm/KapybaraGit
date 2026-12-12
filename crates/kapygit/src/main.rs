@@ -42,6 +42,8 @@ pub enum LoopEvent {
     Render,
     /// The file watcher saw these repositories change.
     Changed(Vec<String>),
+    /// Work finished on another thread: poll the tasks waiting for it.
+    Wake,
     Exit,
 }
 
@@ -276,6 +278,7 @@ fn main() {
         background_reading: false,
         changed_roots: Default::default(),
     };
+    let cache_file = file.clone();
     let app: app::Shared = Rc::new(App {
         s: RefCell::new(state),
         journal: RefCell::new(journal),
@@ -297,6 +300,9 @@ fn main() {
         size: Cell::new(terminal::size(test_driver)),
         branch_cache: RefCell::new(None),
         branch_cache_snapshot: RefCell::new(None),
+        cache_writer: kapygit_core::config::cache::CacheWriter::new(&cache_file, Duration::from_millis(test_save_delay)),
+        cache_sent: RefCell::new((Vec::new(), HashMap::new())),
+        saved_context: RefCell::new(None),
     });
     kapygit_tui::views::common::set_app_version(version);
     {
@@ -389,6 +395,7 @@ fn main() {
                 LoopEvent::Pool(event) => pool_event(&app, event),
                 LoopEvent::Render => app.render_requested.set(true),
                 LoopEvent::Changed(roots) => app.s.borrow_mut().changed_roots.extend(roots),
+                LoopEvent::Wake => {}
                 LoopEvent::Exit => exiting = true,
             }
         }

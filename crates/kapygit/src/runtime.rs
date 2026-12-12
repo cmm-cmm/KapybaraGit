@@ -113,6 +113,18 @@ pub fn sleep(duration: Duration) -> Sleep {
     Sleep { deadline: Instant::now() + duration }
 }
 
+/// Runs `work` on a thread of its own, so the interface keeps answering keys meanwhile, and
+/// resolves with its result. `wake` brings the main loop back to poll the waiting task. An error
+/// means `work` panicked.
+pub async fn off_thread<T: Send + 'static>(wake: std::sync::mpsc::Sender<crate::LoopEvent>, work: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
+    let (sender, receiver) = oneshot::channel();
+    std::thread::spawn(move || {
+        let _ = sender.send(crate::crash::guarded(work));
+        let _ = wake.send(crate::LoopEvent::Wake);
+    });
+    receiver.await.unwrap_or_else(|_| Err("thread ended".into()))
+}
+
 /// Submits `task` and resolves with its result.
 pub async fn run_job(pool: &WorkerPool, task: Task) -> Result<Output, String> {
     let id = pool.submit(task).map_err(|error| error.to_string())?;

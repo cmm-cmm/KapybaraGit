@@ -3,7 +3,6 @@
 use super::*;
 use crate::runtime::{self, sleep};
 use kapygit_core::actions::{Context, context_actions, disabled_reason};
-use kapygit_core::config::cache::save_status_cache;
 use kapygit_core::config::profiles::{export_workspace, import_workspace, list_presets, save_preset};
 use kapygit_core::config::{
     RECENT_LIMIT, RepoInfo, WorkspaceContext, config_stamp, load_config, parse_config, scan_repos, update_config_file, update_repo_info, update_repo_infos,
@@ -2442,17 +2441,23 @@ pub fn edit_identity(app: &Shared, key: Option<IdentityKey>) {
 // ---- Configuration persistence --------------------------------------------------------------
 
 /// Applies `update` to the newest saved configuration, one save at a time.
-pub async fn persist(app: &Shared, update: impl FnOnce(&Config) -> Result<Config, kapygit_core::Error>) -> R {
+pub async fn persist(app: &Shared, update: impl FnOnce(&Config) -> Result<Config, kapygit_core::Error> + Send + 'static) -> R {
     let _guard = app.config_lock.lock().await;
     let (memory, known) = {
         let s = app.s.borrow();
-        (s.config.clone(), s.saved_stamp)
+        (Config::clone(&s.config), s.saved_stamp)
     };
-    let (result, stamp) = update_config_file(&app.file, &memory, known, update).map_err(e)?;
-    // Tests stretch the save to reproduce slow disks (Windows antivirus, network drives).
-    if app.test_save_delay > 0 {
-        sleep(Duration::from_millis(app.test_save_delay)).await;
-    }
+    // Reading, merging and writing the file run off the interface thread: keys keep working on a
+    // slow disk (Windows antivirus, network drives). Saves still run one at a time, in order.
+    let (file, delay) = (app.file.clone(), app.test_save_delay);
+    let (result, stamp) = runtime::off_thread(app.wake.clone(), move || {
+        let saved = update_config_file(&file, &memory, known, update);
+        // Tests stretch the save to reproduce such disks.
+        std::thread::sleep(Duration::from_millis(delay));
+        saved
+    })
+    .await?
+    .map_err(e)?;
     app.s.borrow_mut().saved_stamp = stamp;
     let changed = *app.s.borrow().config != result;
     if changed {
@@ -2600,8 +2605,28 @@ pub fn workspace_context(app: &Shared) -> WorkspaceContext {
 }
 
 pub async fn persist_context(app: &Shared) -> R {
+    if context_unchanged(app) {
+        return Ok(());
+    }
     let context = workspace_context(app);
-    persist(app, move |current| update_workspace_context(current, &context)).await
+    let saved = context.clone();
+    persist(app, move |current| update_workspace_context(current, &context)).await?;
+    *app.saved_context.borrow_mut() = Some(saved);
+    Ok(())
+}
+
+/// Whether the context equals the one this session saved last, compared in place: moving the
+/// cursor back and forth or refreshing must not copy and rewrite the whole configuration.
+fn context_unchanged(app: &Shared) -> bool {
+    let saved = app.saved_context.borrow();
+    let Some(saved) = saved.as_ref() else { return false };
+    let s = app.s.borrow();
+    let roots = saved.roots.as_ref().is_some_and(|roots| roots.len() == s.config.repos.len() && s.config.repos.iter().all(|root| roots.contains(root)));
+    roots
+        && saved.checked == s.checked
+        && saved.selected == s.selected
+        && saved.known == s.known
+        && saved.active_repo.as_ref() == s.config.repos.get(s.repo_cursor)
 }
 
 pub fn save_context_soon(app: &Shared) {
@@ -2622,17 +2647,38 @@ pub fn save_context_soon(app: &Shared) {
     });
 }
 
+/// Hands the snapshots that changed since the last call to the cache writer, which serializes
+/// and writes them on its own thread. Nothing is copied when nothing changed.
 pub fn save_cache(app: &Shared) {
-    let (enabled, snapshots, roots) = {
-        let s = app.s.borrow();
-        (s.config.cache_enabled != Some(false), s.snapshots.clone(), s.config.repos.clone())
-    };
-    if !enabled {
+    if let Some(error) = app.cache_writer.take_error() {
+        app.log(&t!("Không ghi được cache: {0}", error_string(&error)), LogContext::action("cache").level(Level::Error));
+    }
+    let s = app.s.borrow();
+    if s.config.cache_enabled == Some(false) {
         return;
     }
-    if let Err(error) = save_status_cache(&app.file, &snapshots, &roots) {
-        app.log(&t!("Không ghi được cache: {0}", error_string(&error.to_string())), LogContext::action("cache").level(Level::Error));
+    let mut sent = app.cache_sent.borrow_mut();
+    let present: Vec<String> = s.config.repos.iter().filter(|root| s.snapshots.contains_key(*root)).cloned().collect();
+    let changed: Vec<(String, Rc<RepoStatus>)> = present
+        .iter()
+        .filter_map(|root| {
+            let snapshot = &s.snapshots[root];
+            (!sent.1.get(root).is_some_and(|last| Rc::ptr_eq(last, snapshot))).then(|| (root.clone(), snapshot.clone()))
+        })
+        .collect();
+    if changed.is_empty() && sent.0 == present {
+        return;
     }
+    sent.1.retain(|root, _| present.contains(root));
+    sent.1.extend(changed.iter().cloned());
+    sent.0 = present.clone();
+    app.cache_writer.update(present, changed.into_iter().map(|(root, snapshot)| (root, RepoStatus::clone(&snapshot))).collect());
+}
+
+/// Waits for the cache writer to finish, off the interface thread; used before exiting.
+pub async fn flush_cache(app: &Shared) {
+    let writer = app.cache_writer.clone();
+    let _ = runtime::off_thread(app.wake.clone(), move || writer.flush(Duration::from_secs(5))).await;
 }
 
 /// Reports every failing repo of a parallel batch at once.
@@ -3164,6 +3210,7 @@ pub async fn shutdown(app: &Shared) {
     app.pool.close();
     wait_metadata(app).await;
     let _ = persist_context(app).await;
+    flush_cache(app).await;
     app.log(&t!("Đã dừng worker trong phiên"), LogContext::action("worker.stop"));
     app.journal.borrow().flush();
     crate::terminal::cleanup(app);

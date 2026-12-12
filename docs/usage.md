@@ -171,7 +171,7 @@ Số worker áp dụng ngay. Khi giảm, worker dư hoàn tất job đang chạy
 
 Cấu hình ứng dụng và ngữ cảnh từng repo tự lưu vào tệp cấu hình: số worker, nhánh đích mặc định/riêng, bật tắt cache và chuột, tên/ghi chú, repo đã tích, các nhánh nguồn đã chọn và repo đang xem. Mở lại chương trình khôi phục những thiết lập này; cấu hình cũ vẫn đọc được.
 
-Cache nằm cạnh cấu hình (`config.json.cache.json`), dùng dữ liệu tối đa 24 giờ để hiển thị nhanh lúc khởi động, sau đó đọc lại Git thực tế. Cache hỏng hoặc hết hạn được bỏ qua. Cache chỉ phục vụ hiển thị; fetch/preview/merge vẫn đọc và kiểm tra Git mới, gồm working tree và SHA của các nhánh trước khi merge.
+Cache nằm cạnh cấu hình (`config.json.cache.json`), dùng dữ liệu tối đa 24 giờ để hiển thị nhanh lúc khởi động, sau đó đọc lại Git thực tế. Cache hỏng hoặc hết hạn được bỏ qua. Cache được ghi trên một thread riêng và chỉ khi trạng thái repo đổi; khi thoát, ứng dụng chờ lần ghi cuối (tối đa 5 giây). Cache chỉ phục vụ hiển thị; fetch/preview/merge vẫn đọc và kiểm tra Git mới, gồm working tree và SHA của các nhánh trước khi merge.
 
 Trong Settings ứng dụng: **`x`** xuất workspace, **`I`** nhập sau khi kiểm tra và xác nhận, **`s`** lưu preset có tên, **`l`** tải preset, **`K`** đổi phím theo action ID và kiểm tra trùng. Tệp xuất giữ thiết lập ứng dụng/ngữ cảnh repo, không chứa Git identity, credential hay cache kết nối. Bảng [phím tắt](keybindings.md) ghi phím mặc định; [JSON schema](../schema/config.schema.json) hỗ trợ chỉnh cấu hình bằng editor.
 

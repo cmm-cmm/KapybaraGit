@@ -2,6 +2,13 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
+## Chưa phát hành
+
+- **Lưu cấu hình, ngữ cảnh và cache không còn chặn phím (F6 trong `docs/audit-2026-12-04.md`):**
+  - **Cấu hình và ngữ cảnh** được đọc lại, gộp và ghi trên một thread riêng; các lần lưu vẫn chạy lần lượt theo thứ tự. Trên đĩa chậm (antivirus Windows, ổ mạng), phím vẫn phản hồi trong lúc lưu.
+  - **Ngữ cảnh không đổi thì không lưu:** di chuyển con trỏ qua lại hay refresh không còn sao chép và ghi lại cả cấu hình khi các repo được chọn, nhánh được chọn và repo đang mở vẫn như lần lưu trước.
+  - **Cache trạng thái** do một thread ghi riêng đảm nhận: luồng giao diện chỉ gửi các repo có trạng thái mới, thread ghi gộp các yêu cầu đến dồn dập thành một lần ghi bản mới nhất. Khi thoát, ứng dụng chờ lần ghi cuối, tối đa 5 giây.
+
 ## 2.0.0-alpha.3 · 2026-11-12
 
 - **Tài liệu gọn lại:** bảng "Khác biệt có chủ đích" tách ra `docs/differences.md`; `rust-migration.md` và `improvements.md` chuyển vào `docs/history/`. README bỏ phần đối chiếu với bản TypeScript và các câu "giống hệt bản TypeScript". `docs/architecture.md` liệt kê đủ module hiện có. Ảnh chụp: bỏ 7 ảnh không dùng, chụp lại theo 6 thẻ và thêm ảnh Stash, Tag, Logs (`scripts/screenshots/all.sh`; repo mẫu có thêm hai stash).

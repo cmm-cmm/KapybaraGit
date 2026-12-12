@@ -350,6 +350,9 @@ pub struct State {
 /// `((snapshot address, target), branches)` remembered by [`App::branches`].
 pub type BranchCache = ((usize, String), Rc<Vec<Branch>>);
 
+/// The repositories, in order, and the snapshots last handed to the cache writer.
+pub type SentCache = (Vec<String>, HashMap<String, Rc<RepoStatus>>);
+
 pub struct App {
     pub s: RefCell<State>,
     pub journal: RefCell<Journal>,
@@ -373,6 +376,12 @@ pub struct App {
     /// [`App::branches`] for (snapshot address, target), and the snapshot that address belongs to.
     pub branch_cache: RefCell<Option<BranchCache>>,
     pub branch_cache_snapshot: RefCell<Option<Rc<RepoStatus>>>,
+    /// Writes the status cache off the interface thread.
+    pub cache_writer: kapygit_core::config::cache::CacheWriter,
+    /// The repositories and snapshots last handed to `cache_writer`, to send only what changed.
+    pub cache_sent: RefCell<SentCache>,
+    /// The workspace context last saved, to skip saves that would change nothing.
+    pub saved_context: RefCell<Option<kapygit_core::config::WorkspaceContext>>,
 }
 
 pub const SCREEN_TITLES: [(ModalKind, &str); 5] = [
