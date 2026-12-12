@@ -47,7 +47,7 @@ You need:
 
 - **Git ≥ 2.38.2**;
 - an ANSI/UTF-8 terminal of at least 74 × 24 characters, so the common 80 × 24 default works (110 × 36 or larger recommended);
-- **Rust ≥ 1.88** (edition 2024), to build from source.
+- **Rust ≥ 1.89** (edition 2024), to build from source.
 
 ```bash
 git clone https://github.com/cmm-cmm/KapybaraGit

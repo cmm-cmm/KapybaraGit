@@ -2,6 +2,12 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
+## Chưa phát hành
+
+- **Hai tiến trình cùng lưu cấu hình không còn làm mất thay đổi của nhau (F3 trong `docs/audit-2026-12-04.md`):** mỗi lần lưu giữ khóa `config.json.lock` trong suốt bước đọc lại, sửa và ghi, nên TUI, `kapygit ai` và `kapygit mcp` lưu cùng lúc vẫn giữ đủ thay đổi. Mỗi lần ghi dùng file tạm riêng. Hệ điều hành nhả khóa khi tiến trình kết thúc, kể cả khi bị dừng giữa chừng; chờ khóa quá 5 giây thì báo lỗi, không ghi.
+- **File cấu hình đang lỗi không còn bị ghi đè (F5):** khi file bị sửa bên ngoài và không đọc được, việc lưu báo lỗi và giữ nguyên file thay vì ghi bản trong bộ nhớ đè lên.
+- **Rust tối thiểu là 1.89** (trước là 1.88) để dùng khóa file của thư viện chuẩn (`File::try_lock`), không thêm phụ thuộc.
+
 ## 2.0.0-alpha.3 · 2026-11-12
 
 - **Tài liệu gọn lại:** bảng "Khác biệt có chủ đích" tách ra `docs/differences.md`; `rust-migration.md` và `improvements.md` chuyển vào `docs/history/`. README bỏ phần đối chiếu với bản TypeScript và các câu "giống hệt bản TypeScript". `docs/architecture.md` liệt kê đủ module hiện có. Ảnh chụp: bỏ 7 ảnh không dùng, chụp lại theo 6 thẻ và thêm ảnh Stash, Tag, Logs (`scripts/screenshots/all.sh`; repo mẫu có thêm hai stash).
