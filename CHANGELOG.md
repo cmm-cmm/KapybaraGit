@@ -12,6 +12,7 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 - **Hai tiến trình cùng lưu cấu hình không còn làm mất thay đổi của nhau (F3 trong `docs/audit-2026-12-04.md`):** mỗi lần lưu giữ khóa `config.json.lock` trong suốt bước đọc lại, sửa và ghi, nên TUI, `kapygit ai` và `kapygit mcp` lưu cùng lúc vẫn giữ đủ thay đổi. Mỗi lần ghi dùng file tạm riêng. Hệ điều hành nhả khóa khi tiến trình kết thúc, kể cả khi bị dừng giữa chừng; chờ khóa quá 5 giây thì báo lỗi, không ghi.
 - **File cấu hình đang lỗi không còn bị ghi đè (F5):** khi file bị sửa bên ngoài và không đọc được, việc lưu báo lỗi và giữ nguyên file thay vì ghi bản trong bộ nhớ đè lên.
 - **Rust tối thiểu là 1.89** (trước là 1.88) để dùng khóa file của thư viện chuẩn (`File::try_lock`), không thêm phụ thuộc.
+- **Timeout của Git dừng cả các tiến trình Git đã mở (F4 trong `docs/audit-2026-12-04.md`):** hook, SSH hay alias `!…` còn giữ output không làm lệnh chờ quá timeout nữa. Trên Linux/macOS mỗi lệnh Git chạy trong nhóm tiến trình riêng và timeout dừng cả nhóm; trên Windows dừng cả cây tiến trình bằng `taskkill /T`. Khi Git đã thoát mà tiến trình nó để lại vẫn giữ output, lệnh chờ tới hết timeout rồi dừng chúng và báo timeout. Sau khi dừng, chỉ chờ thêm tối đa 250 ms để lấy output.
 
 ## 2.0.0-alpha.3 · 2026-11-12
 
