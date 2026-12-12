@@ -20,6 +20,7 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
   - **Cache trạng thái** do một thread ghi riêng đảm nhận: luồng giao diện chỉ gửi các repo có trạng thái mới, thread ghi gộp các yêu cầu đến dồn dập thành một lần ghi bản mới nhất. Khi thoát, ứng dụng chờ lần ghi cuối, tối đa 5 giây.
 - **Cuộn diff dài ở Stash, Working tree, Reflog… nhẹ hơn (F7 trong `docs/audit-2026-12-04.md`):** mỗi khung chỉ tách và tô màu các dòng preview đang hiện, không còn xử lý cả diff; danh sách được đọc theo vị trí thay vì sao chép mỗi khung. Đo bản release trên Linux, khung 108 × 24: preview 50.000 dòng từ 13,8 ms còn 0,06 ms; danh sách 5.000 mục từ 0,96 ms còn 0,07 ms.
 - **Watcher không còn bỏ qua repo nằm dưới thư mục tên `logs`:** reflog và file lock tạm được nhận ra theo đường dẫn bên trong thư mục `.git` của từng repo, nên repo như `…/logs/api` (hay nhánh tên `logs`) lại được cập nhật ngay khi HEAD hoặc refs đổi. Reflog của worktree phụ (`worktrees/<tên>/logs`) vẫn bị bỏ qua như trước.
+- **Phụ thuộc:** cập nhật 24 gói lên bản vá tương thích mới nhất còn chạy với Rust 1.88 (ví dụ `notify` 8.2.2, `serde_json` 1.0.157, `regex` 1.13.2). Ba bản lớn `crossterm` 0.29, `notify` 9 (cần Rust 1.91) và `sha2` 0.11 để sau bản phát hành đầu tiên.
 
 ## 2.0.0-alpha.3 · 2026-11-12
 
