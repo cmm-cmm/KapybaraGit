@@ -429,3 +429,23 @@ fn a_diverged_pull_is_reported_and_merges_or_rebases_only_through_an_operation()
     // Merge is refused on a protected branch like every other write.
     assert!(prepare_operation(&f.local, &merge, &["dev".into()]).is_err());
 }
+
+#[test]
+fn the_graph_leaves_out_the_internal_commits_of_stashes() {
+    let f = fixture();
+    let head = run(&f.local, &["rev-parse", "HEAD"]);
+    fs::write(f.local.join("base.txt"), "changed\n").unwrap();
+    fs::write(f.local.join("new.txt"), "new\n").unwrap();
+    run(&f.local, &["stash", "push", "-q", "--include-untracked", "-m", "kept for later"]);
+    let stash = run(&f.local, &["rev-parse", "refs/stash"]);
+    let graph = read_graph(&f.local, None, 200, None).unwrap();
+    assert_eq!(graph.commits[0].sha, head, "the stash commits are not drawn: {:?}", graph.commits.iter().map(|c| &c.subject).collect::<Vec<_>>());
+    assert!(
+        !graph.commits.iter().any(|c| c.sha == stash
+            || c.subject.contains("kept for later")
+            || c.subject.starts_with("index on")
+            || c.subject.starts_with("untracked files on"))
+    );
+    // The stash itself is still there for the Stash page.
+    assert_eq!(inspect(&f.local, InspectKind::Stash).unwrap().items.len(), 1);
+}

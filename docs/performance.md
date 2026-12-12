@@ -48,7 +48,7 @@ Trong chế độ test driver (pipe): `a` 7–13 ms, `2` 5–8 ms (trước đâ
 Đợt hai: không chỉ trang hiện ngay, mà dữ liệu Git đọc từ máy cũng đến trong 150 ms.
 
 1. **Lệnh Git độc lập chạy song song** (`runner::joined` với `std::thread::scope`): một trang chờ lệnh chậm nhất, không chờ tổng.
-   - **Graph:** 7 lệnh cùng lúc (`for-each-ref` ×2, `remote`, tag, `status`, `worktree list`, `log`). `log --all` đã gồm HEAD nên không phải chờ `status`.
+   - **Graph:** 7 lệnh cùng lúc (`for-each-ref` ×2, `remote`, tag, `status`, `worktree list`, `log`). `log --all` đã gồm HEAD nên không phải chờ `status` (bỏ `refs/stash`, xem thẻ Stash).
    - **Chi tiết commit:** `show` và `diff-tree <sha>^1 <sha>` chạy cùng lúc. Commit gốc (không có cha) được đọc lại bằng `--root`.
    - **Trang xem:** tên branch chạy cùng lúc với phần đọc riêng của từng trang. Working tree: `status` và hai `numstat`. Tags: tag, `tag --merged HEAD`, `describe`. Stash: danh sách và file.
    - **Danh tính Git:** kiểm tra repo và `git config` chạy cùng lúc.

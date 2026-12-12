@@ -231,7 +231,12 @@ fn read_graph_uncached(root: &Path, reference: Option<&str>, requested_limit: us
         "--pretty=format:%x1e%H%x00%h%x00%P%x00%an%x00%aI%x00%D%x00%s%x1f",
     ];
     // `--all` already includes HEAD, detached or not, so the log does not wait for the status.
-    args.push(reference.unwrap_or("--all"));
+    // Stashes have a page of their own: their internal commits ("WIP on", "index on", "untracked
+    // files on") would only crowd the history, so `refs/stash` is left out of `--all`.
+    match reference {
+        Some(reference) => args.push(reference),
+        None => args.extend(["--exclude=refs/stash", "--all"]),
+    }
     args.push("--");
     if let Some(file) = file_path {
         args.push(file);
