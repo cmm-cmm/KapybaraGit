@@ -238,7 +238,7 @@ fn read_graph_uncached(root: &Path, reference: Option<&str>, requested_limit: us
     }
     // Every read at once: none needs another's answer.
     let (raw_refs, raw_remotes, tags, state, trees, merged_output, log) = std::thread::scope(|scope| {
-        let refs = scope.spawn(|| {
+        let refs = super::runner::spawn(scope, || {
             git_read(
                 root,
                 &[
@@ -250,11 +250,11 @@ fn read_graph_uncached(root: &Path, reference: Option<&str>, requested_limit: us
                 ],
             )
         });
-        let remotes = scope.spawn(|| git(root, &["remote"]));
-        let tags = scope.spawn(|| read_tags(root));
-        let trees = scope.spawn(|| git_read(root, &["worktree", "list", "--porcelain", "-z"]));
-        let merged = scope.spawn(|| git_read(root, &["for-each-ref", "--merged=HEAD", "--format=%(refname)", "refs/heads/"]));
-        let log = scope.spawn(|| git_limited(root, &args, LONG, 8_000_000, Overflow::Error));
+        let remotes = super::runner::spawn(scope, || git(root, &["remote"]));
+        let tags = super::runner::spawn(scope, || read_tags(root));
+        let trees = super::runner::spawn(scope, || git_read(root, &["worktree", "list", "--porcelain", "-z"]));
+        let merged = super::runner::spawn(scope, || git_read(root, &["for-each-ref", "--merged=HEAD", "--format=%(refname)", "refs/heads/"]));
+        let log = super::runner::spawn(scope, || git_limited(root, &args, LONG, 8_000_000, Overflow::Error));
         let state = read_working_state(root);
         (joined(refs), joined(remotes), joined(tags), state, joined(trees), joined(merged), joined(log))
     });
@@ -484,7 +484,7 @@ fn read_commit_uncached(root: &Path, sha: &str) -> Result<CommitData> {
     let first_parent = format!("{sha}^1");
     let files_args = ["diff-tree", "--no-commit-id", "--name-status", "-r", "-z", "--find-renames", first_parent.as_str(), sha, "--"];
     let (raw, files) = std::thread::scope(|scope| {
-        let files = scope.spawn(|| git_limited(root, &files_args, LONG, 4_000_000, Overflow::Error));
+        let files = super::runner::spawn(scope, || git_limited(root, &files_args, LONG, 4_000_000, Overflow::Error));
         let raw = git_limited(
             root,
             &["show", "--no-patch", "--no-show-signature", "--format=%H%x00%s%x00%an%x00%ae%x00%aI%x00%P%x00%B", sha, "--"],

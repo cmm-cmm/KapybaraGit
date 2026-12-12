@@ -13,6 +13,7 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 - **File cấu hình đang lỗi không còn bị ghi đè (F5):** khi file bị sửa bên ngoài và không đọc được, việc lưu báo lỗi và giữ nguyên file thay vì ghi bản trong bộ nhớ đè lên.
 - **Rust tối thiểu là 1.89** (trước là 1.88) để dùng khóa file của thư viện chuẩn (`File::try_lock`), không thêm phụ thuộc.
 - **Timeout của Git dừng cả các tiến trình Git đã mở (F4 trong `docs/audit-2026-12-04.md`):** hook, SSH hay alias `!…` còn giữ output không làm lệnh chờ quá timeout nữa. Trên Linux/macOS mỗi lệnh Git chạy trong nhóm tiến trình riêng và timeout dừng cả nhóm; trên Windows dừng cả cây tiến trình bằng `taskkill /T`. Khi Git đã thoát mà tiến trình nó để lại vẫn giữ output, lệnh chờ tới hết timeout rồi dừng chúng và báo timeout. Sau khi dừng, chỉ chờ thêm tối đa 250 ms để lấy output.
+- **Số liệu job tính đủ lệnh Git chạy song song (F8 trong `docs/audit-2026-12-04.md`):** các lượt đọc chạy nhiều lệnh Git cùng lúc (Graph, Inspect, trạng thái, ngữ cảnh commit) giờ cộng số lệnh, số lệnh lỗi và thời gian Git của các thread phụ vào job khi gộp kết quả. Trước đây Graph chạy 7 lệnh nhưng job chỉ ghi 1. Hai job chạy cùng lúc không cộng nhầm lệnh của nhau. Số liệu hiện trong màn hình chẩn đoán `D`.
 
 ## 2.0.0-alpha.3 · 2026-11-12
 
