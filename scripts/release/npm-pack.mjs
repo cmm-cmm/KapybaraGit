@@ -145,7 +145,7 @@ function main() {
   console.log(`npm-pack: ${built.length} packages for ${version} in ${out} (dist-tag ${tag})`);
   console.log("Publish the platform packages first, then kapygit:");
   for (const name of built) {
-    const folder = name === "kapygit" ? "kapygit" : name.split("/")[1];
+    const folder = name === "kapygit" ? "kapygit" : name.replace("@cmm_cmm/kapygit-", "");
     // A relative path needs ./ or npm reads it as a GitHub owner/repo shorthand.
     const dir = path.join(out, folder).replaceAll("\\", "/");
     console.log(`  npm publish ${path.isAbsolute(dir) ? dir : `./${dir}`} --access public --tag ${tag}`);
