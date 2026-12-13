@@ -29,6 +29,25 @@ pub enum StashMode {
     Paths(Vec<String>),
 }
 
+/// How far [`GitOperation::Reset`] moves the branch back: never `--hard`, so no work is lost.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResetMode {
+    /// `--soft`: the changes of the removed commits stay staged.
+    #[default]
+    Soft,
+    /// `--mixed`: they stay in the work tree, unstaged.
+    Mixed,
+}
+
+/// The side [`GitOperation::Resolve`] keeps for a conflicted file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConflictSide {
+    Ours,
+    Theirs,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum GitOperation {
@@ -122,6 +141,64 @@ pub enum GitOperation {
         first: usize,
         last: usize,
     },
+    /// `git switch` to a local branch, or a new local branch tracking a remote-tracking one
+    /// (`origin/x` → `x`). Uncommitted changes go along; Git refuses when they would be lost.
+    Checkout {
+        branch: String,
+    },
+    /// Sets (or with an empty `upstream`, removes) the upstream of a local branch.
+    SetUpstream {
+        branch: String,
+        upstream: String,
+    },
+    /// Rewrites the message of a commit of the current branch.
+    Reword {
+        sha: String,
+        message: String,
+        /// `message` replaces only the subject line; the body of the commit stays.
+        #[serde(default)]
+        keep_body: bool,
+    },
+    /// Removes a commit from the current branch (interactive rebase `drop`).
+    Drop {
+        sha: String,
+    },
+    /// Swaps a commit with the next newer one.
+    MoveUp {
+        sha: String,
+    },
+    /// Swaps a commit with the next older one.
+    MoveDown {
+        sha: String,
+    },
+    /// Moves the current branch back to `sha`; the changes of the removed commits stay.
+    Reset {
+        sha: String,
+        #[serde(default)]
+        mode: ResetMode,
+    },
+    /// Throws away the changes of these files, untracked ones included, by putting them in a
+    /// stash so they can still be got back.
+    Discard {
+        paths: Vec<String>,
+    },
+    /// Adds an untracked path to `.gitignore`, or with `local` to `.git/info/exclude`.
+    Ignore {
+        path: String,
+        #[serde(default)]
+        local: bool,
+    },
+    /// Settles a conflicted file with one side's version and stages it.
+    Resolve {
+        path: String,
+        side: ConflictSide,
+    },
+    /// Gives a stash a new message (it moves to `stash@{0}`).
+    StashRename {
+        id: String,
+        sha: String,
+        message: String,
+    },
 }
 
 impl GitOperation {
@@ -160,6 +237,21 @@ impl GitOperation {
             SubmoduleUpdate { .. } => t!("Khởi tạo/cập nhật submodule đã chọn"),
             StageHunk { .. } => t!("Stage hunk đã chọn"),
             StageLines { .. } => t!("Stage dải dòng đã chọn"),
+            Checkout { .. } => t!("Checkout branch"),
+            SetUpstream { upstream, .. } if upstream.is_empty() => t!("Bỏ upstream của branch"),
+            SetUpstream { .. } => t!("Đặt upstream cho branch"),
+            Reword { .. } => t!("Sửa message commit (reword)"),
+            Drop { .. } => t!("Bỏ commit khỏi branch (drop)"),
+            MoveUp { .. } => t!("Đưa commit lên trên commit mới hơn"),
+            MoveDown { .. } => t!("Đưa commit xuống dưới commit cũ hơn"),
+            Reset { mode: ResetMode::Soft, .. } => t!("Reset mềm về commit đã chọn (giữ thay đổi đã stage)"),
+            Reset { .. } => t!("Reset về commit đã chọn (giữ thay đổi chưa stage)"),
+            Discard { .. } => t!("Bỏ thay đổi file đã chọn (cất vào stash)"),
+            Ignore { local: false, .. } => t!("Thêm vào .gitignore"),
+            Ignore { .. } => t!("Thêm vào .git/info/exclude"),
+            Resolve { side: ConflictSide::Ours, .. } => t!("Giải xung đột: giữ bản ours"),
+            Resolve { .. } => t!("Giải xung đột: giữ bản theirs"),
+            StashRename { .. } => t!("Đổi tên stash"),
         }
     }
     fn is_continuation(&self) -> bool {
@@ -168,7 +260,12 @@ impl GitOperation {
     }
     fn is_staging(&self) -> bool {
         use GitOperation::*;
-        matches!(self, Stage { .. } | Unstage { .. } | StageHunk { .. } | StageLines { .. })
+        matches!(self, Stage { .. } | Unstage { .. } | StageHunk { .. } | StageLines { .. } | Ignore { .. } | Resolve { .. })
+    }
+    /// Operations that do not write the checked-out branch, so they also run on a protected
+    /// branch or a detached HEAD.
+    fn leaves_branch(&self) -> bool {
+        matches!(self, GitOperation::Checkout { .. } | GitOperation::SetUpstream { .. })
     }
 }
 
@@ -388,10 +485,10 @@ pub fn prepare_operation(root: &Path, operation: &GitOperation, protected: &[Str
     use GitOperation::*;
     let state = status(root)?;
     let branch = branch_during_operation(root, &state.branch);
-    if is_protected_branch(&branch, protected) {
+    if is_protected_branch(&branch, protected) && !operation.leaves_branch() {
         return Err(Error::refused(t!("{0} là nhánh được bảo vệ (read only); chỉ xem hoặc pull.", branch)));
     }
-    if branch == "(detached)" {
+    if branch == "(detached)" && !operation.leaves_branch() {
         return Err(Error::refused(t!("Detached HEAD: chuyển sang branch không được bảo vệ trước khi ghi.")));
     }
     let continuation = operation.is_continuation();
@@ -652,8 +749,354 @@ pub fn prepare_operation(root: &Path, operation: &GitOperation, protected: &[Str
             }
             lines.extend([format!("Submodule: {path}"), t!("Khởi tạo/cập nhật đúng SHA trong index; không cập nhật đệ quy các submodule khác.")]);
         }
+        Checkout { branch: target } => {
+            let (local, track) = checkout_target(root, target)?;
+            if local == branch && track.is_none() {
+                return Err(Error::refused(t!("Đang ở branch {0}.", local)));
+            }
+            match &track {
+                Some(remote) => lines.push(t!("Tạo branch local {0} theo dõi {1} rồi chuyển sang.", local, remote)),
+                None if target != &local => lines.push(t!("Đã có branch local {0}; chuyển sang branch đó.", local)),
+                None => lines.push(t!("Chuyển sang: {0}", local)),
+            }
+            if state.dirty > 0 {
+                lines.push(t!("Thay đổi chưa commit đi theo sang branch mới; Git từ chối nếu chúng bị ghi đè. Không dùng force."));
+            }
+            if is_protected_branch(&local, protected) {
+                lines.push(t!("{0} được bảo vệ: sau khi chuyển chỉ xem hoặc pull.", local));
+            }
+        }
+        SetUpstream { branch: local, upstream } => {
+            if git(root, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{local}")]).is_err() || local.starts_with('-') {
+                return Err(Error::refused(t!("{0} không phải branch local.", local)));
+            }
+            if is_protected_branch(local, protected) {
+                return Err(Error::refused(t!("{0} là nhánh được bảo vệ (read only); chỉ xem hoặc pull.", local)));
+            }
+            let current = upstream_of(root, local);
+            if upstream.is_empty() {
+                if current.is_none() {
+                    return Err(Error::refused(t!("{0} chưa có upstream.", local)));
+                }
+            } else if upstream.starts_with('-') || git(root, &["rev-parse", "--verify", "--quiet", &format!("refs/remotes/{upstream}^{{commit}}")]).is_err() {
+                return Err(Error::refused(t!("{0} không phải nhánh remote đã fetch. Fetch rồi thử lại.", upstream)));
+            }
+            lines.push(format!("Branch: {local}"));
+            lines.push(t!("Upstream hiện tại: {0}", current.unwrap_or_else(|| t!("(chưa có)"))));
+            lines.push(if upstream.is_empty() { t!("Upstream mới: (bỏ)") } else { t!("Upstream mới: {0}", upstream) });
+            lines.push(t!("Chỉ đổi cấu hình theo dõi; không push, không đổi commit."));
+        }
+        Reword { sha, message, keep_body } => {
+            require_sha(sha)?;
+            commit_sha(root, sha)?;
+            if message.trim().is_empty() || message.contains('\0') {
+                return Err(Error::refused(t!("Cần message commit hợp lệ.")));
+            }
+            if *sha != head && state.dirty > 0 {
+                return Err(Error::refused(t!("Working tree có thay đổi. Commit hoặc stash trước khi sửa lịch sử.")));
+            }
+            if *sha != head {
+                rewrite_todo(root, operation, "true")?;
+            }
+            refuse_shared(root, &branch, sha)?;
+            lines.push(t!("Commit: {0}", git(root, &["show", "--no-patch", "--format=%h %s", sha])?));
+            let message = reword_message(root, sha, message, *keep_body)?;
+            lines.push(format!("Message: {message}"));
+            let length = message.lines().next().unwrap_or("").chars().count();
+            if length > SUBJECT_LIMIT {
+                lines.push(t!("Tiêu đề dài {0} ký tự; nên giữ trong {1}.", length, SUBJECT_LIMIT));
+            }
+            if *sha == head {
+                lines.push(t!("Chỉ đổi message của commit cuối; nội dung và file chưa commit giữ nguyên."));
+            } else {
+                lines.push(t!("Viết lại commit này và các commit sau nó; nội dung không đổi. Hook Git vẫn chạy."));
+                lines.push(git_limited(root, &["log", "--reverse", "--oneline", &format!("{sha}^..HEAD")], LONG, 1_000_000, Overflow::Error)?);
+            }
+        }
+        Drop { sha } | MoveUp { sha } | MoveDown { sha } => {
+            require_sha(sha)?;
+            commit_sha(root, sha)?;
+            if state.dirty > 0 {
+                return Err(Error::refused(t!("Working tree có thay đổi. Commit hoặc stash trước khi sửa lịch sử.")));
+            }
+            let (base, todo, first) = rewrite_todo(root, operation, "true")?;
+            refuse_shared(root, &branch, &first)?;
+            lines.push(t!("Commit: {0}", git(root, &["show", "--no-patch", "--format=%h %s", sha])?));
+            if matches!(operation, Drop { .. }) {
+                lines.push(t!("Bỏ commit này khỏi branch; các commit sau được áp dụng lại. Có thể xung đột, khi đó tiếp tục hoặc hủy."));
+                lines.push(t!("Commit bị bỏ vẫn lấy lại được từ reflog."));
+            } else {
+                lines.push(t!("Thứ tự mới (cũ → mới):"));
+                lines.extend(todo.lines().map(|line| git(root, &["show", "--no-patch", "--format=%h %s", line.get(5..).unwrap_or("")]).unwrap_or_default()));
+            }
+            lines.push(t!("Đoạn lịch sử được viết lại:"));
+            lines.push(git_limited(root, &["log", "--reverse", "--oneline", &format!("{base}..HEAD")], LONG, 1_000_000, Overflow::Error)?);
+        }
+        Reset { sha, mode } => {
+            require_sha(sha)?;
+            commit_sha(root, sha)?;
+            if *sha == head || git(root, &["merge-base", "--is-ancestor", sha, "HEAD"]).is_err() {
+                return Err(Error::refused(t!("Chọn một commit cũ hơn HEAD trên branch hiện tại.")));
+            }
+            let removed = git(root, &["rev-list", "--count", &format!("{sha}..HEAD")])?;
+            if let Some(upstream) = upstream_of(root, &branch) {
+                let local = git(root, &["rev-list", "--count", &format!("{sha}..HEAD"), "--not", &upstream])?;
+                if local != removed {
+                    return Err(Error::refused(t!("Có commit sẽ bị gỡ đã nằm trên upstream; không viết lại lịch sử đã chia sẻ. Dùng revert thay thế.")));
+                }
+            }
+            lines.push(t!("Đưa {0} về: {1}", branch, git(root, &["show", "--no-patch", "--format=%h %s", sha])?));
+            lines.push(t!("Gỡ {0} commit khỏi branch:", removed));
+            lines.push(git_limited(root, &["log", "--oneline", &format!("{sha}..HEAD")], LONG, 1_000_000, Overflow::Error)?);
+            lines.push(match mode {
+                ResetMode::Soft => t!("Thay đổi của các commit đó nằm lại trong index (đã stage); không mất file nào (--soft)."),
+                ResetMode::Mixed => t!("Thay đổi của các commit đó nằm lại trong working tree, chưa stage; không mất file nào (--mixed)."),
+            });
+            lines.push(t!("Commit cũ vẫn lấy lại được từ reflog. Không dùng --hard."));
+        }
+        Discard { paths } => {
+            if head.is_empty() {
+                return Err(Error::refused(t!("Chưa có commit nào; không có bản gốc để quay về.")));
+            }
+            let items = working_items(root, None)?;
+            let mut chosen = Vec::new();
+            for name in paths {
+                match items.iter().find(|item| &item.id == name) {
+                    Some(item) if item.conflict => return Err(Error::refused(t!("{0} đang xung đột; giải quyết bằng ours/theirs hoặc sửa tay.", name))),
+                    Some(item) => chosen.push(item),
+                    None => return Err(Error::refused(t!("Chỉ chọn file đang xuất hiện trong working tree. Tải lại trước khi thử."))),
+                }
+            }
+            if chosen.is_empty() {
+                return Err(Error::refused(t!("Chỉ chọn file đang xuất hiện trong working tree. Tải lại trước khi thử.")));
+            }
+            lines.extend(chosen.iter().map(|item| item.label.clone()));
+            lines.push(t!("Các file này quay về bản ở HEAD; file mới chưa theo dõi bị gỡ khỏi working tree."));
+            lines.push(t!("Thay đổi được cất vào stash \"{0}\", lấy lại được từ trang Stash.", DISCARD_MESSAGE));
+        }
+        Ignore { path, local } => {
+            if !working_items(root, None)?.iter().any(|item| &item.id == path && item.label.starts_with("??")) {
+                return Err(Error::refused(t!("Chỉ ignore file chưa theo dõi đang có trong working tree.")));
+            }
+            let file = ignore_file(root, *local)?;
+            lines.push(format!("File: {path}"));
+            lines.push(t!("Thêm dòng {0} vào {1}", ignore_line(path), file.display()));
+            lines.push(if *local {
+                t!("Chỉ có hiệu lực trên máy này; không cần commit.")
+            } else {
+                t!(".gitignore là file của repo; nhớ commit thay đổi này.")
+            });
+        }
+        Resolve { path, side } => {
+            if !working_items(root, None)?.iter().any(|item| &item.id == path && item.conflict) {
+                return Err(Error::refused(t!("{0} không còn xung đột. Tải lại trước khi thử.", path)));
+            }
+            let kept = if conflict_side_exists(root, path, *side)? {
+                t!("Giữ bản {0} của file rồi stage.", side_name(*side))
+            } else {
+                t!("Bản {0} đã xóa file này: xóa file rồi stage.", side_name(*side))
+            };
+            lines.extend([format!("File: {path}"), kept]);
+            if state.operation.starts_with("rebase") {
+                lines.push(t!("Khi rebase: ours là nhánh đang rebase lên, theirs là commit của bạn đang áp dụng lại."));
+            }
+            lines.push(t!("Bỏ phần của phía còn lại trong file này. Chưa tiếp tục workflow; bấm tiếp tục khi xong."));
+        }
+        StashRename { id, sha, message } => {
+            require_sha(sha)?;
+            if !inspect(root, InspectKind::Stash)?.items.iter().any(|item| &item.id == id && item.sha.as_deref() == Some(sha.as_str())) {
+                return Err(Error::refused(t!("Stash đã thay đổi. Tải lại danh sách.")));
+            }
+            if message.trim().is_empty() || message.contains(['\0', '\n']) {
+                return Err(Error::refused(t!("Cần tên stash một dòng.")));
+            }
+            stash_index(id)?;
+            lines.extend([format!("Stash: {id}"), t!("Tên mới: {0}", message), t!("Nội dung giữ nguyên; stash chuyển lên đầu danh sách (stash@{0}).")]);
+        }
     }
     Ok(OperationPlan { root: root.to_path_buf(), branch, head, operation: operation.clone(), fingerprint: fingerprint(root)?, lines })
+}
+
+/// The message of the stash that [`GitOperation::Discard`] makes.
+pub const DISCARD_MESSAGE: &str = "Kapybara Git: discarded changes";
+
+/// The upstream of a local branch (`origin/dev`), when it has one.
+fn upstream_of(root: &Path, branch: &str) -> Option<String> {
+    git(root, &["rev-parse", "--abbrev-ref", "--symbolic-full-name", &format!("{branch}@{{upstream}}")]).ok().filter(|value| !value.is_empty())
+}
+
+/// Refuses rewriting `sha` (and so everything after it) once it is on the upstream of `branch`.
+fn refuse_shared(root: &Path, branch: &str, sha: &str) -> Result<()> {
+    if let Some(upstream) = upstream_of(root, branch)
+        && git(root, &["merge-base", "--is-ancestor", sha, &upstream]).is_ok()
+    {
+        return Err(Error::refused(t!("Commit {0} đã có trên upstream; không viết lại lịch sử đã chia sẻ. Dùng revert thay thế.", &sha[..sha.len().min(12)])));
+    }
+    Ok(())
+}
+
+/// What [`GitOperation::Checkout`] switches to: the local branch, and the remote-tracking branch
+/// to create it from when there is no local one yet.
+fn checkout_target(root: &Path, target: &str) -> Result<(String, Option<String>)> {
+    let unknown = || Error::refused(t!("{0} không phải branch local hay nhánh remote đã fetch. Tải lại rồi thử lại.", target));
+    if target.is_empty() || target.starts_with('-') || target.contains(char::is_whitespace) {
+        return Err(unknown());
+    }
+    if git(root, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{target}^{{commit}}")]).is_ok() {
+        return Ok((target.to_string(), None));
+    }
+    if git(root, &["rev-parse", "--verify", "--quiet", &format!("refs/remotes/{target}^{{commit}}")]).is_err() {
+        return Err(unknown());
+    }
+    let remotes = git(root, &["remote"])?;
+    let local = remotes
+        .lines()
+        .filter(|remote| !remote.is_empty())
+        .filter_map(|remote| target.strip_prefix(remote).and_then(|rest| rest.strip_prefix('/')).filter(|branch| !branch.is_empty()))
+        .min_by_key(|branch| branch.len())
+        .ok_or_else(unknown)?;
+    if local == "HEAD" || git(root, &["check-ref-format", "--branch", local]).ok().as_deref() != Some(local) {
+        return Err(unknown());
+    }
+    if git(root, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{local}")]).is_ok() {
+        return Ok((local.to_string(), None));
+    }
+    Ok((local.to_string(), Some(target.to_string())))
+}
+
+/// First-parent commits of `base..HEAD`, oldest first; refuses a range with merges.
+fn linear_history(root: &Path, base: &str) -> Result<Vec<String>> {
+    if !git(root, &["rev-list", "--merges", &format!("{base}..HEAD")])?.is_empty() {
+        return Err(Error::refused(t!("Không tự viết lại đoạn lịch sử có merge commit.")));
+    }
+    Ok(git_read(root, &["rev-list", "--reverse", "--first-parent", &format!("{base}..HEAD")])?
+        .split('\n')
+        .filter(|line| !line.is_empty())
+        .map(str::to_string)
+        .collect())
+}
+
+/// The base and todo of the interactive rebase behind reword (older commits), drop and moves,
+/// and the oldest commit it rewrites. `exec` is the command that rewords.
+fn rewrite_todo(root: &Path, operation: &GitOperation, exec: &str) -> Result<(String, String, String)> {
+    use GitOperation::*;
+    let off_branch = || Error::refused(t!("Chọn commit trên lịch sử branch hiện tại (không phải commit đầu tiên của repo)."));
+    let (sha, oldest) = match operation {
+        Reword { sha, .. } | Drop { sha } | MoveUp { sha } => (sha.as_str(), sha.clone()),
+        MoveDown { sha } => (sha.as_str(), git(root, &["rev-parse", "--verify", &format!("{sha}^")]).map_err(|_| off_branch())?),
+        _ => return Err(Error::refused(t!("Thao tác Git không được hỗ trợ."))),
+    };
+    let base = git(root, &["rev-parse", "--verify", &format!("{oldest}^")]).map_err(|_| off_branch())?;
+    let commits = linear_history(root, &base)?;
+    if commits.first() != Some(&oldest) || !commits.iter().any(|commit| commit == sha) {
+        return Err(off_branch());
+    }
+    let mut todo: Vec<String> = commits.iter().map(|commit| format!("pick {commit}")).collect();
+    match operation {
+        Reword { .. } => todo.insert(1, format!("exec {exec}")),
+        Drop { .. } => todo[0] = format!("drop {sha}"),
+        MoveUp { .. } | MoveDown { .. } => {
+            if todo.len() < 2 {
+                return Err(Error::refused(t!("Commit đã ở đầu branch; không có commit mới hơn để đổi chỗ.")));
+            }
+            todo.swap(0, 1);
+        }
+        _ => {}
+    }
+    Ok((base, todo.join("\n") + "\n", oldest))
+}
+
+/// Runs `git rebase --interactive base` with `todo` in place of the editor's list.
+fn run_rebase(root: &Path, base: &str, todo: &str) -> Result<()> {
+    // Git runs the sequence editor through its own shell with the todo path appended; `cp` from
+    // that shell replaces the todo with the confirmed one.
+    let file = temp_file("rebase-todo", todo)?;
+    let editor = format!("cp {}", shell_quote(&portable(&file)));
+    let result = run(
+        root,
+        &["rebase", "--interactive", base],
+        &GitOptions {
+            timeout: Duration::from_secs(120),
+            max_output: 1_000_000,
+            overflow: Overflow::Error,
+            env: vec![("GIT_SEQUENCE_EDITOR".into(), editor)],
+            ..GitOptions::default()
+        },
+    );
+    let _ = std::fs::remove_file(&file);
+    result.map(|_| ())
+}
+
+fn temp_file(kind: &str, content: &str) -> Result<PathBuf> {
+    let file = std::env::temp_dir().join(format!("kapygit-{kind}-{}-{}", std::process::id(), crate::time::now_millis()));
+    std::fs::write(&file, content)?;
+    Ok(file)
+}
+
+/// A path for Git's shell: forward slashes also on Windows.
+fn portable(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
+}
+
+/// The ignore file [`GitOperation::Ignore`] appends to.
+fn ignore_file(root: &Path, local: bool) -> Result<PathBuf> {
+    if !local {
+        return Ok(root.join(".gitignore"));
+    }
+    Ok(root.join(git(root, &["rev-parse", "--git-path", "info/exclude"])?))
+}
+
+/// An ignore pattern that matches exactly `path` from the repository root.
+pub fn ignore_line(path: &str) -> String {
+    let mut out = String::from("/");
+    for c in path.chars() {
+        if matches!(c, '*' | '?' | '[' | '\\' | '!' | '#') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    if out.ends_with(' ') {
+        out.pop();
+        out.push_str("\\ ");
+    }
+    out
+}
+
+fn side_name(side: ConflictSide) -> &'static str {
+    match side {
+        ConflictSide::Ours => "ours",
+        ConflictSide::Theirs => "theirs",
+    }
+}
+
+/// Whether the conflicted `path` has a version on `side` (stage 2 or 3), not a deletion.
+fn conflict_side_exists(root: &Path, path: &str, side: ConflictSide) -> Result<bool> {
+    let stage = match side {
+        ConflictSide::Ours => "2",
+        ConflictSide::Theirs => "3",
+    };
+    let output = git(root, &["--literal-pathspecs", "ls-files", "--unmerged", "--", path])?;
+    Ok(output.lines().any(|line| line.split('\t').next().and_then(|meta| meta.split(' ').nth(2)) == Some(stage)))
+}
+
+/// The full new message of [`GitOperation::Reword`].
+fn reword_message(root: &Path, sha: &str, message: &str, keep_body: bool) -> Result<String> {
+    if !keep_body {
+        return Ok(message.to_string());
+    }
+    let original = git_read(root, &["log", "-1", "--format=%B", sha])?;
+    Ok(match original.find('\n') {
+        Some(index) => format!("{}{}", message.trim_end(), original[index..].trim_end()),
+        None => message.trim_end().to_string(),
+    })
+}
+
+/// `stash@{3}` → 3.
+fn stash_index(id: &str) -> Result<usize> {
+    id.strip_prefix("stash@{")
+        .and_then(|rest| rest.strip_suffix('}'))
+        .and_then(|n| n.parse().ok())
+        .ok_or_else(|| Error::refused(t!("Stash đã thay đổi. Tải lại danh sách.")))
 }
 
 fn rebase_todo(root: &Path, sha: &str, mode: &str) -> Result<(String, String)> {
@@ -748,24 +1191,7 @@ pub fn execute_operation(plan: &OperationPlan, protected: &[String]) -> Result<(
         Squash { sha } | Fixup { sha } => {
             let mode = if matches!(plan.operation, Squash { .. }) { "squash" } else { "fixup" };
             let (base, todo) = rebase_todo(root, sha, mode)?;
-            // Git runs the sequence editor through its own shell with the todo path appended;
-            // `cp` from that shell replaces the todo with the confirmed one.
-            let file = std::env::temp_dir().join(format!("kapygit-rebase-todo-{}-{}", std::process::id(), crate::time::now_millis()));
-            std::fs::write(&file, &todo)?;
-            let editor = format!("cp {}", shell_quote(&file.to_string_lossy().replace('\\', "/")));
-            let result = run(
-                root,
-                &["rebase", "--interactive", &base],
-                &GitOptions {
-                    timeout: Duration::from_secs(120),
-                    max_output: 1_000_000,
-                    overflow: Overflow::Error,
-                    env: vec![("GIT_SEQUENCE_EDITOR".into(), editor)],
-                    ..GitOptions::default()
-                },
-            );
-            let _ = std::fs::remove_file(&file);
-            result.map(|_| ())
+            run_rebase(root, &base, &todo)
         }
         BisectStart { good, bad } => git(root, &["bisect", "start", bad, good]).map(|_| ()),
         BisectGood => git(root, &["bisect", "good"]).map(|_| ()),
@@ -790,6 +1216,76 @@ pub fn execute_operation(plan: &OperationPlan, protected: &[String]) -> Result<(
         StageHunk { .. } | StageLines { .. } => {
             let patch = selected_patch(root, &plan.operation)?;
             git_input(root, &["apply", "--cached", "--unidiff-zero", "-"], patch, LONG, 1_000_000).map(|_| ())
+        }
+        Checkout { branch } => match checkout_target(root, branch)? {
+            (local, Some(remote)) => git(root, &["switch", "--create", &local, "--track", &remote]).map(|_| ()),
+            (local, None) => git(root, &["switch", &local]).map(|_| ()),
+        },
+        SetUpstream { branch, upstream } if upstream.is_empty() => git(root, &["branch", "--unset-upstream", branch]).map(|_| ()),
+        SetUpstream { branch, upstream } => git(root, &["branch", &format!("--set-upstream-to={upstream}"), branch]).map(|_| ()),
+        Reword { sha, message, keep_body } => {
+            let file = temp_file("message", &reword_message(root, sha, message, *keep_body)?)?;
+            let result = if *sha == plan.head {
+                git(root, &["commit", "--amend", "--only", "--allow-empty", "--file", &file.to_string_lossy()]).map(|_| ())
+            } else {
+                let exec = format!("git commit --amend --only --allow-empty --file {}", shell_quote(&portable(&file)));
+                rewrite_todo(root, &plan.operation, &exec).and_then(|(base, todo, _)| run_rebase(root, &base, &todo))
+            };
+            let _ = std::fs::remove_file(&file);
+            result
+        }
+        Drop { .. } | MoveUp { .. } | MoveDown { .. } => {
+            let (base, todo, _) = rewrite_todo(root, &plan.operation, "true")?;
+            run_rebase(root, &base, &todo)
+        }
+        Reset { sha, mode } => {
+            let flag = if *mode == ResetMode::Soft { "--soft" } else { "--mixed" };
+            git(root, &["reset", "--quiet", flag, sha]).map(|_| ())
+        }
+        Discard { paths } => {
+            let mut args = vec![
+                "--literal-pathspecs".to_string(),
+                "stash".into(),
+                "push".into(),
+                "--include-untracked".into(),
+                "--message".into(),
+                DISCARD_MESSAGE.into(),
+                "--".into(),
+            ];
+            let items = working_items(root, None)?;
+            for name in paths {
+                args.push(name.clone());
+                if let Some(old) =
+                    items.iter().find(|item| &item.id == name).and_then(|item| item.change.as_ref()).and_then(|change| change.renamed_from.clone())
+                {
+                    args.push(old);
+                }
+            }
+            run_owned(args)
+        }
+        Ignore { path, local } => {
+            let file = ignore_file(root, *local)?;
+            if let Some(parent) = file.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            let current = std::fs::read_to_string(&file).unwrap_or_default();
+            let separator = if current.is_empty() || current.ends_with('\n') { "" } else { "\n" };
+            std::fs::write(&file, format!("{current}{separator}{}\n", ignore_line(path)))?;
+            Ok(())
+        }
+        Resolve { path, side } => {
+            if conflict_side_exists(root, path, *side)? {
+                let flag = if *side == ConflictSide::Ours { "--ours" } else { "--theirs" };
+                git(root, &["--literal-pathspecs", "checkout", flag, "--", path])?;
+                git(root, &["--literal-pathspecs", "add", "--", path]).map(|_| ())
+            } else {
+                git(root, &["--literal-pathspecs", "rm", "--quiet", "--", path]).map(|_| ())
+            }
+        }
+        StashRename { id, sha, message } => {
+            // Store first, so the stash is never only in the reflog; the old entry moves down one.
+            git(root, &["stash", "store", "--message", message, sha])?;
+            git(root, &["stash", "drop", &format!("stash@{{{}}}", stash_index(id)? + 1)]).map(|_| ())
         }
     }
 }

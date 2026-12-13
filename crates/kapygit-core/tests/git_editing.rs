@@ -530,3 +530,196 @@ fn the_graph_leaves_out_the_internal_commits_of_stashes() {
     // The stash itself is still there for the Stash page.
     assert_eq!(inspect(&f.local, InspectKind::Stash).unwrap().items.len(), 1);
 }
+
+fn apply(root: &std::path::Path, operation: GitOperation) {
+    let plan = prepare_operation(root, &operation, &[]).unwrap_or_else(|error| panic!("{operation:?}: {error}"));
+    execute_operation(&plan, &[]).unwrap_or_else(|error| panic!("{operation:?}: {error}"));
+}
+
+fn subjects(root: &std::path::Path) -> String {
+    run(root, &["log", "--format=%s", "origin/dev..HEAD"])
+}
+
+#[test]
+fn checkout_switches_branches_and_tracks_a_fetched_remote_branch() {
+    let f = fixture();
+    run(&f.seed, &["switch", "-q", "-c", "feature"]);
+    commit(&f.seed, "feature.txt", "f\n");
+    run(&f.seed, &["push", "-q", "origin", "feature"]);
+    run(&f.local, &["fetch", "-q", "origin"]);
+    // A remote-tracking branch makes a local branch that tracks it.
+    let plan = prepare_operation(&f.local, &GitOperation::Checkout { branch: "origin/feature".into() }, &[]).unwrap();
+    assert!(plan.lines.iter().any(|line| line.contains("origin/feature")), "{:?}", plan.lines);
+    execute_operation(&plan, &[]).unwrap();
+    assert_eq!(run(&f.local, &["branch", "--show-current"]), "feature");
+    assert_eq!(run(&f.local, &["rev-parse", "--abbrev-ref", "feature@{upstream}"]), "origin/feature");
+    // Back to a protected branch is allowed (it only reads there); writing from it is not.
+    apply(&f.local, GitOperation::Checkout { branch: "dev".into() });
+    assert_eq!(run(&f.local, &["branch", "--show-current"]), "dev");
+    let protected = vec!["dev".to_string()];
+    let plan = prepare_operation(&f.local, &GitOperation::Checkout { branch: "feature".into() }, &protected).unwrap();
+    execute_operation(&plan, &protected).unwrap();
+    assert_eq!(run(&f.local, &["branch", "--show-current"]), "feature");
+    assert!(prepare_operation(&f.local, &GitOperation::Checkout { branch: "feature".into() }, &[]).is_err(), "already there");
+    // Git refuses a switch that would overwrite uncommitted work; nothing is lost.
+    fs::write(f.local.join("feature.txt"), "edited\n").unwrap();
+    let plan = prepare_operation(&f.local, &GitOperation::Checkout { branch: "dev".into() }, &[]).unwrap();
+    assert!(execute_operation(&plan, &[]).is_err());
+    assert_eq!(fs::read_to_string(f.local.join("feature.txt")).unwrap(), "edited\n");
+    run(&f.local, &["checkout", "--", "feature.txt"]);
+    // Work that fits goes along, and the remote name finds the existing local branch.
+    fs::write(f.local.join("base.txt"), "carried\n").unwrap();
+    apply(&f.local, GitOperation::Checkout { branch: "dev".into() });
+    apply(&f.local, GitOperation::Checkout { branch: "origin/feature".into() });
+    assert_eq!(run(&f.local, &["branch", "--show-current"]), "feature");
+    assert_eq!(fs::read_to_string(f.local.join("base.txt")).unwrap(), "carried\n");
+    run(&f.local, &["checkout", "--", "base.txt"]);
+    apply(&f.local, GitOperation::Checkout { branch: "dev".into() });
+    assert!(prepare_operation(&f.local, &GitOperation::Checkout { branch: "nope".into() }, &[]).is_err());
+    assert!(prepare_operation(&f.local, &GitOperation::Checkout { branch: "--orphan".into() }, &[]).is_err());
+}
+
+#[test]
+fn reword_drop_and_move_rewrite_only_local_history() {
+    let f = fixture();
+    commit(&f.local, "a.txt", "a\n");
+    let b = commit(&f.local, "b.txt", "b\n");
+    let c = commit(&f.local, "c.txt", "c\n");
+    assert_eq!(subjects(&f.local), "update c.txt\nupdate b.txt\nupdate a.txt");
+    // Reword an older commit: contents stay, the message changes.
+    apply(&f.local, GitOperation::Reword { sha: b, message: "B, reworded".into(), keep_body: false });
+    assert_eq!(subjects(&f.local), "update c.txt\nB, reworded\nupdate a.txt");
+    // Only the subject: the body stays.
+    run(&f.local, &["commit", "-q", "--allow-empty", "-m", "subject", "-m", "body line"]);
+    let with_body = run(&f.local, &["rev-parse", "HEAD"]);
+    apply(&f.local, GitOperation::Reword { sha: with_body, message: "new subject".into(), keep_body: true });
+    assert_eq!(run(&f.local, &["log", "-1", "--format=%B"]), "new subject\n\nbody line");
+    let head = run(&f.local, &["rev-parse", "HEAD"]);
+    apply(&f.local, GitOperation::Drop { sha: head });
+    // Reword HEAD keeps uncommitted work out of the commit.
+    fs::write(f.local.join("base.txt"), "dirty\n").unwrap();
+    let head = run(&f.local, &["rev-parse", "HEAD"]);
+    apply(&f.local, GitOperation::Reword { sha: head, message: "C, reworded".into(), keep_body: true });
+    assert_eq!(subjects(&f.local), "C, reworded\nB, reworded\nupdate a.txt");
+    assert_eq!(run(&f.local, &["status", "--porcelain"]), " M base.txt", "the edit stays uncommitted");
+    run(&f.local, &["checkout", "--", "base.txt"]);
+    // Move the middle commit up, then down again.
+    let middle = run(&f.local, &["rev-parse", "HEAD~1"]);
+    apply(&f.local, GitOperation::MoveUp { sha: middle });
+    assert_eq!(subjects(&f.local), "B, reworded\nC, reworded\nupdate a.txt");
+    let top = run(&f.local, &["rev-parse", "HEAD"]);
+    apply(&f.local, GitOperation::MoveDown { sha: top.clone() });
+    assert_eq!(subjects(&f.local), "C, reworded\nB, reworded\nupdate a.txt");
+    let head = run(&f.local, &["rev-parse", "HEAD"]);
+    assert!(prepare_operation(&f.local, &GitOperation::MoveUp { sha: head }, &[]).is_err(), "nothing newer to swap with");
+    // Drop the middle commit; its file goes, the others stay.
+    let middle = run(&f.local, &["rev-parse", "HEAD~1"]);
+    apply(&f.local, GitOperation::Drop { sha: middle });
+    assert_eq!(subjects(&f.local), "C, reworded\nupdate a.txt");
+    assert!(!f.local.join("b.txt").exists());
+    assert!(f.local.join("c.txt").exists());
+    // Pushed commits are not rewritten; a dirty tree is refused for a rebase.
+    run(&f.local, &["push", "-q", "origin", "dev"]);
+    let pushed = run(&f.local, &["rev-parse", "HEAD~1"]);
+    let error = prepare_operation(&f.local, &GitOperation::Drop { sha: pushed.clone() }, &[]).unwrap_err().to_string();
+    assert!(error.contains("upstream"), "{error}");
+    assert!(prepare_operation(&f.local, &GitOperation::Reword { sha: pushed, message: "x".into(), keep_body: false }, &[]).is_err());
+    let _ = c;
+}
+
+#[test]
+fn reset_keeps_the_changes_of_the_removed_commits() {
+    let f = fixture();
+    let base = run(&f.local, &["rev-parse", "HEAD"]);
+    commit(&f.local, "a.txt", "a\n");
+    commit(&f.local, "b.txt", "b\n");
+    let plan = prepare_operation(&f.local, &GitOperation::Reset { sha: base.clone(), mode: Default::default() }, &[]).unwrap();
+    assert!(plan.lines.iter().any(|line| line.contains("update a.txt")), "{:?}", plan.lines);
+    execute_operation(&plan, &[]).unwrap();
+    assert_eq!(run(&f.local, &["rev-parse", "HEAD"]), base);
+    assert_eq!(run(&f.local, &["status", "--porcelain"]), "A  a.txt\nA  b.txt");
+    run(&f.local, &["commit", "-qm", "both"]);
+    apply(&f.local, GitOperation::Reset { sha: base.clone(), mode: kapygit_core::git::operations::ResetMode::Mixed });
+    assert_eq!(run(&f.local, &["status", "--porcelain"]), "?? a.txt\n?? b.txt");
+    let head = run(&f.local, &["rev-parse", "HEAD"]);
+    assert!(prepare_operation(&f.local, &GitOperation::Reset { sha: head, mode: Default::default() }, &[]).is_err(), "HEAD itself");
+    // Commits already on the upstream are not taken back.
+    run(&f.seed, &["pull", "-q"]);
+    let seed_head = commit(&f.seed, "s.txt", "s\n");
+    run(&f.seed, &["push", "-q", "origin", "dev"]);
+    run(&f.local, &["pull", "-q", "--ff-only"]);
+    assert_eq!(run(&f.local, &["rev-parse", "HEAD"]), seed_head);
+    let error = prepare_operation(&f.local, &GitOperation::Reset { sha: base, mode: Default::default() }, &[]).unwrap_err().to_string();
+    assert!(error.contains("upstream"), "{error}");
+}
+
+#[test]
+fn discard_puts_changes_in_a_stash_and_ignore_appends_an_exact_pattern() {
+    let f = fixture();
+    fs::write(f.local.join("base.txt"), "changed\n").unwrap();
+    fs::write(f.local.join("new [1].txt"), "new\n").unwrap();
+    fs::write(f.local.join("keep.txt"), "keep\n").unwrap();
+    let discard = GitOperation::Discard { paths: vec!["base.txt".into(), "new [1].txt".into()] };
+    let plan = prepare_operation(&f.local, &discard, &[]).unwrap();
+    assert!(plan.lines.iter().any(|line| line.contains("stash")), "{:?}", plan.lines);
+    execute_operation(&plan, &[]).unwrap();
+    assert_eq!(fs::read_to_string(f.local.join("base.txt")).unwrap(), "base\n");
+    assert!(!f.local.join("new [1].txt").exists());
+    assert_eq!(run(&f.local, &["status", "--porcelain"]), "?? keep.txt");
+    let stash = inspect(&f.local, InspectKind::Stash).unwrap();
+    assert_eq!(stash.items.len(), 1, "the discarded changes can be got back");
+    // Ignore: .gitignore gets an anchored, escaped pattern; info/exclude stays local.
+    let plan = prepare_operation(&f.local, &GitOperation::Ignore { path: "keep.txt".into(), local: true }, &[]).unwrap();
+    execute_operation(&plan, &[]).unwrap();
+    assert_eq!(run(&f.local, &["status", "--porcelain"]), "");
+    assert!(fs::read_to_string(f.local.join(".git/info/exclude")).unwrap().ends_with("/keep.txt\n"));
+    // `[1]` is a glob class that would also match `a1b.log`; the name is valid on Windows too.
+    fs::write(f.local.join("a[1]b.log"), "x\n").unwrap();
+    fs::write(f.local.join("a1b.log"), "x\n").unwrap();
+    apply(&f.local, GitOperation::Ignore { path: "a[1]b.log".into(), local: false });
+    assert_eq!(fs::read_to_string(f.local.join(".gitignore")).unwrap(), "/a\\[1]b.log\n");
+    assert_eq!(run(&f.local, &["status", "--porcelain"]), "?? .gitignore\n?? a1b.log", "only the exact file is ignored");
+    assert!(prepare_operation(&f.local, &GitOperation::Ignore { path: "base.txt".into(), local: false }, &[]).is_err(), "tracked files stay");
+}
+
+#[test]
+fn a_conflict_resolves_with_one_side_and_a_stash_can_be_renamed() {
+    let f = fixture();
+    run(&f.local, &["switch", "-q", "-c", "other"]);
+    let picked = commit(&f.local, "base.txt", "other\n");
+    run(&f.local, &["switch", "-q", "dev"]);
+    commit(&f.local, "base.txt", "dev\n");
+    let plan = prepare_operation(&f.local, &GitOperation::CherryPick { sha: picked }, &[]).unwrap();
+    assert!(execute_operation(&plan, &[]).is_err());
+    use kapygit_core::git::operations::ConflictSide;
+    apply(&f.local, GitOperation::Resolve { path: "base.txt".into(), side: ConflictSide::Theirs });
+    assert_eq!(fs::read_to_string(f.local.join("base.txt")).unwrap(), "other\n");
+    assert!(inspect(&f.local, InspectKind::Conflicts).unwrap().items.is_empty());
+    assert!(prepare_operation(&f.local, &GitOperation::Resolve { path: "base.txt".into(), side: ConflictSide::Ours }, &[]).is_err());
+    apply(&f.local, GitOperation::Continue);
+    assert_eq!(run(&f.local, &["status", "--porcelain"]), "");
+    // Rename the older of two stashes: it moves to the top and keeps its content.
+    fs::write(f.local.join("base.txt"), "first\n").unwrap();
+    run(&f.local, &["stash", "push", "-q", "-m", "first"]);
+    fs::write(f.local.join("base.txt"), "second\n").unwrap();
+    run(&f.local, &["stash", "push", "-q", "-m", "second"]);
+    let stash = inspect(&f.local, InspectKind::Stash).unwrap();
+    let older = stash.items.iter().find(|item| item.id == "stash@{1}").unwrap();
+    let sha = older.sha.clone().unwrap();
+    apply(&f.local, GitOperation::StashRename { id: older.id.clone(), sha: sha.clone(), message: "renamed".into() });
+    assert_eq!(run(&f.local, &["stash", "list", "--format=%gs"]), "renamed\nOn dev: second");
+    assert_eq!(run(&f.local, &["rev-parse", "stash@{0}"]), sha);
+}
+
+#[test]
+fn set_upstream_changes_only_the_tracking_configuration() {
+    let f = fixture();
+    run(&f.local, &["switch", "-q", "-c", "topic"]);
+    apply(&f.local, GitOperation::SetUpstream { branch: "topic".into(), upstream: "origin/dev".into() });
+    assert_eq!(run(&f.local, &["rev-parse", "--abbrev-ref", "topic@{upstream}"]), "origin/dev");
+    apply(&f.local, GitOperation::SetUpstream { branch: "topic".into(), upstream: String::new() });
+    assert!(kapygit_core::git::git(&f.local, &["rev-parse", "--abbrev-ref", "topic@{upstream}"]).is_err());
+    assert!(prepare_operation(&f.local, &GitOperation::SetUpstream { branch: "topic".into(), upstream: "origin/none".into() }, &[]).is_err());
+    let protected = vec!["dev".to_string()];
+    assert!(prepare_operation(&f.local, &GitOperation::SetUpstream { branch: "dev".into(), upstream: String::new() }, &protected).is_err());
+}

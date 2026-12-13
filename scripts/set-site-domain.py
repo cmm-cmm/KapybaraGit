@@ -18,7 +18,7 @@ from pathlib import Path
 
 SITE = Path(__file__).resolve().parent.parent / "site"
 REPO = "https://github.com/cmm-cmm/KapybaraGit"
-VERSION = "2.1.1"
+VERSION = "2.2.0"
 HOST_RE = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 NPM = "https://www.npmjs.com/package/kapygit"
 LAZYGIT = "https://github.com/jesseduffield/lazygit"

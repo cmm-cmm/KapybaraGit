@@ -76,7 +76,7 @@
    "applicationCategory": "DeveloperApplication",
    "applicationSubCategory": "Git client (terminal UI)",
    "operatingSystem": "Linux, Windows",
-   "softwareVersion": "2.1.1",
+   "softwareVersion": "2.2.0",
    "softwareRequirements": "Git 2.38.2 or later",
    "license": "https://opensource.org/licenses/MIT",
    "inLanguage": [
@@ -228,7 +228,7 @@
       <p class="tagline">&gt;_ MULTI-REPO • SYNC • MERGE • GRAPH</p>
       <h1>Quản lý nhiều Git repo cùng lúc, không rời terminal</h1>
       <p class="lead">Kapybara Git đồng bộ mọi remote, xem trước rồi merge các nhánh vào <code>dev</code> hay nhánh bạn chọn ngay lúc merge, và cho xem branch, lịch sử, diff trong một giao diện terminal. Bản 2.x viết bằng Rust: một file chạy duy nhất, không cần cài runtime.</p>
-      <p class="status">2.1.1 · Linux và Windows · <code>npm install -g kapygit</code></p>
+      <p class="status">2.2.0 · Linux và Windows · <code>npm install -g kapygit</code></p>
       <div class="actions">
         <a class="btn primary" href="#cai-dat">Cài đặt</a>
         <a class="btn" href="https://github.com/cmm-cmm/KapybaraGit">Mã nguồn trên GitHub</a>
@@ -247,7 +247,7 @@
       <dl class="facts">
         <div><dt>Là gì</dt><dd>Ứng dụng terminal (TUI) quản lý nhiều Git repo cùng lúc: đồng bộ remote, merge có xem trước, xem branch, Git graph và diff.</dd></div>
         <div><dt>Viết bằng</dt><dd>Rust (edition 2024). Một file chạy duy nhất, không cần cài runtime.</dd></div>
-        <div><dt>Phiên bản</dt><dd>2.1.1, bản phát hành chính thức mới nhất. Cài qua npm hoặc tải file chạy từ GitHub Releases.</dd></div>
+        <div><dt>Phiên bản</dt><dd>2.2.0, bản phát hành chính thức mới nhất. Cài qua npm hoặc tải file chạy từ GitHub Releases.</dd></div>
         <div><dt>Hệ điều hành</dt><dd>Linux (x86_64, ARM64) và Windows x86_64.</dd></div>
         <div><dt>Cần có</dt><dd>Git ≥ 2.38.2, terminal tối thiểu 74 × 24 ký tự, Rust ≥ 1.89 để build.</dd></div>
         <div><dt>Lệnh</dt><dd><code>kapygit</code> (giao diện), <code>kapygit ai</code> (JSON cho AI agent), <code>kapygit mcp</code> (máy chủ MCP).</dd></div>
@@ -521,7 +521,7 @@
             <tr><th scope="row">Phạm vi</th><td>Workspace nhiều repo: nhóm, ghi chú, bộ lọc, quét thư mục bằng <code>--scan</code></td><td>Một repo mỗi lần, chuyển nhanh giữa các repo gần đây</td></tr>
             <tr><th scope="row">Thao tác hàng loạt</th><td>Sync, Pull all và Merge all cho nhiều repo trong một lượt</td><td>Không có; thao tác trong repo đang mở</td></tr>
             <tr><th scope="row">Merge</th><td>Chọn nhánh đích lúc merge, xem trước từng nhánh nguồn, dự báo xung đột bằng <code>git merge-tree</code></td><td>Merge và rebase trong repo đang mở</td></tr>
-            <tr><th scope="row">Trong một repo</th><td>Stage theo hunk hoặc dòng, commit, stash, tag, cherry-pick, revert, rebase/squash tuyến tính, bisect, worktree</td><td>Rất đầy đủ: stage theo dòng, interactive rebase, cherry-pick, bisect, worktree, custom command</td></tr>
+            <tr><th scope="row">Trong một repo</th><td>Stage theo hunk hoặc dòng, commit, checkout, stash, tag, cherry-pick, revert, rebase/squash/reword/drop tuyến tính, reset soft/mixed, giải xung đột ours/theirs, bisect, worktree</td><td>Rất đầy đủ: stage theo dòng, interactive rebase, cherry-pick, bisect, worktree, custom command</td></tr>
             <tr><th scope="row">AI agent</th><td><code>kapygit ai</code> in JSON, <code>kapygit mcp</code> là MCP server</td><td>Không tích hợp sẵn</td></tr>
             <tr><th scope="row">Viết bằng</th><td>Rust</td><td>Go</td></tr>
             <tr><th scope="row">Giấy phép</th><td>MIT</td><td>MIT</td></tr>

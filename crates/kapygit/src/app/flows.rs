@@ -1416,6 +1416,17 @@ fn operation_name(operation: &GitOperation) -> &'static str {
         SubmoduleUpdate { .. } => "submoduleUpdate",
         StageHunk { .. } => "stageHunk",
         StageLines { .. } => "stageLines",
+        Checkout { .. } => "checkout",
+        SetUpstream { .. } => "setUpstream",
+        Reword { .. } => "reword",
+        Drop { .. } => "drop",
+        MoveUp { .. } => "moveUp",
+        MoveDown { .. } => "moveDown",
+        Reset { .. } => "reset",
+        Discard { .. } => "discard",
+        Ignore { .. } => "ignore",
+        Resolve { .. } => "resolve",
+        StashRename { .. } => "stashRename",
     }
 }
 
@@ -1440,6 +1451,13 @@ pub fn operation_verb(operation: &GitOperation) -> String {
         "skip" => "Skip".into(),
         "worktreeAdd" | "stashBranch" => t!("Tạo"),
         "submoduleUpdate" => t!("Cập nhật"),
+        "checkout" => "Checkout".into(),
+        "setUpstream" | "ignore" | "resolve" => t!("Lưu"),
+        "reword" | "stashRename" => t!("Đổi"),
+        "drop" => "Drop".into(),
+        "moveUp" | "moveDown" => t!("Đổi chỗ"),
+        "reset" => "Reset".into(),
+        "discard" => t!("Bỏ thay đổi"),
         _ => "Bisect".into(),
     }
 }
@@ -1461,7 +1479,7 @@ pub async fn preview_operation(app: &Shared, operation: GitOperation, root: Stri
             let action_owner = owner.clone();
             let action_root = root.clone();
             let label = operation.label();
-            let danger = matches!(operation_name(&operation), "stashDrop" | "abort" | "worktreeRemove" | "skip");
+            let danger = matches!(operation_name(&operation), "stashDrop" | "abort" | "worktreeRemove" | "skip" | "drop" | "reset" | "discard");
             confirm_action(
                 &app,
                 &format!("GIT · {}", label.to_uppercase()),

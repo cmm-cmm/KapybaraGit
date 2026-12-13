@@ -521,16 +521,30 @@ Từ Workspace hoặc Branch, dùng **`z`** mở working tree, **`S`** stash, **
 | Ngữ cảnh | Thao tác |
 | --- | --- |
 | Working tree | `Space` chọn nhiều file; `s` stage, `u` unstage file đã chọn hoặc file hiện tại; `v` đổi diff working tree/index |
+| Bỏ thay đổi | `d` đưa file đã chọn về bản ở HEAD (file mới chưa theo dõi bị gỡ). Thay đổi không bị xóa mà được cất vào stash `Kapybara Git: discarded changes`, lấy lại được ở trang Stash; từ chối file đang xung đột |
+| Ignore | `i` trên file chưa theo dõi (`??`): thêm đúng đường dẫn đó vào `.gitignore` (cần commit) hoặc `.git/info/exclude` (chỉ máy này) |
 | Stage từng phần | `h` chọn hunk, xem số dòng rồi stage toàn hunk hoặc dải dòng thay đổi; binary/untracked dùng stage file |
 | Commit | `c` nhập message, xem preview rồi `y`; chỉ commit phần staged, giữ Git hooks |
-| Stash | Trong working tree dùng `S` lưu stash; trong danh sách: `n` lưu, `a` apply, `p` pop, `d` drop sau xác nhận |
+| Stash | Trong working tree dùng `S` lưu stash; trong danh sách: `n` lưu, `a` apply, `p` pop, `d` drop sau xác nhận, `R` đổi tên (stash lên đầu danh sách, nội dung giữ nguyên) |
+| Xung đột | `o` giữ bản ours, `t` giữ bản theirs cho file đang chọn rồi stage; khi rebase, ours là nhánh đang rebase lên. Xong thì `m` tiếp tục |
 | Reflog | Enter xem commit; `b` tạo branch phục hồi từ SHA đã chọn, không reset working tree |
 | Worktrees | Enter mở repo tương ứng, `n` tạo, `d` xóa sau kiểm tra; chặn worktree chính/đang mở/khóa/protected hoặc có file thay đổi, kể cả file ignored |
 | Submodules | Enter mở như repo; `u` cập nhật submodule đã chọn, không cập nhật đệ quy hoặc ghi đè dữ liệu chưa lưu |
 
-Trong Branch, **`M`** mở cherry-pick, revert, rebase, squash/fixup hoặc bisect theo commit được chọn. Preview liệt kê commit/file bị ảnh hưởng, kiểm tra lại HEAD và dữ liệu trước khi thực hiện. Rebase/squash/fixup chỉ nhận lịch sử tuyến tính và từ chối đoạn có merge commit. Trong working tree/xung đột, **`m`** chọn continue/skip/abort hoặc đánh dấu good/bad/skip/reset bisect. Xung đột giữ trạng thái Git để xử lý; pop stash lỗi không tự xóa stash. Không có reset hard, force push hoặc tự retry thao tác ghi.
+Trong Branch, **`Space`** ở cột BRANCHES checkout branch đang chọn: branch local thì `git switch`, nhánh remote như `origin/x` thì tạo branch local `x` theo dõi nó (đã có `x` thì chuyển sang `x`). Thay đổi chưa commit đi theo; Git từ chối khi chúng bị ghi đè, không dùng force. Checkout chạy được cả khi đang ở nhánh protected hoặc detached HEAD, vì nó không ghi vào nhánh đang đứng.
 
-Các thao tác ghi branch/index/working tree đều chặn `main`, `master` và danh sách bảo vệ bổ sung. Đọc diff hoặc chọn commit không stage/checkout/stash. Preview cũ bị từ chối khi trạng thái Git thay đổi. Reflog không bảo đảm khôi phục mọi nội dung chưa commit hoặc đảo ngược thao tác remote.
+**`M`** ở cột BRANCHES mở menu của branch: checkout, merge branch đó vào branch hiện tại, rebase branch hiện tại lên nó, đặt hoặc bỏ upstream (chỉ đổi cấu hình theo dõi). Ở cột commit, **`M`** mở cherry-pick, revert, rebase, squash/fixup, bisect và các thao tác sửa lịch sử local:
+
+- **Reword:** nhập tiêu đề mới, phần thân message giữ nguyên. Commit cuối chỉ đổi message (file chưa commit không bị đưa vào); commit cũ hơn được viết lại bằng interactive rebase, hook vẫn chạy.
+- **Drop:** bỏ commit khỏi branch; commit bị bỏ vẫn lấy lại được từ reflog.
+- **Đưa commit lên / xuống:** đổi chỗ commit với commit mới hơn hoặc cũ hơn liền kề.
+- **Reset mềm / reset:** đưa branch về commit đã chọn, thay đổi của các commit bị gỡ nằm lại trong index (`--soft`) hoặc working tree (`--mixed`). Không có `--hard`.
+
+Các thao tác viết lại lịch sử (reword commit cũ, drop, đổi chỗ, squash/fixup, reset) từ chối khi commit liên quan đã có trên upstream: dùng revert thay thế.
+
+Ngoài ra **`M`** ở cột commit mở cherry-pick, revert, rebase, squash/fixup hoặc bisect theo commit được chọn. Preview liệt kê commit/file bị ảnh hưởng, kiểm tra lại HEAD và dữ liệu trước khi thực hiện. Rebase/squash/fixup chỉ nhận lịch sử tuyến tính và từ chối đoạn có merge commit. Trong working tree/xung đột, **`m`** chọn continue/skip/abort hoặc đánh dấu good/bad/skip/reset bisect. Xung đột giữ trạng thái Git để xử lý; pop stash lỗi không tự xóa stash. Không có reset hard, force push hoặc tự retry thao tác ghi.
+
+Các thao tác ghi branch/index/working tree đều chặn `main`, `master` và danh sách bảo vệ bổ sung; riêng checkout sang branch khác vẫn chạy để rời nhánh protected, còn đặt upstream chỉ chặn khi chính branch đó được bảo vệ. Đọc diff hoặc chọn commit không stage/checkout/stash. Preview cũ bị từ chối khi trạng thái Git thay đổi. Reflog không bảo đảm khôi phục mọi nội dung chưa commit hoặc đảo ngược thao tác remote.
 
 ## Công cụ tùy chọn và chẩn đoán
 

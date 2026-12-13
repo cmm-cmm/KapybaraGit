@@ -1222,3 +1222,36 @@ fn a_quick_scroll_reads_ahead_only_where_the_cursor_stops() {
     assert_eq!(stash_reads("alpha"), alpha_before, "{}", std::fs::read_to_string(&log).unwrap());
     assert_eq!(app.quit(), 0);
 }
+
+#[test]
+fn space_checks_out_a_branch_and_d_discards_into_a_stash() {
+    let fixture = Remote::new("checkout-discard");
+    let root = &fixture.root;
+    git(root, &["branch", "topic"]);
+    let mut app = fixture.start();
+    app.send("2");
+    app.wait("the Branch page", |f| f["view"] == "graph" && !f["busy"].as_bool().unwrap_or(true) && shows(f, "topic"));
+    app.send("\x1b[B");
+    app.wait("the dev row", |f| row(f, "L/R dev").contains('›'));
+    app.send("\x1b[B");
+    app.wait("the topic row", |f| row(f, "L topic").contains('›'));
+    app.send(" ");
+    let frame = app.wait("the checkout preview", |f| f["confirm"] == true && shows(f, "Chuyển sang: topic"));
+    assert_eq!(git(root, &["branch", "--show-current"]), "dev", "nothing is written before y: {}", lines(&frame).join("\n"));
+    app.send("y");
+    app.wait("the checkout result", |f| f["confirm"] != true && !f["busy"].as_bool().unwrap_or(true) && shows(f, "Hoàn tất"));
+    assert_eq!(git(root, &["branch", "--show-current"]), "topic");
+    // d in the working tree: the change goes into a stash, the file back to HEAD.
+    std::fs::write(root.join("a.txt"), "changed\n").unwrap();
+    app.send("z");
+    app.wait("the working tree", |f| f["view"] == "inspect" && shows(f, "a.txt"));
+    app.send("d");
+    let frame = app.wait("the discard preview", |f| f["confirm"] == true && shows(f, "Kapybara Git: discarded changes"));
+    assert_eq!(std::fs::read_to_string(root.join("a.txt")).unwrap(), "changed\n", "nothing is written before y: {}", lines(&frame).join("\n"));
+    app.send("y");
+    app.wait("the discard result", |f| f["confirm"] != true && !f["busy"].as_bool().unwrap_or(true) && shows(f, "Hoàn tất"));
+    assert_eq!(std::fs::read_to_string(root.join("a.txt")).unwrap(), "base\n");
+    assert_eq!(git(root, &["stash", "list", "--format=%gs"]), "On topic: Kapybara Git: discarded changes");
+    app.send("1");
+    assert_eq!(app.quit(), 0);
+}
