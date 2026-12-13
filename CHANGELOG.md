@@ -2,6 +2,11 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
+## 2.1.1 · 2026-12-13
+
+- **Publish npm tự động từ GitHub Actions:** từ bản này, job `npm` của workflow Release publish 4 gói (`kapygit` và `@cmm_cmm/kapygit-{linux-x64, linux-arm64, win32-x64}`) bằng trusted publishing (OIDC), không cần token hay mã OTP, và npm tự gắn provenance cho biết gói được build từ commit nào của `cmm-cmm/KapybaraGit`.
+- **Trang chủ của gói npm** trỏ tới website <https://kapybara.konexforge.com/> thay vì README trên GitHub.
+
 ## 2.1.0 · 2026-12-13
 
 Bản phát hành chính thức đầu tiên của dòng 2.x: file chạy cho Linux (x86_64, ARM64) và Windows x86_64 trên GitHub Releases và npm (`npm install -g kapygit`). Repo `cmm-cmm/KapybaraGit` công khai từ ngày này; website ở <https://kapybara.konexforge.com/>.

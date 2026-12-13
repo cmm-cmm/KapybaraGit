@@ -63,7 +63,7 @@ function writeJson(file, value) {
 }
 
 const common = {
-  homepage: "https://github.com/cmm-cmm/KapybaraGit#readme",
+  homepage: "https://kapybara.konexforge.com/",
   bugs: "https://github.com/cmm-cmm/KapybaraGit/issues",
   license: "MIT",
   author: "cmm-cmm",
