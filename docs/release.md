@@ -7,7 +7,7 @@ Tài liệu này ghi cách đưa một phiên bản ra ngoài: file chạy trên
 1. Đổi `version` trong `Cargo.toml` (gốc workspace), chạy `cargo build` để cập nhật `Cargo.lock`.
 2. Thêm mục phiên bản vào đầu `CHANGELOG.md`.
 3. Sửa số phiên bản và câu trạng thái trên website (`site/index.html`, `site/en/index.html`, `site/llms.txt`), rồi chạy `python3 scripts/check-site.py`.
-4. Chạy `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` và `node --test npm/kapygit/test/`.
+4. Chạy `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` và `node --test npm/kapygit/test/launcher.test.js`.
 5. Merge `dev` vào `main` qua pull request (workflow **Check** chạy trên PR này).
 
 ## 2. GitHub Releases
@@ -58,7 +58,8 @@ npm chỉ cho cấu hình trusted publisher cho gói đã tồn tại, nên lầ
 
 1. Trên npmjs.com tạo organization **`kapygit`** (gói miễn phí, cho scope `@kapygit`). Tên `kapygit` và scope `@kapygit` còn trống lúc kiểm tra ngày 13/12/2026.
 2. Tải artifact `npm-packages` của lượt chạy Release: `gh run download <run-id> -n npm-packages -D npm-out`.
-3. `npm login`, rồi publish 3 gói nền tảng trước, `kapygit` sau cùng (`--tag next` thay cho `latest` nếu là alpha/beta/rc). Tài khoản bật 2FA nên mỗi lệnh cần `--otp <mã>`:
+3. Gói Linux phải giữ quyền chạy (`755`) cho `bin/kapygit`. `npm pack` trên Windows bỏ quyền này (Windows không có bit thực thi), nên khi publish từ Windows hãy đóng gói hai gói Linux trên Linux, WSL hoặc Docker rồi `npm publish <file>.tgz`; kiểm tra bằng `tar -tvzf`. Workflow chạy trên Linux nên không gặp vấn đề này.
+4. `npm login`, rồi publish 3 gói nền tảng trước, `kapygit` sau cùng (`--tag next` thay cho `latest` nếu là alpha/beta/rc). Tài khoản bật 2FA nên mỗi lệnh cần `--otp <mã>`:
 
    ```bash
    for p in linux-x64 linux-arm64 win32-x64 kapygit; do
