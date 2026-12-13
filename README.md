@@ -103,6 +103,7 @@ i18n/en.json      bản dịch tiếng Anh (khóa là câu tiếng Việt)
 schema/           JSON Schema của cấu hình
 docs/             hướng dẫn, kiến trúc, kế hoạch chuyển đổi, ảnh chụp màn hình
 icon/             bộ nhận diện: logo, biểu tượng, mascot, wordmark, .ico
+site/             website giới thiệu tĩnh (HTML/CSS), xem site/README.md
 ```
 
 Mỗi lớp chỉ phụ thuộc lớp bên dưới. Chi tiết module và quy tắc bảo trì ở [docs/architecture.md](docs/architecture.md).

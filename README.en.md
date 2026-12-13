@@ -85,6 +85,7 @@ i18n/en.json      English catalog (keys are the Vietnamese text)
 schema/           JSON Schema of the configuration
 docs/             guide, architecture, migration plan, screenshots
 icon/             brand kit: logo, icons, mascot, wordmark, .ico
+site/             static project website (HTML/CSS), see site/README.md
 ```
 
 Each layer depends only on the layers below it. See [docs/architecture.md](docs/architecture.md).
