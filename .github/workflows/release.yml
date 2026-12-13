@@ -122,6 +122,7 @@ jobs:
           tag=latest
           case "$GITHUB_REF_NAME" in *-*) tag=next ;; esac
           for package in linux-x64 linux-arm64 win32-x64 kapygit; do
+            # The ./ keeps npm from reading npm-out/<name> as a GitHub owner/repo shorthand.
             # Trusted publishing adds provenance by itself when the repository is public.
-            npm publish "npm-out/$package" --access public --tag "$tag"
+            npm publish "./npm-out/$package" --access public --tag "$tag"
           done
