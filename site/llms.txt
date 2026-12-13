@@ -1,0 +1,31 @@
+# Kapybara Git
+
+> Kapybara Git is a terminal app (TUI) written in Rust for managing many Git repositories at once: it syncs every remote, previews and then merges branches into `dev` or a target branch you pick, and shows branches, a Git graph, history, diffs, stashes and tags without leaving the terminal. Version 2.0.0-alpha.3, in development, MIT licensed.
+
+Key facts:
+
+- Commands: `kapygit` (the interactive interface), `kapygit ai <command>` (runs without a terminal and prints JSON), `kapygit mcp` (the same commands as MCP tools; `kapygit mcp install <client>` sets it up for Claude Code, Codex, Cursor, VS Code, Gemini CLI and others).
+- Status: no packaged release has been published yet. Build from source with `cargo build --release`, or `cargo install --locked --git https://github.com/cmm-cmm/KapybaraGit kapygit`. Once a version is tagged, executables for Linux (x86_64, ARM64), macOS (Apple Silicon, Intel) and Windows x86_64 will be on GitHub Releases.
+- Requirements: Git 2.38.2 or later; an ANSI/UTF-8 terminal of at least 74 x 24 characters; Rust 1.89 or later (edition 2024) to build.
+- Platforms: CI builds and tests on Linux, Windows and macOS; not yet tested by hand on real Windows and macOS machines.
+- Safety: sync only fetches with `--prune` and fast-forwards; it never resets, rebases or force-pushes. Every write (merge, push, commit, stash) has a preview and needs confirmation, also when it comes through `kapygit ai` or MCP. `main`, `master` and protected branches are never a merge source or target.
+- Interface languages: Vietnamese and English.
+
+## Website
+
+- [Kapybara Git (English)](https://kapybara.konexforge.com/en/): features, Merge all, screenshots, performance figures, safety model, AI agent commands, build steps and FAQ.
+- [Kapybara Git (Tiếng Việt)](https://kapybara.konexforge.com/): the same page in Vietnamese.
+
+## Documentation
+
+- [README (English)](https://github.com/cmm-cmm/KapybaraGit/blob/main/README.en.md): overview, install and command-line options.
+- [Usage guide](https://github.com/cmm-cmm/KapybaraGit/blob/main/docs/usage.md): every screen, key and flow.
+- [AI agents and MCP](https://github.com/cmm-cmm/KapybaraGit/blob/main/docs/ai.md): `kapygit ai` and `kapygit mcp`.
+- [Performance](https://github.com/cmm-cmm/KapybaraGit/blob/main/docs/performance.md): response targets and measurements.
+- [Changelog](https://github.com/cmm-cmm/KapybaraGit/blob/main/CHANGELOG.md)
+
+## Optional
+
+- [Keybindings](https://github.com/cmm-cmm/KapybaraGit/blob/main/docs/keybindings.md)
+- [Architecture](https://github.com/cmm-cmm/KapybaraGit/blob/main/docs/architecture.md)
+- [Security policy](https://github.com/cmm-cmm/KapybaraGit/blob/main/SECURITY.md)

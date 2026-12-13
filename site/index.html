@@ -4,17 +4,160 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kapybara Git · Quản lý nhiều Git repo ngay trong terminal</title>
-  <meta name="description" content="Kapybara Git là ứng dụng terminal (TUI) viết bằng Rust để quản lý nhiều Git repo cùng lúc: đồng bộ mọi remote, Merge all có xem trước và chọn nhánh đích, Git graph, stash, tag, theme màu và lệnh cho AI agent.">
+  <meta name="description" content="Kapybara Git là ứng dụng terminal viết bằng Rust để quản lý nhiều Git repo cùng lúc: đồng bộ remote, Merge all có xem trước, Git graph và lệnh cho AI agent.">
   <meta name="theme-color" content="#0a1020">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/img/favicon-32.png">
   <link rel="apple-touch-icon" href="assets/img/icon-256.png">
-  <link rel="alternate" hreflang="vi" href="./">
-  <link rel="alternate" hreflang="en" href="en/">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Kapybara Git">
+  <meta property="og:title" content="Kapybara Git · Quản lý nhiều Git repo ngay trong terminal">
   <meta property="og:description" content="Quản lý nhiều Git repo ngay trong terminal: sync, Merge all có xem trước, Git graph. Một file chạy, viết bằng Rust.">
-  <meta property="og:image" content="assets/img/icon-512.png">
   <meta property="og:locale" content="vi_VN">
+  <!-- seo:start (scripts/set-site-domain.py) -->
+  <link rel="canonical" href="https://kapybara.konexforge.com/">
+  <link rel="alternate" hreflang="vi" href="https://kapybara.konexforge.com/">
+  <link rel="alternate" hreflang="en" href="https://kapybara.konexforge.com/en/">
+  <link rel="alternate" hreflang="x-default" href="https://kapybara.konexforge.com/">
+  <meta property="og:url" content="https://kapybara.konexforge.com/">
+  <meta property="og:site_name" content="Kapybara Git">
+  <meta property="og:image" content="https://kapybara.konexforge.com/assets/img/og-image.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Logo Kapybara Git cạnh ảnh chụp trang Workspace trong terminal">
+  <meta property="og:locale:alternate" content="en_US">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Kapybara Git · Quản lý nhiều Git repo ngay trong terminal">
+  <meta name="twitter:description" content="Quản lý nhiều Git repo ngay trong terminal: sync, Merge all có xem trước, Git graph. Một file chạy, viết bằng Rust.">
+  <meta name="twitter:image" content="https://kapybara.konexforge.com/assets/img/og-image.jpg">
+  <meta name="twitter:image:alt" content="Logo Kapybara Git cạnh ảnh chụp trang Workspace trong terminal">
+  <script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "WebSite",
+   "@id": "https://kapybara.konexforge.com/#website",
+   "url": "https://kapybara.konexforge.com/",
+   "name": "Kapybara Git",
+   "inLanguage": [
+    "vi",
+    "en"
+   ]
+  },
+  {
+   "@type": "WebPage",
+   "@id": "https://kapybara.konexforge.com/#page",
+   "url": "https://kapybara.konexforge.com/",
+   "name": "Kapybara Git · Quản lý nhiều Git repo ngay trong terminal",
+   "description": "Kapybara Git là ứng dụng terminal viết bằng Rust để quản lý nhiều Git repo cùng lúc: đồng bộ remote, Merge all có xem trước, Git graph và lệnh cho AI agent.",
+   "inLanguage": "vi",
+   "isPartOf": {
+    "@id": "https://kapybara.konexforge.com/#website"
+   },
+   "about": {
+    "@id": "https://kapybara.konexforge.com/#app"
+   },
+   "primaryImageOfPage": "https://kapybara.konexforge.com/assets/img/og-image.jpg"
+  },
+  {
+   "@type": "SoftwareApplication",
+   "@id": "https://kapybara.konexforge.com/#app",
+   "name": "Kapybara Git",
+   "alternateName": "kapygit",
+   "description": "Kapybara Git là ứng dụng terminal viết bằng Rust để quản lý nhiều Git repo cùng lúc: đồng bộ remote, Merge all có xem trước, Git graph và lệnh cho AI agent.",
+   "url": "https://kapybara.konexforge.com/",
+   "applicationCategory": "DeveloperApplication",
+   "applicationSubCategory": "Git client (terminal UI)",
+   "operatingSystem": "Linux, macOS, Windows",
+   "softwareVersion": "2.0.0-alpha.3",
+   "softwareRequirements": "Git 2.38.2 or later",
+   "license": "https://opensource.org/licenses/MIT",
+   "inLanguage": [
+    "vi",
+    "en"
+   ],
+   "image": "https://kapybara.konexforge.com/assets/img/icon-512.png",
+   "screenshot": "https://kapybara.konexforge.com/assets/img/workspace-vi.webp",
+   "author": {
+    "@type": "Organization",
+    "name": "cmm-cmm",
+    "url": "https://github.com/cmm-cmm"
+   },
+   "sameAs": [
+    "https://github.com/cmm-cmm/KapybaraGit"
+   ]
+  },
+  {
+   "@type": "SoftwareSourceCode",
+   "@id": "https://kapybara.konexforge.com/#source",
+   "name": "Kapybara Git",
+   "codeRepository": "https://github.com/cmm-cmm/KapybaraGit",
+   "programmingLanguage": "Rust",
+   "runtimePlatform": "Rust 1.89 or later (to build)",
+   "license": "https://opensource.org/licenses/MIT",
+   "targetProduct": {
+    "@id": "https://kapybara.konexforge.com/#app"
+   }
+  },
+  {
+   "@type": "FAQPage",
+   "@id": "https://kapybara.konexforge.com/#faq",
+   "inLanguage": "vi",
+   "mainEntity": [
+    {
+     "@type": "Question",
+     "name": "Kapybara Git dùng để làm gì?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Để làm việc với nhiều Git repo cùng lúc trong terminal: fetch mọi remote, fast-forward nhánh local, merge các nhánh vào dev hoặc nhánh đích bạn chọn sau khi xem trước, và xem branch, lịch sử, diff, stash, tag mà không đổi công cụ."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Đã có bản cài đặt sẵn chưa?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Chưa. Bản hiện tại là 2.0.0-alpha.3 và chỉ build từ mã nguồn bằng cargo build --release hoặc cargo install. Khi có tag phiên bản, file chạy cho Linux, macOS và Windows sẽ nằm ở GitHub Releases."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Kapybara Git có tự reset, rebase hay push cưỡng bức không?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Không. Đồng bộ chỉ fetch và fast-forward. Mọi thao tác ghi như merge, push, commit, stash đều có màn hình xem trước và cần bạn xác nhận; main, master và nhánh bảo vệ không bao giờ là nguồn hay đích merge."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Có dùng được với AI agent không?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Có. kapygit ai \u003clệnh> chạy không cần terminal và in JSON; kapygit mcp cung cấp cùng các lệnh làm tool MCP. Cài cho Claude Code, Codex, Cursor, VS Code, Gemini CLI và các client khác bằng kapygit mcp install \u003cclient>. Lệnh ghi vẫn cần xem trước và xác nhận."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Kapybara Git chạy trên hệ điều hành nào?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "CI build và chạy test trên Linux, Windows và macOS. Ứng dụng chưa được kiểm tra tay trên Windows và macOS thật."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Kapybara Git có miễn phí không?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Có. Kapybara Git là mã nguồn mở theo giấy phép MIT."
+     }
+    }
+   ]
+  }
+ ]
+}
+  </script>
+  <!-- seo:end -->
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
@@ -27,6 +170,7 @@
       <a class="opt" href="#tinh-nang">Tính năng</a>
       <a class="opt" href="#merge-all">Merge all</a>
       <a class="opt" href="#hieu-nang">Hiệu năng</a>
+      <a class="opt" href="#hoi-dap">Hỏi đáp</a>
       <a href="#cai-dat">Cài đặt</a>
       <a href="https://github.com/cmm-cmm/KapybaraGit">GitHub</a>
       <a class="lang" href="en/" hreflang="en" lang="en">English</a>
@@ -50,6 +194,23 @@
         <img src="assets/img/workspace-vi.webp" alt="Trang Workspace của Kapybara Git: danh sách 4 repo bên trái, tổng quan repo và các nhánh nguồn bên phải, nhật ký hoạt động phía dưới" width="1600" height="1015">
         <figcaption>Workspace: trạng thái từng repo, nhánh nào có commit mới, tích repo để merge hàng loạt.</figcaption>
       </figure>
+    </div>
+  </section>
+
+  <section id="tom-tat" class="facts-sec">
+    <div class="wrap">
+      <p class="eyebrow">Tóm tắt</p>
+      <h2>Kapybara Git trong một phút</h2>
+      <dl class="facts">
+        <div><dt>Là gì</dt><dd>Ứng dụng terminal (TUI) quản lý nhiều Git repo cùng lúc: đồng bộ remote, merge có xem trước, xem branch, Git graph và diff.</dd></div>
+        <div><dt>Viết bằng</dt><dd>Rust (edition 2024). Một file chạy duy nhất, không cần cài runtime.</dd></div>
+        <div><dt>Phiên bản</dt><dd>2.0.0-alpha.3, đang phát triển. Chưa có bản phát hành đóng gói; hiện build từ mã nguồn.</dd></div>
+        <div><dt>Hệ điều hành</dt><dd>CI chạy trên Linux, Windows và macOS. Chưa được kiểm tra tay trên Windows và macOS thật.</dd></div>
+        <div><dt>Cần có</dt><dd>Git ≥ 2.38.2, terminal tối thiểu 74 × 24 ký tự, Rust ≥ 1.89 để build.</dd></div>
+        <div><dt>Lệnh</dt><dd><code>kapygit</code> (giao diện), <code>kapygit ai</code> (JSON cho AI agent), <code>kapygit mcp</code> (máy chủ MCP).</dd></div>
+        <div><dt>Ngôn ngữ</dt><dd>Giao diện tiếng Việt và English, đổi ngay trong Settings.</dd></div>
+        <div><dt>Giấy phép</dt><dd>MIT, mã nguồn mở.</dd></div>
+      </dl>
     </div>
   </section>
 
@@ -297,6 +458,21 @@
             <p><strong>Chưa có bản phát hành đóng gói.</strong> Khi có tag phiên bản, file chạy cho Linux (x86_64, ARM64), macOS (Apple Silicon, Intel) và Windows x86_64 sẽ nằm ở <a href="https://github.com/cmm-cmm/KapybaraGit/releases">GitHub Releases</a>, kèm <code>SHA256SUMS.txt</code> để đối chiếu. Ứng dụng chưa được kiểm tra tay trên Windows và macOS thật.</p>
           </div>
         </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="hoi-dap" class="alt">
+    <div class="wrap">
+      <p class="eyebrow">Hỏi đáp</p>
+      <h2>Câu hỏi thường gặp</h2>
+      <div class="faq">
+        <div class="qa"><h3>Kapybara Git dùng để làm gì?</h3><p>Để làm việc với nhiều Git repo cùng lúc trong terminal: fetch mọi remote, fast-forward nhánh local, merge các nhánh vào <code>dev</code> hoặc nhánh đích bạn chọn sau khi xem trước, và xem branch, lịch sử, diff, stash, tag mà không đổi công cụ.</p></div>
+        <div class="qa"><h3>Đã có bản cài đặt sẵn chưa?</h3><p>Chưa. Bản hiện tại là 2.0.0-alpha.3 và chỉ build từ mã nguồn bằng <code>cargo build --release</code> hoặc <code>cargo install</code>. Khi có tag phiên bản, file chạy cho Linux, macOS và Windows sẽ nằm ở GitHub Releases.</p></div>
+        <div class="qa"><h3>Kapybara Git có tự reset, rebase hay push cưỡng bức không?</h3><p>Không. Đồng bộ chỉ fetch và fast-forward. Mọi thao tác ghi như merge, push, commit, stash đều có màn hình xem trước và cần bạn xác nhận; <code>main</code>, <code>master</code> và nhánh bảo vệ không bao giờ là nguồn hay đích merge.</p></div>
+        <div class="qa"><h3>Có dùng được với AI agent không?</h3><p>Có. <code>kapygit ai &lt;lệnh&gt;</code> chạy không cần terminal và in JSON; <code>kapygit mcp</code> cung cấp cùng các lệnh làm tool MCP. Cài cho Claude Code, Codex, Cursor, VS Code, Gemini CLI và các client khác bằng <code>kapygit mcp install &lt;client&gt;</code>. Lệnh ghi vẫn cần xem trước và xác nhận.</p></div>
+        <div class="qa"><h3>Kapybara Git chạy trên hệ điều hành nào?</h3><p>CI build và chạy test trên Linux, Windows và macOS. Ứng dụng chưa được kiểm tra tay trên Windows và macOS thật.</p></div>
+        <div class="qa"><h3>Kapybara Git có miễn phí không?</h3><p>Có. Kapybara Git là mã nguồn mở theo giấy phép MIT.</p></div>
       </div>
     </div>
   </section>
