@@ -3,13 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kapybara Git · Manage many Git repositories from your terminal</title>
-  <meta name="description" content="Kapybara Git is a Rust terminal app (TUI) for managing many Git repositories at once: sync every remote, previewed Merge all, Git graph and AI agent commands.">
+  <title>Kapybara Git · Multi-repo Git TUI, a lazygit alternative</title>
+  <meta name="description" content="Kapybara Git is a Rust Git TUI for many repositories at once: sync every remote, previewed Merge all, Git graph, MCP. A lazygit alternative for multi-repo work.">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
   <meta name="theme-color" content="#0a1020">
   <link rel="icon" type="image/png" sizes="32x32" href="../assets/img/favicon-32.png">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Kapybara Git · Manage many Git repositories from your terminal">
-  <meta property="og:description" content="Manage many Git repositories from your terminal: sync, previewed Merge all, Git graph. One executable, written in Rust.">
+  <meta property="og:title" content="Kapybara Git · Multi-repo Git TUI, a lazygit alternative">
+  <meta property="og:description" content="Manage many Git repositories from your terminal: sync, previewed Merge all, Git graph, MCP. A lazygit alternative for multi-repo work, written in Rust.">
   <meta property="og:locale" content="en_US">
   <!-- seo:start (scripts/set-site-domain.py) -->
   <link rel="canonical" href="https://kapybara.konexforge.com/en/">
@@ -25,8 +26,8 @@
   <meta property="og:image:alt" content="Kapybara Git logo next to a screenshot of the Workspace screen in a terminal">
   <meta property="og:locale:alternate" content="vi_VN">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Kapybara Git · Manage many Git repositories from your terminal">
-  <meta name="twitter:description" content="Manage many Git repositories from your terminal: sync, previewed Merge all, Git graph. One executable, written in Rust.">
+  <meta name="twitter:title" content="Kapybara Git · Multi-repo Git TUI, a lazygit alternative">
+  <meta name="twitter:description" content="Manage many Git repositories from your terminal: sync, previewed Merge all, Git graph, MCP. A lazygit alternative for multi-repo work, written in Rust.">
   <meta name="twitter:image" content="https://kapybara.konexforge.com/assets/img/og-image.jpg">
   <meta name="twitter:image:alt" content="Kapybara Git logo next to a screenshot of the Workspace screen in a terminal">
   <script type="application/ld+json">
@@ -47,8 +48,8 @@
    "@type": "WebPage",
    "@id": "https://kapybara.konexforge.com/en/#page",
    "url": "https://kapybara.konexforge.com/en/",
-   "name": "Kapybara Git · Manage many Git repositories from your terminal",
-   "description": "Kapybara Git is a Rust terminal app (TUI) for managing many Git repositories at once: sync every remote, previewed Merge all, Git graph and AI agent commands.",
+   "name": "Kapybara Git · Multi-repo Git TUI, a lazygit alternative",
+   "description": "Kapybara Git is a Rust Git TUI for many repositories at once: sync every remote, previewed Merge all, Git graph, MCP. A lazygit alternative for multi-repo work.",
    "inLanguage": "en",
    "isPartOf": {
     "@id": "https://kapybara.konexforge.com/#website"
@@ -56,14 +57,21 @@
    "about": {
     "@id": "https://kapybara.konexforge.com/#app"
    },
-   "primaryImageOfPage": "https://kapybara.konexforge.com/assets/img/og-image.jpg"
+   "primaryImageOfPage": "https://kapybara.konexforge.com/assets/img/og-image.jpg",
+   "dateModified": "2026-12-13",
+   "mentions": {
+    "@type": "SoftwareApplication",
+    "name": "lazygit",
+    "url": "https://github.com/jesseduffield/lazygit",
+    "applicationCategory": "DeveloperApplication"
+   }
   },
   {
    "@type": "SoftwareApplication",
    "@id": "https://kapybara.konexforge.com/#app",
    "name": "Kapybara Git",
    "alternateName": "kapygit",
-   "description": "Kapybara Git is a Rust terminal app (TUI) for managing many Git repositories at once: sync every remote, previewed Merge all, Git graph and AI agent commands.",
+   "description": "Kapybara Git is a Rust Git TUI for many repositories at once: sync every remote, previewed Merge all, Git graph, MCP. A lazygit alternative for multi-repo work.",
    "url": "https://kapybara.konexforge.com/",
    "applicationCategory": "DeveloperApplication",
    "applicationSubCategory": "Git client (terminal UI)",
@@ -82,8 +90,27 @@
     "name": "cmm-cmm",
     "url": "https://github.com/cmm-cmm"
    },
+   "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+   },
+   "isAccessibleForFree": true,
+   "downloadUrl": "https://github.com/cmm-cmm/KapybaraGit/releases/latest",
+   "installUrl": "https://www.npmjs.com/package/kapygit",
+   "releaseNotes": "https://github.com/cmm-cmm/KapybaraGit/blob/main/CHANGELOG.md",
+   "featureList": [
+    "Workspace of many Git repositories: groups, notes, filters, folder scan",
+    "Sync, Pull all and Merge all across repositories, with preview and conflict forecast",
+    "Branches, Git graph, history and per-file diffs",
+    "Stash, tags, cherry-pick, revert, linear rebase, bisect, worktrees",
+    "Protection for main, master and branches you choose",
+    "kapygit ai (JSON) and kapygit mcp (MCP server) for AI agents"
+   ],
+   "keywords": "git, tui, multi-repo, git client, terminal, lazygit alternative, mcp, rust",
    "sameAs": [
-    "https://github.com/cmm-cmm/KapybaraGit"
+    "https://github.com/cmm-cmm/KapybaraGit",
+    "https://www.npmjs.com/package/kapygit"
    ]
   },
   {
@@ -137,6 +164,22 @@
     },
     {
      "@type": "Question",
+     "name": "Is Kapybara Git a lazygit alternative?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Yes, when you work with many repositories. lazygit works inside one repository at a time; Kapybara Git manages the whole list: it syncs every remote and runs Pull all and Merge all with a preview. Inside one repository lazygit has a more complete interactive rebase, so many people use both."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Can I use Kapybara Git together with lazygit?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Yes. Both only run Git on your repositories. Kapybara Git keeps no data of its own inside a repository and reloads its state when the .git folder changes."
+     }
+    },
+    {
+     "@type": "Question",
      "name": "Which operating systems does Kapybara Git run on?",
      "acceptedAnswer": {
       "@type": "Answer",
@@ -169,6 +212,7 @@
       <a class="opt" href="#features">Features</a>
       <a class="opt" href="#merge-all">Merge all</a>
       <a class="opt" href="#performance">Performance</a>
+      <a class="opt" href="#compare">vs lazygit</a>
       <a class="opt" href="#faq">FAQ</a>
       <a href="#install">Install</a>
       <a href="https://github.com/cmm-cmm/KapybaraGit">GitHub</a>
@@ -464,7 +508,47 @@
     </div>
   </section>
 
-  <section id="faq" class="alt">
+  <section id="compare" class="alt">
+    <div class="wrap">
+      <p class="eyebrow">Comparison</p>
+      <h2>Kapybara Git and lazygit</h2>
+      <p class="intro"><a href="https://github.com/jesseduffield/lazygit">lazygit</a> is a very popular open source Git TUI written in Go, strongest when you work deep inside one repository. Kapybara Git is a Git TUI too, but it starts from a list of many repositories: sync, pull and merge them in batches, with a preview. If you are looking for a lazygit alternative for multi-repo work, these are the main differences.</p>
+      <div class="table-wrap">
+        <table class="compare">
+          <caption>Kapybara Git compared with lazygit</caption>
+          <thead><tr><th scope="col">Aspect</th><th scope="col">Kapybara Git</th><th scope="col">lazygit</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Scope</th><td>A workspace of many repositories: groups, notes, filters, folder scan with <code>--scan</code></td><td>One repository at a time, with quick switching between recent ones</td></tr>
+            <tr><th scope="row">Batch operations</th><td>Sync, Pull all and Merge all across many repositories in one run</td><td>None; you work in the open repository</td></tr>
+            <tr><th scope="row">Merging</th><td>Pick the target branch when you merge, preview every source branch, conflict forecast with <code>git merge-tree</code></td><td>Merge and rebase in the open repository</td></tr>
+            <tr><th scope="row">Inside one repository</th><td>Stage by hunk or line, commit, stash, tags, cherry-pick, revert, linear rebase/squash, bisect, worktrees</td><td>Very complete: line staging, interactive rebase, cherry-pick, bisect, worktrees, custom commands</td></tr>
+            <tr><th scope="row">AI agents</th><td><code>kapygit ai</code> prints JSON, <code>kapygit mcp</code> is an MCP server</td><td>Not built in</td></tr>
+            <tr><th scope="row">Written in</th><td>Rust</td><td>Go</td></tr>
+            <tr><th scope="row">License</th><td>MIT</td><td>MIT</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="cols">
+        <div>
+          <h3>Pick Kapybara Git when</h3>
+          <ul class="checks">
+            <li>You work with many repositories at once: microservices, several client projects, split repositories.</li>
+            <li>You sync and merge in batches into <code>dev</code> or a release branch and still want a preview at every step.</li>
+            <li>You want AI agents to drive Git over MCP with the same confirmations.</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Pick lazygit when</h3>
+          <ul class="checks">
+            <li>You work deep inside one repository and need full interactive rebase, including history with merge commits.</li>
+            <li>You want to extend it with custom commands.</li>
+          </ul>
+          <p class="note">You can use both: each one only runs Git on your repositories. lazygit is Jesse Duffield's project and is not affiliated with Kapybara Git; the details about lazygit come from <a href="https://github.com/jesseduffield/lazygit">the project's documentation</a>.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section id="faq">
     <div class="wrap">
       <p class="eyebrow">FAQ</p>
       <h2>Frequently asked questions</h2>
@@ -473,6 +557,8 @@
         <div class="qa"><h3>Is there a ready-made installer?</h3><p>Yes. Since 2.1.0, install it with <code>npm install -g kapygit</code> (or run <code>npx kapygit</code>), or download a binary for Linux or Windows from GitHub Releases. No Rust needed, only Git.</p></div>
         <div class="qa"><h3>Does Kapybara Git ever reset, rebase or force-push on its own?</h3><p>No. Sync only fetches and fast-forwards. Every write, such as a merge, push, commit or stash, has a preview screen and needs your confirmation; <code>main</code>, <code>master</code> and protected branches are never a merge source or target.</p></div>
         <div class="qa"><h3>Can AI agents use it?</h3><p>Yes. <code>kapygit ai &lt;command&gt;</code> runs without a terminal and prints JSON; <code>kapygit mcp</code> offers the same commands as MCP tools. Install it for Claude Code, Codex, Cursor, VS Code, Gemini CLI and other clients with <code>kapygit mcp install &lt;client&gt;</code>. Writes still need a preview and confirmation.</p></div>
+        <div class="qa"><h3>Is Kapybara Git a lazygit alternative?</h3><p>Yes, when you work with many repositories. lazygit works inside one repository at a time; Kapybara Git manages the whole list: it syncs every remote and runs Pull all and Merge all with a preview. Inside one repository lazygit has a more complete interactive rebase, so many people use both.</p></div>
+        <div class="qa"><h3>Can I use Kapybara Git together with lazygit?</h3><p>Yes. Both only run Git on your repositories. Kapybara Git keeps no data of its own inside a repository and reloads its state when the <code>.git</code> folder changes.</p></div>
         <div class="qa"><h3>Which operating systems does Kapybara Git run on?</h3><p>Linux (x86_64, ARM64) and Windows x86_64 have prebuilt binaries tested by CI. Kapybara Git supports these two operating systems.</p></div>
         <div class="qa"><h3>Is Kapybara Git free?</h3><p>Yes. Kapybara Git is open source under the MIT license.</p></div>
       </div>

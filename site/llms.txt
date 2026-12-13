@@ -1,19 +1,30 @@
 # Kapybara Git
 
-> Kapybara Git is a terminal app (TUI) written in Rust for managing many Git repositories at once: it syncs every remote, previews and then merges branches into `dev` or a target branch you pick, and shows branches, a Git graph, history, diffs, stashes and tags without leaving the terminal. Version 2.1.1, MIT licensed.
+> Kapybara Git is a terminal app (Git TUI) written in Rust for managing many Git repositories at once: it syncs every remote, previews and then merges branches into `dev` or a target branch you pick, and shows branches, a Git graph, history, diffs, stashes and tags without leaving the terminal. It is a lazygit alternative for multi-repo work. Version 2.1.1, MIT licensed.
 
 Key facts:
 
 - Commands: `kapygit` (the interactive interface), `kapygit ai <command>` (runs without a terminal and prints JSON), `kapygit mcp` (the same commands as MCP tools; `kapygit mcp install <client>` sets it up for Claude Code, Codex, Cursor, VS Code, Gemini CLI and others).
-- Install: `npm install -g kapygit` (or `npx kapygit`), or download a binary for Linux (x86_64, ARM64) or Windows x86_64 from GitHub Releases (https://github.com/cmm-cmm/KapybaraGit/releases). Or build from source: `cargo install --locked --git https://github.com/cmm-cmm/KapybaraGit kapygit`.
+- Install: `npm install -g kapygit` (or `npx kapygit`; npm package: https://www.npmjs.com/package/kapygit), or download a binary for Linux (x86_64, ARM64) or Windows x86_64 from GitHub Releases (https://github.com/cmm-cmm/KapybaraGit/releases). Or build from source: `cargo install --locked --git https://github.com/cmm-cmm/KapybaraGit kapygit`.
 - Requirements: Git 2.38.2 or later; an ANSI/UTF-8 terminal of at least 74 x 24 characters; Rust 1.89 or later (edition 2024) to build.
 - Platforms: Linux (x86_64, ARM64) and Windows x86_64.
 - Safety: sync only fetches with `--prune` and fast-forwards; it never resets, rebases or force-pushes. Every write (merge, push, commit, stash) has a preview and needs confirmation, also when it comes through `kapygit ai` or MCP. `main`, `master` and protected branches are never a merge source or target.
 - Interface languages: Vietnamese and English.
 
+## Compared with lazygit
+
+[lazygit](https://github.com/jesseduffield/lazygit) is a popular open source Git TUI written in Go. It works inside one repository at a time and is very complete there (line staging, interactive rebase, custom commands). Kapybara Git starts from a list of many repositories instead:
+
+- Scope: Kapybara Git keeps a workspace of many repositories (groups, notes, filters, `--scan`); lazygit opens one repository at a time.
+- Batch operations: Kapybara Git runs Sync, Pull all and Merge all across repositories, with a preview and a `git merge-tree` conflict forecast; lazygit has no multi-repo batch operations.
+- Protected branches: in Kapybara Git, `main`, `master` and branches you choose are never a merge source or target.
+- AI agents: Kapybara Git has `kapygit ai` (JSON) and `kapygit mcp` (MCP server); lazygit has no built-in equivalent.
+- Inside one repository lazygit has the more complete interactive rebase; Kapybara Git's rebase and squash accept linear history only. Both run plain Git, so they can be used together on the same repositories.
+- lazygit is Jesse Duffield's project and is not affiliated with Kapybara Git.
+
 ## Website
 
-- [Kapybara Git (English)](https://kapybara.konexforge.com/en/): features, Merge all, screenshots, performance figures, safety model, AI agent commands, build steps and FAQ.
+- [Kapybara Git (English)](https://kapybara.konexforge.com/en/): features, Merge all, screenshots, performance figures, safety model, AI agent commands, comparison with lazygit, install steps and FAQ.
 - [Kapybara Git (Tiếng Việt)](https://kapybara.konexforge.com/): the same page in Vietnamese.
 
 ## Documentation

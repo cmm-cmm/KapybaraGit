@@ -3,13 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kapybara Git · Quản lý nhiều Git repo ngay trong terminal</title>
-  <meta name="description" content="Kapybara Git là ứng dụng terminal viết bằng Rust để quản lý nhiều Git repo cùng lúc: đồng bộ remote, Merge all có xem trước, Git graph và lệnh cho AI agent.">
+  <title>Kapybara Git · Git TUI quản lý nhiều repo, thay thế lazygit</title>
+  <meta name="description" content="Kapybara Git là Git TUI viết bằng Rust, quản lý nhiều repo cùng lúc: đồng bộ remote, Merge all có xem trước, Git graph, MCP. Thay thế lazygit cho multi-repo.">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
   <meta name="theme-color" content="#0a1020">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/img/favicon-32.png">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Kapybara Git · Quản lý nhiều Git repo ngay trong terminal">
-  <meta property="og:description" content="Quản lý nhiều Git repo ngay trong terminal: sync, Merge all có xem trước, Git graph. Một file chạy, viết bằng Rust.">
+  <meta property="og:title" content="Kapybara Git · Git TUI quản lý nhiều repo, thay thế lazygit">
+  <meta property="og:description" content="Quản lý nhiều Git repo ngay trong terminal: sync, Merge all có xem trước, Git graph, MCP. Lựa chọn thay thế lazygit cho multi-repo, viết bằng Rust.">
   <meta property="og:locale" content="vi_VN">
   <!-- seo:start (scripts/set-site-domain.py) -->
   <link rel="canonical" href="https://kapybara.konexforge.com/">
@@ -25,8 +26,8 @@
   <meta property="og:image:alt" content="Logo Kapybara Git cạnh ảnh chụp trang Workspace trong terminal">
   <meta property="og:locale:alternate" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Kapybara Git · Quản lý nhiều Git repo ngay trong terminal">
-  <meta name="twitter:description" content="Quản lý nhiều Git repo ngay trong terminal: sync, Merge all có xem trước, Git graph. Một file chạy, viết bằng Rust.">
+  <meta name="twitter:title" content="Kapybara Git · Git TUI quản lý nhiều repo, thay thế lazygit">
+  <meta name="twitter:description" content="Quản lý nhiều Git repo ngay trong terminal: sync, Merge all có xem trước, Git graph, MCP. Lựa chọn thay thế lazygit cho multi-repo, viết bằng Rust.">
   <meta name="twitter:image" content="https://kapybara.konexforge.com/assets/img/og-image.jpg">
   <meta name="twitter:image:alt" content="Logo Kapybara Git cạnh ảnh chụp trang Workspace trong terminal">
   <script type="application/ld+json">
@@ -47,8 +48,8 @@
    "@type": "WebPage",
    "@id": "https://kapybara.konexforge.com/#page",
    "url": "https://kapybara.konexforge.com/",
-   "name": "Kapybara Git · Quản lý nhiều Git repo ngay trong terminal",
-   "description": "Kapybara Git là ứng dụng terminal viết bằng Rust để quản lý nhiều Git repo cùng lúc: đồng bộ remote, Merge all có xem trước, Git graph và lệnh cho AI agent.",
+   "name": "Kapybara Git · Git TUI quản lý nhiều repo, thay thế lazygit",
+   "description": "Kapybara Git là Git TUI viết bằng Rust, quản lý nhiều repo cùng lúc: đồng bộ remote, Merge all có xem trước, Git graph, MCP. Thay thế lazygit cho multi-repo.",
    "inLanguage": "vi",
    "isPartOf": {
     "@id": "https://kapybara.konexforge.com/#website"
@@ -56,14 +57,21 @@
    "about": {
     "@id": "https://kapybara.konexforge.com/#app"
    },
-   "primaryImageOfPage": "https://kapybara.konexforge.com/assets/img/og-image.jpg"
+   "primaryImageOfPage": "https://kapybara.konexforge.com/assets/img/og-image.jpg",
+   "dateModified": "2026-12-13",
+   "mentions": {
+    "@type": "SoftwareApplication",
+    "name": "lazygit",
+    "url": "https://github.com/jesseduffield/lazygit",
+    "applicationCategory": "DeveloperApplication"
+   }
   },
   {
    "@type": "SoftwareApplication",
    "@id": "https://kapybara.konexforge.com/#app",
    "name": "Kapybara Git",
    "alternateName": "kapygit",
-   "description": "Kapybara Git là ứng dụng terminal viết bằng Rust để quản lý nhiều Git repo cùng lúc: đồng bộ remote, Merge all có xem trước, Git graph và lệnh cho AI agent.",
+   "description": "Kapybara Git là Git TUI viết bằng Rust, quản lý nhiều repo cùng lúc: đồng bộ remote, Merge all có xem trước, Git graph, MCP. Thay thế lazygit cho multi-repo.",
    "url": "https://kapybara.konexforge.com/",
    "applicationCategory": "DeveloperApplication",
    "applicationSubCategory": "Git client (terminal UI)",
@@ -82,8 +90,27 @@
     "name": "cmm-cmm",
     "url": "https://github.com/cmm-cmm"
    },
+   "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+   },
+   "isAccessibleForFree": true,
+   "downloadUrl": "https://github.com/cmm-cmm/KapybaraGit/releases/latest",
+   "installUrl": "https://www.npmjs.com/package/kapygit",
+   "releaseNotes": "https://github.com/cmm-cmm/KapybaraGit/blob/main/CHANGELOG.md",
+   "featureList": [
+    "Workspace nhiều Git repo: nhóm, ghi chú, bộ lọc, quét thư mục",
+    "Sync, Pull all và Merge all cho nhiều repo, có xem trước và dự báo xung đột",
+    "Branch, Git graph, lịch sử và diff theo file",
+    "Stash, tag, cherry-pick, revert, rebase tuyến tính, bisect, worktree",
+    "Bảo vệ main, master và nhánh tự chọn",
+    "kapygit ai (JSON) và kapygit mcp (MCP server) cho AI agent"
+   ],
+   "keywords": "git, tui, multi-repo, git client, terminal, lazygit alternative, mcp, rust",
    "sameAs": [
-    "https://github.com/cmm-cmm/KapybaraGit"
+    "https://github.com/cmm-cmm/KapybaraGit",
+    "https://www.npmjs.com/package/kapygit"
    ]
   },
   {
@@ -137,6 +164,22 @@
     },
     {
      "@type": "Question",
+     "name": "Kapybara Git có phải là lựa chọn thay thế lazygit không?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Có, khi bạn làm với nhiều repo. lazygit làm việc trong một repo mỗi lần; Kapybara Git quản lý cả danh sách repo: đồng bộ mọi remote, Pull all và Merge all có xem trước. Trong một repo, lazygit có interactive rebase đầy đủ hơn, nên nhiều người dùng cả hai."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Dùng Kapybara Git chung với lazygit được không?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Được. Cả hai chỉ gọi Git trên repo của bạn, Kapybara Git không lưu dữ liệu riêng trong repo và tự đọc lại trạng thái khi thư mục .git thay đổi."
+     }
+    },
+    {
+     "@type": "Question",
      "name": "Kapybara Git chạy trên hệ điều hành nào?",
      "acceptedAnswer": {
       "@type": "Answer",
@@ -169,6 +212,7 @@
       <a class="opt" href="#tinh-nang">Tính năng</a>
       <a class="opt" href="#merge-all">Merge all</a>
       <a class="opt" href="#hieu-nang">Hiệu năng</a>
+      <a class="opt" href="#so-sanh">So với lazygit</a>
       <a class="opt" href="#hoi-dap">Hỏi đáp</a>
       <a href="#cai-dat">Cài đặt</a>
       <a href="https://github.com/cmm-cmm/KapybaraGit">GitHub</a>
@@ -464,7 +508,47 @@
     </div>
   </section>
 
-  <section id="hoi-dap" class="alt">
+  <section id="so-sanh" class="alt">
+    <div class="wrap">
+      <p class="eyebrow">So sánh</p>
+      <h2>Kapybara Git và lazygit</h2>
+      <p class="intro"><a href="https://github.com/jesseduffield/lazygit">lazygit</a> là Git TUI mã nguồn mở rất phổ biến, viết bằng Go, mạnh khi làm sâu trong từng repo. Kapybara Git cũng là Git TUI, nhưng bắt đầu từ danh sách nhiều repo: đồng bộ, pull và merge hàng loạt, có xem trước. Nếu bạn tìm một lựa chọn thay thế lazygit cho công việc nhiều repo, đây là các khác biệt chính.</p>
+      <div class="table-wrap">
+        <table class="compare">
+          <caption>So sánh Kapybara Git với lazygit</caption>
+          <thead><tr><th scope="col">Tiêu chí</th><th scope="col">Kapybara Git</th><th scope="col">lazygit</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Phạm vi</th><td>Workspace nhiều repo: nhóm, ghi chú, bộ lọc, quét thư mục bằng <code>--scan</code></td><td>Một repo mỗi lần, chuyển nhanh giữa các repo gần đây</td></tr>
+            <tr><th scope="row">Thao tác hàng loạt</th><td>Sync, Pull all và Merge all cho nhiều repo trong một lượt</td><td>Không có; thao tác trong repo đang mở</td></tr>
+            <tr><th scope="row">Merge</th><td>Chọn nhánh đích lúc merge, xem trước từng nhánh nguồn, dự báo xung đột bằng <code>git merge-tree</code></td><td>Merge và rebase trong repo đang mở</td></tr>
+            <tr><th scope="row">Trong một repo</th><td>Stage theo hunk hoặc dòng, commit, stash, tag, cherry-pick, revert, rebase/squash tuyến tính, bisect, worktree</td><td>Rất đầy đủ: stage theo dòng, interactive rebase, cherry-pick, bisect, worktree, custom command</td></tr>
+            <tr><th scope="row">AI agent</th><td><code>kapygit ai</code> in JSON, <code>kapygit mcp</code> là MCP server</td><td>Không tích hợp sẵn</td></tr>
+            <tr><th scope="row">Viết bằng</th><td>Rust</td><td>Go</td></tr>
+            <tr><th scope="row">Giấy phép</th><td>MIT</td><td>MIT</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="cols">
+        <div>
+          <h3>Chọn Kapybara Git khi</h3>
+          <ul class="checks">
+            <li>Bạn làm với nhiều repo cùng lúc: microservice, nhiều dự án khách hàng, các repo tách nhỏ.</li>
+            <li>Bạn cần đồng bộ và merge hàng loạt vào <code>dev</code> hay nhánh release mà vẫn xem trước từng bước.</li>
+            <li>Bạn muốn AI agent điều khiển Git qua MCP với cùng các bước xác nhận.</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Chọn lazygit khi</h3>
+          <ul class="checks">
+            <li>Bạn làm sâu trong một repo và cần interactive rebase đầy đủ, kể cả lịch sử có merge commit.</li>
+            <li>Bạn muốn tùy biến bằng custom command.</li>
+          </ul>
+          <p class="note">Dùng chung cả hai được: cả hai chỉ gọi Git trên repo của bạn. lazygit là dự án của Jesse Duffield, không liên quan tới Kapybara Git; thông tin về lazygit lấy từ <a href="https://github.com/jesseduffield/lazygit">tài liệu của dự án</a>.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section id="hoi-dap">
     <div class="wrap">
       <p class="eyebrow">Hỏi đáp</p>
       <h2>Câu hỏi thường gặp</h2>
@@ -473,6 +557,8 @@
         <div class="qa"><h3>Đã có bản cài đặt sẵn chưa?</h3><p>Có. Từ bản 2.1.0, cài bằng <code>npm install -g kapygit</code> (hoặc chạy <code>npx kapygit</code>), hoặc tải file chạy cho Linux và Windows từ GitHub Releases. Không cần cài Rust, chỉ cần Git.</p></div>
         <div class="qa"><h3>Kapybara Git có tự reset, rebase hay push cưỡng bức không?</h3><p>Không. Đồng bộ chỉ fetch và fast-forward. Mọi thao tác ghi như merge, push, commit, stash đều có màn hình xem trước và cần bạn xác nhận; <code>main</code>, <code>master</code> và nhánh bảo vệ không bao giờ là nguồn hay đích merge.</p></div>
         <div class="qa"><h3>Có dùng được với AI agent không?</h3><p>Có. <code>kapygit ai &lt;lệnh&gt;</code> chạy không cần terminal và in JSON; <code>kapygit mcp</code> cung cấp cùng các lệnh làm tool MCP. Cài cho Claude Code, Codex, Cursor, VS Code, Gemini CLI và các client khác bằng <code>kapygit mcp install &lt;client&gt;</code>. Lệnh ghi vẫn cần xem trước và xác nhận.</p></div>
+        <div class="qa"><h3>Kapybara Git có phải là lựa chọn thay thế lazygit không?</h3><p>Có, khi bạn làm với nhiều repo. lazygit làm việc trong một repo mỗi lần; Kapybara Git quản lý cả danh sách repo: đồng bộ mọi remote, Pull all và Merge all có xem trước. Trong một repo, lazygit có interactive rebase đầy đủ hơn, nên nhiều người dùng cả hai.</p></div>
+        <div class="qa"><h3>Dùng Kapybara Git chung với lazygit được không?</h3><p>Được. Cả hai chỉ gọi Git trên repo của bạn, Kapybara Git không lưu dữ liệu riêng trong repo và tự đọc lại trạng thái khi thư mục <code>.git</code> thay đổi.</p></div>
         <div class="qa"><h3>Kapybara Git chạy trên hệ điều hành nào?</h3><p>Linux (x86_64, ARM64) và Windows x86_64 có bản dựng sẵn và được CI kiểm thử. Kapybara Git hỗ trợ hai hệ điều hành này.</p></div>
         <div class="qa"><h3>Kapybara Git có miễn phí không?</h3><p>Có. Kapybara Git là mã nguồn mở theo giấy phép MIT.</p></div>
       </div>
