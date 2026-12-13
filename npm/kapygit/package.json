@@ -35,9 +35,9 @@
     "node": ">=18"
   },
   "optionalDependencies": {
-    "@kapygit/linux-x64": "0.0.0",
-    "@kapygit/linux-arm64": "0.0.0",
-    "@kapygit/win32-x64": "0.0.0"
+    "@cmm_cmm/kapygit-linux-x64": "0.0.0",
+    "@cmm_cmm/kapygit-linux-arm64": "0.0.0",
+    "@cmm_cmm/kapygit-win32-x64": "0.0.0"
   },
   "scripts": {
     "test": "node --test test/launcher.test.js"
