@@ -11,3 +11,8 @@
 CLAUDE.md
 CLAUDE.local.md
 .claude/
+
+# Wrangler (Cloudflare Pages) local cache
+.wrangler/
+# npm packages built by scripts/release/npm-pack.mjs
+npm-out/
