@@ -1041,6 +1041,48 @@ fn keys_keep_working_while_a_slow_disk_saves_and_the_change_is_kept() {
     assert_eq!(saved["icons"], "classic");
 }
 
+#[test]
+fn the_settings_theme_row_switches_and_saves_the_color_theme() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-theme-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let root = dir.0.join("repo");
+    std::fs::create_dir_all(&root).unwrap();
+    git(&root, &["init", "-q", "--initial-branch=dev"]);
+    std::fs::write(root.join("a.txt"), "base\n").unwrap();
+    git(&root, &["add", "a.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+    let config = dir.0.join("config.json");
+    let repo = root.to_string_lossy().replace('\\', "/");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
+
+    // Each save takes 300 ms, so presses land while earlier saves still run.
+    let mut app = App::start_with(&config, &dir.0, &[("KAPYGIT_ICONS", "unicode"), ("KAPYGIT_TEST_SAVE_DELAY_MS", "300")]);
+    app.wait("the Workspace", |f| !f["busy"].as_bool().unwrap_or(true) && f["view"] == "workspace");
+    app.send("6");
+    app.wait("Settings", |f| f["view"] == "settings" && shows(f, "Theme màu"));
+    app.send(&"j".repeat(12));
+    app.wait("the theme row", |f| f["selection"]["settings"] == 12 && shows(f, "tối / sáng"));
+    // Right goes to the next theme, left back past dark to the last one, Enter forward again.
+    app.send("\x1b[C");
+    app.wait("the light theme", |f| shows(f, "Theme màu: sáng"));
+    app.send("\x1b[D");
+    app.send("\x1b[D");
+    app.wait("the warm theme", |f| shows(f, "Theme màu: ấm"));
+    app.send("\r");
+    app.wait("back to dark", |f| shows(f, "Theme màu: tối"));
+    app.send("\x1b[D");
+    app.wait("the warm theme again", |f| shows(f, "Theme màu: ấm"));
+    // Once the saves are done the row still shows the last choice, and the file holds it.
+    app.send("\x1b[A");
+    app.wait("the saves done", |f| f["selection"]["settings"] == 11);
+    std::thread::sleep(Duration::from_millis(1500));
+    app.send("\x1b[B");
+    app.wait("the warm row", |f| f["selection"]["settings"] == 12 && shows(f, "Theme màu               ấm"));
+    assert_eq!(app.quit(), 0);
+    let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
+    assert_eq!(saved["theme"], "warm");
+}
+
 /// Moving the Workspace cursor quickly across repositories reads ahead (graph and stashes) only
 /// for the one it stops on, and not again for a repo read moments ago. Git is counted with a
 /// wrapper put first in PATH (a shell script, so Unix only).

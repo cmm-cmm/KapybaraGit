@@ -55,6 +55,9 @@ pub fn stamp(value: Option<&str>) -> String {
 /// driver uses `classic` so frames stay comparable with the 1.x expectations).
 pub static DEFAULT_ICONS: std::sync::OnceLock<IconSet> = std::sync::OnceLock::new();
 
+/// Theme saves still running: the theme on screen is newer than the one in the configuration.
+static THEME_SAVES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 pub fn set_rendering_from(config: &Config) {
     let icons = config
         .icons
@@ -64,7 +67,11 @@ pub fn set_rendering_from(config: &Config) {
         .unwrap_or_else(|| *DEFAULT_ICONS.get().unwrap_or(&IconSet::Unicode));
     set_icon_set(icons);
     set_rendering(RenderingOptions {
-        theme: config.theme.clone().unwrap_or_else(|| "dark".into()),
+        theme: if THEME_SAVES.load(std::sync::atomic::Ordering::SeqCst) > 0 {
+            kapygit_tui::render::screen::rendering().theme
+        } else {
+            config.theme.clone().unwrap_or_else(|| "dark".into())
+        },
         side_panel_percent: config.side_panel_percent,
         wrap_diff: config.wrap_diff == Some(true),
     });
@@ -2084,7 +2091,7 @@ pub fn advanced_settings(app: &Shared) {
     }
     let theme_items = |app: &Shared| -> Vec<MenuItem> {
         let _ = app;
-        ["dark", "light", "contrast"]
+        kapygit_core::config::THEMES
             .into_iter()
             .map(|theme| {
                 MenuItem::new(
@@ -2379,6 +2386,23 @@ pub async fn choose_icons(app: &Shared, next: IconSet) -> R {
         browser.borrow_mut().notice = t!("Bộ icon: {0}", next.name());
     }
     Ok(())
+}
+
+/// Switches the color theme at once and saves it.
+pub async fn choose_theme(app: &Shared, next: &'static str) -> R {
+    // Applied before the save: a key pressed while the disk is slow must cycle on from here.
+    set_rendering(RenderingOptions { theme: next.into(), ..kapygit_tui::render::screen::rendering() });
+    // Cached dialog backgrounds were drawn with the old colors.
+    language_changed(app);
+    if let Some(browser) = app.settings() {
+        browser.borrow_mut().notice = t!("Theme màu: {0}", kapygit_tui::views::settings::theme_label(next));
+    }
+    // Saves run in order; each writes the theme chosen last, so quick presses end on the last one.
+    // Until the last of them is done, a finished save must not put back the theme it wrote.
+    THEME_SAVES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let saved = persist(app, move |current| Ok(Config { theme: Some(kapygit_tui::render::screen::rendering().theme), ..current.clone() })).await;
+    THEME_SAVES.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    saved
 }
 
 pub async fn choose_language(app: &Shared, next: Language) -> R {

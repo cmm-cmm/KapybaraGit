@@ -201,7 +201,7 @@ pub fn render_logs(
             if icons.decorated { c::muted(&fit(&stamp(&entry.timestamp), time_width)) } else { fit(&stamp(&entry.timestamp), time_width) },
             severity(&fit(&crate::render::icons::with_icon(if level_width > 7 { level_icon(entry.level) } else { "" }, level_name(entry.level)), level_width)),
             if agent { c::violet(&fit(&format!("{} {repo}", icons.agent), repo_width)) } else { fit(&repo, repo_width) },
-            fit(&safe(&entry.action), action_width),
+            fit(&if icons.decorated { action_label(&entry.action) } else { safe(&entry.action) }, action_width),
             safe(&entry.message)
         );
         rows.push(if index == browser.cursor { c::selected(&fit(&row, size.saturating_sub(4))) } else { row });
@@ -244,4 +244,45 @@ pub fn render_logs(
     ];
     lines.extend(rows);
     panel(&title, &lines, size, height, true)
+}
+
+/// A log's task in words (icon sets only; classic shows the stored name, as in 1.x). Names
+/// without a label, such as a worker's read jobs, show as they are stored.
+pub fn action_label(action: &str) -> String {
+    match action {
+        "app" => t!("chung"),
+        "connection" => t!("kết nối"),
+        "worker.stop" => t!("dừng worker"),
+        "sync" => t!("đồng bộ"),
+        "sync.complete" => t!("đồng bộ xong"),
+        "fetch" => "fetch".to_string(),
+        "fetch.all" => t!("fetch tất cả"),
+        "fetch.auto" => t!("tự fetch"),
+        "fetch.complete" => t!("fetch xong"),
+        "pull.all" => t!("pull tất cả"),
+        "merge" => "merge".to_string(),
+        "merge.batch" => "merge all".to_string(),
+        "merge.complete" => t!("merge xong"),
+        "merge.abort" => t!("hủy merge"),
+        "merge.push" => t!("push sau merge"),
+        "merge.push.preview" => t!("xem trước push"),
+        "ai.merge" => t!("merge (AI)"),
+        "operation" => t!("thao tác"),
+        "refresh" => t!("làm mới"),
+        "config.reload" => t!("nạp lại cấu hình"),
+        "crash" => t!("lỗi dừng app"),
+        "repo.add" => t!("thêm repo"),
+        "repo.edit" => t!("sửa repo"),
+        "repo.remove" => t!("bỏ repo"),
+        "repo.rename" => t!("đổi tên repo"),
+        "repo.group" => t!("nhóm repo"),
+        "repo.openFolder" => t!("mở thư mục"),
+        "storage" => t!("lưu trữ"),
+        "storage.context" => t!("lưu ngữ cảnh"),
+        "identity" => t!("danh tính Git"),
+        "keybindings" => t!("phím tắt"),
+        "target.change" => t!("đổi đích merge"),
+        "git.config" => t!("cấu hình Git"),
+        _ => safe(action),
+    }
 }

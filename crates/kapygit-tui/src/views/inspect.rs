@@ -283,7 +283,25 @@ fn tag_summary(browser: &InspectBrowser) -> String {
     let count = browser.data.items.len();
     let Some(remotes) = &browser.remote_tags else { return t!("{0} tag · đang đọc remote…", count) };
     let local = browser.data.items.iter().filter(|item| !remotes.iter().any(|remote| remote.tags.contains_key(&item.id))).count();
-    if remotes.is_empty() { t!("{0} tag · chưa có remote", count) } else { t!("{0} tag · {1} chỉ local", count, local) }
+    let summary = if remotes.is_empty() { t!("{0} tag · chưa có remote", count) } else { t!("{0} tag · {1} chỉ local", count, local) };
+    summary + &tag_legend(browser)
+}
+
+/// What the `A`/`L` in front of tag names mean, for the kinds on the list (icon sets only: the
+/// classic rows show no kind).
+fn tag_legend(browser: &InspectBrowser) -> String {
+    if !crate::render::icons::icons().decorated {
+        return String::new();
+    }
+    let kinds: Vec<&str> = browser.data.items.iter().filter_map(|item| item.tag.as_ref().map(|tag| tag.kind.as_str())).collect();
+    let mut legend = String::new();
+    if kinds.contains(&"annotated") {
+        legend += &t!(" · A có chú thích");
+    }
+    if kinds.iter().any(|kind| *kind != "annotated") {
+        legend += &t!(" · L tag nhẹ");
+    }
+    legend
 }
 
 /// A line of the preview pane in colour: diff headers, hunks, added and removed lines, and the

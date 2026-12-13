@@ -22,6 +22,8 @@ use std::time::UNIX_EPOCH;
 
 /// Ctrl+P keeps this many recently run commands at the top.
 pub const RECENT_LIMIT: usize = 5;
+/// Color themes, in the order Settings cycles through them. `dark` is the default.
+pub const THEMES: [&str; 5] = ["dark", "light", "contrast", "soft", "warm"];
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct RepoContext {
@@ -241,8 +243,7 @@ pub fn parse_config(data: &Value) -> Result<Config> {
         config.icons = Some(icons.to_string());
     }
     if let Some(value) = object.get("theme") {
-        let theme =
-            value.as_str().filter(|theme| ["dark", "light", "contrast"].contains(theme)).ok_or_else(|| invalid(t!("Theme cần dark/light/contrast.")))?;
+        let theme = value.as_str().filter(|theme| THEMES.contains(theme)).ok_or_else(|| invalid(t!("Theme cần dark/light/contrast/soft/warm.")))?;
         config.theme = Some(theme.to_string());
     }
     if let Some(value) = object.get("sidePanelPercent") {

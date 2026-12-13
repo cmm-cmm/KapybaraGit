@@ -34,6 +34,10 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 - **Thông tin repo từ worker được lưu gộp:** lần kiểm tra kết nối hay sync của nhiều repo báo thông tin từng repo (kết nối, lần sync cuối); trước đây mỗi repo một lần đọc, gộp và ghi lại cả file cấu hình (40 repo là 40 lần ghi). Giờ các thay đổi đến trong lúc một lần lưu đang chạy được lưu chung trong lần kế tiếp.
 - **Cache trạng thái ghi thẳng ra chữ:** file cache được viết trực tiếp từ trạng thái các repo, không dựng cây JSON trung gian trước. Nội dung file không đổi (có test so với cách cũ). Đo 40 repo: bộ nhớ đỉnh khoảng 28 MB còn khoảng 20 MB.
 - **Bảng phím tắt ghi TRỢ GIÚP và cao hơn:** `?` mở bảng có nhãn **TRỢ GIÚP** thay vì **THÔNG BÁO**. Bảng thông báo và xác nhận hiện tới 24 dòng (trước 14), menu lệnh hiện tới 16 mục (trước 10), vẫn tự thu nhỏ khi cửa sổ thấp. Ở 36 dòng, bảng phím tắt của trang Logs (19 phím) hiện đủ, không phải cuộn.
+- **Chọn theme màu ngay trong Settings:** dòng **Theme màu** cuối danh sách Settings · Ứng dụng đổi theme bằng `←`/`→` hoặc `Enter`, áp dụng ngay và tự lưu; dòng hiện tên theme và một dải màu nhấn. Thêm hai theme: `soft` (dịu, nền xám ấm, màu nhấn dịu) và `warm` (ấm, nền giấy màu kem). Trước đây theme chỉ đổi được trong thiết lập nâng cao (`v`) với `dark`, `light`, `contrast`. Bấm nhanh nhiều lần khi ổ đĩa chậm vẫn dừng đúng ở theme chọn sau cùng. Lệnh AI `settings-set` nhận cả `soft` và `warm`.
+- **Đồ thị Branch thẳng cột mã commit (bộ icon có trang trí):** Git đẩy dòng commit merge lùi vào xa hơn các commit quanh nó (`◆   0e3ed68`). Nay mã commit của mọi dòng đang hiện bắt đầu cùng một cột.
+- **Trang Tag giải thích chữ `A`/`L`:** dòng cuối danh sách ghi thêm `A có chú thích` và `L tag nhẹ` cho các loại tag đang có.
+- **Cột TÁC VỤ ở Logs đọc được (bộ icon có trang trí):** tên nội bộ như `connection`, `app`, `worker.stop`, `sync.complete` hiện thành `kết nối`, `chung`, `dừng worker`, `đồng bộ xong`. Tệp log và bộ lọc vẫn dùng tên gốc; tên chưa có nhãn hiện như cũ.
 
 ## 2.0.0-alpha.3 · 2026-11-12
 

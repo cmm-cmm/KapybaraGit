@@ -288,7 +288,7 @@ pub const COMMANDS: &[Command] = &[
             param("mouse_enabled", Kind::Flag, "Mouse in the TUI."),
             param("language", Kind::Text, "vi or en."),
             param("icons", Kind::Text, "unicode, nerd, ascii or classic."),
-            param("theme", Kind::Text, "Color theme (dark, light, contrast)."),
+            param("theme", Kind::Text, "Color theme (dark, light, contrast, soft, warm)."),
             param("refresh_seconds", Kind::Number, "Periodic refresh in seconds (0 turns it off)."),
             param("auto_fetch_seconds", Kind::Number, "Automatic fetch in seconds (0 turns it off)."),
         ],

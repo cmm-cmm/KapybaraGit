@@ -111,6 +111,18 @@ Chọn bộ icon ở **Settings → Bộ icon** (←/→ hoặc Enter), trong c�
 | `ascii` | Console không có font Unicode |
 | `classic` | Giao diện của bản 1.x (chấm `●`/`○`, góc vuông) |
 
+### Theme màu
+
+Chọn theme ở **Settings → Theme màu** (←/→ hoặc Enter, đổi ngay, tự lưu), trong thiết lập nâng cao (`v`) hoặc trong cấu hình (`"theme"`). Dòng Theme màu hiện tên theme và một dải màu nhấn của nó.
+
+| Theme | Khi nào dùng |
+| --- | --- |
+| `dark` · tối (mặc định) | Nền xanh đen, màu nhấn sáng |
+| `light` · sáng | Terminal nền sáng, phòng nhiều ánh sáng |
+| `contrast` · tương phản cao | Nền đen tuyệt đối, chữ trắng, chữ mờ đậm hơn để dễ đọc |
+| `soft` · dịu | Nền xám ấm, màu nhấn dịu, đỡ chói khi làm lâu |
+| `warm` · ấm | Nền giấy màu kem, chữ nâu sẫm |
+
 Footer là nơi duy nhất liệt kê phím của màn hình đang mở (Workspace, Branch, Stash, Tag, Commit, Logs, Settings, Inspector đều lấy từ cùng action registry với Ctrl+P và `?`); panel không lặp lại gợi ý phím. Header hiển thị breadcrumb vị trí, ví dụ `Branch › web › d393460`. Mọi thao tác ghi dùng chung một hộp xác nhận: nút chính ghi rõ hành động (`y · Tạo`, `y · Xóa`, `y · Push`…), `y` xác nhận, Esc/chuột phải hủy; xong việc dòng trạng thái báo `✓`. Thông báo của mọi màn hình hiện trên dòng trạng thái và tự xóa ở phím kế tiếp.
 
 Menu phím tắt chạy từ trái sang phải với khoảng cách gọn, tự xuống dòng khi hết chiều rộng và tự bố trí lại khi đổi kích thước cửa sổ. Footer tối đa **2 dòng**: khi không đủ chỗ, các thao tác ít dùng nhất được bỏ khỏi footer và `?` đổi thành **tất cả phím** (mọi phím vẫn có trong `?` và `Ctrl+P`). Nút **Fetch all** (`F`) nằm ngay trong menu. Các tab 1–5 chỉ nằm ở header (click được) nên footer không lặp lại chúng; chiều cao footer giữ nguyên khi đổi cột để bố cục không nhảy. Khung **ACTIVITY** chỉ hiện ở Workspace (5 dòng nội dung khi cửa sổ cao từ 40 dòng, 3 dòng từ 30 dòng); một loạt kết quả "remote online" liên tiếp được gộp thành một dòng `N repo đã kiểm tra: remote online`, còn lỗi và repo local vẫn hiện riêng; Branch, commit, Logs, Workers và Settings dành chỗ đó cho nội dung, còn dòng trạng thái hiện repo · nhánh và bản ghi log mới nhất (click để mở Logs). Thẻ tổng quan chỉ hiện ở Workspace khi cửa sổ từ 90 × 40; các trường hợp khác dùng header gọn hai dòng.
@@ -177,7 +189,7 @@ Trong Settings ứng dụng: **`x`** xuất workspace, **`I`** nhập sau khi ki
 
 Ngoài lần làm mới định kỳ, ứng dụng theo dõi thư mục `.git` của từng repo (HEAD, index, refs, packed-refs; không theo dõi working tree): commit, checkout, fetch, stage hay tạo nhánh từ terminal khác hiện sau khoảng 0,1 giây. Sửa file trong working tree vẫn được thấy ở lần làm mới định kỳ. Đặt `KAPYGIT_NO_WATCH=1` để tắt theo dõi (ví dụ ổ mạng). Dòng trạng thái ghi thời điểm đọc (`đọc lúc 14:05:09`) hoặc `cache` khi đang hiện snapshot lưu từ lần chạy trước.
 
-Nhấn **`v`** mở thiết lập nâng cao: tự refresh **15 giây** mặc định (`0` tắt, hoặc 5–300); auto-fetch mặc định **tắt** (`0`, hoặc 30–3600 giây); theme `dark`/`light`/`contrast`; chiều rộng panel 20–45%; wrap diff. Auto-fetch chỉ cập nhật remote refs. Dữ liệu có thời điểm đọc, refresh giữ mục đang chọn và giữ dữ liệu cũ khi lỗi. Worker gộp lượt đọc trùng, ưu tiên repo đang xem và tuần tự hóa thao tác cùng repo.
+Nhấn **`v`** mở thiết lập nâng cao: tự refresh **15 giây** mặc định (`0` tắt, hoặc 5–300); auto-fetch mặc định **tắt** (`0`, hoặc 30–3600 giây); theme `dark`/`light`/`contrast`/`soft`/`warm` (cũng đổi được ở Settings → Theme màu); chiều rộng panel 20–45%; wrap diff. Auto-fetch chỉ cập nhật remote refs. Dữ liệu có thời điểm đọc, refresh giữ mục đang chọn và giữ dữ liệu cũ khi lỗi. Worker gộp lượt đọc trùng, ưu tiên repo đang xem và tuần tự hóa thao tác cùng repo.
 
 ![Danh sách repo và cấu hình ứng dụng](screenshots/workspace-settings.png)
 

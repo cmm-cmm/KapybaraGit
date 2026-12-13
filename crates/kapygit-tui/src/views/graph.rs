@@ -464,9 +464,26 @@ fn utf16_skip(text: &str, skip: usize) -> String {
     out
 }
 
-fn graph_line(row: &GraphRow, data: &GraphData, commits: &HashMap<&str, &GraphCommit>, horizontal: usize, decorations: &Decorations) -> String {
+/// `row`'s lanes; with `lanes`, commit rows are padded so every hash on screen starts in the same
+/// column (Git pads a merge further than the commits around it).
+fn lanes_of(row: &GraphRow, lanes: Option<usize>) -> std::borrow::Cow<'_, str> {
+    match lanes {
+        Some(lanes) if row.sha.is_some() => format!("{:<lanes$} ", row.graph.trim_end()).into(),
+        _ => row.graph.as_str().into(),
+    }
+}
+
+fn graph_line(
+    row: &GraphRow,
+    data: &GraphData,
+    commits: &HashMap<&str, &GraphCommit>,
+    horizontal: usize,
+    decorations: &Decorations,
+    lanes: Option<usize>,
+) -> String {
     let commit = row.sha.as_deref().and_then(|sha| commits.get(sha).copied());
-    let prefix = topology(&row.graph, commit, row.sha.is_some() && row.sha.as_deref() == Some(data.head_sha.as_str()), horizontal);
+    let graph = lanes_of(row, lanes);
+    let prefix = topology(&graph, commit, row.sha.is_some() && row.sha.as_deref() == Some(data.head_sha.as_str()), horizontal);
     let Some(commit) = commit else { return prefix };
     // Recent commits read better as "5p trước"; older ones keep the date (the preview shows both).
     let date: String = match kapygit_core::time::parse_git_date(&commit.date) {
@@ -481,7 +498,7 @@ fn graph_line(row: &GraphRow, data: &GraphData, commits: &HashMap<&str, &GraphCo
         c::dim(&format!("· {} · {date}", safe(&commit.author)))
     );
     // Horizontal scrolling skips graph lanes first, then the readable metadata.
-    let skip = horizontal.saturating_sub(row.graph.encode_utf16().count());
+    let skip = horizontal.saturating_sub(graph.encode_utf16().count());
     if skip == 0 { prefix + &metadata } else { utf16_skip(&plain(&metadata), skip) }
 }
 
@@ -584,9 +601,14 @@ pub fn render_graph(
     let commits: HashMap<&str, &GraphCommit> = data.commits.iter().map(|commit| (commit.sha.as_str(), commit)).collect();
     let row_cursor = browser.row_cursor();
     let selected_sha = browser.selected_commit().map(|commit| commit.sha.clone());
-    let range = browser.graph_viewport.show(data.rows.len(), row_cursor, count);
+    let range: Vec<usize> = browser.graph_viewport.show(data.rows.len(), row_cursor, count).collect();
+    // With an icon set, hashes line up in one column (classic keeps Git's own spacing, as in 1.x).
+    let lanes = crate::render::icons::icons()
+        .decorated
+        .then(|| range.iter().filter_map(|&index| data.rows[index].sha.as_ref().map(|_| data.rows[index].graph.trim_end().len())).max())
+        .flatten();
     let mut rows: Vec<String> = Vec::new();
-    for (row, index) in range.enumerate() {
+    for (row, index) in range.into_iter().enumerate() {
         let item = &data.rows[index];
         if let Some(sha) = &item.sha
             && let Some(mouse) = mouse.as_deref_mut()
@@ -594,7 +616,7 @@ pub fn render_graph(
             let commit_index = data.commits.iter().position(|commit| &commit.sha == sha).unwrap_or(0);
             mouse.add_area(left_size + 3, row + 3, right_size.saturating_sub(4), 1, Some(Hit::Row { list: "graph-commits", index: commit_index }), None);
         }
-        let text = graph_line(item, data, &commits, browser.horizontal, decorations);
+        let text = graph_line(item, data, &commits, browser.horizontal, decorations, lanes);
         rows.push(if item.sha.is_some() && item.sha == selected_sha && browser.focus == 1 {
             surface(&fit(&text, right_size.saturating_sub(4)), 24)
         } else {
