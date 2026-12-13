@@ -40,7 +40,7 @@ The full guide (Vietnamese) is in [docs/usage.md](docs/usage.md). The key table 
 
 ## Compared with lazygit
 
-[lazygit](https://github.com/jesseduffield/lazygit) is a very popular Git TUI, strongest inside one repository. Kapybara Git is an alternative when you work with many repositories: it keeps the whole list, runs Sync, Pull all and Merge all across repositories in one run (with a preview and a conflict forecast), never merges into or from `main`/`master`, and has `kapygit ai`/`kapygit mcp` for AI agents. Inside one repository lazygit has the more complete interactive rebase (Kapybara Git's rebase and squash accept linear history only). Both only run Git, so you can use them together on the same repositories. See the full comparison on the [website](https://kapybara.konexforge.com/en/#compare).
+[lazygit](https://github.com/jesseduffield/lazygit) is a very popular Git TUI, strongest inside one repository. Kapybara Git is an alternative when you work with many repositories: it keeps the whole list, runs Sync, Pull all and Merge all across repositories in one run (with a preview and a conflict forecast), never merges into or from `main`/`master`, and has `kapygit ai`/`kapygit mcp` for AI agents. Inside one repository Kapybara Git has checkout, reword, drop, moving commits, soft/mixed reset, discarding changes (kept in a stash), ignore and ours/theirs conflict resolution; lazygit still has the more complete interactive rebase (Kapybara Git's history edits accept linear history only), custom patches and undo. A feature-by-feature table (in Vietnamese) is in [docs/lazygit.md](docs/lazygit.md). Both only run Git, so you can use them together on the same repositories. See the full comparison on the [website](https://kapybara.konexforge.com/en/#compare).
 
 ## Screens
 
@@ -144,6 +144,7 @@ The **Check** workflow runs these commands on Linux and Windows, plus the integr
 - [Architecture](docs/architecture.md)
 - [Performance: key response under 150 ms](docs/performance.md)
 - [Intended differences from 1.x](docs/differences.md)
+- [Feature comparison with lazygit](docs/lazygit.md) (Vietnamese)
 - [Releasing: GitHub Releases, npm, website](docs/release.md)
 - [Website](https://kapybara.konexforge.com/en/) (source in [site/](site/README.md))
 - [Changelog](CHANGELOG.md)

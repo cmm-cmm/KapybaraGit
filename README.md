@@ -40,7 +40,7 @@ Hướng dẫn đầy đủ từng màn hình, phím và luồng xử lý nằm 
 
 ## So với lazygit
 
-[lazygit](https://github.com/jesseduffield/lazygit) là Git TUI rất phổ biến, mạnh khi làm sâu trong một repo. Kapybara Git là lựa chọn thay thế khi bạn làm với nhiều repo: nó giữ cả danh sách repo, chạy Sync, Pull all và Merge all cho nhiều repo trong một lượt (có xem trước và dự báo xung đột), không bao giờ merge vào hay từ `main`/`master`, và có `kapygit ai`/`kapygit mcp` cho AI agent. Trong một repo, lazygit có interactive rebase đầy đủ hơn (rebase/squash của Kapybara Git chỉ nhận lịch sử tuyến tính). Hai công cụ đều chỉ gọi Git, nên dùng chung được trên cùng repo. Bảng so sánh chi tiết ở [website](https://kapybara.konexforge.com/#so-sanh).
+[lazygit](https://github.com/jesseduffield/lazygit) là Git TUI rất phổ biến, mạnh khi làm sâu trong một repo. Kapybara Git là lựa chọn thay thế khi bạn làm với nhiều repo: nó giữ cả danh sách repo, chạy Sync, Pull all và Merge all cho nhiều repo trong một lượt (có xem trước và dự báo xung đột), không bao giờ merge vào hay từ `main`/`master`, và có `kapygit ai`/`kapygit mcp` cho AI agent. Trong một repo, Kapybara Git có checkout, reword, drop, đổi chỗ commit, reset soft/mixed, bỏ thay đổi (cất vào stash), ignore và giải xung đột ours/theirs; lazygit vẫn có interactive rebase đầy đủ hơn (các thao tác sửa lịch sử của Kapybara Git chỉ nhận lịch sử tuyến tính), custom patch và undo. Bảng so sánh từng chức năng ở [docs/lazygit.md](docs/lazygit.md). Hai công cụ đều chỉ gọi Git, nên dùng chung được trên cùng repo. Bảng so sánh chi tiết ở [website](https://kapybara.konexforge.com/#so-sanh).
 
 ## Màn hình
 
@@ -163,6 +163,7 @@ Workflow **Check** chạy các lệnh trên trên Linux và Windows, cộng mộ
 - [Hiệu năng: phản hồi phím dưới 150 ms](docs/performance.md)
 - [Đánh giá xử lý và hiệu suất 04/12/2026](docs/audit-2026-12-04.md)
 - [Khác biệt có chủ đích so với bản 1.x](docs/differences.md)
+- [So sánh chức năng với lazygit](docs/lazygit.md)
 - Lưu trữ: [quá trình chuyển sang Rust](docs/history/rust-migration.md), [đánh giá và đề xuất 11/2026](docs/history/improvements.md)
 - [Phát hành: GitHub Releases, npm, website](docs/release.md)
 - [Website](https://kapybara.konexforge.com/) (mã nguồn ở [site/](site/README.md))

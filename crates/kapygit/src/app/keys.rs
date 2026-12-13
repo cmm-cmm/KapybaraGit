@@ -9,7 +9,7 @@ use kapygit_core::config::{repo_info, scan_repos, update_repo_info};
 use kapygit_core::git::graph::GraphData;
 use kapygit_core::git::identity::{GitIdentity, IdentityKey, IdentityScope};
 use kapygit_core::git::inspect::{InspectData, InspectKind, WorktreeInfo};
-use kapygit_core::git::operations::GitOperation;
+use kapygit_core::git::operations::{ConflictSide, GitOperation, ResetMode};
 use kapygit_core::git::refs::{BranchSelection, TagRemote, TagSelection};
 use kapygit_core::git::runner::git;
 use kapygit_core::git::status::{assert_merge_target, protected_branch_names};
@@ -2771,32 +2771,136 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
                 .await;
             }
         }
+    } else if k == "space" {
+        let branch = {
+            let mut b = browser.borrow_mut();
+            if b.focus == 0 { b.selected_branch().branch } else { None }
+        };
+        match branch {
+            None => browser.borrow_mut().notice = t!("Chọn branch ở cột trái để checkout."),
+            Some(branch) if branch.current => browser.borrow_mut().notice = t!("Đang ở branch {0}.", branch.name),
+            Some(branch) => flows::preview_operation(app, GitOperation::Checkout { branch: branch.name }, root).await,
+        }
     } else if t_ == "M" {
-        let sha = browser.borrow().selected_commit().map(|c| c.sha.clone());
-        match sha {
-            None => browser.borrow_mut().notice = t!("Chọn commit để mở Git workflow."),
-            Some(sha) => {
-                let mut items: Vec<MenuItem> = Vec::new();
+        let (branch, commit, remotes) = {
+            let mut b = browser.borrow_mut();
+            let branch = if b.focus == 0 { b.selected_branch().branch } else { None };
+            let remotes: Vec<String> =
+                b.data.branches.iter().filter(|x| x.kind == kapygit_core::git::graph::BranchKind::Remote).map(|x| x.name.clone()).collect();
+            (branch, if b.focus == 0 { None } else { b.selected_commit().cloned() }, remotes)
+        };
+        if branch.is_none() && commit.is_none() {
+            browser.borrow_mut().notice = t!("Chọn branch hoặc commit để mở Git workflow.");
+        } else {
+            let mut items: Vec<MenuItem> = Vec::new();
+            let preview = |label: String, operation: GitOperation, root: String| {
+                MenuItem::new(
+                    label,
+                    act(move |app| {
+                        let (operation, root) = (operation.clone(), root.clone());
+                        async move {
+                            flows::preview_operation(&app, operation, root).await;
+                            Ok(())
+                        }
+                    }),
+                )
+            };
+            if let Some(branch) = branch.clone().filter(|x| !x.current) {
+                let name = branch.name.clone();
+                items.push(preview(t!("Checkout {0}", name), GitOperation::Checkout { branch: name.clone() }, root.clone()));
+                items.push(preview(
+                    t!("Merge {0} vào branch hiện tại", name),
+                    GitOperation::Merge { sha: branch.sha.clone(), from: name.clone() },
+                    root.clone(),
+                ));
+                items.push(preview(t!("Rebase branch hiện tại lên {0}", name), GitOperation::Rebase { sha: branch.sha.clone() }, root.clone()));
+            }
+            if let Some(branch) = branch.filter(|x| x.kind == kapygit_core::git::graph::BranchKind::Local) {
+                let (r, local, current) = (root.clone(), branch.name.clone(), branch.upstream.clone());
+                let choices = remotes.clone();
+                items.push(MenuItem::new(
+                    t!("Đặt upstream cho {0}", local),
+                    act(move |app| {
+                        let (r, local, current, choices) = (r.clone(), local.clone(), current.clone(), choices.clone());
+                        async move {
+                            let mut menu: Vec<MenuItem> = choices
+                                .into_iter()
+                                .map(|upstream| {
+                                    let (r, local) = (r.clone(), local.clone());
+                                    MenuItem::new(
+                                        upstream.clone(),
+                                        act(move |app| {
+                                            let operation = GitOperation::SetUpstream { branch: local.clone(), upstream: upstream.clone() };
+                                            let r = r.clone();
+                                            async move {
+                                                flows::preview_operation(&app, operation, r).await;
+                                                Ok(())
+                                            }
+                                        }),
+                                    )
+                                })
+                                .collect();
+                            if !current.is_empty() {
+                                let operation = GitOperation::SetUpstream { branch: local.clone(), upstream: String::new() };
+                                menu.push(MenuItem::new(
+                                    operation.label(),
+                                    act(move |app| {
+                                        let (operation, r) = (operation.clone(), r.clone());
+                                        async move {
+                                            flows::preview_operation(&app, operation, r).await;
+                                            Ok(())
+                                        }
+                                    }),
+                                ));
+                            }
+                            if menu.is_empty() {
+                                return Err(t!("Chưa có nhánh remote nào. Fetch trước."));
+                            }
+                            flows::child_menu(&app, &t!("UPSTREAM CHO {0}", local), menu);
+                            Ok(())
+                        }
+                    }),
+                ));
+            }
+            if let Some(commit) = commit {
+                let sha = commit.sha.clone();
                 for operation in [
                     GitOperation::CherryPick { sha: sha.clone() },
                     GitOperation::Revert { sha: sha.clone() },
                     GitOperation::Rebase { sha: sha.clone() },
                     GitOperation::Squash { sha: sha.clone() },
                     GitOperation::Fixup { sha: sha.clone() },
+                    GitOperation::Drop { sha: sha.clone() },
+                    GitOperation::MoveUp { sha: sha.clone() },
+                    GitOperation::MoveDown { sha: sha.clone() },
+                    GitOperation::Reset { sha: sha.clone(), mode: ResetMode::Soft },
+                    GitOperation::Reset { sha: sha.clone(), mode: ResetMode::Mixed },
                 ] {
-                    let root = root.clone();
                     let label = format!("{} · {}", operation.label(), &sha[..8]);
-                    items.push(MenuItem::new(
-                        label,
-                        act(move |app| {
-                            let (operation, root) = (operation.clone(), root.clone());
-                            async move {
-                                flows::preview_operation(&app, operation, root).await;
-                                Ok(())
-                            }
-                        }),
-                    ));
+                    items.push(preview(label, operation, root.clone()));
                 }
+                let (reword_root, reword_sha, subject) = (root.clone(), sha.clone(), commit.subject.clone());
+                items.push(MenuItem::new(
+                    format!("{} · {}", t!("Sửa message commit (reword)"), &sha[..8]),
+                    act(move |app| {
+                        let (root, sha, subject) = (reword_root.clone(), reword_sha.clone(), subject.clone());
+                        async move {
+                            flows::ask_value(
+                                &app,
+                                &t!("Tiêu đề mới (giữ phần thân message):"),
+                                &subject,
+                                accept(move |app, message| {
+                                    let (root, sha) = (root.clone(), sha.clone());
+                                    async move {
+                                        flows::preview_operation(&app, GitOperation::Reword { sha, message, keep_body: true }, root).await;
+                                        Ok(())
+                                    }
+                                }),
+                            );
+                            Ok(())
+                        }
+                    }),
+                ));
                 let (bisect_root, bisect_sha) = (root.clone(), sha.clone());
                 items.push(MenuItem::new(
                     t!("Bisect · mốc A là good, commit đang chọn là bad"),
@@ -2810,29 +2914,29 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
                         }
                     }),
                 ));
-                for operation in [
-                    GitOperation::Continue,
-                    GitOperation::Skip,
-                    GitOperation::Abort,
-                    GitOperation::BisectGood,
-                    GitOperation::BisectBad,
-                    GitOperation::BisectSkip,
-                    GitOperation::BisectReset,
-                ] {
-                    let root = root.clone();
-                    items.push(MenuItem::new(
-                        operation.label(),
-                        act(move |app| {
-                            let (operation, root) = (operation.clone(), root.clone());
-                            async move {
-                                flows::preview_operation(&app, operation, root).await;
-                                Ok(())
-                            }
-                        }),
-                    ));
-                }
-                flows::child_menu(app, &t!("GIT WORKFLOW · local, có preview"), items);
             }
+            for operation in [
+                GitOperation::Continue,
+                GitOperation::Skip,
+                GitOperation::Abort,
+                GitOperation::BisectGood,
+                GitOperation::BisectBad,
+                GitOperation::BisectSkip,
+                GitOperation::BisectReset,
+            ] {
+                let root = root.clone();
+                items.push(MenuItem::new(
+                    operation.label(),
+                    act(move |app| {
+                        let (operation, root) = (operation.clone(), root.clone());
+                        async move {
+                            flows::preview_operation(&app, operation, root).await;
+                            Ok(())
+                        }
+                    }),
+                ));
+            }
+            flows::child_menu(app, &t!("GIT WORKFLOW · local, có preview"), items);
         }
     } else if t_ == "m" || t_ == "o" {
         let (sha, label) = {
@@ -3269,6 +3373,33 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
                 .collect();
                 flows::child_menu(app, &t!("WORKFLOW · tiếp tục / hủy"), items);
             }
+            "d" if kind == InspectKind::Working && !paths.is_empty() => flows::preview_operation(app, GitOperation::Discard { paths }, root).await,
+            "i" if kind == InspectKind::Working && item.as_ref().is_some_and(|i| i.path.is_some() && i.label.starts_with("??")) => {
+                let path = item.unwrap().path.unwrap();
+                let items = [GitOperation::Ignore { path: path.clone(), local: false }, GitOperation::Ignore { path: path.clone(), local: true }]
+                    .into_iter()
+                    .map(|operation| {
+                        let root = root.clone();
+                        MenuItem::new(
+                            operation.label(),
+                            act(move |app| {
+                                let (operation, root) = (operation.clone(), root.clone());
+                                async move {
+                                    flows::preview_operation(&app, operation, root).await;
+                                    Ok(())
+                                }
+                            }),
+                        )
+                    })
+                    .collect();
+                flows::child_menu(app, &t!("IGNORE {0}", path), items);
+            }
+            "i" if kind == InspectKind::Working => browser.borrow_mut().notice = t!("Chỉ ignore được file chưa theo dõi (??)."),
+            "o" | "t" if kind == InspectKind::Conflicts && item.as_ref().is_some_and(|i| i.path.is_some()) => {
+                let path = item.unwrap().path.unwrap();
+                let side = if t_ == "o" { ConflictSide::Ours } else { ConflictSide::Theirs };
+                flows::preview_operation(app, GitOperation::Resolve { path, side }, root).await;
+            }
             "h" if item.as_ref().is_some_and(|i| i.path.is_some()) => {
                 let name = item.unwrap().path.unwrap();
                 let (inner, b, r) = (app.clone(), browser.clone(), root.clone());
@@ -3299,6 +3430,24 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
                     let (root, id, sha) = (r.clone(), id.clone(), sha.clone());
                     async move {
                         flows::preview_operation(&app, GitOperation::StashBranch { id, sha, name }, root).await;
+                        Ok(())
+                    }
+                }),
+            );
+        } else if t_ == "R"
+            && let Some(item) = item.clone().filter(|i| i.sha.is_some())
+        {
+            let (id, sha) = (item.id.clone(), item.sha.clone().unwrap());
+            let current = item.stash.as_ref().map(|s| s.message.clone()).unwrap_or_default();
+            let r = root.clone();
+            flows::ask_value(
+                app,
+                &t!("Tên mới cho {0}:", id),
+                &current,
+                accept(move |app, message| {
+                    let (root, id, sha) = (r.clone(), id.clone(), sha.clone());
+                    async move {
+                        flows::preview_operation(&app, GitOperation::StashRename { id, sha, message }, root).await;
                         Ok(())
                     }
                 }),

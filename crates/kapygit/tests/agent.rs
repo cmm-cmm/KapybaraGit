@@ -407,10 +407,23 @@ fn stage_and_commit_go_through_a_plan_that_goes_stale() {
     assert_eq!(applied["uncommittedChanges"], 0);
     assert_eq!(git(&ws.repo, &["log", "-1", "--format=%s"]), "Add work");
 
+    // Reword the new commit through the same plan/apply, keeping its body.
+    let head = git(&ws.repo, &["rev-parse", "HEAD"]);
+    let operation = json!({"kind": "reword", "sha": head, "message": "Add work, reworded", "keep_body": true}).to_string();
+    let reword = data(&ws, &["operation-plan", "--repo", "repo", "--operation", &operation]);
+    let file = plan_file(&ws, "reword.json", &reword);
+    data(&ws, &["operation-apply", "--plan", &file, "--yes"]);
+    assert_eq!(git(&ws.repo, &["log", "-1", "--format=%s"]), "Add work, reworded");
+
     // A protected branch is read-only.
     git(&ws.repo, &["switch", "-q", "main"]);
     let (code, protected) = ai(&ws, &["operation-plan", "--repo", "repo", "--operation", r#"{"kind":"commit","message":"x"}"#]);
     assert_eq!((code, protected["error"]["kind"].as_str()), (1, Some("refused")), "{protected}");
+    // Checkout leaves it, though: it writes nothing on main.
+    let checkout = data(&ws, &["operation-plan", "--repo", "repo", "--operation", r#"{"kind":"checkout","branch":"feature/a"}"#]);
+    let file = plan_file(&ws, "checkout.json", &checkout);
+    data(&ws, &["operation-apply", "--plan", &file, "--yes"]);
+    assert_eq!(git(&ws.repo, &["branch", "--show-current"]), "feature/a");
 }
 
 #[test]

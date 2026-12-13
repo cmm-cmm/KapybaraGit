@@ -16,6 +16,7 @@ Cùng một việc dùng cùng một phím ở mọi trang: Pull `p`, Push `P`, 
 | `branch.delete` | `x` | Xóa branch local | graph |
 | `branch.rename` | `R` | Đổi tên branch local | graph |
 | `branch.info` | `i` | Upstream / worktree | graph |
+| `branch.checkout` | `Space` | Checkout branch | graph |
 | `branch.commit` | `C` | Commit / Stage HEAD | graph |
 | `branch.pull` | `p` | Pull branch | graph |
 | `branch.pullAll` | `u` | Pull all | graph |
@@ -71,6 +72,11 @@ Cùng một việc dùng cùng một phím ở mọi trang: Pull `p`, Push `P`, 
 | `tools.stashQuick` | `s` | Stash nhanh | stash |
 | `tools.stashNew` | `n` | Lưu stash | stash |
 | `tools.stashBranch` | `b` | Tạo branch từ stash | stash |
+| `tools.stashRename` | `R` | Đổi tên stash | stash |
+| `tools.discard` | `d` | Bỏ thay đổi (cất vào stash) | working |
+| `tools.ignore` | `i` | Ignore file chưa theo dõi | working |
+| `tools.ours` | `o` | Giữ bản ours | conflicts |
+| `tools.theirs` | `t` | Giữ bản theirs | conflicts |
 | `tools.recover` | `b` | Tạo branch phục hồi | reflog |
 | `tools.worktreeAdd` | `n` | Thêm worktree | worktrees |
 | `tools.worktreeRemove` | `d` | Xóa worktree | worktrees |

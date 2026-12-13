@@ -2,6 +2,16 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
+## Chưa phát hành
+
+- **Các chức năng trong một repo mà lazygit có, Kapybara Git chưa có** (bảng so sánh ở `docs/lazygit.md`). Mọi thao tác có preview, xác nhận, kiểm tra lại trạng thái Git trước khi ghi và lệnh AI qua `operation_plan`/`operation_apply`:
+  - **Checkout branch:** `Space` ở cột BRANCHES (hoặc `M`). Nhánh remote như `origin/x` thành branch local `x` theo dõi nó. Chạy được cả khi đang ở nhánh protected hoặc detached HEAD; thay đổi chưa commit đi theo, Git từ chối khi chúng bị ghi đè. Thao tác `checkout {branch}`.
+  - **Menu branch (`M` ở cột BRANCHES):** merge branch đang chọn vào branch hiện tại, rebase branch hiện tại lên nó, đặt hoặc bỏ upstream (`set_upstream {branch, upstream}`).
+  - **Sửa lịch sử local (`M` ở cột commit):** reword (nhập tiêu đề mới, giữ phần thân; `reword {sha, message, keep_body}`), drop (`drop {sha}`), đưa commit lên/xuống (`move_up`, `move_down`), reset soft/mixed về commit (`reset {sha, mode}`; không có hard). Đều từ chối khi commit liên quan đã có trên upstream.
+  - **Working tree:** `d` bỏ thay đổi của file đã chọn bằng cách cất vào stash `Kapybara Git: discarded changes`, lấy lại được ở trang Stash (`discard {paths}`); `i` thêm file chưa theo dõi vào `.gitignore` hoặc `.git/info/exclude` với mẫu khớp đúng đường dẫn (`ignore {path, local}`).
+  - **Xung đột:** `o` giữ bản ours, `t` giữ bản theirs của cả file rồi stage (`resolve {path, side}`); file mà một phía đã xóa thì xóa theo.
+  - **Stash:** `R` đổi tên stash (`stash_rename {id, sha, message}`); stash lên đầu danh sách, nội dung giữ nguyên.
+
 ## 2.1.1 · 2026-12-13
 
 - **Publish npm tự động từ GitHub Actions:** từ bản này, job `npm` của workflow Release publish 4 gói (`kapygit` và `@cmm_cmm/kapygit-{linux-x64, linux-arm64, win32-x64}`) bằng trusted publishing (OIDC), không cần token hay mã OTP, và npm tự gắn provenance cho biết gói được build từ commit nào của `cmm-cmm/KapybaraGit`.
