@@ -24,13 +24,14 @@ fn long(args: &[&str], cwd: &Path) -> Result<String> {
 pub fn fetch_remotes(cwd: &Path, log: Log) -> Result<()> {
     log(&format!("{} · fetch --all --prune", name(cwd)));
     long(&["fetch", "--all", "--prune"], cwd)?;
-    // Single-branch clones and skipFetchAll remotes still need every remote head.
+    // Single-branch clones and skipFetchAll remotes still need every remote head. The fetch
+    // settings of every remote come from one `git config` (it used to take two per remote).
+    let settings = remote_fetch_settings(cwd)?;
     for remote in git(cwd, &["remote"])?.lines().filter(|line| !line.is_empty()) {
-        let specs = git(cwd, &["config", "--get-all", &format!("remote.{remote}.fetch")]).unwrap_or_default();
-        let skip = git(cwd, &["config", "--bool", "--get", &format!("remote.{remote}.skipFetchAll")]).unwrap_or_default();
+        let (specs, skip) = settings.get(remote).cloned().unwrap_or_default();
         let wildcard = format!("refs/heads/*:refs/remotes/{remote}/*");
-        let full = specs.lines().any(|spec| spec.trim_start_matches('+') == wildcard);
-        if skip == "true" || specs.lines().any(|spec| spec.starts_with('^')) || !full {
+        let full = specs.iter().any(|spec| spec.trim_start_matches('+') == wildcard);
+        if skip || specs.iter().any(|spec| spec.starts_with('^')) || !full {
             log(&t!("{0} · fetch toàn bộ nhánh (bổ sung refspec)", remote));
             long(&["fetch", "--prune", "--", remote, &format!("+{wildcard}")], cwd)?;
             if !full {
@@ -41,6 +42,38 @@ pub fn fetch_remotes(cwd: &Path, log: Log) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// `remote.<name>.fetch` (every value, in order) and `remote.<name>.skipFetchAll` of every
+/// remote, from one `git config` process.
+fn remote_fetch_settings(cwd: &Path) -> Result<HashMap<String, (Vec<String>, bool)>> {
+    let output = match super::runner::git_read_raw(cwd, &["config", "--null", "--get-regexp", r"^remote\..*\.(fetch|skipfetchall)$"]) {
+        Ok(output) => output,
+        // Exit code 1: no such key at all.
+        Err(error) if super::runner::exit_code(&error) == Some(1) => String::new(),
+        Err(error) => return Err(error),
+    };
+    Ok(parse_remote_fetch_settings(&output))
+}
+
+/// Parses `key\nvalue\0` records (`key\0` for a key written without a value).
+fn parse_remote_fetch_settings(output: &str) -> HashMap<String, (Vec<String>, bool)> {
+    let mut settings: HashMap<String, (Vec<String>, bool)> = HashMap::new();
+    for record in output.split('\0').filter(|record| !record.is_empty()) {
+        let (key, value) = match record.split_once('\n') {
+            Some((key, value)) => (key, Some(value)),
+            None => (record, None),
+        };
+        let Some(rest) = key.strip_prefix("remote.") else { continue };
+        // The remote's name keeps its case and may contain dots; Git lowercases the variable.
+        if let Some(remote) = rest.strip_suffix(".fetch") {
+            settings.entry(remote.to_string()).or_default().0.push(value.unwrap_or_default().to_string());
+        } else if let Some(remote) = rest.strip_suffix(".skipfetchall") {
+            let on = value.is_none_or(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "true" | "yes" | "on" | "1"));
+            settings.entry(remote.to_string()).or_default().1 = on;
+        }
+    }
+    settings
 }
 
 struct Update {
@@ -106,9 +139,13 @@ struct Collected {
 
 /// Every fast-forward and every branch to create, validated before anything changes.
 fn collect(cwd: &Path, log: Log, import_remote: bool, problems: &mut Problems) -> Result<Collected> {
-    let state = status(cwd)?;
-    let occupied = occupied_branches(cwd)?;
-    let listing = git_read(cwd, &["for-each-ref", "--format=%(refname)%09%(objectname)%09%(symref)", "refs/remotes/"])?;
+    // Three independent reads; Git does the work, so run them side by side.
+    let (state, occupied, listing) = std::thread::scope(|scope| {
+        let occupied = super::runner::spawn(scope, || occupied_branches(cwd));
+        let listing = super::runner::spawn(scope, || git_read(cwd, &["for-each-ref", "--format=%(refname)%09%(objectname)%09%(symref)", "refs/remotes/"]));
+        (status(cwd), super::runner::joined(occupied), super::runner::joined(listing))
+    });
+    let (state, occupied, listing) = (state?, occupied?, listing?);
     let mut remotes = state.remotes.clone();
     remotes.sort_by_key(|remote| std::cmp::Reverse(remote.len()));
     let mut candidates: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
@@ -300,4 +337,20 @@ pub fn pull_all(cwd: &Path, log: Log) -> Result<PullSummary> {
     summary.skipped = skipped;
     log(&t!("{0} · pull all xong: {1} cập nhật, {2} tạo mới, {3} bỏ qua", name(cwd), summary.updated.len(), summary.created.len(), summary.skipped.len()));
     Ok(summary)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_fetch_settings_of_every_remote_from_one_listing() {
+        let output = "remote.origin.fetch\n+refs/heads/*:refs/remotes/origin/*\0remote.my.fork.fetch\n+refs/heads/main:refs/remotes/my.fork/main\0remote.my.fork.fetch\n^refs/heads/tmp\0remote.my.fork.skipfetchall\nyes\0remote.bare.skipfetchall\0remote.off.skipfetchall\nfalse\0";
+        let settings = parse_remote_fetch_settings(output);
+        assert_eq!(settings["origin"], (vec!["+refs/heads/*:refs/remotes/origin/*".to_string()], false));
+        assert_eq!(settings["my.fork"], (vec!["+refs/heads/main:refs/remotes/my.fork/main".to_string(), "^refs/heads/tmp".to_string()], true));
+        assert_eq!(settings["bare"], (Vec::new(), true));
+        assert_eq!(settings["off"], (Vec::new(), false));
+        assert!(parse_remote_fetch_settings("").is_empty());
+    }
 }

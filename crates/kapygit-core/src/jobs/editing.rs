@@ -265,9 +265,18 @@ pub fn head_sha(root: &str) -> Task {
     read("headSha", root, String::new(), Box::new(move |_| done::<String>(crate::git::git(&path, &["rev-parse", "--verify", "HEAD^{commit}"])?)))
 }
 
-pub fn tag_remote_status(root: &str) -> Task {
+/// Each remote's tags; `fresh` asks the network even when a list read a moment ago is kept.
+pub fn tag_remote_status(root: &str, fresh: bool) -> Task {
     let path = PathBuf::from(root);
-    read("tagRemoteStatus", root, String::new(), Box::new(move |_| done::<Vec<crate::git::refs::RemoteTags>>(crate::git::refs::tag_remote_status(&path)?)))
+    read(
+        "tagRemoteStatus",
+        root,
+        fresh.to_string(),
+        Box::new(move |_| {
+            let remotes = if fresh { crate::git::refs::tag_remote_status(&path)? } else { crate::git::refs::tag_remote_status_recent(&path)? };
+            done::<Vec<crate::git::refs::RemoteTags>>(remotes)
+        }),
+    )
 }
 
 pub fn tag_delete_remote(root: &str, tag: TagSelection, remote: &str) -> Task {

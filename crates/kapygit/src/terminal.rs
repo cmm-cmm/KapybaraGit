@@ -9,8 +9,10 @@ use std::sync::mpsc::Sender;
 
 pub const MOUSE_ON: &str = "\x1b[?1000h\x1b[?1006h";
 pub const MOUSE_OFF: &str = "\x1b[?1006l\x1b[?1000l";
-pub const PASTE_ON: &str = "\x1b[?2004h";
-pub const PASTE_OFF: &str = "\x1b[?2004l";
+/// Bracketed paste, and focus reporting (mode 1004): while the terminal window is in the
+/// background, the periodic refresh and auto-fetch wait ([`crate::app::flows::refresh_tick`]).
+pub const PASTE_ON: &str = "\x1b[?2004h\x1b[?1004h";
+pub const PASTE_OFF: &str = "\x1b[?1004l\x1b[?2004l";
 
 /// While set, the stdin thread leaves input to the external program.
 static PAUSED: AtomicBool = AtomicBool::new(false);

@@ -2984,7 +2984,7 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
                 browser.borrow_mut().replace(data);
                 // Tags: a push or a delete changed the remotes too.
                 if kind == InspectKind::Tags {
-                    flows::load_tag_remotes(&app, &browser, &root);
+                    flows::load_tag_remotes(&app, &browser, &root, true);
                 }
                 Ok::<(), String>(())
             }
@@ -3117,7 +3117,7 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
                                     let (r, tag, b, remote) = (r.clone(), tag.clone(), b.clone(), remote.clone());
                                     async move {
                                         app.work(editing::tag_delete_remote(&r, tag, &remote)).await?;
-                                        flows::load_tag_remotes(&app, &b, &r);
+                                        flows::load_tag_remotes(&app, &b, &r, true);
                                         Ok(())
                                     }
                                 }),

@@ -30,6 +30,8 @@ pub enum InputEvent {
     Key(KeyEvent),
     Mouse(MouseEvent),
     Paste(String),
+    /// The terminal window gained (`true`) or lost focus (`CSI I` / `CSI O`, mode 1004).
+    Focus(bool),
 }
 
 fn nav(letter: char) -> Option<&'static str> {
@@ -547,6 +549,10 @@ impl TerminalInput {
                 self.paste = Some(String::new());
                 continue;
             }
+            if sequence == "\x1b[I" || sequence == "\x1b[O" {
+                out.push(InputEvent::Focus(sequence == "\x1b[I"));
+                continue;
+            }
             if !sequence.starts_with("\x1b[<") {
                 self.emit(&sequence, &mut out);
                 continue;
@@ -616,8 +622,16 @@ mod tests {
                 ),
                 InputEvent::Mouse(mouse) => format!("mouse {} {} {}", mouse.x, mouse.y, mouse.scroll),
                 InputEvent::Paste(text) => format!("paste {text}"),
+                InputEvent::Focus(on) => format!("focus {on}"),
             })
             .collect()
+    }
+
+    #[test]
+    fn reports_focus_changes_apart_from_keys() {
+        let now = Instant::now();
+        let mut input = TerminalInput::new(Duration::from_millis(35), Duration::from_millis(500));
+        assert_eq!(names(&input.feed(b"\x1b[Oj\x1b[I", now)), ["focus false", "j", "focus true"]);
     }
 
     #[test]

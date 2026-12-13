@@ -60,8 +60,59 @@ pub fn metrics() -> (u64, u64, f64) {
     (COUNT.load(Ordering::Relaxed), FAILED.load(Ordering::Relaxed), TOTAL_MICROS.load(Ordering::Relaxed) as f64 / 1000.0)
 }
 
+/// Bumped when a Git command that may change a repository starts and again when it ends, so a
+/// read that began before (or during) a write is never reused after it ([`write_generation`]).
+static WRITES: AtomicU64 = AtomicU64::new(0);
+
+/// Changes whenever a Git command that may write starts or ends. Two equal values mean that no
+/// such command started or finished in between.
+pub fn write_generation() -> u64 {
+    WRITES.load(Ordering::SeqCst)
+}
+
+/// Whether `args` may change a repository. Only commands known to read count as reads; anything
+/// else (and any form not recognized below) counts as a write.
+pub fn may_write(args: &[&str]) -> bool {
+    let mut rest = args.iter().copied();
+    let command = loop {
+        match rest.next() {
+            Some("-c" | "-C") => {
+                rest.next();
+            }
+            Some(arg) if arg.starts_with('-') => {}
+            Some(arg) => break arg,
+            None => return true,
+        }
+    };
+    let next: Vec<&str> = rest.collect();
+    let first = next.first().copied().unwrap_or("");
+    match command {
+        "status" | "for-each-ref" | "rev-parse" | "log" | "show" | "diff" | "diff-tree" | "diff-index" | "diff-files" | "describe" | "cat-file"
+        | "rev-list" | "merge-base" | "ls-files" | "ls-tree" | "ls-remote" | "name-rev" | "show-ref" | "blame" | "grep" | "shortlog" | "check-ignore"
+        | "var" | "version" | "count-objects" | "range-diff" => false,
+        "stash" => !matches!(first, "list" | "show"),
+        "worktree" => first != "list",
+        "reflog" => matches!(first, "expire" | "delete"),
+        "remote" => !(first.is_empty() || matches!(first, "-v" | "--verbose" | "get-url" | "show")),
+        "config" => !next.iter().any(|arg| matches!(*arg, "--get" | "--get-all" | "--get-regexp" | "--list" | "-l" | "--get-urlmatch")),
+        "branch" => !next.iter().any(|arg| matches!(*arg, "--show-current" | "--list" | "-l" | "--merged" | "--no-merged" | "--contains" | "-r" | "-a")),
+        "tag" => !next.iter().any(|arg| matches!(*arg, "--merged" | "--no-merged" | "--list" | "-l" | "--contains" | "--points-at")),
+        _ => true,
+    }
+}
+
 /// Runs `git args` in `cwd` and returns stdout (trimmed at the end unless `raw`).
 pub fn run(cwd: &Path, args: &[&str], options: &GitOptions) -> Result<String> {
+    if !may_write(args) {
+        return run_once(cwd, args, options);
+    }
+    WRITES.fetch_add(1, Ordering::SeqCst);
+    let result = run_once(cwd, args, options);
+    WRITES.fetch_add(1, Ordering::SeqCst);
+    result
+}
+
+fn run_once(cwd: &Path, args: &[&str], options: &GitOptions) -> Result<String> {
     let started = Instant::now();
     COUNT.fetch_add(1, Ordering::Relaxed);
     let owned: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
@@ -318,6 +369,38 @@ pub fn git_read_raw(cwd: &Path, args: &[&str]) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tells_reads_from_commands_that_may_write() {
+        for read in [
+            &["--no-optional-locks", "status", "--porcelain=v2"][..],
+            &["for-each-ref", "refs/heads/"],
+            &["-c", "core.quotepath=off", "log", "-1"],
+            &["stash", "list"],
+            &["branch", "--show-current"],
+            &["tag", "--merged", "HEAD"],
+            &["remote"],
+            &["remote", "-v"],
+            &["config", "--includes", "--get-regexp", "^user"],
+            &["ls-remote", "--tags", "--refs", "--", "origin"],
+        ] {
+            assert!(!may_write(read), "{read:?}");
+        }
+        for write in [
+            &["commit", "-m", "x"][..],
+            &["stash", "push"],
+            &["stash"],
+            &["branch", "-D", "x"],
+            &["tag", "-a", "v1", "-m", "x"],
+            &["remote", "add", "o", "url"],
+            &["config", "user.name", "x"],
+            &["-c", "remote.o.mirror=false", "push", "o"],
+            &["reflog", "expire", "--all"],
+            &[],
+        ] {
+            assert!(may_write(write), "{write:?}");
+        }
+    }
 
     #[test]
     fn reports_failures_with_output_and_bounds_large_reads() {

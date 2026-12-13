@@ -187,7 +187,7 @@ Cache nằm cạnh cấu hình (`config.json.cache.json`), dùng dữ liệu t�
 
 Trong Settings ứng dụng: **`x`** xuất workspace, **`I`** nhập sau khi kiểm tra và xác nhận, **`s`** lưu preset có tên, **`l`** tải preset, **`K`** đổi phím theo action ID và kiểm tra trùng. Tệp xuất giữ thiết lập ứng dụng/ngữ cảnh repo, không chứa Git identity, credential hay cache kết nối. Bảng [phím tắt](keybindings.md) ghi phím mặc định; [JSON schema](../schema/config.schema.json) hỗ trợ chỉnh cấu hình bằng editor.
 
-Ngoài lần làm mới định kỳ, ứng dụng theo dõi thư mục `.git` của từng repo (HEAD, index, refs, packed-refs; không theo dõi working tree): commit, checkout, fetch, stage hay tạo nhánh từ terminal khác hiện sau khoảng 0,1 giây. Sửa file trong working tree vẫn được thấy ở lần làm mới định kỳ. Đặt `KAPYGIT_NO_WATCH=1` để tắt theo dõi (ví dụ ổ mạng). Dòng trạng thái ghi thời điểm đọc (`đọc lúc 14:05:09`) hoặc `cache` khi đang hiện snapshot lưu từ lần chạy trước.
+Ngoài lần làm mới định kỳ, ứng dụng theo dõi thư mục `.git` của từng repo (HEAD, index, refs, packed-refs; không theo dõi working tree): commit, checkout, fetch, stage hay tạo nhánh từ terminal khác hiện sau khoảng 0,1 giây. Sửa file trong working tree vẫn được thấy ở lần làm mới định kỳ. Khi cửa sổ terminal chuyển xuống nền (terminal hỗ trợ báo focus, như Windows Terminal, iTerm2, kitty, VS Code), làm mới định kỳ và auto-fetch tạm dừng; khi quay lại cửa sổ, lần làm mới đã lỡ chạy ngay. Terminal không báo focus thì vẫn làm mới như cũ. Đặt `KAPYGIT_NO_WATCH=1` để tắt theo dõi (ví dụ ổ mạng). Dòng trạng thái ghi thời điểm đọc (`đọc lúc 14:05:09`) hoặc `cache` khi đang hiện snapshot lưu từ lần chạy trước.
 
 Nhấn **`v`** mở thiết lập nâng cao: tự refresh **15 giây** mặc định (`0` tắt, hoặc 5–300); auto-fetch mặc định **tắt** (`0`, hoặc 30–3600 giây); theme `dark`/`light`/`contrast`/`soft`/`warm` (cũng đổi được ở Settings → Theme màu); chiều rộng panel 20–45%; wrap diff. Auto-fetch chỉ cập nhật remote refs. Dữ liệu có thời điểm đọc, refresh giữ mục đang chọn và giữ dữ liệu cũ khi lỗi. Worker gộp lượt đọc trùng, ưu tiên repo đang xem và tuần tự hóa thao tác cùng repo.
 
@@ -314,7 +314,7 @@ Các nút **Tạo tag**, **Xóa tag local**, **Push tag** nằm ở menu cuối 
   - `← HEAD +N` ở tag gần HEAD nhất;
   - ngày;
   - tình trạng trên remote: `✓ origin` đã push cùng đối tượng, `≠ origin` khác bản local, `chỉ local`.
-- **Đọc remote:** tình trạng remote được đọc ở nền (`git ls-remote --tags`), nên trang mở ngay. Remote không đọc được thì ghi lỗi trong bảng chi tiết.
+- **Đọc remote:** tình trạng remote được đọc ở nền (`git ls-remote --tags`), nên trang mở ngay. Kết quả được giữ 1 phút: mở lại trang Tag trong khoảng đó không hỏi lại mạng; `r` luôn đọc lại, và push hay xóa tag trên remote xóa kết quả cũ. Remote không đọc được thì ghi lỗi trong bảng chi tiết.
 - **Dòng cuối:** tóm tắt `12 tag · 3 chỉ local`.
 - **Phím:**
   - `c` **thay đổi từ tag trước**: các commit từ tag liền trước (theo thứ tự phiên bản) tới tag đang chọn, dạng ghi chú phát hành (`git log <trước>..<tag>`, tối đa 300); tag đầu tiên thì hiện toàn bộ lịch sử tới nó. Tab quay lại danh sách;

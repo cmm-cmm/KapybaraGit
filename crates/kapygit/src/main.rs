@@ -277,6 +277,7 @@ fn main() {
         settings: None,
         context_timer: 0,
         last_refresh: Instant::now(),
+        focused: true,
         last_fetch: Instant::now(),
         background_reading: false,
         changed_roots: Default::default(),
@@ -484,10 +485,15 @@ fn dispatch(app: &app::Shared, event: InputEvent) {
 }
 
 fn dispatch_event(app: &app::Shared, event: InputEvent) {
+    if !matches!(event, InputEvent::Focus(_)) {
+        // Typing or clicking means the window is in front, whatever the terminal reported.
+        app.s.borrow_mut().focused = true;
+    }
     match event {
         InputEvent::Key(event) => keys::keyboard_input(app, event.text, event.key),
         InputEvent::Mouse(event) => keys::mouse_input(app, event),
         InputEvent::Paste(text) => keys::paste_input(app, text),
+        InputEvent::Focus(on) => flows::focus_changed(app, on),
     }
 }
 

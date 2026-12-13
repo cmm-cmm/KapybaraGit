@@ -41,7 +41,12 @@ fn a_read_counts_the_commands_of_its_helper_threads_and_not_those_of_other_jobs(
         let second = scope.spawn(|| counted_graph_read(&f.local));
         (first.join().unwrap(), second.join().unwrap())
     });
-    assert_eq!(first, alone);
-    assert_eq!(second, alone);
-    assert_eq!(metrics().0 - before, 2 * alone.0);
+    // When both read the same work tree at once, one may wait for the other's `git status`
+    // instead of starting its own (see `read_working_state`); that command counts for the job
+    // that ran it only.
+    for job in [first, second] {
+        assert!(job.0 == alone.0 || job.0 + 1 == alone.0, "a job counted {} commands, alone {}", job.0, alone.0);
+        assert_eq!(job.1, 0);
+    }
+    assert_eq!(metrics().0 - before, first.0 + second.0);
 }

@@ -107,7 +107,18 @@ fn current_dir() -> PathBuf {
     std::env::current_dir().unwrap_or_else(|_| std::env::temp_dir())
 }
 
+/// The identity of `root`, reused while no configuration file changed (opening Settings again
+/// starts no Git process then; see [`super::fingerprint`]).
 pub fn read_identity(root: Option<&Path>) -> Result<GitIdentity> {
+    let layout = root.and_then(super::fingerprint::layout);
+    match (root, layout) {
+        (Some(root), Some(layout)) => super::fingerprint::config(&layout, root, "identity", || read_identity_now(Some(root))),
+        _ => read_identity_now(root),
+    }
+}
+
+/// [`read_identity`] without reuse.
+pub fn read_identity_now(root: Option<&Path>) -> Result<GitIdentity> {
     let (mut valid, mut local_error) = (None, None);
     // The repository check and the configuration at once (two Git processes): a folder that is
     // not a repository still answers with the global entries, the only ones used then.

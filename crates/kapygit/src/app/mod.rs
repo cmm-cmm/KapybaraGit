@@ -348,6 +348,9 @@ pub struct State {
     pub settings: Option<Rc<RefCell<SettingsBrowser>>>,
     pub context_timer: u64,
     pub last_refresh: std::time::Instant,
+    /// False while the terminal window is in the background (focus reporting); any key or
+    /// click sets it again, for terminals that report losing focus but not getting it back.
+    pub focused: bool,
     pub last_fetch: std::time::Instant,
     pub background_reading: bool,
     /// Repositories the file watcher saw change, waiting for a quiet moment to be read.

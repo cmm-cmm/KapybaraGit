@@ -1042,6 +1042,38 @@ fn keys_keep_working_while_a_slow_disk_saves_and_the_change_is_kept() {
 }
 
 #[test]
+fn the_periodic_refresh_waits_while_the_terminal_window_is_in_the_background() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-focus-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let root = dir.0.join("repo");
+    std::fs::create_dir_all(&root).unwrap();
+    git(&root, &["init", "-q", "--initial-branch=dev"]);
+    std::fs::write(root.join("a.txt"), "base\n").unwrap();
+    git(&root, &["add", "a.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+    let config = dir.0.join("config.json");
+    let repo = root.to_string_lossy().replace('\\', "/");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":5,"repos":["{repo}"]}}"#)).unwrap();
+    let mut app = App::start(&config, &dir.0);
+    let reads = |frame: &Value| frame["statusReads"].as_u64().unwrap_or(0);
+    let first = reads(&app.wait("the first status read", |f| !f["busy"].as_bool().unwrap_or(true) && f["statusReads"].as_u64().unwrap_or(0) >= 1));
+    app.wait("a periodic refresh", |f| f["statusReads"].as_u64().unwrap_or(0) > first);
+    // The window goes to the background: no refresh for more than a period.
+    app.send("\x1b[O");
+    let before = reads(&app.wait("the frame after losing focus", |_| true));
+    std::thread::sleep(Duration::from_millis(6500));
+    while let Ok(frame) = app.frames.try_recv() {
+        app.last = Some(frame);
+    }
+    let during = app.last.as_ref().map(reads).unwrap_or(before);
+    assert!(during <= before + 1, "refreshed in the background: {before} → {during}");
+    // Back in front, the refresh that came due runs at once.
+    app.send("\x1b[I");
+    app.wait("a refresh after getting focus back", |f| f["statusReads"].as_u64().unwrap_or(0) > during);
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
 fn the_settings_theme_row_switches_and_saves_the_color_theme() {
     let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-theme-{}", std::process::id())));
     let _ = std::fs::remove_dir_all(&dir.0);

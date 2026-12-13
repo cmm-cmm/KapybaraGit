@@ -353,8 +353,37 @@ pub fn refs(layout: &Layout, cwd: &Path, key: &str, read: impl FnOnce() -> crate
 
 /// A Git graph read reused while refs, configuration, `HEAD` and worktrees are unchanged.
 pub fn graph<T: Clone + Send + Sync + 'static>(layout: &Layout, cwd: &Path, key: &str, read: impl FnOnce() -> crate::Result<T>) -> crate::Result<T> {
-    let (files, trees) = layout.graph_files();
-    let signature = Signature::capture(&files, &trees);
+    graph_with(layout, cwd, key, &[], read)
+}
+
+/// Like [`graph`], and the files in `extra` must be unchanged too (the stash reflog for the
+/// Stash page: dropping an older stash changes only that file).
+pub fn graph_with<T: Clone + Send + Sync + 'static>(
+    layout: &Layout,
+    cwd: &Path,
+    key: &str,
+    extra: &[PathBuf],
+    read: impl FnOnce() -> crate::Result<T>,
+) -> crate::Result<T> {
+    let (mut files, trees) = layout.graph_files();
+    files.extend_from_slice(extra);
+    stored(cwd, key, &files, &trees, read)
+}
+
+/// A read that depends only on the configuration files (identity), reused while they are
+/// unchanged.
+pub fn config<T: Clone + Send + Sync + 'static>(layout: &Layout, cwd: &Path, key: &str, read: impl FnOnce() -> crate::Result<T>) -> crate::Result<T> {
+    stored(cwd, key, &layout.config_files(), &[], read)
+}
+
+fn stored<T: Clone + Send + Sync + 'static>(
+    cwd: &Path,
+    key: &str,
+    files: &[PathBuf],
+    trees: &[PathBuf],
+    read: impl FnOnce() -> crate::Result<T>,
+) -> crate::Result<T> {
+    let signature = Signature::capture(files, trees);
     let hit = with_entry(cwd, |entry| entry.graphs.get(key).and_then(|cached| cached.get(&signature)));
     if let Some(value) = hit.and_then(|value| value.downcast_ref::<T>().cloned()) {
         return Ok(value);

@@ -1254,12 +1254,14 @@ pub async fn load_commit_file(app: &Shared, index: usize) {
     .await;
 }
 
-/// Each remote's tags, read in the background (network) after the local list is shown.
-pub fn load_tag_remotes(app: &Shared, browser: &Rc<RefCell<InspectBrowser>>, root: &str) {
+/// Each remote's tags, read in the background (network) after the local list is shown. Opening
+/// the page reuses a list read in the last minute (`fresh` false); reload, push and delete ask
+/// the network again.
+pub fn load_tag_remotes(app: &Shared, browser: &Rc<RefCell<InspectBrowser>>, root: &str, fresh: bool) {
     browser.borrow_mut().remote_tags = None;
     let (inner, browser, root) = (app.clone(), browser.clone(), root.to_string());
     runtime::spawn(async move {
-        let remotes = inner.work_as::<Vec<kapygit_core::git::refs::RemoteTags>>(editing::tag_remote_status(&root), 0).await.unwrap_or_default();
+        let remotes = inner.work_as::<Vec<kapygit_core::git::refs::RemoteTags>>(editing::tag_remote_status(&root, fresh), 0).await.unwrap_or_default();
         browser.borrow_mut().remote_tags = Some(remotes);
         inner.render();
     });
@@ -1339,7 +1341,7 @@ async fn open_inspect_page(app: &Shared, view: InspectKind, root: Option<String>
             }
         }
         if view == InspectKind::Tags {
-            load_tag_remotes(&app, &browser, &root);
+            load_tag_remotes(&app, &browser, &root, false);
         }
         Ok(())
     })
@@ -3563,12 +3565,21 @@ pub fn read_changed(app: &Shared) {
     });
 }
 
+/// The terminal window gained or lost focus. In the background the periodic refresh and
+/// auto-fetch wait (no Git process every few seconds for a window nobody looks at); back in
+/// front, a refresh that came due meanwhile runs on the next tick. Changes that the Git
+/// directory watcher reports still update the repositories they concern.
+pub fn focus_changed(app: &Shared, focused: bool) {
+    app.s.borrow_mut().focused = focused;
+    app.render();
+}
+
 pub fn refresh_tick(app: &Shared) {
-    let (stop, busy, prompt, reading) = {
+    let (stop, busy, prompt, reading, focused) = {
         let s = app.s.borrow();
-        (s.exiting || s.shutting_down, !s.busy.is_empty(), s.prompt.is_some(), s.background_reading)
+        (s.exiting || s.shutting_down, !s.busy.is_empty(), s.prompt.is_some(), s.background_reading, s.focused)
     };
-    if stop || busy || prompt || reading {
+    if stop || busy || prompt || reading || !focused {
         return;
     }
     let config = app.config();

@@ -32,6 +32,7 @@ fn event(event: &InputEvent) -> Value {
             json!({"type": "mouse", "x": mouse.x, "y": mouse.y, "scroll": mouse.scroll, "button": if mouse.button == Button::Right { "right" } else { "left" }})
         }
         InputEvent::Paste(text) => json!({"type": "paste", "text": text}),
+        InputEvent::Focus(focused) => json!({"type": "focus", "focused": focused}),
     }
 }
 

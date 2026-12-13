@@ -3,7 +3,7 @@
 
 use super::graph::{ChangedFile, CommitData, FileDiff, diff_paths, parse_changed_files, parse_diff, read_tags};
 use super::refs::is_sha;
-use super::runner::{Overflow, git, git_limited, git_read, git_read_raw, joined};
+use super::runner::{Overflow, git, git_limited, git_read, joined};
 use crate::error::{Error, Result};
 use crate::t;
 use crate::time::now_iso;
@@ -541,13 +541,11 @@ fn same_location(a: &Path, b: &Path) -> bool {
 
 pub fn inspect(root: &Path, kind: InspectKind) -> Result<InspectData> {
     // The branch name alongside the items: separate Git reads, run at once.
-    let (branch, items, working) = std::thread::scope(|scope| {
-        let branch = super::runner::spawn(scope, || git(root, &["branch", "--show-current"]));
+    let (listed, working) = std::thread::scope(|scope| {
         let working = super::runner::spawn(scope, || if kind == InspectKind::Stash { working_paths(root) } else { Ok(Vec::new()) });
-        let items = inspect_items(root, kind);
-        (joined(branch), items, joined(working))
+        (branch_and_items(root, kind), joined(working))
     });
-    let (branch, mut items, working) = (branch?, items?, working?);
+    let ((branch, mut items), working) = (listed?, working?);
     if kind == InspectKind::Stash {
         let changed: std::collections::HashSet<&str> = working.iter().map(String::as_str).collect();
         for info in items.iter_mut().filter_map(|item| item.stash.as_mut()) {
@@ -557,11 +555,35 @@ pub fn inspect(root: &Path, kind: InspectKind) -> Result<InspectData> {
     Ok(InspectData { root: root.to_path_buf(), kind, items, branch: if branch.is_empty() { "(detached)".into() } else { branch }, read_at: now_iso(), working })
 }
 
+/// The current branch and the items of `kind`, read side by side.
+fn read_branch_and_items(root: &Path, kind: InspectKind) -> Result<(String, Vec<InspectItem>)> {
+    let (branch, items) = std::thread::scope(|scope| {
+        let branch = super::runner::spawn(scope, || git(root, &["branch", "--show-current"]));
+        (joined(branch), inspect_items(root, kind))
+    });
+    Ok((branch?, items?))
+}
+
+/// Tags and stashes depend only on refs, `HEAD` and (stashes) the stash reflog: opening the Tag
+/// or Stash page again reuses the last answer while none of those files changed
+/// ([`super::fingerprint`]), which saves three or four Git processes each time. The work tree
+/// paths of the Stash page are always read again. The items hold translated text, so the
+/// language is part of the key.
+fn branch_and_items(root: &Path, kind: InspectKind) -> Result<(String, Vec<InspectItem>)> {
+    let layout = match kind {
+        InspectKind::Tags | InspectKind::Stash => super::fingerprint::layout(root),
+        _ => None,
+    };
+    let Some(layout) = layout else { return read_branch_and_items(root, kind) };
+    let key = format!("inspect\u{0}{}\u{0}{:?}", kind.as_str(), crate::i18n::language());
+    let extra = if kind == InspectKind::Stash { vec![layout.common_dir.join("logs").join("refs").join("stash")] } else { Vec::new() };
+    super::fingerprint::graph_with(&layout, root, &key, &extra, || read_branch_and_items(root, kind))
+}
+
 /// Every changed path of the work tree (staged, unstaged, untracked), one `git status` call.
 pub fn working_paths(root: &Path) -> Result<Vec<String>> {
-    // Raw: the first entry may start with a space (" M path") that trimming would eat.
-    let output = git_read_raw(root, &["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all"])?;
-    Ok(parse_status_paths(&output))
+    // The same read as the status pass, shared with it when both ask at once.
+    Ok(super::status::read_working_state(root)?.paths)
 }
 
 /// `git status --porcelain=v1 -z` → paths; a rename or copy is listed by its new path.

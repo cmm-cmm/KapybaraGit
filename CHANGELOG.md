@@ -38,6 +38,10 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 - **Đồ thị Branch thẳng cột mã commit (bộ icon có trang trí):** Git đẩy dòng commit merge lùi vào xa hơn các commit quanh nó (`◆   0e3ed68`). Nay mã commit của mọi dòng đang hiện bắt đầu cùng một cột.
 - **Trang Tag giải thích chữ `A`/`L`:** dòng cuối danh sách ghi thêm `A có chú thích` và `L tag nhẹ` cho các loại tag đang có.
 - **Cột TÁC VỤ ở Logs đọc được (bộ icon có trang trí):** tên nội bộ như `connection`, `app`, `worker.stop`, `sync.complete` hiện thành `kết nối`, `chung`, `dừng worker`, `đồng bộ xong`. Tệp log và bộ lọc vẫn dùng tên gốc; tên chưa có nhãn hiện như cũ.
+- **Đổi trang ít lệnh Git hơn:** mở lại Stash, Tag và Settings khi repo không đổi dùng kết quả đã đọc (kiểm tra bằng thời điểm sửa các tệp trong `.git`), danh tính Git cũng vậy. Hai lượt đọc `git status` cùng lúc cho một repo dùng chung một lệnh, và trang Stash lấy danh sách tệp đang sửa từ chính lượt đọc đó. Đo trên 40 repo, 10 vòng qua 6 trang: 180 lệnh Git còn 38, mỗi lần đổi trang 8,5–9,0 ms CPU còn 5,7–7,0 ms.
+- **Trang Tag không hỏi lại mạng mỗi lần mở:** tình trạng tag trên remote được giữ 1 phút, các remote được hỏi song song. `r` luôn đọc lại; push hoặc xóa tag trên remote xóa kết quả cũ.
+- **Fetch, sync và pull all nhanh hơn:** cấu hình fetch của mọi remote đọc bằng một lệnh `git config` thay vì một lệnh mỗi repo, và trạng thái, nhánh đang mở ở worktree, nhánh remote được đọc song song. Đo trên 40 repo: fetch 0,98 → 0,85 giây, sync 2,84 → 2,27 giây, pull all 1,82 → 1,34 giây; mỗi lượt bớt 40 lệnh Git.
+- **Tạm dừng làm mới khi cửa sổ terminal ở nền:** với terminal báo focus (chế độ 1004), làm mới định kỳ và auto-fetch dừng khi cửa sổ ở nền; khi quay lại, lần làm mới đã lỡ chạy ngay.
 
 ## 2.0.0-alpha.3 · 2026-11-12
 
