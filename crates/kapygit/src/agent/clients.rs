@@ -126,9 +126,7 @@ fn antigravity_file() -> PathBuf {
 
 /// VS Code's user profile folder, which holds the user `mcp.json`.
 fn vscode_user_dir() -> PathBuf {
-    if cfg!(target_os = "macos") {
-        home().join("Library").join("Application Support").join("Code").join("User")
-    } else if cfg!(windows) {
+    if cfg!(windows) {
         env_dir("APPDATA").unwrap_or_else(|| home().join("AppData").join("Roaming")).join("Code").join("User")
     } else {
         env_dir("XDG_CONFIG_HOME").unwrap_or_else(|| home().join(".config")).join("Code").join("User")
@@ -136,9 +134,7 @@ fn vscode_user_dir() -> PathBuf {
 }
 
 fn claude_desktop_dir() -> PathBuf {
-    if cfg!(target_os = "macos") {
-        home().join("Library").join("Application Support").join("Claude")
-    } else if cfg!(windows) {
+    if cfg!(windows) {
         env_dir("APPDATA").unwrap_or_else(|| home().join("AppData").join("Roaming")).join("Claude")
     } else {
         env_dir("XDG_CONFIG_HOME").unwrap_or_else(|| home().join(".config")).join("Claude")

@@ -4,8 +4,7 @@
 Usage: manifests.py <version> <download base URL> <dist directory>
 
 The dist directory holds the release archives and SHA256SUMS.txt, as the release workflow
-leaves them. Both files are attached to the release. The formula has Linux binaries only: macOS
-is not released for now. To publish them, copy kapygit.rb into a
+leaves them. Both files are attached to the release. The formula has the Linux binaries. To publish them, copy kapygit.rb into a
 Homebrew tap (`brew install <owner>/<tap>/kapygit`) and kapygit.json into a Scoop bucket.
 """
 import json

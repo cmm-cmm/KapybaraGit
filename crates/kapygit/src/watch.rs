@@ -159,8 +159,8 @@ impl RepoWatcher {
             }
         }
         let mut state = self.shared.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        // Events carry real paths (macOS FSEvents reports /private/var for /var): match both the
-        // configured and the resolved form of every directory.
+        // Events carry real paths (a repository reached through a symlink is reported under its
+        // target): match both the configured and the resolved form of every directory.
         state.watched = self
             .active
             .values()

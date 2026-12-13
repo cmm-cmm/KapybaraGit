@@ -10,7 +10,7 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const fs = require("node:fs");
 
-/** The @cmm_cmm/kapygit-* package for a platform, or null when there is none (macOS is not released for now). */
+/** The @cmm_cmm/kapygit-* package for a platform, or null when there is none. */
 function packageFor(platform, arch, musl) {
   if (platform === "linux" && !musl && arch === "x64") return "@cmm_cmm/kapygit-linux-x64";
   if (platform === "linux" && !musl && arch === "arm64") return "@cmm_cmm/kapygit-linux-arm64";

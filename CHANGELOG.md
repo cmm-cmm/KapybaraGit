@@ -6,7 +6,7 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 
 Bản phát hành chính thức đầu tiên của dòng 2.x: file chạy cho Linux (x86_64, ARM64) và Windows x86_64 trên GitHub Releases và npm (`npm install -g kapygit`). Repo `cmm-cmm/KapybaraGit` công khai từ ngày này; website ở <https://kapybara.konexforge.com/>.
 
-- **Chưa hỗ trợ macOS ở giai đoạn này:** bản phát hành và gói npm không có bản macOS. Trên macOS, `npx kapygit` báo chưa có bản build và chỉ cách cài bằng Cargo; mã nguồn vẫn build được trên macOS.
+- **Bỏ hỗ trợ macOS:** Kapybara Git chỉ hỗ trợ Linux và Windows. CI, bản phát hành, gói npm, website và tài liệu không còn macOS; mã nguồn bỏ các nhánh riêng cho macOS (đường dẫn cấu hình MCP của VS Code và Claude Desktop, hướng dẫn cài Git, mở thư mục bằng Finder, clipboard `pbcopy`, các vị trí Git của Homebrew trên macOS và MacPorts).
 - **Gói npm `kapygit`:** launcher `npm/kapygit/bin/kapygit.js` chạy file chạy từ một trong 3 gói `@cmm_cmm/kapygit-{linux-x64, linux-arm64, win32-x64}` (npm chỉ cài gói khớp `os`/`cpu`/`libc`), giữ nguyên tham số, terminal và mã thoát, và báo cách sửa khi thiếu gói hoặc nền tảng chưa có bản build. `scripts/release/npm-pack.mjs` tạo 6 gói từ archive của release; job `npm` trong workflow Release luôn tạo artifact `npm-packages` và chỉ publish (trusted publishing; `latest` cho bản chính thức, `next` cho alpha/beta/rc) khi biến repo `NPM_PUBLISH` là `true`. Quy trình ở `docs/release.md`.
 - **README:** thêm badge, link website, mục cài qua npm và danh sách tài liệu trong bản tiếng Anh; ghi đúng lúc workflow Check chạy.
 

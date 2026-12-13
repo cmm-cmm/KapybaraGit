@@ -18,8 +18,6 @@ test("each supported platform maps to its package", () => {
 
 test("platforms without a build get no package", () => {
   assert.strictEqual(packageFor("linux", "x64", true), null, "musl");
-  assert.strictEqual(packageFor("darwin", "arm64", false), null, "macOS is not released for now");
-  assert.strictEqual(packageFor("darwin", "x64", false), null);
   assert.strictEqual(packageFor("linux", "ia32", false), null);
   assert.strictEqual(packageFor("freebsd", "x64", false), null);
   assert.strictEqual(binaryName("win32"), "kapygit.exe");

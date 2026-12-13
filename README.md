@@ -23,7 +23,7 @@ Kapybara Git là ứng dụng terminal (TUI) để quản lý nhiều Git repo c
 
 ![Workspace của Kapybara Git](docs/screenshots/dashboard.png)
 
-> **Phiên bản 2.1.0.** Có file chạy cho Linux (x86_64, ARM64) và Windows x86_64 trên [GitHub Releases](https://github.com/cmm-cmm/KapybaraGit/releases) và npm. Giai đoạn này chưa hỗ trợ macOS (vẫn build được từ mã nguồn). Bản TypeScript 1.x nằm ở [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript) và do nhóm khác phụ trách.
+> **Phiên bản 2.1.0.** Có file chạy cho Linux (x86_64, ARM64) và Windows x86_64 trên [GitHub Releases](https://github.com/cmm-cmm/KapybaraGit/releases) và npm. Kapybara Git hỗ trợ Linux và Windows. Bản TypeScript 1.x nằm ở [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript) và do nhóm khác phụ trách.
 
 ## Tính năng
 
@@ -93,7 +93,7 @@ npm install --global kapygit  # cài lệnh kapygit
 npx -y kapygit mcp            # MCP server cho AI agent
 ```
 
-Có gói cho Linux x64/ARM64 (glibc) và Windows x64. Trên macOS, cài bằng Cargo như trên. Quy trình phát hành ở [docs/release.md](docs/release.md).
+Có gói cho Linux x64/ARM64 (glibc) và Windows x64. Quy trình phát hành ở [docs/release.md](docs/release.md).
 
 **Cấu hình:**
 
@@ -144,7 +144,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-Workflow **Check** chạy các lệnh trên trên Linux, Windows và macOS, cộng một job chạy test tích hợp với Git 2.38.2. Nó chạy khi mở pull request vào `main` và khi bấm chạy tay (Actions > Check > Run workflow), không chạy mỗi lần push lên `dev`. Launcher npm có test riêng: `node --test npm/kapygit/test/launcher.test.js`. Test tích hợp tạo repo tạm và bare remote, không cần mạng hay tài khoản.
+Workflow **Check** chạy các lệnh trên trên Linux và Windows, cộng một job chạy test tích hợp với Git 2.38.2. Nó chạy khi mở pull request vào `main` và khi bấm chạy tay (Actions > Check > Run workflow), không chạy mỗi lần push lên `dev`. Launcher npm có test riêng: `node --test npm/kapygit/test/launcher.test.js`. Test tích hợp tạo repo tạm và bare remote, không cần mạng hay tài khoản.
 
 **Golden test.** `crates/kapygit-tui/tests/golden/*.json` là kết quả mẫu của bố cục 1.x, ghi từ bản TypeScript khi chuyển sang Rust; `cargo test` so từng ký tự. Không sửa tay. Thay đổi bố cục có chủ đích ghi ở [docs/differences.md](docs/differences.md) rồi ghi lại golden (xem [CONTRIBUTING.md](CONTRIBUTING.md)).
 

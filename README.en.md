@@ -23,7 +23,7 @@ Kapybara Git is a terminal dashboard (TUI) for managing many Git repositories at
 
 ![Kapybara Git dashboard in English](docs/screenshots/dashboard-en.png)
 
-> **Version 2.1.0.** Binaries for Linux (x86_64, ARM64) and Windows x86_64 are on [GitHub Releases](https://github.com/cmm-cmm/KapybaraGit/releases) and npm. macOS is not supported for now (it still builds from source). The TypeScript version 1.x lives at [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript) and is maintained by another team.
+> **Version 2.1.0.** Binaries for Linux (x86_64, ARM64) and Windows x86_64 are on [GitHub Releases](https://github.com/cmm-cmm/KapybaraGit/releases) and npm. Kapybara Git supports Linux and Windows. The TypeScript version 1.x lives at [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript) and is maintained by another team.
 
 ## Features
 
@@ -76,7 +76,7 @@ npm install --global kapygit  # install the kapygit command
 npx -y kapygit mcp            # MCP server for AI agents
 ```
 
-Packages exist for Linux x64/ARM64 (glibc) and Windows x64. On macOS, install with Cargo as above. The release process is in [docs/release.md](docs/release.md).
+Packages exist for Linux x64/ARM64 (glibc) and Windows x64. The release process is in [docs/release.md](docs/release.md).
 
 **Configuration:**
 
@@ -126,7 +126,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-The **Check** workflow runs these commands on Linux, Windows and macOS, plus the integration tests against Git 2.38.2. It runs on pull requests into `main` and on demand (Actions > Check > Run workflow), not on every push to `dev`. The npm launcher has its own tests: `node --test npm/kapygit/test/launcher.test.js`. The integration tests use temporary repositories and bare remotes, so they need no network and no accounts.
+The **Check** workflow runs these commands on Linux and Windows, plus the integration tests against Git 2.38.2. It runs on pull requests into `main` and on demand (Actions > Check > Run workflow), not on every push to `dev`. The npm launcher has its own tests: `node --test npm/kapygit/test/launcher.test.js`. The integration tests use temporary repositories and bare remotes, so they need no network and no accounts.
 
 **Golden tests.** `crates/kapygit-tui/tests/golden/*.json` hold the 1.x layout, recorded from the TypeScript version during the port; `cargo test` compares cell for cell. Never edit them by hand. An intended layout change is recorded in [docs/differences.md](docs/differences.md) before the affected cases are re-recorded (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
