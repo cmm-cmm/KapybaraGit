@@ -2,7 +2,7 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
-## Chưa phát hành
+## 2.2.0 · 2026-12-14
 
 - **Các chức năng trong một repo mà lazygit có, Kapybara Git chưa có** (bảng so sánh ở `docs/lazygit.md`). Mọi thao tác có preview, xác nhận, kiểm tra lại trạng thái Git trước khi ghi và lệnh AI qua `operation_plan`/`operation_apply`:
   - **Checkout branch:** `Space` ở cột BRANCHES (hoặc `M`). Nhánh remote như `origin/x` thành branch local `x` theo dõi nó. Chạy được cả khi đang ở nhánh protected hoặc detached HEAD; thay đổi chưa commit đi theo, Git từ chối khi chúng bị ghi đè. Thao tác `checkout {branch}`.
