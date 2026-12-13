@@ -56,7 +56,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libssl-dev libcurl4-openssl-dev libexpat1-dev zlib1g-dev
-          make -C .ci-git -j2 prefix="$GIT_PREFIX" NO_GETTEXT=YesPlease NO_TCLTK=YesPlease install
+          make -C .ci-git -j2 prefix="$GIT_PREFIX" CFLAGS="-O2 -std=gnu17" NO_GETTEXT=YesPlease NO_TCLTK=YesPlease install
       - run: printf '%s\n' "$GIT_PREFIX/bin" >> "$GITHUB_PATH"
       - uses: actions/cache@v4
         with:

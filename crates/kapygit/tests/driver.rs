@@ -439,6 +439,9 @@ fn predicted_conflicts_ask_whether_to_stop_or_skip_the_repository() {
         git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", message]);
     };
     git(&root, &["init", "-q", "--initial-branch=dev"]);
+    // The app merges in this repository itself: CI runners have no global identity to fall back on.
+    git(&root, &["config", "user.name", "Driver"]);
+    git(&root, &["config", "user.email", "driver@example.test"]);
     commit("a.txt", "base\n", "base");
     git(&root, &["switch", "-q", "-c", "topic"]);
     commit("a.txt", "topic\n", "topic");

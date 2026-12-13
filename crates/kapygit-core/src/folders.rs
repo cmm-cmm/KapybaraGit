@@ -103,17 +103,18 @@ pub fn list(value: &str, cwd: &Path, home: Option<&Path>) -> Listing {
 
 /// Dot folders everywhere, and folders Windows marks hidden (`$Recycle.Bin`, `AppData`…).
 fn hidden(entry: &std::fs::DirEntry) -> bool {
-    if entry.file_name().to_string_lossy().starts_with('.') {
-        return true;
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
-        if entry.metadata().is_ok_and(|meta| meta.file_attributes() & FILE_ATTRIBUTE_HIDDEN != 0) {
-            return true;
-        }
-    }
+    entry.file_name().to_string_lossy().starts_with('.') || hidden_attribute(entry)
+}
+
+#[cfg(windows)]
+fn hidden_attribute(entry: &std::fs::DirEntry) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+    entry.metadata().is_ok_and(|meta| meta.file_attributes() & FILE_ATTRIBUTE_HIDDEN != 0)
+}
+
+#[cfg(not(windows))]
+fn hidden_attribute(_entry: &std::fs::DirEntry) -> bool {
     false
 }
 
