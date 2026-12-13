@@ -38,6 +38,10 @@ Kapybara Git is a terminal dashboard (TUI) for managing many Git repositories at
 
 The full guide (Vietnamese) is in [docs/usage.md](docs/usage.md). The key table is in [docs/keybindings.md](docs/keybindings.md).
 
+## Compared with lazygit
+
+[lazygit](https://github.com/jesseduffield/lazygit) is a very popular Git TUI, strongest inside one repository. Kapybara Git is an alternative when you work with many repositories: it keeps the whole list, runs Sync, Pull all and Merge all across repositories in one run (with a preview and a conflict forecast), never merges into or from `main`/`master`, and has `kapygit ai`/`kapygit mcp` for AI agents. Inside one repository lazygit has the more complete interactive rebase (Kapybara Git's rebase and squash accept linear history only). Both only run Git, so you can use them together on the same repositories. See the full comparison on the [website](https://kapybara.konexforge.com/en/#compare).
+
 ## Screens
 
 | Key | Screen | Content |

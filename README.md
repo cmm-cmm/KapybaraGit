@@ -38,6 +38,10 @@ Kapybara Git là ứng dụng terminal (TUI) để quản lý nhiều Git repo c
 
 Hướng dẫn đầy đủ từng màn hình, phím và luồng xử lý nằm ở [docs/usage.md](docs/usage.md). Bảng phím tắt nằm ở [docs/keybindings.md](docs/keybindings.md).
 
+## So với lazygit
+
+[lazygit](https://github.com/jesseduffield/lazygit) là Git TUI rất phổ biến, mạnh khi làm sâu trong một repo. Kapybara Git là lựa chọn thay thế khi bạn làm với nhiều repo: nó giữ cả danh sách repo, chạy Sync, Pull all và Merge all cho nhiều repo trong một lượt (có xem trước và dự báo xung đột), không bao giờ merge vào hay từ `main`/`master`, và có `kapygit ai`/`kapygit mcp` cho AI agent. Trong một repo, lazygit có interactive rebase đầy đủ hơn (rebase/squash của Kapybara Git chỉ nhận lịch sử tuyến tính). Hai công cụ đều chỉ gọi Git, nên dùng chung được trên cùng repo. Bảng so sánh chi tiết ở [website](https://kapybara.konexforge.com/#so-sanh).
+
 ## Màn hình
 
 | Phím | Màn hình | Nội dung |
