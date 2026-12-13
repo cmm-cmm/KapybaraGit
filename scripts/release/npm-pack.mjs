@@ -4,8 +4,8 @@
 //   node scripts/release/npm-pack.mjs <version> <archives-dir> <out-dir> [--allow-missing]
 //
 // <archives-dir> holds kapygit-<version>-<target>.tar.gz / .zip (the release assets). <out-dir>
-// receives one folder per package, ready for `npm publish`: the five @kapygit/<platform>
-// packages, each with one binary and `os`/`cpu`/`libc` fields so npm installs only the matching
+// receives one folder per package, ready for `npm publish`: the @kapygit/<platform>
+// packages (Linux x64/ARM64, Windows x64; no macOS for now), each with one binary and `os`/`cpu`/`libc` fields so npm installs only the matching
 // one, and kapygit, the launcher that lists them as optionalDependencies. Publish the platform
 // packages first, then kapygit. --allow-missing skips targets without an archive (local tests).
 
@@ -21,12 +21,12 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 export const TARGETS = [
   { target: "x86_64-unknown-linux-gnu", pkg: "linux-x64", os: ["linux"], cpu: ["x64"], libc: ["glibc"], exe: "kapygit", ext: "tar.gz" },
   { target: "aarch64-unknown-linux-gnu", pkg: "linux-arm64", os: ["linux"], cpu: ["arm64"], libc: ["glibc"], exe: "kapygit", ext: "tar.gz" },
-  { target: "aarch64-apple-darwin", pkg: "darwin-arm64", os: ["darwin"], cpu: ["arm64"], exe: "kapygit", ext: "tar.gz" },
-  { target: "x86_64-apple-darwin", pkg: "darwin-x64", os: ["darwin"], cpu: ["x64"], exe: "kapygit", ext: "tar.gz" },
   { target: "x86_64-pc-windows-msvc", pkg: "win32-x64", os: ["win32"], cpu: ["x64", "arm64"], exe: "kapygit.exe", ext: "zip" },
 ];
 
 const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
+
+// macOS is not released for now (CHANGELOG 2.1.0): add its targets back here and in bin/kapygit.js.
 
 function fail(message) {
   console.error(`npm-pack: ${message}`);

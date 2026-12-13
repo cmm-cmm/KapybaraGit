@@ -10,12 +10,10 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const fs = require("node:fs");
 
-/** The @kapygit package for a platform, or null when there is none. */
+/** The @kapygit package for a platform, or null when there is none (macOS is not released for now). */
 function packageFor(platform, arch, musl) {
   if (platform === "linux" && !musl && arch === "x64") return "@kapygit/linux-x64";
   if (platform === "linux" && !musl && arch === "arm64") return "@kapygit/linux-arm64";
-  if (platform === "darwin" && arch === "arm64") return "@kapygit/darwin-arm64";
-  if (platform === "darwin" && arch === "x64") return "@kapygit/darwin-x64";
   // Windows on ARM runs the x64 build through emulation, so it uses that package too.
   if (platform === "win32" && (arch === "x64" || arch === "arm64")) return "@kapygit/win32-x64";
   return null;

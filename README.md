@@ -13,7 +13,8 @@
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
   <img alt="Rust 1.89+" src="https://img.shields.io/badge/rust-1.89%2B-orange">
   <img alt="Git 2.38.2+" src="https://img.shields.io/badge/git-2.38.2%2B-f05032">
-  <img alt="Linux · macOS · Windows" src="https://img.shields.io/badge/n%E1%BB%81n%20t%E1%BA%A3ng-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-555">
+  <a href="https://www.npmjs.com/package/kapygit"><img alt="npm" src="https://img.shields.io/npm/v/kapygit"></a>
+  <img alt="Linux · Windows" src="https://img.shields.io/badge/n%E1%BB%81n%20t%E1%BA%A3ng-Linux%20%C2%B7%20Windows-555">
 </p>
 
 <p align="center"><b>Tiếng Việt</b> · <a href="README.en.md">English</a> · <a href="https://kapybara.konexforge.com/">Website</a> · <a href="docs/usage.md">Hướng dẫn</a> · <a href="docs/ai.md">AI &amp; MCP</a></p>
@@ -22,7 +23,7 @@ Kapybara Git là ứng dụng terminal (TUI) để quản lý nhiều Git repo c
 
 ![Workspace của Kapybara Git](docs/screenshots/dashboard.png)
 
-> **Trạng thái: 2.0.0-alpha.4.** Đang phát triển; chưa có bản phát hành đóng gói nào được công bố và chưa được kiểm tra tay trên Windows/macOS thật. Hiện chỉ build từ mã nguồn (bên dưới); gói npm `kapygit` đang được chuẩn bị cho bản alpha kế tiếp. Bản TypeScript 1.x nằm ở [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript) và do nhóm khác phụ trách.
+> **Phiên bản 2.1.0.** Có file chạy cho Linux (x86_64, ARM64) và Windows x86_64 trên [GitHub Releases](https://github.com/cmm-cmm/KapybaraGit/releases) và npm. Giai đoạn này chưa hỗ trợ macOS (vẫn build được từ mã nguồn). Bản TypeScript 1.x nằm ở [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript) và do nhóm khác phụ trách.
 
 ## Tính năng
 
@@ -76,7 +77,7 @@ kapygit --config ./my-workspace.json --lang en --color
 kapygit --help
 ```
 
-Khi có tag `v*`, workflow phát hành build file chạy cho Linux (x86_64, ARM64), macOS (Apple Silicon/Intel) và Windows x86_64 và đính kèm vào [GitHub Releases](https://github.com/cmm-cmm/KapybaraGit/releases), kèm `kapygit.rb` (Homebrew) và `kapygit.json` (Scoop). Tải gói cho máy bạn, giải nén rồi đặt `kapygit` vào một thư mục trong `PATH`. Đối chiếu file với `SHA256SUMS.txt` trước khi chạy.
+Mỗi bản phát hành có file chạy cho Linux (x86_64, ARM64) và Windows x86_64 trên [GitHub Releases](https://github.com/cmm-cmm/KapybaraGit/releases), kèm `kapygit.rb` (Homebrew trên Linux) và `kapygit.json` (Scoop). Tải gói cho máy bạn, giải nén rồi đặt `kapygit` vào một thư mục trong `PATH`. Đối chiếu file với `SHA256SUMS.txt` trước khi chạy.
 
 Hoặc build và cài thẳng bằng Cargo:
 
@@ -84,15 +85,15 @@ Hoặc build và cài thẳng bằng Cargo:
 cargo install --locked --git https://github.com/cmm-cmm/KapybaraGit kapygit
 ```
 
-**npm (sắp có).** Từ bản alpha kế tiếp, file chạy có sẵn qua npm, không cần Rust (vẫn cần Git). Bản alpha nằm ở dist-tag `next`:
+**npm.** Cài file chạy qua npm, không cần Rust (vẫn cần Git):
 
 ```bash
-npx kapygit@next                   # chạy thử một lần
-npm install --global kapygit@next  # cài lệnh kapygit
-npx -y kapygit@next mcp            # MCP server cho AI agent
+npx kapygit                   # chạy thử một lần
+npm install --global kapygit  # cài lệnh kapygit
+npx -y kapygit mcp            # MCP server cho AI agent
 ```
 
-Có gói cho Linux x64/ARM64 (glibc), macOS Apple Silicon/Intel và Windows x64. Quy trình phát hành ở [docs/release.md](docs/release.md).
+Có gói cho Linux x64/ARM64 (glibc) và Windows x64. Trên macOS, cài bằng Cargo như trên. Quy trình phát hành ở [docs/release.md](docs/release.md).
 
 **Cấu hình:**
 

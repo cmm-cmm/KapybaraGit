@@ -15,17 +15,17 @@ Tài liệu này ghi cách đưa một phiên bản ra ngoài: file chạy trên
 Push tag trên `main`:
 
 ```bash
-git tag v2.0.0-alpha.5
-git push origin v2.0.0-alpha.5
+git tag v2.1.0
+git push origin v2.1.0
 ```
 
 Workflow **Release** (`.github/workflows/release.yml`):
 
-- build và test file chạy cho Linux x86_64/ARM64, macOS Apple Silicon/Intel và Windows x86_64;
+- build và test file chạy cho Linux x86_64/ARM64 và Windows x86_64 (giai đoạn này không phát hành macOS);
 - đóng gói `kapygit-<phiên bản>-<target>.tar.gz|zip`, tính `SHA256SUMS.txt`;
-- tạo `kapygit.rb` (Homebrew) và `kapygit.json` (Scoop) bằng `scripts/release/manifests.py`;
+- tạo `kapygit.rb` (Homebrew, chỉ Linux) và `kapygit.json` (Scoop) bằng `scripts/release/manifests.py`;
 - tạo **bản nháp** release, đánh dấu prerelease khi tag có `-` (alpha, beta, rc);
-- job `npm` tạo 6 gói npm và giữ chúng thành artifact `npm-packages` (xem phần 3).
+- job `npm` tạo 4 gói npm và giữ chúng thành artifact `npm-packages` (xem phần 3).
 
 Kiểm tra bản nháp (tải một archive, đối chiếu SHA-256, chạy `kapygit --version`), rồi bấm **Publish release**.
 
@@ -33,24 +33,22 @@ Kiểm tra bản nháp (tải một archive, đối chiếu SHA-256, chạy `kap
 
 ### Cách đóng gói
 
-Gói `kapygit` (thư mục `npm/kapygit/`) chỉ có launcher `bin/kapygit.js`. File chạy nằm trong 5 gói nền tảng, khai báo trong `optionalDependencies`. Mỗi gói có trường `os`/`cpu` (và `libc` với Linux), nên npm chỉ cài gói khớp với máy:
+Gói `kapygit` (thư mục `npm/kapygit/`) chỉ có launcher `bin/kapygit.js`. File chạy nằm trong 3 gói nền tảng, khai báo trong `optionalDependencies`. Mỗi gói có trường `os`/`cpu` (và `libc` với Linux), nên npm chỉ cài gói khớp với máy:
 
 | Gói | Target Rust | Ghi chú |
 | --- | --- | --- |
 | `@kapygit/linux-x64` | `x86_64-unknown-linux-gnu` | glibc |
 | `@kapygit/linux-arm64` | `aarch64-unknown-linux-gnu` | glibc |
-| `@kapygit/darwin-arm64` | `aarch64-apple-darwin` | |
-| `@kapygit/darwin-x64` | `x86_64-apple-darwin` | |
 | `@kapygit/win32-x64` | `x86_64-pc-windows-msvc` | Windows ARM64 chạy bản này qua giả lập |
 
-Launcher chạy binary với cùng tham số và terminal (`stdio: "inherit"`) và trả lại mã thoát của nó. Nếu máy không có gói phù hợp (Linux musl/Alpine, nền tảng khác) hoặc gói bị bỏ qua (`--omit=optional`), nó báo cách sửa và thoát mã 1. Biến `KAPYGIT_BINARY` chỉ tới một binary khác.
+Launcher chạy binary với cùng tham số và terminal (`stdio: "inherit"`) và trả lại mã thoát của nó. Nếu máy không có gói phù hợp (macOS ở giai đoạn này, Linux musl/Alpine, nền tảng khác) hoặc gói bị bỏ qua (`--omit=optional`), nó báo cách sửa và thoát mã 1. Biến `KAPYGIT_BINARY` chỉ tới một binary khác.
 
-`scripts/release/npm-pack.mjs <phiên bản> <thư mục archive> <thư mục ra>` giải nén archive của release, tạo 6 thư mục sẵn sàng cho `npm publish` và đặt mọi gói cùng một phiên bản. Bản có `-` (alpha, beta, rc) dùng dist-tag `next`, nên `npm install kapygit` vẫn lấy bản ổn định; bản ổn định dùng `latest`.
+`scripts/release/npm-pack.mjs <phiên bản> <thư mục archive> <thư mục ra>` giải nén archive của release, tạo 4 thư mục sẵn sàng cho `npm publish` và đặt mọi gói cùng một phiên bản. Bản có `-` (alpha, beta, rc) dùng dist-tag `next`, nên `npm install kapygit` vẫn lấy bản ổn định; bản ổn định dùng `latest`.
 
 Thử trên máy (không cần đủ 5 archive):
 
 ```bash
-node scripts/release/npm-pack.mjs 2.0.0-alpha.5 <thư mục archive> npm-out --allow-missing
+node scripts/release/npm-pack.mjs 2.1.0 <thư mục archive> npm-out --allow-missing
 cd npm-out/kapygit && npm pack --dry-run
 ```
 
@@ -60,17 +58,17 @@ npm chỉ cho cấu hình trusted publisher cho gói đã tồn tại, nên lầ
 
 1. Trên npmjs.com tạo organization **`kapygit`** (gói miễn phí, cho scope `@kapygit`). Tên `kapygit` và scope `@kapygit` còn trống lúc kiểm tra ngày 13/12/2026.
 2. Tải artifact `npm-packages` của lượt chạy Release: `gh run download <run-id> -n npm-packages -D npm-out`.
-3. `npm login`, rồi publish 5 gói nền tảng trước, `kapygit` sau cùng:
+3. `npm login`, rồi publish 3 gói nền tảng trước, `kapygit` sau cùng (`--tag next` thay cho `latest` nếu là alpha/beta/rc). Tài khoản bật 2FA nên mỗi lệnh cần `--otp <mã>`:
 
    ```bash
-   for p in linux-x64 linux-arm64 darwin-arm64 darwin-x64 win32-x64 kapygit; do
-     npm publish "npm-out/$p" --access public --tag next
+   for p in linux-x64 linux-arm64 win32-x64 kapygit; do
+     npm publish "npm-out/$p" --access public --tag latest
    done
    ```
 
 ### Trusted publishing (các lần sau)
 
-1. Trên npmjs.com, với **từng gói trong 6 gói**: Settings → Trusted publisher → GitHub Actions. Organization or user `cmm-cmm`, repository `KapybaraGit`, workflow filename `release.yml`, environment để trống.
+1. Với **từng gói trong 4 gói**, trên npmjs.com hoặc bằng `npm trust github <gói> --file release.yml --repo cmm-cmm/KapybaraGit`: Settings → Trusted publisher → GitHub Actions. Organization or user `cmm-cmm`, repository `KapybaraGit`, workflow filename `release.yml`, environment để trống.
 2. Trong repo GitHub đặt biến `NPM_PUBLISH=true` (Settings → Secrets and variables → Actions → Variables, hoặc `gh variable set NPM_PUBLISH --body true`).
 3. Từ đó mỗi tag `v*` tự publish lên npm bằng OIDC: job cần `id-token: write`, npm ≥ 11.5.1 và **không** đặt `registry-url` cho `actions/setup-node`. Khi repo public, npm tự gắn provenance.
 4. Sau khi trusted publishing chạy được, có thể bật "Require two-factor authentication and disallow tokens" trong Settings của từng gói.
@@ -79,9 +77,9 @@ Muốn tạm dừng publish tự động thì xóa biến `NPM_PUBLISH` hoặc �
 
 ### Kiểm tra sau khi publish
 
-- `npx kapygit@next --version` trên Linux, macOS và Windows;
-- mở TUI thật qua `npx kapygit@next`: phím, chuột, `Ctrl+C`, `q`, mã thoát;
-- `npx -y kapygit@next mcp` với một MCP client;
+- `npx kapygit --version` trên Linux và Windows; trên macOS lệnh phải báo chưa có bản build;
+- mở TUI thật qua `npx kapygit`: phím, chuột, `Ctrl+C`, `q`, mã thoát;
+- `npx -y kapygit mcp` với một MCP client;
 - cài với `--ignore-scripts` (launcher không cần script cài đặt).
 
 Bước tiếp theo đã lên kế hoạch: `kapygit mcp install --npx` ghi cấu hình MCP dùng `npx -y kapygit mcp`.
