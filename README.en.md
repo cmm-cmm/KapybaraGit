@@ -13,7 +13,8 @@
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
   <img alt="Rust 1.89+" src="https://img.shields.io/badge/rust-1.89%2B-orange">
   <img alt="Git 2.38.2+" src="https://img.shields.io/badge/git-2.38.2%2B-f05032">
-  <img alt="Linux · macOS · Windows" src="https://img.shields.io/badge/platform-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-555">
+  <a href="https://www.npmjs.com/package/kapygit"><img alt="npm" src="https://img.shields.io/npm/v/kapygit"></a>
+  <img alt="Linux · Windows" src="https://img.shields.io/badge/platform-Linux%20%C2%B7%20Windows-555">
 </p>
 
 <p align="center"><a href="README.md">Tiếng Việt</a> · <b>English</b> · <a href="https://kapybara.konexforge.com/en/">Website</a> · <a href="docs/usage.md">Guide</a> · <a href="docs/ai.md">AI &amp; MCP</a></p>
@@ -22,7 +23,7 @@ Kapybara Git is a terminal dashboard (TUI) for managing many Git repositories at
 
 ![Kapybara Git dashboard in English](docs/screenshots/dashboard-en.png)
 
-> **Status: 2.0.0-alpha.4.** In development: no packaged release has been published yet and it has not been tried by hand on real Windows/macOS terminals. For now, build it from source (below); the npm package `kapygit` is being prepared for the next alpha. The TypeScript version 1.x lives at [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript) and is maintained by another team.
+> **Version 2.1.0.** Binaries for Linux (x86_64, ARM64) and Windows x86_64 are on [GitHub Releases](https://github.com/cmm-cmm/KapybaraGit/releases) and npm. macOS is not supported for now (it still builds from source). The TypeScript version 1.x lives at [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript) and is maintained by another team.
 
 ## Features
 
@@ -65,17 +66,17 @@ cargo build --release
 ./target/release/kapygit --version
 ```
 
-Command-line options: repository paths, `--scan`, `--logs`, `--settings`, `--workspace`, `--config`, `--lang`, `--color`/`--no-color`, `--help`. When a `v*` tag is pushed, the release workflow builds binaries for Linux (x86_64, ARM64), macOS (Apple Silicon/Intel) and Windows x86_64 and attaches them to [GitHub Releases](https://github.com/cmm-cmm/KapybaraGit/releases), with `kapygit.rb` (Homebrew) and `kapygit.json` (Scoop). Download the archive for your machine, unpack it and put `kapygit` in a directory on your `PATH`. Check the file against `SHA256SUMS.txt` before running it. Or build and install it with Cargo: `cargo install --locked --git https://github.com/cmm-cmm/KapybaraGit kapygit`.
+Command-line options: repository paths, `--scan`, `--logs`, `--settings`, `--workspace`, `--config`, `--lang`, `--color`/`--no-color`, `--help`. Each release has binaries for Linux (x86_64, ARM64) and Windows x86_64 on [GitHub Releases](https://github.com/cmm-cmm/KapybaraGit/releases), with `kapygit.rb` (Homebrew on Linux) and `kapygit.json` (Scoop). Download the archive for your machine, unpack it and put `kapygit` in a directory on your `PATH`. Check the file against `SHA256SUMS.txt` before running it. Or build and install it with Cargo: `cargo install --locked --git https://github.com/cmm-cmm/KapybaraGit kapygit`.
 
-**npm (coming).** From the next alpha, the binaries are on npm, so no Rust is needed (Git still is). Alphas use the `next` dist-tag:
+**npm.** Install the binary through npm, with no Rust needed (Git still is):
 
 ```bash
-npx kapygit@next                   # run it once
-npm install --global kapygit@next  # install the kapygit command
-npx -y kapygit@next mcp            # MCP server for AI agents
+npx kapygit                   # run it once
+npm install --global kapygit  # install the kapygit command
+npx -y kapygit mcp            # MCP server for AI agents
 ```
 
-Packages exist for Linux x64/ARM64 (glibc), macOS Apple Silicon/Intel and Windows x64. The release process is in [docs/release.md](docs/release.md).
+Packages exist for Linux x64/ARM64 (glibc) and Windows x64. On macOS, install with Cargo as above. The release process is in [docs/release.md](docs/release.md).
 
 **Configuration:**
 

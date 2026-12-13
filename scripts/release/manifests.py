@@ -4,7 +4,8 @@
 Usage: manifests.py <version> <download base URL> <dist directory>
 
 The dist directory holds the release archives and SHA256SUMS.txt, as the release workflow
-leaves them. Both files are attached to the release. To publish them, copy kapygit.rb into a
+leaves them. Both files are attached to the release. The formula has Linux binaries only: macOS
+is not released for now. To publish them, copy kapygit.rb into a
 Homebrew tap (`brew install <owner>/<tap>/kapygit`) and kapygit.json into a Scoop bucket.
 """
 import json
@@ -36,15 +37,6 @@ formula = '''class Kapygit < Formula
   version "%(version)s"
   license "MIT"
 
-  on_macos do
-    on_arm do
-%(mac_arm)s
-    end
-    on_intel do
-%(mac_intel)s
-    end
-  end
-
   on_linux do
     on_arm do
 %(linux_arm)s
@@ -66,8 +58,6 @@ formula = '''class Kapygit < Formula
 end
 ''' % {
     "version": version,
-    "mac_arm": brew_block("aarch64-apple-darwin"),
-    "mac_intel": brew_block("x86_64-apple-darwin"),
     "linux_arm": brew_block("aarch64-unknown-linux-gnu"),
     "linux_intel": brew_block("x86_64-unknown-linux-gnu"),
 }

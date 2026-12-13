@@ -68,8 +68,8 @@
    "url": "https://kapybara.konexforge.com/",
    "applicationCategory": "DeveloperApplication",
    "applicationSubCategory": "Git client (terminal UI)",
-   "operatingSystem": "Linux, macOS, Windows",
-   "softwareVersion": "2.0.0-alpha.4",
+   "operatingSystem": "Linux, Windows",
+   "softwareVersion": "2.1.0",
    "softwareRequirements": "Git 2.38.2 or later",
    "license": "https://opensource.org/licenses/MIT",
    "inLanguage": [
@@ -117,7 +117,7 @@
      "name": "Is there a ready-made installer?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Not yet. The current version is 2.0.0-alpha.4 and is built from source with cargo build --release or cargo install. Once a version is tagged, executables for Linux, macOS and Windows will be on GitHub Releases."
+      "text": "Yes. Since 2.1.0, install it with npm install -g kapygit (or run npx kapygit), or download a binary for Linux or Windows from GitHub Releases. No Rust needed, only Git."
      }
     },
     {
@@ -141,7 +141,7 @@
      "name": "Which operating systems does Kapybara Git run on?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "CI builds it and runs the tests on Linux, Windows and macOS. It has not yet been tested by hand on real Windows and macOS machines."
+      "text": "Linux (x86_64, ARM64) and Windows x86_64 have prebuilt binaries tested by CI. macOS is not supported for now; the source still builds on macOS with Cargo."
      }
     },
     {
@@ -185,9 +185,9 @@
       <p class="tagline">&gt;_ MULTI-REPO • SYNC • MERGE • GRAPH</p>
       <h1>Manage many Git repositories at once, without leaving the terminal</h1>
       <p class="lead">Kapybara Git synchronizes every remote, previews and merges branches into <code>dev</code> or a target you pick when you merge, and lets you browse branches, history and diffs in one terminal UI. Version 2.x is written in Rust: a single executable, no runtime to install.</p>
-      <p class="status">2.0.0-alpha.4 · in development · build from source</p>
+      <p class="status">2.1.0 · Linux and Windows · <code>npm install -g kapygit</code></p>
       <div class="actions">
-        <a class="btn primary" href="#install">Build and run</a>
+        <a class="btn primary" href="#install">Install</a>
         <a class="btn" href="https://github.com/cmm-cmm/KapybaraGit">Source on GitHub</a>
       </div>
       <figure class="shot">
@@ -204,9 +204,9 @@
       <dl class="facts">
         <div><dt>What it is</dt><dd>A terminal app (TUI) for managing many Git repositories at once: sync remotes, previewed merges, branches, Git graph and diffs.</dd></div>
         <div><dt>Written in</dt><dd>Rust (edition 2024). One executable, no runtime to install.</dd></div>
-        <div><dt>Version</dt><dd>2.0.0-alpha.4, in development. No packaged release yet; build it from source.</dd></div>
-        <div><dt>Platforms</dt><dd>CI runs on Linux, Windows and macOS. Not yet tested by hand on real Windows and macOS machines.</dd></div>
-        <div><dt>Requires</dt><dd>Git ≥ 2.38.2, a terminal of at least 74 × 24 characters, Rust ≥ 1.89 to build.</dd></div>
+        <div><dt>Version</dt><dd>2.1.0, the first official release. Install it with npm or download a binary from GitHub Releases.</dd></div>
+        <div><dt>Platforms</dt><dd>Linux (x86_64, ARM64) and Windows x86_64. macOS is not supported for now.</dd></div>
+        <div><dt>Requires</dt><dd>Git ≥ 2.38.2, a terminal of at least 74 × 24 characters; Node.js ≥ 18 for npm, or Rust ≥ 1.89 to build.</dd></div>
         <div><dt>Commands</dt><dd><code>kapygit</code> (the interface), <code>kapygit ai</code> (JSON for AI agents), <code>kapygit mcp</code> (an MCP server).</dd></div>
         <div><dt>Languages</dt><dd>Vietnamese and English interface, switchable in Settings.</dd></div>
         <div><dt>License</dt><dd>MIT, open source.</dd></div>
@@ -429,16 +429,19 @@
   <section id="install">
     <div class="wrap">
       <p class="eyebrow">Install</p>
-      <h2>Build and run</h2>
+      <h2>Install and run</h2>
       <div class="cols">
         <div>
           <h3>You need</h3>
           <ul class="req">
             <li><strong>Git ≥ 2.38.2</strong></li>
             <li>An ANSI/UTF-8 terminal of at least 74 × 24 characters (110 × 36 or larger recommended)</li>
-            <li>To build from source: <strong>Rust ≥ 1.89</strong> (edition 2024)</li>
+            <li>With npm: <strong>Node.js ≥ 18</strong>; to build from source: <strong>Rust ≥ 1.89</strong> (edition 2024)</li>
           </ul>
-          <h3>Build from source</h3>
+          <h3>Install with npm</h3>
+          <pre><code><span class="p">$ </span>npm install --global kapygit
+<span class="p">$ </span>npx kapygit                <span class="c"># or run it without installing</span></code></pre>
+          <h3>Or build from source</h3>
           <pre><code><span class="p">$ </span>git clone https://github.com/cmm-cmm/KapybaraGit
 <span class="p">$ </span>cd KapybaraGit
 <span class="p">$ </span>cargo build --release
@@ -455,7 +458,7 @@
 <span class="p">$ </span>kapygit --help</code></pre>
           <p class="note">The configuration lives in <code>~/.config/kapybara-git/config.json</code> (or <code>$XDG_CONFIG_HOME/kapybara-git/config.json</code>); override it with <code>--config</code> or <code>KAPYBARA_GIT_CONFIG</code>.</p>
           <div class="callout">
-            <p><strong>No packaged release yet.</strong> Once a version is tagged, binaries for Linux (x86_64, ARM64), macOS (Apple Silicon, Intel) and Windows x86_64 will be on <a href="https://github.com/cmm-cmm/KapybaraGit/releases">GitHub Releases</a>, with <code>SHA256SUMS.txt</code> to check them. It has not yet been tried by hand on real Windows and macOS terminals.</p>
+            <p><strong>Ready-made binaries.</strong> Every release has binaries for Linux (x86_64, ARM64) and Windows x86_64 on <a href="https://github.com/cmm-cmm/KapybaraGit/releases">GitHub Releases</a>, with <code>SHA256SUMS.txt</code> to check them. macOS is not supported for now; on macOS, build from source.</p>
           </div>
         </div>
       </div>
@@ -468,10 +471,10 @@
       <h2>Frequently asked questions</h2>
       <div class="faq">
         <div class="qa"><h3>What is Kapybara Git for?</h3><p>Working with many Git repositories at once from the terminal: fetch every remote, fast-forward local branches, merge branches into <code>dev</code> or a target branch you pick after a preview, and browse branches, history, diffs, stashes and tags without switching tools.</p></div>
-        <div class="qa"><h3>Is there a ready-made installer?</h3><p>Not yet. The current version is 2.0.0-alpha.4 and is built from source with <code>cargo build --release</code> or <code>cargo install</code>. Once a version is tagged, executables for Linux, macOS and Windows will be on GitHub Releases.</p></div>
+        <div class="qa"><h3>Is there a ready-made installer?</h3><p>Yes. Since 2.1.0, install it with <code>npm install -g kapygit</code> (or run <code>npx kapygit</code>), or download a binary for Linux or Windows from GitHub Releases. No Rust needed, only Git.</p></div>
         <div class="qa"><h3>Does Kapybara Git ever reset, rebase or force-push on its own?</h3><p>No. Sync only fetches and fast-forwards. Every write, such as a merge, push, commit or stash, has a preview screen and needs your confirmation; <code>main</code>, <code>master</code> and protected branches are never a merge source or target.</p></div>
         <div class="qa"><h3>Can AI agents use it?</h3><p>Yes. <code>kapygit ai &lt;command&gt;</code> runs without a terminal and prints JSON; <code>kapygit mcp</code> offers the same commands as MCP tools. Install it for Claude Code, Codex, Cursor, VS Code, Gemini CLI and other clients with <code>kapygit mcp install &lt;client&gt;</code>. Writes still need a preview and confirmation.</p></div>
-        <div class="qa"><h3>Which operating systems does Kapybara Git run on?</h3><p>CI builds it and runs the tests on Linux, Windows and macOS. It has not yet been tested by hand on real Windows and macOS machines.</p></div>
+        <div class="qa"><h3>Which operating systems does Kapybara Git run on?</h3><p>Linux (x86_64, ARM64) and Windows x86_64 have prebuilt binaries tested by CI. macOS is not supported for now; the source still builds on macOS with Cargo.</p></div>
         <div class="qa"><h3>Is Kapybara Git free?</h3><p>Yes. Kapybara Git is open source under the MIT license.</p></div>
       </div>
     </div>

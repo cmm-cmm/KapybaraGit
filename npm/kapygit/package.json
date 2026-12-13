@@ -37,8 +37,6 @@
   "optionalDependencies": {
     "@kapygit/linux-x64": "0.0.0",
     "@kapygit/linux-arm64": "0.0.0",
-    "@kapygit/darwin-arm64": "0.0.0",
-    "@kapygit/darwin-x64": "0.0.0",
     "@kapygit/win32-x64": "0.0.0"
   },
   "scripts": {

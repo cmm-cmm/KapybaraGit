@@ -18,7 +18,7 @@ from pathlib import Path
 
 SITE = Path(__file__).resolve().parent.parent / "site"
 REPO = "https://github.com/cmm-cmm/KapybaraGit"
-VERSION = "2.0.0-alpha.4"
+VERSION = "2.1.0"
 HOST_RE = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 START, END = "<!-- seo:start (scripts/set-site-domain.py) -->", "<!-- seo:end -->"
 
@@ -56,7 +56,7 @@ def jsonld(page: dict, page_html: str, base: str) -> str:
         {"@type": "SoftwareApplication", "@id": app_id, "name": "Kapybara Git", "alternateName": "kapygit",
          "description": desc, "url": base + "/", "applicationCategory": "DeveloperApplication",
          "applicationSubCategory": "Git client (terminal UI)",
-         "operatingSystem": "Linux, macOS, Windows", "softwareVersion": VERSION,
+         "operatingSystem": "Linux, Windows", "softwareVersion": VERSION,
          "softwareRequirements": "Git 2.38.2 or later",
          "license": "https://opensource.org/licenses/MIT", "inLanguage": ["vi", "en"],
          "image": base + "/assets/img/icon-512.png",
@@ -140,14 +140,14 @@ def write_files(base: str) -> None:
         f"User-agent: *\nAllow: /\n\nSitemap: {base}/sitemap.xml\n", encoding="utf-8")
     (SITE / "llms.txt").write_text(f"""# Kapybara Git
 
-> Kapybara Git is a terminal app (TUI) written in Rust for managing many Git repositories at once: it syncs every remote, previews and then merges branches into `dev` or a target branch you pick, and shows branches, a Git graph, history, diffs, stashes and tags without leaving the terminal. Version {VERSION}, in development, MIT licensed.
+> Kapybara Git is a terminal app (TUI) written in Rust for managing many Git repositories at once: it syncs every remote, previews and then merges branches into `dev` or a target branch you pick, and shows branches, a Git graph, history, diffs, stashes and tags without leaving the terminal. Version {VERSION}, MIT licensed.
 
 Key facts:
 
 - Commands: `kapygit` (the interactive interface), `kapygit ai <command>` (runs without a terminal and prints JSON), `kapygit mcp` (the same commands as MCP tools; `kapygit mcp install <client>` sets it up for Claude Code, Codex, Cursor, VS Code, Gemini CLI and others).
-- Status: no packaged release has been published yet. Build from source with `cargo build --release`, or `cargo install --locked --git {REPO} kapygit`. Once a version is tagged, executables for Linux (x86_64, ARM64), macOS (Apple Silicon, Intel) and Windows x86_64 will be on GitHub Releases.
+- Install: `npm install -g kapygit` (or `npx kapygit`), or download a binary for Linux (x86_64, ARM64) or Windows x86_64 from GitHub Releases ({REPO}/releases). Or build from source: `cargo install --locked --git {REPO} kapygit`.
 - Requirements: Git 2.38.2 or later; an ANSI/UTF-8 terminal of at least 74 x 24 characters; Rust 1.89 or later (edition 2024) to build.
-- Platforms: CI builds and tests on Linux, Windows and macOS; not yet tested by hand on real Windows and macOS machines.
+- Platforms: Linux (x86_64, ARM64) and Windows x86_64. macOS is not supported for now; the source still builds there.
 - Safety: sync only fetches with `--prune` and fast-forwards; it never resets, rebases or force-pushes. Every write (merge, push, commit, stash) has a preview and needs confirmation, also when it comes through `kapygit ai` or MCP. `main`, `master` and protected branches are never a merge source or target.
 - Interface languages: Vietnamese and English.
 

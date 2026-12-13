@@ -36,11 +36,18 @@ Script kiểm tra: `lang`, title, mô tả, mọi link và ảnh nội bộ tồ
 - Số đo hiệu năng theo `CHANGELOG.md` (mục 2.0.0-alpha.4) và `docs/performance.md`.
 - Ảnh trong `assets/img/` chuyển từ `docs/screenshots/` và từ ảnh chụp ứng dụng các đợt 12–13/12/2026, thu lại còn chiều ngang tối đa 1.600 px.
 
-Khi phát hành phiên bản đầu tiên, cập nhật dòng trạng thái (`2.0.0-alpha.4 · đang phát triển`) và khung "Chưa có bản phát hành đóng gói" ở cả hai trang.
+Khi phát hành phiên bản mới, đổi `VERSION` trong `scripts/set-site-domain.py`, dòng trạng thái (`2.1.0 · Linux và Windows`), mục Phiên bản và Hỏi đáp ở cả hai trang, rồi chạy `python3 scripts/set-site-domain.py kapybara.konexforge.com` và `python3 scripts/check-site.py`.
 
 ## Publish
 
-Site chưa được đưa lên mạng. Hai cách, chọn một:
+Site chạy trên Cloudflare Pages từ 13/12/2026: project `kapybara-git` (production branch `main`), tên miền `https://kapybara.konexforge.com/`, bản phụ `https://kapybara-git.pages.dev/`. Project được tạo bằng Wrangler và chưa kết nối Git, nên mỗi lần sửa site cần deploy lại từ `main`:
+
+```bash
+python3 scripts/check-site.py
+npx wrangler pages deploy site --project-name kapybara-git --branch main
+```
+
+Cách thiết lập ban đầu, ghi lại để tham khảo:
 
 **Cloudflare Pages (đã chọn, tên miền `kapybara.konexforge.com`).**
 
