@@ -5,7 +5,7 @@
 //
 // <archives-dir> holds kapygit-<version>-<target>.tar.gz / .zip (the release assets). <out-dir>
 // receives one folder per package, ready for `npm publish`: the @cmm_cmm/kapygit-<platform>
-// packages (Linux x64/ARM64, Windows x64; no macOS for now), each with one binary and `os`/`cpu`/`libc` fields so npm installs only the matching
+// packages (Linux x64/ARM64, Windows x64), each with one binary and `os`/`cpu`/`libc` fields so npm installs only the matching
 // one, and kapygit, the launcher that lists them as optionalDependencies. Publish the platform
 // packages first, then kapygit. --allow-missing skips targets without an archive (local tests).
 
@@ -26,8 +26,6 @@ export const TARGETS = [
 
 const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 
-// macOS is not released for now (CHANGELOG 2.1.0): add its targets back here and in bin/kapygit.js.
-
 function fail(message) {
   console.error(`npm-pack: ${message}`);
   process.exit(1);
@@ -36,7 +34,7 @@ function fail(message) {
 /** Extracts `archive` into a new temporary folder and returns that folder. */
 function extract(archive) {
   const into = fs.mkdtempSync(path.join(os.tmpdir(), "kapygit-npm-"));
-  // bsdtar (Windows, macOS) reads both formats; GNU tar (Linux) needs unzip for .zip. On Windows
+  // bsdtar (Windows) reads both formats; GNU tar (Linux) needs unzip for .zip. On Windows
   // the system bsdtar is named in full: a GNU tar earlier in PATH (Git Bash) reads `C:` as a host.
   if (archive.endsWith(".zip") && process.platform === "linux") {
     execFileSync("unzip", ["-q", archive, "-d", into], { stdio: "inherit" });

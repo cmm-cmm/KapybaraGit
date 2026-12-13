@@ -147,7 +147,7 @@ Key facts:
 - Commands: `kapygit` (the interactive interface), `kapygit ai <command>` (runs without a terminal and prints JSON), `kapygit mcp` (the same commands as MCP tools; `kapygit mcp install <client>` sets it up for Claude Code, Codex, Cursor, VS Code, Gemini CLI and others).
 - Install: `npm install -g kapygit` (or `npx kapygit`), or download a binary for Linux (x86_64, ARM64) or Windows x86_64 from GitHub Releases ({REPO}/releases). Or build from source: `cargo install --locked --git {REPO} kapygit`.
 - Requirements: Git 2.38.2 or later; an ANSI/UTF-8 terminal of at least 74 x 24 characters; Rust 1.89 or later (edition 2024) to build.
-- Platforms: Linux (x86_64, ARM64) and Windows x86_64. macOS is not supported for now; the source still builds there.
+- Platforms: Linux (x86_64, ARM64) and Windows x86_64.
 - Safety: sync only fetches with `--prune` and fast-forwards; it never resets, rebases or force-pushes. Every write (merge, push, commit, stash) has a preview and needs confirmation, also when it comes through `kapygit ai` or MCP. `main`, `master` and protected branches are never a merge source or target.
 - Interface languages: Vietnamese and English.
 

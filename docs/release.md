@@ -21,7 +21,7 @@ git push origin v2.1.0
 
 Workflow **Release** (`.github/workflows/release.yml`):
 
-- build và test file chạy cho Linux x86_64/ARM64 và Windows x86_64 (giai đoạn này không phát hành macOS);
+- build và test file chạy cho Linux x86_64/ARM64 và Windows x86_64;
 - đóng gói `kapygit-<phiên bản>-<target>.tar.gz|zip`, tính `SHA256SUMS.txt`;
 - tạo `kapygit.rb` (Homebrew, chỉ Linux) và `kapygit.json` (Scoop) bằng `scripts/release/manifests.py`;
 - tạo **bản nháp** release, đánh dấu prerelease khi tag có `-` (alpha, beta, rc);
@@ -41,7 +41,7 @@ Gói `kapygit` (thư mục `npm/kapygit/`) chỉ có launcher `bin/kapygit.js`. 
 | `@cmm_cmm/kapygit-linux-arm64` | `aarch64-unknown-linux-gnu` | glibc |
 | `@cmm_cmm/kapygit-win32-x64` | `x86_64-pc-windows-msvc` | Windows ARM64 chạy bản này qua giả lập |
 
-Launcher chạy binary với cùng tham số và terminal (`stdio: "inherit"`) và trả lại mã thoát của nó. Nếu máy không có gói phù hợp (macOS ở giai đoạn này, Linux musl/Alpine, nền tảng khác) hoặc gói bị bỏ qua (`--omit=optional`), nó báo cách sửa và thoát mã 1. Biến `KAPYGIT_BINARY` chỉ tới một binary khác.
+Launcher chạy binary với cùng tham số và terminal (`stdio: "inherit"`) và trả lại mã thoát của nó. Nếu máy không có gói phù hợp (Linux musl/Alpine, nền tảng khác) hoặc gói bị bỏ qua (`--omit=optional`), nó báo cách sửa và thoát mã 1. Biến `KAPYGIT_BINARY` chỉ tới một binary khác.
 
 `scripts/release/npm-pack.mjs <phiên bản> <thư mục archive> <thư mục ra>` giải nén archive của release, tạo 4 thư mục sẵn sàng cho `npm publish` và đặt mọi gói cùng một phiên bản. Bản có `-` (alpha, beta, rc) dùng dist-tag `next`, nên `npm install kapygit` vẫn lấy bản ổn định; bản ổn định dùng `latest`.
 
@@ -78,7 +78,7 @@ Muốn tạm dừng publish tự động thì xóa biến `NPM_PUBLISH` hoặc �
 
 ### Kiểm tra sau khi publish
 
-- `npx kapygit --version` trên Linux và Windows; trên macOS lệnh phải báo chưa có bản build;
+- `npx kapygit --version` trên Linux và Windows;
 - mở TUI thật qua `npx kapygit`: phím, chuột, `Ctrl+C`, `q`, mã thoát;
 - `npx -y kapygit mcp` với một MCP client;
 - cài với `--ignore-scripts` (launcher không cần script cài đặt).

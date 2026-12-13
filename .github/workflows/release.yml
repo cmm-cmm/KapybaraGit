@@ -3,9 +3,6 @@ name: Release
 # attaches the archives, their SHA-256 sums, a Homebrew formula (Linux) and a Scoop manifest to a
 # draft GitHub release. Publish the draft by hand after checking it. A manual run builds the
 # archives and keeps them as workflow artifacts only.
-#
-# macOS is not released for now (CHANGELOG 2.1.0). Its build, signing and notarization steps are
-# in the history of this file, before 2.1.0.
 on:
   push:
     tags: ['v*']

@@ -17,7 +17,7 @@ Derived from the selected image `image(20261106-073419).png`. The mascot, colors
 - `kapybara-git-tui-banner.txt` — ANSI-safe textual header fallback.
 - `preview-*.png` — background compositing comparisons.
 
-For an actual terminal UI using ANSI/UTF-8, render the text banner. Images can be used with Kitty/iTerm2/Sixel protocols if the terminal supports them. Avoid placing the full logo in tiny terminal cells; use the symbol or the text header. Transparent edges on dark backgrounds may still show slight light halos because the provided source was already composited on near-white.
+For an actual terminal UI using ANSI/UTF-8, render the text banner. Images can be used with Kitty/Sixel protocols if the terminal supports them. Avoid placing the full logo in tiny terminal cells; use the symbol or the text header. Transparent edges on dark backgrounds may still show slight light halos because the provided source was already composited on near-white.
 
 ### Recommended placements
 - README header: `kapybara-git-logo-full-transparent.png`.

@@ -40,7 +40,7 @@ body:
     id: platform
     attributes:
       label: OS and terminal / Hệ điều hành và terminal
-      placeholder: Windows 11, Windows Terminal · macOS 15, iTerm2 · Ubuntu 24.04, GNOME Terminal · VS Code terminal
+      placeholder: Windows 11, Windows Terminal · Ubuntu 24.04, GNOME Terminal · VS Code terminal
     validations:
       required: true
   - type: textarea

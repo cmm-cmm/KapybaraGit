@@ -138,11 +138,6 @@ pub fn git_install_steps(platform: &str, family: LinuxFamily, update: bool) -> V
     match (platform, update) {
         ("windows", false) => vec!["Windows: winget install --id Git.Git --exact".into(), t!("Hoặc tải Git for Windows: https://git-scm.com/downloads/win")],
         ("windows", true) => vec!["Windows: winget upgrade --id Git.Git --exact".into(), t!("Hoặc tải Git for Windows: https://git-scm.com/downloads/win")],
-        ("macos", false) => vec!["macOS: xcode-select --install".into(), t!("Hoặc dùng Homebrew: brew install git")],
-        ("macos", true) => vec![
-            "macOS: brew install git".into(),
-            t!("Git của Xcode có thể cũ hơn: đặt /opt/homebrew/bin (Apple Silicon) hoặc /usr/local/bin (Intel) trước /usr/bin trong PATH."),
-        ],
         (_, update) => match family {
             LinuxFamily::Ubuntu if update => vec![
                 "Ubuntu: sudo add-apt-repository ppa:git-core/ppa && sudo apt update && sudo apt install git".into(),
@@ -189,10 +184,7 @@ fn usual_git_locations() -> Vec<std::path::PathBuf> {
         }
         found
     } else {
-        ["/opt/homebrew/bin/git", "/usr/local/bin/git", "/usr/bin/git", "/home/linuxbrew/.linuxbrew/bin/git", "/opt/local/bin/git"]
-            .iter()
-            .map(PathBuf::from)
-            .collect()
+        ["/usr/local/bin/git", "/usr/bin/git", "/home/linuxbrew/.linuxbrew/bin/git"].iter().map(PathBuf::from).collect()
     }
 }
 

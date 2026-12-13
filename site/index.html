@@ -7,7 +7,6 @@
   <meta name="description" content="Kapybara Git là ứng dụng terminal viết bằng Rust để quản lý nhiều Git repo cùng lúc: đồng bộ remote, Merge all có xem trước, Git graph và lệnh cho AI agent.">
   <meta name="theme-color" content="#0a1020">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/img/favicon-32.png">
-  <link rel="apple-touch-icon" href="assets/img/icon-256.png">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Kapybara Git · Quản lý nhiều Git repo ngay trong terminal">
   <meta property="og:description" content="Quản lý nhiều Git repo ngay trong terminal: sync, Merge all có xem trước, Git graph. Một file chạy, viết bằng Rust.">
@@ -141,7 +140,7 @@
      "name": "Kapybara Git chạy trên hệ điều hành nào?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Linux (x86_64, ARM64) và Windows x86_64 có bản dựng sẵn và được CI kiểm thử. Giai đoạn này chưa hỗ trợ macOS; mã nguồn vẫn build được trên macOS bằng Cargo."
+      "text": "Linux (x86_64, ARM64) và Windows x86_64 có bản dựng sẵn và được CI kiểm thử. Kapybara Git hỗ trợ hai hệ điều hành này."
      }
     },
     {
@@ -205,7 +204,7 @@
         <div><dt>Là gì</dt><dd>Ứng dụng terminal (TUI) quản lý nhiều Git repo cùng lúc: đồng bộ remote, merge có xem trước, xem branch, Git graph và diff.</dd></div>
         <div><dt>Viết bằng</dt><dd>Rust (edition 2024). Một file chạy duy nhất, không cần cài runtime.</dd></div>
         <div><dt>Phiên bản</dt><dd>2.1.0, bản phát hành chính thức. Cài qua npm hoặc tải file chạy từ GitHub Releases.</dd></div>
-        <div><dt>Hệ điều hành</dt><dd>Linux (x86_64, ARM64) và Windows x86_64. Giai đoạn này chưa hỗ trợ macOS.</dd></div>
+        <div><dt>Hệ điều hành</dt><dd>Linux (x86_64, ARM64) và Windows x86_64.</dd></div>
         <div><dt>Cần có</dt><dd>Git ≥ 2.38.2, terminal tối thiểu 74 × 24 ký tự, Rust ≥ 1.89 để build.</dd></div>
         <div><dt>Lệnh</dt><dd><code>kapygit</code> (giao diện), <code>kapygit ai</code> (JSON cho AI agent), <code>kapygit mcp</code> (máy chủ MCP).</dd></div>
         <div><dt>Ngôn ngữ</dt><dd>Giao diện tiếng Việt và English, đổi ngay trong Settings.</dd></div>
@@ -458,7 +457,7 @@
 <span class="p">$ </span>kapygit --help</code></pre>
           <p class="note">Cấu hình nằm ở <code>~/.config/kapybara-git/config.json</code> (hoặc <code>$XDG_CONFIG_HOME/kapybara-git/config.json</code>), đổi bằng <code>--config</code> hoặc biến <code>KAPYBARA_GIT_CONFIG</code>.</p>
           <div class="callout">
-            <p><strong>File chạy sẵn.</strong> Mỗi bản phát hành có file chạy cho Linux (x86_64, ARM64) và Windows x86_64 trên <a href="https://github.com/cmm-cmm/KapybaraGit/releases">GitHub Releases</a>, kèm <code>SHA256SUMS.txt</code> để đối chiếu. Giai đoạn này chưa hỗ trợ macOS; trên macOS hãy build từ mã nguồn.</p>
+            <p><strong>File chạy sẵn.</strong> Mỗi bản phát hành có file chạy cho Linux (x86_64, ARM64) và Windows x86_64 trên <a href="https://github.com/cmm-cmm/KapybaraGit/releases">GitHub Releases</a>, kèm <code>SHA256SUMS.txt</code> để đối chiếu.</p>
           </div>
         </div>
       </div>
@@ -474,7 +473,7 @@
         <div class="qa"><h3>Đã có bản cài đặt sẵn chưa?</h3><p>Có. Từ bản 2.1.0, cài bằng <code>npm install -g kapygit</code> (hoặc chạy <code>npx kapygit</code>), hoặc tải file chạy cho Linux và Windows từ GitHub Releases. Không cần cài Rust, chỉ cần Git.</p></div>
         <div class="qa"><h3>Kapybara Git có tự reset, rebase hay push cưỡng bức không?</h3><p>Không. Đồng bộ chỉ fetch và fast-forward. Mọi thao tác ghi như merge, push, commit, stash đều có màn hình xem trước và cần bạn xác nhận; <code>main</code>, <code>master</code> và nhánh bảo vệ không bao giờ là nguồn hay đích merge.</p></div>
         <div class="qa"><h3>Có dùng được với AI agent không?</h3><p>Có. <code>kapygit ai &lt;lệnh&gt;</code> chạy không cần terminal và in JSON; <code>kapygit mcp</code> cung cấp cùng các lệnh làm tool MCP. Cài cho Claude Code, Codex, Cursor, VS Code, Gemini CLI và các client khác bằng <code>kapygit mcp install &lt;client&gt;</code>. Lệnh ghi vẫn cần xem trước và xác nhận.</p></div>
-        <div class="qa"><h3>Kapybara Git chạy trên hệ điều hành nào?</h3><p>Linux (x86_64, ARM64) và Windows x86_64 có bản dựng sẵn và được CI kiểm thử. Giai đoạn này chưa hỗ trợ macOS; mã nguồn vẫn build được trên macOS bằng Cargo.</p></div>
+        <div class="qa"><h3>Kapybara Git chạy trên hệ điều hành nào?</h3><p>Linux (x86_64, ARM64) và Windows x86_64 có bản dựng sẵn và được CI kiểm thử. Kapybara Git hỗ trợ hai hệ điều hành này.</p></div>
         <div class="qa"><h3>Kapybara Git có miễn phí không?</h3><p>Có. Kapybara Git là mã nguồn mở theo giấy phép MIT.</p></div>
       </div>
     </div>

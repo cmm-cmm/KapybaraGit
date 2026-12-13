@@ -67,7 +67,7 @@ pub struct FolderRequest {
     pub interactive: bool,
 }
 
-/// How `O` opens `root` on `platform` (`windows`, `macos`, `linux`…) with environment `env`.
+/// How `O` opens `root` on `platform` (`windows`, `linux`…) with environment `env`.
 pub fn folder_opener(root: &Path, platform: &str, env: &HashMap<String, String>) -> FolderRequest {
     let var = |name: &str| env.get(name).map(String::as_str).filter(|value| !value.is_empty());
     let mode = var("KAPYGIT_FOLDER_MODE");
@@ -99,24 +99,14 @@ pub fn folder_opener(root: &Path, platform: &str, env: &HashMap<String, String>)
         );
     }
     let ssh = var("SSH_CONNECTION").is_some() || var("SSH_TTY").is_some();
-    // macOS has no DISPLAY to check: it opens Finder unless asked for a shell or reached over SSH.
-    let unix_shell = match platform {
-        "linux" => mode == Some("shell") || (mode != Some("desktop") && (ssh || (var("DISPLAY").is_none() && var("WAYLAND_DISPLAY").is_none()))),
-        "macos" => mode == Some("shell") || (mode != Some("desktop") && ssh),
-        _ => false,
-    };
+    let unix_shell =
+        platform == "linux" && (mode == Some("shell") || (mode != Some("desktop") && (ssh || (var("DISPLAY").is_none() && var("WAYLAND_DISPLAY").is_none()))));
     if unix_shell {
         let shell = var("SHELL").filter(|shell| shell.starts_with('/')).unwrap_or("/bin/sh");
         return request(shell.to_string(), vec!["-i"], Vec::new(), true);
     }
     let root_text = root.to_string_lossy().into_owned();
-    FolderRequest {
-        command: if platform == "macos" { "open".into() } else { "xdg-open".into() },
-        args: vec![root_text],
-        env: Vec::new(),
-        cwd: root.to_path_buf(),
-        interactive: false,
-    }
+    FolderRequest { command: "xdg-open".into(), args: vec![root_text], env: Vec::new(), cwd: root.to_path_buf(), interactive: false }
 }
 
 pub fn launch_folder(request: &FolderRequest) -> Result<()> {
@@ -206,8 +196,7 @@ pub fn copy_text(value: &str) -> Result<()> {
             &[("KAPYGIT_CLIPBOARD", value)],
         );
     }
-    let preferred = if cfg!(target_os = "macos") { "pbcopy" } else { "wl-copy" };
-    let Some(command) = executable(preferred).or_else(|| executable("xclip")) else {
+    let Some(command) = executable("wl-copy").or_else(|| executable("xclip")) else {
         return Err(Error::refused(t!("Không có công cụ clipboard. Sao chép SHA/tên từ màn hình chi tiết.")));
     };
     let args: &[&str] = if command.ends_with("xclip") { &["-selection", "clipboard"] } else { &[] };
@@ -259,8 +248,7 @@ pub fn open_url(url: &str) -> Result<()> {
             &[("KAPYGIT_OPEN_URL", url)],
         );
     }
-    let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
-    let command = executable(opener).unwrap_or_else(|| PathBuf::from(opener));
+    let command = executable("xdg-open").unwrap_or_else(|| PathBuf::from("xdg-open"));
     launch(&command, &[url], false, &[])
 }
 
@@ -276,8 +264,7 @@ mod tests {
         assert!(folder_opener(root, "linux", &env(&[])).interactive);
         assert_eq!(folder_opener(root, "linux", &env(&[("DISPLAY", ":0")])).command, "xdg-open");
         assert!(folder_opener(root, "linux", &env(&[("DISPLAY", ":0"), ("SSH_TTY", "/dev/pts/1")])).interactive);
-        assert_eq!(folder_opener(root, "macos", &env(&[])).command, "open");
-        let shell = folder_opener(root, "macos", &env(&[("KAPYGIT_FOLDER_MODE", "shell"), ("SHELL", "/bin/zsh")]));
+        let shell = folder_opener(root, "linux", &env(&[("DISPLAY", ":0"), ("KAPYGIT_FOLDER_MODE", "shell"), ("SHELL", "/bin/zsh")]));
         assert_eq!((shell.command.as_str(), shell.interactive), ("/bin/zsh", true));
         assert_eq!(folder_opener(root, "linux", &env(&[("KAPYGIT_FOLDER_MODE", "desktop")])).command, "xdg-open");
         let windows = folder_opener(root, "windows", &env(&[("SystemRoot", "D:\\Win")]));

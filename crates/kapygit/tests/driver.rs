@@ -1,5 +1,5 @@
 //! Runs the real `kapygit` binary in test-driver mode (one JSON frame per line on stdout, keys on
-//! stdin) against temporary repositories. CI runs this on Linux, macOS and Windows, so it covers
+//! stdin) against temporary repositories. CI runs this on Linux and Windows, so it covers
 //! process start-up, terminal-free rendering and the Workspace rules on every platform.
 
 use serde_json::Value;
