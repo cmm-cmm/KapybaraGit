@@ -90,7 +90,16 @@ Bước tiếp theo đã lên kế hoạch: `kapygit mcp install --npx` ghi cấ
 
 Website tĩnh nằm trong `site/` (không có bước build); cách viết và kiểm tra ở [site/README.md](../site/README.md). Repo có `wrangler.toml` (`name = "kapybara-git"`, `pages_build_output_dir = "site"`), nên dùng Wrangler.
 
-Lần đầu:
+Site đã chạy từ 13/12/2026 (project `kapybara-git`, tên miền `kapybara.konexforge.com`). Mỗi lần sửa site, deploy lại từ `main`:
+
+```bash
+python3 scripts/check-site.py
+npx wrangler pages deploy site --project-name kapybara-git --branch main
+```
+
+Wrangler 4.16x chuyển lệnh tạo project Pages sang Workers và báo lỗi với `wrangler.toml` dạng Pages; project này được tạo bằng `wrangler pages project create kapybara-git --production-branch main --force`. Chỉ lần tạo cần `--force`, các lệnh sau chạy thẳng trên Pages.
+
+Cách thiết lập lần đầu, ghi lại để tham khảo:
 
 ```bash
 python3 scripts/check-site.py

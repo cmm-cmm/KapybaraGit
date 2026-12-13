@@ -40,7 +40,14 @@ Khi phát hành phiên bản đầu tiên, cập nhật dòng trạng thái (`2.
 
 ## Publish
 
-Site chưa được đưa lên mạng. Hai cách, chọn một:
+Site chạy trên Cloudflare Pages từ 13/12/2026: project `kapybara-git` (production branch `main`), tên miền `https://kapybara.konexforge.com/`, bản phụ `https://kapybara-git.pages.dev/`. Project được tạo bằng Wrangler và chưa kết nối Git, nên mỗi lần sửa site cần deploy lại từ `main`:
+
+```bash
+python3 scripts/check-site.py
+npx wrangler pages deploy site --project-name kapybara-git --branch main
+```
+
+Cách thiết lập ban đầu, ghi lại để tham khảo:
 
 **Cloudflare Pages (đã chọn, tên miền `kapybara.konexforge.com`).**
 
