@@ -695,7 +695,7 @@ async fn input_inner(app: &Shared, mut text: Option<String>, key: Key, canonical
             Vec::new()
         };
         let lines = flows::help_lines(app, context, &notes);
-        app.set_modal(Some(modal(Modal { title: t!("PHÍM TẮT · ") + &name.to_uppercase(), parent: view, lines, ..Modal::default() })));
+        app.set_modal(Some(modal(Modal { title: t!("PHÍM TẮT · ") + &name.to_uppercase(), parent: view, lines, help: true, ..Modal::default() })));
         app.render();
         return Ok(());
     }
@@ -2961,7 +2961,13 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
     }
     if t_ == "?" {
         let lines = kapygit_core::actions::context_actions(inspect_context(kind), "").iter().map(|a| format!("{:<8} {}", a.key, a.label())).collect();
-        app.set_modal(Some(modal(Modal { title: t!("PHÍM TẮT · ") + &kind.as_str().to_uppercase(), lines, parent: app.modal(), ..Modal::default() })));
+        app.set_modal(Some(modal(Modal {
+            title: t!("PHÍM TẮT · ") + &kind.as_str().to_uppercase(),
+            lines,
+            parent: app.modal(),
+            help: true,
+            ..Modal::default()
+        })));
         return Ok(());
     }
     let refresh = {

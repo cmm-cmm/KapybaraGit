@@ -298,6 +298,10 @@ fn dialog_model(app: &Shared) -> DialogModel {
         focus,
         primary: if m.confirm { m.primary.clone().or_else(|| flows::inferred_primary(&m.title)) } else { None },
         danger: m.danger.unwrap_or(danger_title),
+        heading: m.help.then(|| t!("TRỢ GIÚP")),
+        // Taller than 1.x: a page's shortcut list fits whole on a 36-row terminal.
+        menu_rows: 16,
+        text_rows: 24,
         ..DialogModel::new(kind, &m.title)
     }
 }

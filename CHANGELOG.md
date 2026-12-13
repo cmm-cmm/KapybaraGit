@@ -33,6 +33,7 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 - **Trang Branch nhẹ hơn khi di con trỏ:** danh sách nhánh được dùng chung thay vì sao chép lại cả danh sách ở mỗi phím và mỗi khung hình; nhãn nhánh/tag trên commit và dấu nhánh lệch remote chỉ tính lại khi nhánh hoặc tag đổi; dòng chọn repo phía trên chỉ chép các nhánh đang đi trước/sau. Đo 40 repo, 400 phím j/k ở Branch (Linux, bản release): 3,8–4,4 ms còn khoảng 2 ms mỗi phím; callgrind phần vẽ trang Branch giảm khoảng 70%.
 - **Thông tin repo từ worker được lưu gộp:** lần kiểm tra kết nối hay sync của nhiều repo báo thông tin từng repo (kết nối, lần sync cuối); trước đây mỗi repo một lần đọc, gộp và ghi lại cả file cấu hình (40 repo là 40 lần ghi). Giờ các thay đổi đến trong lúc một lần lưu đang chạy được lưu chung trong lần kế tiếp.
 - **Cache trạng thái ghi thẳng ra chữ:** file cache được viết trực tiếp từ trạng thái các repo, không dựng cây JSON trung gian trước. Nội dung file không đổi (có test so với cách cũ). Đo 40 repo: bộ nhớ đỉnh khoảng 28 MB còn khoảng 20 MB.
+- **Bảng phím tắt ghi TRỢ GIÚP và cao hơn:** `?` mở bảng có nhãn **TRỢ GIÚP** thay vì **THÔNG BÁO**. Bảng thông báo và xác nhận hiện tới 24 dòng (trước 14), menu lệnh hiện tới 16 mục (trước 10), vẫn tự thu nhỏ khi cửa sổ thấp. Ở 36 dòng, bảng phím tắt của trang Logs (19 phím) hiện đủ, không phải cuộn.
 
 ## 2.0.0-alpha.3 · 2026-11-12
 

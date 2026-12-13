@@ -119,6 +119,8 @@ pub struct Modal {
     pub main_page: Option<kapygit_tui::views::common::Page>,
     pub back_to_commit: bool,
     pub back_to_settings: bool,
+    /// The shortcut list of a page (`?`): labelled HELP rather than NOTICE.
+    pub help: bool,
 }
 pub type ModalRef = Rc<RefCell<Modal>>;
 

@@ -669,6 +669,7 @@
  "Sửa commit cuối (amend)": "Amend the last commit",
  "Sửa commit cuối (amend) bằng message này": "Amend the last commit with this message",
  "THÔNG BÁO": "NOTICE",
+ "TRỢ GIÚP": "HELP",
  "THỜI GIAN": "TIME",
  "TUI nạp tối đa: {0} bản ghi gần nhất": "TUI loads at most: {0} latest entries",
  "Tab chuyển sang lịch sử commit.": "Tab switches to the commit history.",

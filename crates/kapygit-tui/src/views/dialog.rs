@@ -19,6 +19,13 @@ pub enum DialogKind {
 #[derive(Clone, Debug)]
 pub struct DialogModel {
     pub kind: DialogKind,
+    /// Replaces the small label above the title, which otherwise names the kind (NOTICE…).
+    pub heading: Option<String>,
+    /// At most this many menu rows show at once (fewer on a short terminal). 10 is the 1.x size.
+    pub menu_rows: usize,
+    /// At most this many lines of a notice or confirmation show at once (fewer on a short
+    /// terminal). 14 is the 1.x size.
+    pub text_rows: usize,
     pub title: String,
     pub subtitle: Option<String>,
     pub lines: Vec<String>,
@@ -62,6 +69,9 @@ impl DialogModel {
     pub fn new(kind: DialogKind, title: &str) -> DialogModel {
         DialogModel {
             kind,
+            heading: None,
+            menu_rows: 10,
+            text_rows: 14,
             title: title.to_string(),
             subtitle: None,
             lines: Vec::new(),
@@ -311,6 +321,7 @@ pub fn render_dialog(
         DialogKind::Menu => (t!("CHỌN THAO TÁC"), icons.logs),
         DialogKind::Message => (t!("THÔNG BÁO"), icons.overview),
     };
+    let kind = model.heading.clone().unwrap_or(kind);
     let kind = crate::render::icons::with_icon(if icons.decorated { icon } else { "" }, &kind);
     let accent: c::Paint = if model.danger {
         c::red
@@ -361,7 +372,7 @@ pub fn render_dialog(
                 None => content.push(c::muted(&t!("↑↓ chọn · Enter thực hiện"))),
             }
             list_row = Some(intro.len() + content.len());
-            visible_rows = 10.min(max_height.saturating_sub(intro.len() + content.len() + 6)).max(1);
+            visible_rows = model.menu_rows.min(max_height.saturating_sub(intro.len() + content.len() + 6)).max(1);
             let items = &model.items;
             let selection = model.selected.min(items.len().saturating_sub(1));
             list_start = cache.menu_start(items, &model.query, selection, visible_rows);
@@ -383,7 +394,7 @@ pub fn render_dialog(
         DialogKind::Confirm | DialogKind::Message => {
             content.push(String::new());
             let lines = cache.wrap(&model.lines, inner);
-            visible_rows = 14.min(max_height.saturating_sub(intro.len() + 7)).max(1);
+            visible_rows = model.text_rows.min(max_height.saturating_sub(intro.len() + 7)).max(1);
             offset = model.offset.min(lines.len().saturating_sub(visible_rows));
             for line in lines.iter().skip(offset).take(visible_rows) {
                 content.push(if emphasis().is_match(line) { c::bold(&c::cyan(line)) } else { safe(line) });

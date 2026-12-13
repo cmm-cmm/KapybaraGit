@@ -69,3 +69,34 @@ fn dialogs_match_the_typescript_output() {
     set_language(Language::Vi);
     assert!(failures.is_empty(), "{} dialog cases differ:\n{}", failures.len(), failures.join("\n"));
 }
+
+#[test]
+fn a_heading_replaces_the_kind_label_and_text_rows_set_the_dialog_height() {
+    screen::init_color(&["--no-color".to_string()]);
+    kapygit_tui::render::icons::set_icon_set(kapygit_tui::render::icons::IconSet::Classic);
+    set_language(Language::Vi);
+    let background = vec![String::new(); 36];
+    let mut model = DialogModel::new(DialogKind::Message, "PHÍM TẮT · LOGS");
+    model.lines = (1..=19).map(|n| format!("key {n}")).collect();
+    let short = render_dialog(&background, 120, 36, &model, None, &mut DialogCache::default());
+    assert_eq!(short.visible_rows, 14, "the 1.x size stays the default");
+    assert!(short.lines.iter().any(|line| line.contains("THÔNG BÁO")));
+
+    model.heading = Some("TRỢ GIÚP".to_string());
+    model.text_rows = 24;
+    let tall = render_dialog(&background, 120, 36, &model, None, &mut DialogCache::default());
+    assert_eq!(tall.visible_rows, 22, "36 rows leave room for 22 lines");
+    assert!(tall.lines.iter().any(|line| line.contains("TRỢ GIÚP")));
+    assert!(!tall.lines.iter().any(|line| line.contains("THÔNG BÁO")));
+    assert!(tall.lines.iter().any(|line| line.contains("key 19")), "all 19 shortcuts show without scrolling");
+
+    model.lines = (1..=40).map(|n| format!("key {n}")).collect();
+    let taller = render_dialog(&vec![String::new(); 50], 120, 50, &model, None, &mut DialogCache::default());
+    assert_eq!(taller.visible_rows, 24, "at most text_rows");
+
+    let mut menu = DialogModel::new(DialogKind::Menu, "Menu");
+    menu.items = (1..=17).map(|n| format!("item {n}")).collect();
+    assert_eq!(render_dialog(&background, 120, 36, &menu, None, &mut DialogCache::default()).visible_rows, 10);
+    menu.menu_rows = 16;
+    assert_eq!(render_dialog(&background, 120, 36, &menu, None, &mut DialogCache::default()).visible_rows, 16);
+}
