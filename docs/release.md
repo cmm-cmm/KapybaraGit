@@ -63,7 +63,7 @@ npm chỉ cho cấu hình trusted publisher cho gói đã tồn tại, nên lầ
 
    ```bash
    for p in linux-x64 linux-arm64 win32-x64 kapygit; do
-     npm publish "npm-out/$p" --access public --tag latest
+     npm publish "./npm-out/$p" --access public --tag latest
    done
    ```
 

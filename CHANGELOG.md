@@ -6,6 +6,7 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 
 - **Publish npm tự động từ GitHub Actions:** từ bản này, job `npm` của workflow Release publish 4 gói (`kapygit` và `@cmm_cmm/kapygit-{linux-x64, linux-arm64, win32-x64}`) bằng trusted publishing (OIDC), không cần token hay mã OTP, và npm tự gắn provenance cho biết gói được build từ commit nào của `cmm-cmm/KapybaraGit`.
 - **Trang chủ của gói npm** trỏ tới website <https://kapybara.konexforge.com/> thay vì README trên GitHub.
+- **Job `npm` publish đúng thư mục gói:** lệnh `npm publish npm-out/<gói>` bị npm hiểu là repo GitHub `npm-out/<gói>`; workflow, `docs/release.md` và gợi ý của `npm-pack.mjs` nay dùng `./npm-out/<gói>`.
 
 ## 2.1.0 · 2026-12-13
 
