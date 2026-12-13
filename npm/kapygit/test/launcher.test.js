@@ -1,5 +1,5 @@
 "use strict";
-// node --test npm/kapygit/test/
+// node --test npm/kapygit/test/launcher.test.js
 const test = require("node:test");
 const assert = require("node:assert");
 const { spawnSync } = require("node:child_process");

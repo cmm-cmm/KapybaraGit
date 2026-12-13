@@ -126,7 +126,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-The **Check** workflow runs these commands on Linux, Windows and macOS, plus the integration tests against Git 2.38.2. It runs on pull requests into `main` and on demand (Actions > Check > Run workflow), not on every push to `dev`. The npm launcher has its own tests: `node --test npm/kapygit/test/`. The integration tests use temporary repositories and bare remotes, so they need no network and no accounts.
+The **Check** workflow runs these commands on Linux, Windows and macOS, plus the integration tests against Git 2.38.2. It runs on pull requests into `main` and on demand (Actions > Check > Run workflow), not on every push to `dev`. The npm launcher has its own tests: `node --test npm/kapygit/test/launcher.test.js`. The integration tests use temporary repositories and bare remotes, so they need no network and no accounts.
 
 **Golden tests.** `crates/kapygit-tui/tests/golden/*.json` hold the 1.x layout, recorded from the TypeScript version during the port; `cargo test` compares cell for cell. Never edit them by hand. An intended layout change is recorded in [docs/differences.md](docs/differences.md) before the affected cases are re-recorded (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 

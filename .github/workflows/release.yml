@@ -18,9 +18,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, archive: tar.gz }
+          # Linux builds run on the oldest supported runner: the binary needs the glibc it was
+          # built against (Ubuntu 22.04: 2.35), and a newer one leaves references that older
+          # distributions warn about on every start.
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, archive: tar.gz }
           # Cross-compiled: GitHub's ARM runners are not available to every private repository.
-          - { os: ubuntu-latest, target: aarch64-unknown-linux-gnu, archive: tar.gz, cross: true }
+          - { os: ubuntu-22.04, target: aarch64-unknown-linux-gnu, archive: tar.gz, cross: true }
           - { os: windows-latest, target: x86_64-pc-windows-msvc, archive: zip }
     runs-on: ${{ matrix.os }}
     steps:
@@ -109,7 +112,7 @@ jobs:
         with:
           node-version: 24
       - run: npm install --global npm@^11.5.1
-      - run: node --test npm/kapygit/test/
+      - run: node --test npm/kapygit/test/launcher.test.js
       - run: node scripts/release/npm-pack.mjs "$GITHUB_REF_NAME" dist npm-out
       - uses: actions/upload-artifact@v4
         with:
