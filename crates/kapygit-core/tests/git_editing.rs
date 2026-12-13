@@ -673,10 +673,11 @@ fn discard_puts_changes_in_a_stash_and_ignore_appends_an_exact_pattern() {
     execute_operation(&plan, &[]).unwrap();
     assert_eq!(run(&f.local, &["status", "--porcelain"]), "");
     assert!(fs::read_to_string(f.local.join(".git/info/exclude")).unwrap().ends_with("/keep.txt\n"));
-    fs::write(f.local.join("a*b.log"), "x\n").unwrap();
+    // `[1]` is a glob class that would also match `a1b.log`; the name is valid on Windows too.
+    fs::write(f.local.join("a[1]b.log"), "x\n").unwrap();
     fs::write(f.local.join("a1b.log"), "x\n").unwrap();
-    apply(&f.local, GitOperation::Ignore { path: "a*b.log".into(), local: false });
-    assert_eq!(fs::read_to_string(f.local.join(".gitignore")).unwrap(), "/a\\*b.log\n");
+    apply(&f.local, GitOperation::Ignore { path: "a[1]b.log".into(), local: false });
+    assert_eq!(fs::read_to_string(f.local.join(".gitignore")).unwrap(), "/a\\[1]b.log\n");
     assert_eq!(run(&f.local, &["status", "--porcelain"]), "?? .gitignore\n?? a1b.log", "only the exact file is ignored");
     assert!(prepare_operation(&f.local, &GitOperation::Ignore { path: "base.txt".into(), local: false }, &[]).is_err(), "tracked files stay");
 }
