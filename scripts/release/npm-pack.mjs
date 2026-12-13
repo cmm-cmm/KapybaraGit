@@ -4,7 +4,7 @@
 //   node scripts/release/npm-pack.mjs <version> <archives-dir> <out-dir> [--allow-missing]
 //
 // <archives-dir> holds kapygit-<version>-<target>.tar.gz / .zip (the release assets). <out-dir>
-// receives one folder per package, ready for `npm publish`: the @kapygit/<platform>
+// receives one folder per package, ready for `npm publish`: the @cmm_cmm/kapygit-<platform>
 // packages (Linux x64/ARM64, Windows x64; no macOS for now), each with one binary and `os`/`cpu`/`libc` fields so npm installs only the matching
 // one, and kapygit, the launcher that lists them as optionalDependencies. Publish the platform
 // packages first, then kapygit. --allow-missing skips targets without an archive (local tests).
@@ -84,11 +84,11 @@ function platformPackage(spec, version, archive, out) {
   fs.copyFileSync(path.join(root, "LICENSE"), path.join(folder, "LICENSE"));
   fs.writeFileSync(
     path.join(folder, "README.md"),
-    `# @kapygit/${spec.pkg}\n\nThe \`kapygit\` binary for ${spec.os[0]} ${spec.cpu.join("/")} (${spec.target}).\n` +
+    `# @cmm_cmm/kapygit-${spec.pkg}\n\nThe \`kapygit\` binary for ${spec.os[0]} ${spec.cpu.join("/")} (${spec.target}).\n` +
       "Install [`kapygit`](https://www.npmjs.com/package/kapygit) instead: it picks this package when it matches your machine.\n",
   );
   writeJson(path.join(folder, "package.json"), {
-    name: `@kapygit/${spec.pkg}`,
+    name: `@cmm_cmm/kapygit-${spec.pkg}`,
     version,
     description: `The kapygit binary for ${spec.target}. Install the kapygit package instead.`,
     ...common,
@@ -100,7 +100,7 @@ function platformPackage(spec, version, archive, out) {
     // Yarn PnP must keep the binary on disk to run it.
     preferUnplugged: true,
   });
-  return `@kapygit/${spec.pkg}`;
+  return `@cmm_cmm/kapygit-${spec.pkg}`;
 }
 
 function launcherPackage(version, platforms, out) {
@@ -114,7 +114,7 @@ function launcherPackage(version, platforms, out) {
   const manifest = JSON.parse(fs.readFileSync(path.join(source, "package.json"), "utf8"));
   manifest.version = version;
   // Every platform package, at this exact version (also those skipped with --allow-missing).
-  manifest.optionalDependencies = Object.fromEntries(TARGETS.map((spec) => [`@kapygit/${spec.pkg}`, version]));
+  manifest.optionalDependencies = Object.fromEntries(TARGETS.map((spec) => [`@cmm_cmm/kapygit-${spec.pkg}`, version]));
   delete manifest.scripts;
   writeJson(path.join(folder, "package.json"), manifest);
   return "kapygit";

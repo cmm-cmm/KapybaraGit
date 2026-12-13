@@ -12,8 +12,8 @@ kapygit --scan ~/projects     # find and add every repository in a folder
 
 | Platform | Package |
 | --- | --- |
-| Linux x64 / ARM64 (glibc) | `@kapygit/linux-x64`, `@kapygit/linux-arm64` |
-| Windows x64 (also ARM64 through emulation) | `@kapygit/win32-x64` |
+| Linux x64 / ARM64 (glibc) | `@cmm_cmm/kapygit-linux-x64`, `@cmm_cmm/kapygit-linux-arm64` |
+| Windows x64 (also ARM64 through emulation) | `@cmm_cmm/kapygit-win32-x64` |
 
 macOS is not supported for now: build it with Rust (`cargo install --locked --git https://github.com/cmm-cmm/KapybaraGit kapygit`). Linux with musl (Alpine) has no build either.
 

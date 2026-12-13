@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Runs the kapygit binary that npm installed for this machine.
 //
-// The binary comes from one of the @kapygit/<platform> packages listed in optionalDependencies:
+// The binary comes from one of the @cmm_cmm/kapygit-<platform> packages listed in optionalDependencies:
 // npm installs only the one whose `os`, `cpu` and `libc` match. This file finds it and runs it
 // with the same arguments, terminal and exit code. KAPYGIT_BINARY points at another binary.
 "use strict";
@@ -10,12 +10,12 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const fs = require("node:fs");
 
-/** The @kapygit package for a platform, or null when there is none (macOS is not released for now). */
+/** The @cmm_cmm/kapygit-* package for a platform, or null when there is none (macOS is not released for now). */
 function packageFor(platform, arch, musl) {
-  if (platform === "linux" && !musl && arch === "x64") return "@kapygit/linux-x64";
-  if (platform === "linux" && !musl && arch === "arm64") return "@kapygit/linux-arm64";
+  if (platform === "linux" && !musl && arch === "x64") return "@cmm_cmm/kapygit-linux-x64";
+  if (platform === "linux" && !musl && arch === "arm64") return "@cmm_cmm/kapygit-linux-arm64";
   // Windows on ARM runs the x64 build through emulation, so it uses that package too.
-  if (platform === "win32" && (arch === "x64" || arch === "arm64")) return "@kapygit/win32-x64";
+  if (platform === "win32" && (arch === "x64" || arch === "arm64")) return "@cmm_cmm/kapygit-win32-x64";
   return null;
 }
 

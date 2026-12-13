@@ -9,11 +9,11 @@ const { packageFor, binaryName } = require("../bin/kapygit.js");
 const launcher = path.join(__dirname, "..", "bin", "kapygit.js");
 
 test("each supported platform maps to its package", () => {
-  assert.strictEqual(packageFor("linux", "x64", false), "@kapygit/linux-x64");
-  assert.strictEqual(packageFor("linux", "arm64", false), "@kapygit/linux-arm64");
-  assert.strictEqual(packageFor("win32", "x64", false), "@kapygit/win32-x64");
+  assert.strictEqual(packageFor("linux", "x64", false), "@cmm_cmm/kapygit-linux-x64");
+  assert.strictEqual(packageFor("linux", "arm64", false), "@cmm_cmm/kapygit-linux-arm64");
+  assert.strictEqual(packageFor("win32", "x64", false), "@cmm_cmm/kapygit-win32-x64");
   // Windows on ARM runs the x64 build.
-  assert.strictEqual(packageFor("win32", "arm64", false), "@kapygit/win32-x64");
+  assert.strictEqual(packageFor("win32", "arm64", false), "@cmm_cmm/kapygit-win32-x64");
 });
 
 test("platforms without a build get no package", () => {

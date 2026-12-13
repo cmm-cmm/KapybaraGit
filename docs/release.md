@@ -37,9 +37,9 @@ Gói `kapygit` (thư mục `npm/kapygit/`) chỉ có launcher `bin/kapygit.js`. 
 
 | Gói | Target Rust | Ghi chú |
 | --- | --- | --- |
-| `@kapygit/linux-x64` | `x86_64-unknown-linux-gnu` | glibc |
-| `@kapygit/linux-arm64` | `aarch64-unknown-linux-gnu` | glibc |
-| `@kapygit/win32-x64` | `x86_64-pc-windows-msvc` | Windows ARM64 chạy bản này qua giả lập |
+| `@cmm_cmm/kapygit-linux-x64` | `x86_64-unknown-linux-gnu` | glibc |
+| `@cmm_cmm/kapygit-linux-arm64` | `aarch64-unknown-linux-gnu` | glibc |
+| `@cmm_cmm/kapygit-win32-x64` | `x86_64-pc-windows-msvc` | Windows ARM64 chạy bản này qua giả lập |
 
 Launcher chạy binary với cùng tham số và terminal (`stdio: "inherit"`) và trả lại mã thoát của nó. Nếu máy không có gói phù hợp (macOS ở giai đoạn này, Linux musl/Alpine, nền tảng khác) hoặc gói bị bỏ qua (`--omit=optional`), nó báo cách sửa và thoát mã 1. Biến `KAPYGIT_BINARY` chỉ tới một binary khác.
 
@@ -56,7 +56,7 @@ cd npm-out/kapygit && npm pack --dry-run
 
 npm chỉ cho cấu hình trusted publisher cho gói đã tồn tại, nên lần đầu publish bằng tài khoản:
 
-1. Trên npmjs.com tạo organization **`kapygit`** (gói miễn phí, cho scope `@kapygit`). Tên `kapygit` và scope `@kapygit` còn trống lúc kiểm tra ngày 13/12/2026.
+1. Các gói nền tảng nằm trong scope cá nhân `@cmm_cmm` (giống `@cmm_cmm/guinea-note-*` của GuineaNote), nên không cần tạo organization. Launcher `kapygit` không có scope.
 2. Tải artifact `npm-packages` của lượt chạy Release: `gh run download <run-id> -n npm-packages -D npm-out`.
 3. Gói Linux phải giữ quyền chạy (`755`) cho `bin/kapygit`. `npm pack` trên Windows bỏ quyền này (Windows không có bit thực thi), nên khi publish từ Windows hãy đóng gói hai gói Linux trên Linux, WSL hoặc Docker rồi `npm publish <file>.tgz`; kiểm tra bằng `tar -tvzf`. Workflow chạy trên Linux nên không gặp vấn đề này.
 4. `npm login`, rồi publish 3 gói nền tảng trước, `kapygit` sau cùng (`--tag next` thay cho `latest` nếu là alpha/beta/rc). Tài khoản bật 2FA nên mỗi lệnh cần `--otp <mã>`:

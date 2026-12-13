@@ -89,7 +89,7 @@ jobs:
           case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft $prerelease \
             --title "Kapybara Git ${GITHUB_REF_NAME#v}" --notes "Binaries for Linux (x86_64, ARM64) and Windows x86_64, with kapygit.rb (Homebrew on Linux) and kapygit.json (Scoop). Also on npm: npm install -g kapygit. See CHANGELOG.md."
-  # npm: the kapygit launcher and one @kapygit/<platform> package per binary (docs/release.md).
+  # npm: the kapygit launcher and one @cmm_cmm/kapygit-<platform> package per binary (docs/release.md).
   # The packages are always built and kept as an artifact. They are published only when the
   # repository variable NPM_PUBLISH is "true", through npm trusted publishing (OIDC): no token is
   # stored here. An alpha, beta or rc goes to the `next` dist-tag, a stable version to `latest`.
