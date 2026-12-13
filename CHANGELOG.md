@@ -11,6 +11,7 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
   - **Working tree:** `d` bỏ thay đổi của file đã chọn bằng cách cất vào stash `Kapybara Git: discarded changes`, lấy lại được ở trang Stash (`discard {paths}`); `i` thêm file chưa theo dõi vào `.gitignore` hoặc `.git/info/exclude` với mẫu khớp đúng đường dẫn (`ignore {path, local}`).
   - **Xung đột:** `o` giữ bản ours, `t` giữ bản theirs của cả file rồi stage (`resolve {path, side}`); file mà một phía đã xóa thì xóa theo.
   - **Stash:** `R` đổi tên stash (`stash_rename {id, sha, message}`); stash lên đầu danh sách, nội dung giữ nguyên.
+- **Phát hành tự động như Guinea Note:** merge vào `main` một phiên bản chưa có tag thì workflow Release tự chạy Check, build, tạo tag `v<phiên bản>` qua GitHub API và publish release với ghi chú lấy từ CHANGELOG (trước đây cần push tag bằng tay và release là bản nháp). npm publish khi bật `NPM_PUBLISH`; website deploy lên Cloudflare Pages khi bật `SITE_DEPLOY`. Chạy thử bằng `dry_run`. Hướng dẫn ở `docs/release.md`.
 
 ## 2.1.1 · 2026-12-13
 

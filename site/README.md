@@ -40,7 +40,7 @@ Khi phát hành phiên bản mới, đổi `VERSION` trong `scripts/set-site-dom
 
 ## Publish
 
-Site chạy trên Cloudflare Pages từ 13/12/2026: project `kapybara-git` (production branch `main`), tên miền `https://kapybara.konexforge.com/`, bản phụ `https://kapybara-git.pages.dev/`. Project được tạo bằng Wrangler và chưa kết nối Git, nên mỗi lần sửa site cần deploy lại từ `main`:
+Site chạy trên Cloudflare Pages từ 13/12/2026: project `kapybara-git` (production branch `main`), tên miền `https://kapybara.konexforge.com/`, bản phụ `https://kapybara-git.pages.dev/`. Project được tạo bằng Wrangler và không kết nối Git. Workflow Release deploy site mỗi lần push lên `main` khi đã bật `SITE_DEPLOY` (cách bật ở [docs/release.md](../docs/release.md), phần 4); khi chưa bật, deploy bằng tay từ `main`:
 
 ```bash
 python3 scripts/check-site.py

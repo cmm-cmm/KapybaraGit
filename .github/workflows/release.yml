@@ -1,16 +1,87 @@
 name: Release
-# Pushing a tag such as v2.1.0 builds kapygit for Linux (x86_64, ARM64) and Windows x86_64. It
-# attaches the archives, their SHA-256 sums, a Homebrew formula (Linux) and a Scoop manifest to a
-# draft GitHub release. Publish the draft by hand after checking it. A manual run builds the
-# archives and keeps them as workflow artifacts only.
+# Publishes a release when main gets a version that has no tag yet, as Guinea Note does.
+#
+#   push to main      plan reads [workspace.package] version in Cargo.toml. When the tag
+#                     v<version> does not exist on GitHub yet, the release runs: Check
+#                     (fmt, Clippy, tests on Linux and Windows, minimum Git), build, then
+#                     this workflow creates the annotated tag itself and publishes the GitHub
+#                     release. Other merges to main release nothing.
+#   push of a v* tag  the same release for a tag pushed by hand (it must match Cargo.toml).
+#   Run workflow      dry_run (the default) builds and checks on any branch and publishes
+#                     nothing; the archives stay as workflow artifacts.
+#
+# After the release: npm publishes when the repository variable NPM_PUBLISH is "true", and the
+# website deploys to Cloudflare Pages when SITE_DEPLOY is "true" (secrets CLOUDFLARE_API_TOKEN
+# and CLOUDFLARE_ACCOUNT_ID). With SITE_DEPLOY on, every push to main deploys the site, after
+# the release when there is one, so its download links already work. See docs/release.md.
+# A tag created by this workflow does not start the workflow again (GitHub does not run
+# workflows for events made with GITHUB_TOKEN). Re-running a failed run is safe: the tag and the
+# release are only created when missing.
 on:
   push:
+    branches: [main]
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build and check only; never tag or publish"
+        type: boolean
+        default: true
 permissions:
   contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      build: ${{ steps.plan.outputs.build }}
+      release: ${{ steps.plan.outputs.release }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: plan
+        name: Release, dry run or nothing
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python3 scripts/release/release.py version)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # Every release needs its CHANGELOG section: it becomes the release notes.
+          python3 scripts/release/release.py notes "$version" > /dev/null
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            python3 scripts/release/release.py check-tag "$GITHUB_REF_NAME"
+            build=true; release=true
+            echo "::notice::releasing $GITHUB_REF_NAME, pushed by hand"
+          elif [ "$DRY_RUN" = true ]; then
+            build=true; release=false
+            echo "::notice::dry run: build and check v$version from ${GITHUB_SHA::7}, publish nothing"
+          elif [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Publishing runs from main only; start a dry run on other branches"
+            exit 1
+          elif gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$version" > /dev/null 2> lookup.err; then
+            build=false; release=false
+            echo "::notice::v$version is already tagged; nothing to release"
+          elif grep -q "HTTP 404" lookup.err; then
+            build=true; release=true
+            echo "::notice::releasing v$version from ${GITHUB_SHA::7}"
+          else
+            cat lookup.err
+            echo "::error::Could not look up tag v$version"
+            exit 1
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+  check:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    uses: ./.github/workflows/ci.yml
   build:
+    needs: [plan, check]
     strategy:
       fail-fast: false
       matrix:
@@ -23,8 +94,12 @@ jobs:
           - { os: ubuntu-22.04, target: aarch64-unknown-linux-gnu, archive: tar.gz, cross: true }
           - { os: windows-latest, target: x86_64-pc-windows-msvc, archive: zip }
     runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - run: rustup target add ${{ matrix.target }}
       - if: matrix.cross
         name: Cross linker
@@ -37,12 +112,17 @@ jobs:
       - if: ${{ !matrix.cross }}
         run: cargo test --release --target ${{ matrix.target }}
       - run: cargo build --release --locked --target ${{ matrix.target }}
+      - if: ${{ !matrix.cross }}
+        name: The binary reports the release version
+        shell: bash
+        run: |
+          printed=$("target/${{ matrix.target }}/release/kapygit" --version | tr -d '\r')
+          echo "$printed"
+          [ "$printed" = "$VERSION" ] || [ "$printed" = "kapygit $VERSION" ] || { echo "::error::kapygit --version printed '$printed', expected $VERSION"; exit 1; }
       - name: Package
         shell: bash
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          [ "$GITHUB_REF_TYPE" = tag ] || version="$(git rev-parse --short HEAD)"
-          name="kapygit-$version-${{ matrix.target }}"
+          name="kapygit-$VERSION-${{ matrix.target }}"
           mkdir -p "dist/$name"
           exe=kapygit; [ "${{ matrix.archive }}" = zip ] && exe=kapygit.exe
           cp "target/${{ matrix.target }}/release/$exe" README.md README.en.md CHANGELOG.md "dist/$name/"
@@ -59,46 +139,76 @@ jobs:
           path: dist/*
           if-no-files-found: error
   release:
-    if: github.ref_type == 'tag'
-    needs: build
+    needs: [plan, build]
+    if: needs.plan.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
       - name: Checksums
         run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
-      - uses: actions/checkout@v7
-        with:
-          path: source
-          sparse-checkout: scripts/release
       # Package manager files point at this release's archives, with their checksums.
       - name: Homebrew formula and Scoop manifest
-        run: python3 source/scripts/release/manifests.py "${GITHUB_REF_NAME#v}" "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME" dist
-      - name: Draft release
-        env:
-          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release/manifests.py "$VERSION" "https://github.com/$REPO/releases/download/v$VERSION" dist
+      - name: Release notes from CHANGELOG.md
+        run: python3 scripts/release/release.py notes "$VERSION" notes.md
+      # Created through the API, so the tag needs no push from anyone's machine.
+      - name: Annotated tag v${{ env.VERSION }}
         run: |
-          prerelease=""
-          case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
-          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft $prerelease \
-            --title "Kapybara Git ${GITHUB_REF_NAME#v}" --notes "Binaries for Linux (x86_64, ARM64) and Windows x86_64, with kapygit.rb (Homebrew on Linux) and kapygit.json (Scoop). Also on npm: npm install -g kapygit. See CHANGELOG.md."
+          tag="v$VERSION"
+          if gh api "repos/$REPO/git/ref/tags/$tag" > /dev/null 2>&1; then
+            echo "$tag exists"
+          else
+            object=$(gh api "repos/$REPO/git/tags" -f tag="$tag" -f message="Kapybara Git $VERSION" \
+              -f object="$GITHUB_SHA" -f type=commit --jq .sha)
+            gh api "repos/$REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$object" > /dev/null
+            echo "created $tag on $GITHUB_SHA"
+          fi
+      - name: GitHub release
+        run: |
+          tag="v$VERSION"
+          if gh release view "$tag" --repo "$REPO" > /dev/null 2>&1; then
+            echo "release $tag exists; its assets are never replaced"
+          else
+            latest="--latest"
+            case "$VERSION" in *-*) latest="--prerelease" ;; esac
+            gh release create "$tag" dist/* --repo "$REPO" --verify-tag $latest \
+              --title "Kapybara Git $VERSION" --notes-file notes.md
+          fi
+      - name: Download the release anonymously and check SHA256SUMS.txt
+        run: |
+          mkdir anonymous && cd anonymous
+          base="https://github.com/$REPO/releases/download/v$VERSION"
+          curl -fsSLO "$base/SHA256SUMS.txt"
+          sha256sum -c SHA256SUMS.txt
   # npm: the kapygit launcher and one @cmm_cmm/kapygit-<platform> package per binary (docs/release.md).
   # The packages are always built and kept as an artifact. They are published only when the
   # repository variable NPM_PUBLISH is "true", through npm trusted publishing (OIDC): no token is
   # stored here. An alpha, beta or rc goes to the `next` dist-tag, a stable version to `latest`.
   npm:
-    if: github.ref_type == 'tag'
-    needs: build
+    needs: [plan, build, release]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.release.result != 'failure' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -110,19 +220,53 @@ jobs:
           node-version: 24
       - run: npm install --global npm@^11.5.1
       - run: node --test npm/kapygit/test/launcher.test.js
-      - run: node scripts/release/npm-pack.mjs "$GITHUB_REF_NAME" dist npm-out
+      - run: node scripts/release/npm-pack.mjs "v$VERSION" dist npm-out
       - uses: actions/upload-artifact@v4
         with:
           name: npm-packages
           path: npm-out
           if-no-files-found: error
       - name: Publish (platform packages first, then kapygit)
-        if: vars.NPM_PUBLISH == 'true'
+        if: needs.plan.outputs.release == 'true' && vars.NPM_PUBLISH == 'true'
         run: |
           tag=latest
-          case "$GITHUB_REF_NAME" in *-*) tag=next ;; esac
+          case "$VERSION" in *-*) tag=next ;; esac
           for package in linux-x64 linux-arm64 win32-x64 kapygit; do
+            name=$(node -p "require('./npm-out/$package/package.json').name")
+            if npm view "$name@$VERSION" version > /dev/null 2>&1; then
+              echo "$name@$VERSION is already on npm"
+              continue
+            fi
             # The ./ keeps npm from reading npm-out/<name> as a GitHub owner/repo shorthand.
             # Trusted publishing adds provenance by itself when the repository is public.
             npm publish "./npm-out/$package" --access public --tag "$tag"
           done
+  # The website (site/) on Cloudflare Pages, project kapybara-git. Off until the repository
+  # variable SITE_DEPLOY is "true" and the two secrets exist (docs/release.md).
+  site:
+    needs: [plan, release]
+    if: >-
+      ${{ !cancelled() && vars.SITE_DEPLOY == 'true' && github.event_name == 'push' &&
+        github.ref == 'refs/heads/main' &&
+        needs.plan.result == 'success' && needs.release.result != 'failure' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 scripts/check-site.py
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Deploy to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::SITE_DEPLOY is on but CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is missing"
+            exit 1
+          fi
+          npx --yes wrangler@4 pages deploy site --project-name kapybara-git --branch main --commit-hash "$GITHUB_SHA"
