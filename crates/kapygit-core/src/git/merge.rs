@@ -4,7 +4,8 @@
 use super::paths::same_path;
 use super::runner::{git, git_read};
 use super::status::{
-    Branch, ancestor, assert_clean, assert_merge_source, assert_merge_target, is_protected_branch, occupied_branches, operation, protected_branch_names, status,
+    Branch, ancestor, assert_clean, assert_merge_source, assert_merge_target, clean_status, clean_working_state, is_protected_branch, occupied_branches,
+    operation, protected_branch_names,
 };
 use crate::error::{Error, Result};
 use crate::t;
@@ -90,8 +91,7 @@ fn commits_ahead(cwd: &Path, base: &str, branches: &[&Branch]) -> Result<HashMap
 /// The branches that would be merged into `target` (all local non-protected ones, or `selected`).
 pub fn plan_merge(cwd: &Path, target: &str, selected: Option<&HashSet<String>>, protected: &[String]) -> Result<MergePlan> {
     assert_merge_target(target, protected)?;
-    assert_clean(cwd)?;
-    let state = status(cwd)?;
+    let state = clean_status(cwd)?;
     let Some(target_branch) = state.branches.iter().find(|branch| branch.name == target) else {
         return Err(Error::refused(t!("Không có nhánh local {0}. Tạo nhánh hoặc kiểm tra remote.", target)));
     };
@@ -132,8 +132,7 @@ pub fn validate_plan(plan: &MergePlan, protected: &[String]) -> Result<()> {
     for source in &plan.sources {
         assert_merge_source(&source.name, &names)?;
     }
-    assert_clean(&plan.path)?;
-    let state = status(&plan.path)?;
+    let state = clean_status(&plan.path)?;
     let sha = |name: &str| state.branches.iter().find(|branch| branch.name == name).map(|branch| branch.sha.clone());
     if sha(&plan.target).as_deref() != Some(plan.target_sha.as_str()) {
         return Err(Error::refused(t!("{0} đã thay đổi. Hãy tạo preview mới.", plan.target)));
@@ -211,15 +210,19 @@ pub fn execute_plans(
         validate_plan(plan, protected)?;
     }
     let mut skipped: Vec<SkippedMerge> = Vec::new();
-    'plans: for plan in plans {
-        validate_plan(plan, protected)?;
+    'plans: for (index, plan) in plans.iter().enumerate() {
+        // The first plan was validated just above; the others again, as earlier repos took time.
+        if index > 0 {
+            validate_plan(plan, protected)?;
+        }
         let cwd = plan.path.as_path();
         let original = git(cwd, &["branch", "--show-current"])?;
         git(cwd, &["switch", &plan.target])?;
         let mut expected = plan.target_sha.clone();
         for source in &plan.sources {
-            assert_clean(cwd)?;
-            if git(cwd, &["rev-parse", "HEAD"])? != expected || git(cwd, &["branch", "--show-current"])? != plan.target {
+            // HEAD's SHA and branch come from the same `git status` as the clean check.
+            let head = clean_working_state(cwd)?;
+            if head.head_sha != expected || head.branch != plan.target {
                 return Err(Error::refused(t!("HEAD đã thay đổi bên ngoài ứng dụng; dừng merge.")));
             }
             if git(cwd, &["rev-parse", "--verify", &format!("refs/heads/{}", source.name)])? != source.sha {

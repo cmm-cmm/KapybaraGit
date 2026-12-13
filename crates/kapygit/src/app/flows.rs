@@ -850,7 +850,8 @@ async fn pull_branch(app: &Shared, root: String, branch: BranchSelection, parent
         return Ok(());
     }
     let behind = plan.behind;
-    app.work(editing::branch_transfer_apply(&root, plan, app.protected())).await?;
+    // The plan fetched just now: finish from that fetch instead of fetching again.
+    app.work(editing::branch_pull_finish(&root, plan)).await?;
     reload(app.clone()).await?;
     app.notify(&t!("Đã pull {0} · thêm {1} commit từ {2}", branch.name, behind, upstream), NoticeLevel::Success);
     Ok(())
@@ -2900,7 +2901,11 @@ pub async fn refresh(app: &Shared, background: bool, only: Option<Vec<String>>) 
             let app = app.clone();
             Box::pin(async move {
                 let epoch = app.pool.change_epoch(&root);
-                app.s.borrow_mut().status_reads += 1;
+                {
+                    let mut s = app.s.borrow_mut();
+                    s.status_reads += 1;
+                    s.status_read_started.insert(root.clone(), std::time::Instant::now());
+                }
                 let read_target = app.target_for(Some(&root));
                 let result = app.work_as::<RepoStatus>(jobs::status(&root, &read_target), if background { -1 } else { 1 }).await;
                 if !app.config().repos.contains(&root) {
@@ -3568,7 +3573,7 @@ pub async fn startup(app: &Shared, args: crate::args::CliArguments, start_direct
 /// Reads the repositories the file watcher reported, once nothing else is running: the
 /// Workspace rows at once, and the open Git graph or inspector when it shows one of them.
 pub fn read_changed(app: &Shared) {
-    let roots: Vec<String> = {
+    let changed: Vec<(String, std::time::Instant)> = {
         let mut s = app.s.borrow_mut();
         if s.changed_roots.is_empty() || s.exiting || s.shutting_down || !s.busy.is_empty() || s.prompt.is_some() || s.background_reading {
             return;
@@ -3581,11 +3586,25 @@ pub fn read_changed(app: &Shared) {
         Some(ModalKind::Inspect) => view.as_ref().and_then(|m| m.borrow().browser.clone()).map(|b| b.borrow().data.root.to_string_lossy().into_owned()),
         _ => None,
     };
-    if shown.as_ref().is_some_and(|root| roots.contains(root)) {
+    if shown.as_ref().is_some_and(|root| changed.iter().any(|(changed, _)| changed == root)) {
         // The next refresh tick reloads the open view.
         if let Some(long_ago) = std::time::Instant::now().checked_sub(Duration::from_secs(3600)) {
             app.s.borrow_mut().last_refresh = long_ago;
         }
+    }
+    // A Workspace read that started after the latest change already shows it: the app re-reads
+    // a repository as soon as its own operation ends, before the watcher reports the files that
+    // operation wrote. A read that failed is tried again.
+    let roots: Vec<String> = {
+        let s = app.s.borrow();
+        changed
+            .into_iter()
+            .filter(|(root, at)| s.errors.contains_key(root) || s.status_read_started.get(root).is_none_or(|started| started <= at))
+            .map(|(root, _)| root)
+            .collect()
+    };
+    if roots.is_empty() {
+        return;
     }
     app.s.borrow_mut().background_reading = true;
     let app = app.clone();

@@ -46,6 +46,9 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 - **Đồ thị Branch tự tải thêm commit:** cuộn tới commit cuối (`↓`, PgDn hoặc End) tải thêm lịch sử như phím `+` (200 → 400 → 800 → tối đa 1.000), con trỏ giữ ở commit đang đứng. Trước đây cuộn dừng ở commit thứ 200 cho tới khi bấm `+`.
 - **Nhãn Stash bằng tiếng Việt:** chân trang và bảng phím tắt ghi **Áp dụng stash**, **Áp dụng rồi xóa stash**, **Xóa stash** thay cho `Apply stash`, `Pop stash`, `Drop stash`, khớp bảng chi tiết. Giao diện tiếng Anh giữ nhãn cũ.
 - **Bảng phím tắt Stash và Tag ghi phím tự đặt:** phím đổi trong Settings → `K` hiện đúng trong bảng `?` của Stash và Tag (trước đây vẫn ghi phím mặc định).
+- **Pull một branch nhanh hơn:** khi bấm `p` mà branch chỉ cần fast-forward, Kapybara Git dùng luôn lần fetch vừa làm thay vì hỏi remote thêm hai lần (`ls-remote` rồi fetch lại). Pull một branch giảm từ 57 xuống 22 lệnh Git và từ 3 xuống 1 lần gọi remote. Trạng thái local vẫn được kiểm tra lại trước khi đổi branch.
+- **Ít đọc lại sau mỗi thao tác:** thông báo đổi file mà Git tự tạo trong lúc Kapybara Git đang đọc repo không còn gây thêm một lượt đọc trùng. Fetch một repo chờ ngắn hơn khoảng 3 lần.
+- **Fetch, sync, merge và pull all dùng ít lệnh hơn:** kiểm tra working tree sạch được gộp vào lần đọc trạng thái đã có, và execute merge không kiểm tra lại repo đầu tiên vừa kiểm tra xong. Fetch all giảm từ 20 xuống 16 lệnh, pull all từ 55 xuống 45 lệnh trên 4 repo.
 
 ## 2.0.0-alpha.3 · 2026-11-12
 

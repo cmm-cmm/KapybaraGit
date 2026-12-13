@@ -14,7 +14,7 @@ use crate::git::operations::{GitOperation, OperationPlan, diff_hunks, execute_op
 use crate::git::refs::{
     BranchSelection, TagRemote, TagSelection, create_branch, create_tag, delete_branch, delete_tag, push_tag, read_tag_remotes, rename_branch,
 };
-use crate::git::transfer::{BranchTransfer, BranchTransferPlan, TransferKind, execute_branch_transfer, prepare_branch_transfer};
+use crate::git::transfer::{BranchTransfer, BranchTransferPlan, TransferKind, execute_branch_transfer, finish_fetched_pull, prepare_branch_transfer};
 use crate::journal::Level;
 use crate::t;
 use std::path::{Path, PathBuf};
@@ -151,6 +151,24 @@ pub fn branch_transfer_apply(root: &str, plan: BranchTransferPlan, protected: Ve
             execute_branch_transfer(&plan, &protected)?;
             let kind = if plan.request.kind == TransferKind::Pull { "pull" } else { "push" };
             log(context, &owned, &format!("branch.{kind}"), Some(Level::Success), &t!("Hoàn tất {0} · {1} ↔ {2}", kind, plan.request.branch.name, plan.remote));
+            done(())
+        }),
+    )
+}
+
+/// Completes a pull whose plan fetched moments ago, with no confirmation in between
+/// ([`finish_fetched_pull`]): no second fetch.
+pub fn branch_pull_finish(root: &str, plan: BranchTransferPlan) -> Task {
+    let owned = root.to_string();
+    write(
+        "branchTransferApply",
+        root,
+        Box::new(move |context| {
+            if plan.root != Path::new(&owned) {
+                return Err(crate::Error::refused(t!("Preview không thuộc repo đang khóa.")));
+            }
+            finish_fetched_pull(&plan)?;
+            log(context, &owned, "branch.pull", Some(Level::Success), &t!("Hoàn tất {0} · {1} ↔ {2}", "pull", plan.request.branch.name, plan.remote));
             done(())
         }),
     )

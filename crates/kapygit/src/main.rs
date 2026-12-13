@@ -40,8 +40,8 @@ pub enum LoopEvent {
     InputClosed,
     Pool(PoolEvent),
     Render,
-    /// The file watcher saw these repositories change.
-    Changed(Vec<String>),
+    /// The file watcher saw these repositories change, each last at this time.
+    Changed(Vec<(String, Instant)>),
     /// Work finished on another thread: poll the tasks waiting for it.
     Wake,
     Exit,
@@ -263,6 +263,7 @@ fn main() {
         repo_filter,
         read_epochs: HashMap::new(),
         status_reads: 0,
+        status_read_started: HashMap::new(),
         visible_log_rows: 1,
         last_click: (usize::MAX, usize::MAX, 0),
         log_browser: LogBrowser::new(),
@@ -398,7 +399,13 @@ fn main() {
                 LoopEvent::InputClosed => {}
                 LoopEvent::Pool(event) => pool_event(&app, event),
                 LoopEvent::Render => app.render_requested.set(true),
-                LoopEvent::Changed(roots) => app.s.borrow_mut().changed_roots.extend(roots),
+                LoopEvent::Changed(roots) => {
+                    let mut s = app.s.borrow_mut();
+                    for (root, at) in roots {
+                        let latest = s.changed_roots.entry(root).or_insert(at);
+                        *latest = (*latest).max(at);
+                    }
+                }
                 LoopEvent::Wake => {}
                 LoopEvent::Exit => exiting = true,
             }

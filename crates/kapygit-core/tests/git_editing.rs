@@ -8,7 +8,7 @@ use kapygit_core::git::graph::{BranchKind, DiffKind, read_commit, read_file_diff
 use kapygit_core::git::inspect::{InspectKind, compare_refs, inspect};
 use kapygit_core::git::operations::{GitOperation, diff_hunks, execute_operation, prepare_operation};
 use kapygit_core::git::refs::{BranchSelection, TagSelection, create_branch, create_tag, delete_branch, delete_tag, push_tag, rename_branch};
-use kapygit_core::git::transfer::{BranchTransfer, TransferKind, execute_branch_transfer, prepare_branch_transfer};
+use kapygit_core::git::transfer::{BranchTransfer, TransferKind, execute_branch_transfer, finish_fetched_pull, prepare_branch_transfer};
 use std::fs;
 
 #[test]
@@ -140,6 +140,53 @@ fn pull_fast_forwards_without_checkout_and_push_sets_a_new_upstream() {
     fs::write(f.local.join("base.txt"), "changed\n").unwrap();
     let current = BranchTransfer { kind: TransferKind::Pull, branch: BranchSelection { name: "dev".into(), sha: upstream }, remote: None };
     assert!(prepare_branch_transfer(&f.local, &current, &[], true).is_err());
+}
+
+#[test]
+fn a_fetched_pull_finishes_without_fetching_again_and_still_checks_local_state() {
+    let f = fixture();
+    run(&f.local, &["switch", "-q", "-c", "topic"]);
+    run(&f.local, &["branch", "-q", "--set-upstream-to=origin/dev"]);
+    run(&f.local, &["switch", "-q", "dev"]);
+    let dev = run(&f.local, &["rev-parse", "dev"]);
+    let upstream = commit(&f.seed, "seed.txt", "seed\n");
+    run(&f.seed, &["push", "-q", "origin", "dev"]);
+    let pull =
+        |name: &str, sha: &str| BranchTransfer { kind: TransferKind::Pull, branch: BranchSelection { name: name.into(), sha: sha.into() }, remote: None };
+    // Checked-out branch: fast-forward from the plan's fetch.
+    let plan = prepare_branch_transfer(&f.local, &pull("dev", &dev), &[], true).unwrap();
+    // A commit pushed after the plan is not fetched again: the finish uses the plan's fetch.
+    commit(&f.seed, "later.txt", "later\n");
+    run(&f.seed, &["push", "-q", "origin", "dev"]);
+    finish_fetched_pull(&plan).unwrap();
+    assert_eq!(run(&f.local, &["rev-parse", "dev"]), upstream);
+    // Another branch moves by update-ref, only from its planned commit.
+    let plan = prepare_branch_transfer(&f.local, &pull("topic", &dev), &[], true).unwrap();
+    finish_fetched_pull(&plan).unwrap();
+    assert_eq!(run(&f.local, &["rev-parse", "topic"]), run(&f.local, &["rev-parse", "origin/dev"]));
+    assert_eq!(run(&f.local, &["branch", "--show-current"]), "dev");
+    // Local changes after the plan are refused: a dirty tree, a moved branch, a switch.
+    let dev = run(&f.local, &["rev-parse", "dev"]);
+    let plan = prepare_branch_transfer(&f.local, &pull("dev", &dev), &[], true).unwrap();
+    fs::write(f.local.join("base.txt"), "changed\n").unwrap();
+    assert!(finish_fetched_pull(&plan).is_err());
+    run(&f.local, &["checkout", "-q", "--", "base.txt"]);
+    commit(&f.local, "own.txt", "own\n");
+    assert!(finish_fetched_pull(&plan).is_err());
+    run(&f.local, &["reset", "-q", "--hard", &dev]);
+    run(&f.local, &["switch", "-q", "topic"]);
+    assert!(finish_fetched_pull(&plan).is_err());
+    run(&f.local, &["switch", "-q", "dev"]);
+    finish_fetched_pull(&plan).unwrap();
+    assert_eq!(run(&f.local, &["rev-parse", "dev"]), run(&f.local, &["rev-parse", "origin/dev"]));
+    // A push plan is never finished this way.
+    let push = BranchTransfer {
+        kind: TransferKind::Push,
+        branch: BranchSelection { name: "topic".into(), sha: run(&f.local, &["rev-parse", "topic"]) },
+        remote: Some("origin".into()),
+    };
+    let plan = prepare_branch_transfer(&f.local, &push, &[], true).unwrap();
+    assert!(finish_fetched_pull(&plan).is_err());
 }
 
 #[test]

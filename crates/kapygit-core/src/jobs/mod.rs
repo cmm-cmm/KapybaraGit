@@ -107,8 +107,9 @@ pub fn fetch(roots: Vec<String>) -> Task {
     )
 }
 
+/// Callers check every repo clean first (see [`sync`]), so the fetch starts at once.
 fn sync_one(context: &JobContext, root: &str, import_remote: bool) -> crate::Result<()> {
-    git::synchronize(&PathBuf::from(root), &|message| log(context, root, "sync", None, message), import_remote)?;
+    git::synchronize_checked(&PathBuf::from(root), &|message| log(context, root, "sync", None, message), import_remote)?;
     context.metadata(root, json!({"lastSyncAt": now_iso()}));
     log(context, root, "sync.complete", Some(Level::Success), &t!("Đồng bộ hoàn tất"));
     Ok(())

@@ -36,7 +36,7 @@ use kapygit_tui::views::inspect::InspectBrowser;
 use kapygit_tui::views::logs::LogBrowser;
 use kapygit_tui::views::settings::SettingsBrowser;
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
@@ -336,6 +336,9 @@ pub struct State {
     pub repo_filter: RepoFilter,
     pub read_epochs: HashMap<String, u64>,
     pub status_reads: u64,
+    /// When the latest Workspace status read of each repository was asked for. A change the
+    /// watcher saw before that needs no read of its own: the read started after it.
+    pub status_read_started: HashMap<String, std::time::Instant>,
     pub visible_log_rows: usize,
     pub last_click: (usize, usize, u128),
     pub log_browser: LogBrowser,
@@ -355,8 +358,9 @@ pub struct State {
     pub focused: bool,
     pub last_fetch: std::time::Instant,
     pub background_reading: bool,
-    /// Repositories the file watcher saw change, waiting for a quiet moment to be read.
-    pub changed_roots: BTreeSet<String>,
+    /// Repositories the file watcher saw change, with the time of the latest change, waiting
+    /// for a quiet moment to be read.
+    pub changed_roots: BTreeMap<String, std::time::Instant>,
 }
 
 /// The application: state, the journal, the worker pool and terminal output.

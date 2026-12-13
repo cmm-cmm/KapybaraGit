@@ -487,19 +487,39 @@ fn base_name(cwd: &Path) -> String {
 
 /// Refuses an operation in progress, uncommitted or untracked changes, and a detached HEAD.
 pub fn assert_clean(cwd: &Path) -> Result<()> {
+    clean_working_state(cwd).map(|_| ())
+}
+
+/// [`assert_clean`] that also returns what it read: HEAD's branch and SHA come from the same
+/// `git status`, so a caller that compares them needs no `rev-parse` or `branch --show-current`.
+pub fn clean_working_state(cwd: &Path) -> Result<WorkingState> {
     let (state, operation) = std::thread::scope(|scope| {
         let operation = super::runner::spawn(scope, || operation(cwd));
         (read_working_state(cwd), operation.join().expect("thread"))
     });
     let (state, operation) = (state?, operation?);
+    refuse_unclean(cwd, &operation, state.dirty, &state.branch)?;
+    Ok(state)
+}
+
+/// [`status`] refused like [`assert_clean`]: one read where a caller used to check the tree and
+/// then read the branches again.
+pub fn clean_status(cwd: &Path) -> Result<RepoStatus> {
+    let state = status(cwd)?;
+    refuse_unclean(cwd, &state.operation, state.dirty, &state.branch)?;
+    Ok(state)
+}
+
+/// The refusals of [`assert_clean`], in its order, for a state already read.
+pub(crate) fn refuse_unclean(cwd: &Path, operation: &str, dirty: u32, branch: &str) -> Result<()> {
     let name = base_name(cwd);
     if !operation.is_empty() {
         return Err(Error::refused(t!("{0}: Git operation {1} đang diễn ra. Hoàn tất hoặc hủy trước.", name, operation)));
     }
-    if state.dirty > 0 {
+    if dirty > 0 {
         return Err(Error::refused(t!("{0}: working tree có thay đổi/untracked. Commit hoặc stash trước.", name)));
     }
-    if state.branch == "(detached)" {
+    if branch == "(detached)" {
         return Err(Error::refused(t!("{0}: detached HEAD. Chuyển sang một nhánh trước.", name)));
     }
     Ok(())

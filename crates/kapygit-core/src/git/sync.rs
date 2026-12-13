@@ -3,7 +3,7 @@
 
 use super::paths::same_path;
 use super::runner::{GitOptions, git, git_read, run};
-use super::status::{ancestor, assert_clean, occupied_branches, status};
+use super::status::{ancestor, assert_clean, occupied_branches, refuse_unclean, status};
 use crate::error::{Error, Result};
 use crate::t;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -135,6 +135,9 @@ struct Collected {
     ahead: Vec<String>,
     up_to_date: usize,
     branch: String,
+    /// Why the checked-out branch cannot fast-forward, from the same `git status` as the
+    /// branches: an operation in progress, changes, or a detached HEAD.
+    unclean: Option<Error>,
 }
 
 /// Every fast-forward and every branch to create, validated before anything changes.
@@ -146,6 +149,13 @@ fn collect(cwd: &Path, log: Log, import_remote: bool, problems: &mut Problems) -
         (status(cwd), super::runner::joined(occupied), super::runner::joined(listing))
     });
     let (state, occupied, listing) = (state?, occupied?, listing?);
+    let unclean = refuse_unclean(cwd, &state.operation, state.dirty, &state.branch).err();
+    // A strict sync stops on an unclean tree before looking at any branch, as `assert_clean` did.
+    if problems.strict
+        && let Some(error) = &unclean
+    {
+        return Err(error.clone());
+    }
     let mut remotes = state.remotes.clone();
     remotes.sort_by_key(|remote| std::cmp::Reverse(remote.len()));
     let mut candidates: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
@@ -174,7 +184,7 @@ fn collect(cwd: &Path, log: Log, import_remote: bool, problems: &mut Problems) -
             _ => Err(t!("{0} có ở nhiều remote. Tạo nhánh local và chọn upstream trước.", branch)),
         }
     };
-    let mut collected = Collected { updates: Vec::new(), tracking: Vec::new(), ahead: Vec::new(), up_to_date: 0, branch: state.branch.clone() };
+    let mut collected = Collected { updates: Vec::new(), tracking: Vec::new(), ahead: Vec::new(), up_to_date: 0, branch: state.branch.clone(), unclean };
     for branch in &state.branches {
         let upstream = if branch.upstream.is_empty() {
             match choose(&branch.name) {
@@ -253,8 +263,10 @@ fn apply(cwd: &Path, log: Log, collected: &Collected, problems: &mut Problems) -
     let mut written: Vec<usize> = Vec::new();
     let current = updates.iter().position(|update| !update.old.is_empty() && update.name == collected.branch);
     if let Some(index) = current {
-        // Only the checked-out branch touches the working tree, so only it needs a clean tree.
-        match assert_clean(cwd) {
+        // Only the checked-out branch touches the working tree, so only it needs a clean tree
+        // (judged from the read that listed the branches; `merge --ff-only` still refuses to
+        // overwrite a change made since).
+        match collected.unclean.clone().map_or(Ok(()), Err) {
             Ok(()) => {
                 git(cwd, &["merge", "--ff-only", &updates[index].sha])?;
                 log(&format!("↓ {} · fast-forward", updates[index].name));
@@ -302,8 +314,13 @@ fn apply(cwd: &Path, log: Log, collected: &Collected, problems: &mut Problems) -
 /// remote-only ones. All refs are validated before any local branch changes; any problem stops.
 pub fn synchronize(cwd: &Path, log: Log, import_remote: bool) -> Result<()> {
     assert_clean(cwd)?;
+    synchronize_checked(cwd, log, import_remote)
+}
+
+/// [`synchronize`] for a repository whose tree was just checked clean: fetches straight away.
+/// The tree is checked again after the fetch, by the same `git status` that lists the branches.
+pub fn synchronize_checked(cwd: &Path, log: Log, import_remote: bool) -> Result<()> {
     fetch_remotes(cwd, log)?;
-    assert_clean(cwd)?;
     let mut skipped = Vec::new();
     let mut problems = Problems { strict: true, skipped: &mut skipped };
     let collected = collect(cwd, log, import_remote, &mut problems)?;
