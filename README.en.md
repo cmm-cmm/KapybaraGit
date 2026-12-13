@@ -7,13 +7,22 @@
 
 <p align="center"><b>&gt;_ MULTI-REPO • SYNC • MERGE • GRAPH</b></p>
 
-<p align="center"><a href="README.md">Tiếng Việt</a> · <b>English</b></p>
+<p align="center">
+  <a href="https://github.com/cmm-cmm/KapybaraGit/actions/workflows/ci.yml"><img alt="Check" src="https://github.com/cmm-cmm/KapybaraGit/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/cmm-cmm/KapybaraGit/releases"><img alt="Release" src="https://img.shields.io/github/v/release/cmm-cmm/KapybaraGit?include_prereleases&amp;label=release"></a>
+  <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
+  <img alt="Rust 1.89+" src="https://img.shields.io/badge/rust-1.89%2B-orange">
+  <img alt="Git 2.38.2+" src="https://img.shields.io/badge/git-2.38.2%2B-f05032">
+  <img alt="Linux · macOS · Windows" src="https://img.shields.io/badge/platform-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-555">
+</p>
+
+<p align="center"><a href="README.md">Tiếng Việt</a> · <b>English</b> · <a href="https://kapybara.konexforge.com/en/">Website</a> · <a href="docs/usage.md">Guide</a> · <a href="docs/ai.md">AI &amp; MCP</a></p>
 
 Kapybara Git is a terminal dashboard (TUI) for managing many Git repositories at once. It synchronizes every remote, previews and merges branches into `dev` (or a target branch set per repository, or one you pick when you merge), and lets you browse branches, history and diffs without leaving the terminal. Version 2.x is written in Rust: a single executable, no runtime to install.
 
 ![Kapybara Git dashboard in English](docs/screenshots/dashboard-en.png)
 
-> **Status: 2.0.0-alpha.4.** In development: no packaged release has been published yet and it has not been tried by hand on real Windows/macOS terminals. For now, build it from source (below). The TypeScript version 1.x lives at [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript) and is maintained by another team.
+> **Status: 2.0.0-alpha.4.** In development: no packaged release has been published yet and it has not been tried by hand on real Windows/macOS terminals. For now, build it from source (below); the npm package `kapygit` is being prepared for the next alpha. The TypeScript version 1.x lives at [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript) and is maintained by another team.
 
 ## Features
 
@@ -58,6 +67,16 @@ cargo build --release
 
 Command-line options: repository paths, `--scan`, `--logs`, `--settings`, `--workspace`, `--config`, `--lang`, `--color`/`--no-color`, `--help`. When a `v*` tag is pushed, the release workflow builds binaries for Linux (x86_64, ARM64), macOS (Apple Silicon/Intel) and Windows x86_64 and attaches them to [GitHub Releases](https://github.com/cmm-cmm/KapybaraGit/releases), with `kapygit.rb` (Homebrew) and `kapygit.json` (Scoop). Download the archive for your machine, unpack it and put `kapygit` in a directory on your `PATH`. Check the file against `SHA256SUMS.txt` before running it. Or build and install it with Cargo: `cargo install --locked --git https://github.com/cmm-cmm/KapybaraGit kapygit`.
 
+**npm (coming).** From the next alpha, the binaries are on npm, so no Rust is needed (Git still is). Alphas use the `next` dist-tag:
+
+```bash
+npx kapygit@next                   # run it once
+npm install --global kapygit@next  # install the kapygit command
+npx -y kapygit@next mcp            # MCP server for AI agents
+```
+
+Packages exist for Linux x64/ARM64 (glibc), macOS Apple Silicon/Intel and Windows x64. The release process is in [docs/release.md](docs/release.md).
+
 **Configuration:**
 
 - The configuration lives in `$XDG_CONFIG_HOME/kapybara-git/config.json` (or `~/.config/kapybara-git/config.json`). Override it with `--config` or `KAPYBARA_GIT_CONFIG`.
@@ -86,6 +105,8 @@ schema/           JSON Schema of the configuration
 docs/             guide, architecture, migration plan, screenshots
 icon/             brand kit: logo, icons, mascot, wordmark, .ico
 site/             static project website (HTML/CSS), see site/README.md
+npm/kapygit/      npm package: a launcher that picks the binary for the platform
+scripts/release/  Homebrew/Scoop manifests and npm packages for a release
 ```
 
 Each layer depends only on the layers below it. See [docs/architecture.md](docs/architecture.md).
@@ -104,11 +125,23 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-CI runs these commands on Linux, Windows and macOS. It also runs the integration tests against Git 2.38.2. The integration tests use temporary repositories and bare remotes, so they need no network and no accounts.
+The **Check** workflow runs these commands on Linux, Windows and macOS, plus the integration tests against Git 2.38.2. It runs on pull requests into `main` and on demand (Actions > Check > Run workflow), not on every push to `dev`. The npm launcher has its own tests: `node --test npm/kapygit/test/`. The integration tests use temporary repositories and bare remotes, so they need no network and no accounts.
 
 **Golden tests.** `crates/kapygit-tui/tests/golden/*.json` hold the 1.x layout, recorded from the TypeScript version during the port; `cargo test` compares cell for cell. Never edit them by hand. An intended layout change is recorded in [docs/differences.md](docs/differences.md) before the affected cases are re-recorded (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 **UI text.** Write the Vietnamese sentence in `t!("…")`, with `{0}`, `{1}` for values, and add the English translation to `i18n/en.json`. `cargo test` fails when a translation is missing or its placeholders differ.
+
+## Documentation
+
+- [Usage guide](docs/usage.md) (Vietnamese)
+- [Keybindings](docs/keybindings.md)
+- [AI agents and scripts (`kapygit ai`, MCP)](docs/ai.md)
+- [Architecture](docs/architecture.md)
+- [Performance: key response under 150 ms](docs/performance.md)
+- [Intended differences from 1.x](docs/differences.md)
+- [Releasing: GitHub Releases, npm, website](docs/release.md)
+- [Website](https://kapybara.konexforge.com/en/) (source in [site/](site/README.md))
+- [Changelog](CHANGELOG.md)
 
 ## Contributing
 

@@ -113,3 +113,42 @@ jobs:
           case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft $prerelease \
             --title "Kapybara Git ${GITHUB_REF_NAME#v}" --notes "Binaries for Linux (x86_64, ARM64), macOS and Windows, with kapygit.rb (Homebrew) and kapygit.json (Scoop). See CHANGELOG.md."
+  # npm: the kapygit launcher and one @kapygit/<platform> package per binary (docs/release.md).
+  # The packages are always built and kept as an artifact. They are published only when the
+  # repository variable NPM_PUBLISH is "true", through npm trusted publishing (OIDC): no token is
+  # stored here. An alpha, beta or rc goes to the `next` dist-tag, a stable version to `latest`.
+  npm:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      # Trusted publishing needs npm 11.5.1 or later. No registry-url: it would write an
+      # .npmrc that expects a token.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install --global npm@^11.5.1
+      - run: node --test npm/kapygit/test/
+      - run: node scripts/release/npm-pack.mjs "$GITHUB_REF_NAME" dist npm-out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-packages
+          path: npm-out
+          if-no-files-found: error
+      - name: Publish (platform packages first, then kapygit)
+        if: vars.NPM_PUBLISH == 'true'
+        run: |
+          tag=latest
+          case "$GITHUB_REF_NAME" in *-*) tag=next ;; esac
+          for package in linux-x64 linux-arm64 darwin-arm64 darwin-x64 win32-x64 kapygit; do
+            # Trusted publishing adds provenance by itself when the repository is public.
+            npm publish "npm-out/$package" --access public --tag "$tag"
+          done

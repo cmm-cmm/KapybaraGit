@@ -2,6 +2,11 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
+## Chưa phát hành
+
+- **Gói npm `kapygit`:** launcher `npm/kapygit/bin/kapygit.js` chạy file chạy từ một trong 5 gói `@kapygit/{linux-x64, linux-arm64, darwin-arm64, darwin-x64, win32-x64}` (npm chỉ cài gói khớp `os`/`cpu`/`libc`), giữ nguyên tham số, terminal và mã thoát, và báo cách sửa khi thiếu gói hoặc nền tảng chưa có bản build. `scripts/release/npm-pack.mjs` tạo 6 gói từ archive của release; job `npm` trong workflow Release luôn tạo artifact `npm-packages` và chỉ publish (trusted publishing, dist-tag `next` cho alpha) khi biến repo `NPM_PUBLISH` là `true`. Quy trình ở `docs/release.md`.
+- **README:** thêm badge, link website, mục cài qua npm (sắp có) và danh sách tài liệu trong bản tiếng Anh; ghi đúng lúc workflow Check chạy.
+
 ## 2.0.0-alpha.4 · 2026-12-13
 
 - **Website giới thiệu trong `site/`:** trang tĩnh HTML/CSS song ngữ (tiếng Việt, English) cho `kapybara.konexforge.com`, kèm canonical, hreflang, Open Graph, JSON-LD, `sitemap.xml`, `robots.txt`, `llms.txt` và cấu hình Cloudflare Pages (`wrangler.toml`, `site/_headers`). `scripts/check-site.py` kiểm tra link, ảnh và dữ liệu có cấu trúc; `scripts/set-site-domain.py` gắn tên miền.

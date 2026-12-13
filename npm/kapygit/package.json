@@ -1,0 +1,47 @@
+{
+  "name": "kapygit",
+  "version": "0.0.0",
+  "description": "Kapybara Git: terminal dashboard (TUI) for many Git repositories — sync, previewed merges, branch graph, stash and tags, with an AI agent CLI and MCP server.",
+  "keywords": [
+    "git",
+    "tui",
+    "terminal",
+    "cli",
+    "multi-repo",
+    "git-client",
+    "mcp",
+    "mcp-server",
+    "ai-agents",
+    "developer-tools"
+  ],
+  "homepage": "https://github.com/cmm-cmm/KapybaraGit#readme",
+  "bugs": "https://github.com/cmm-cmm/KapybaraGit/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cmm-cmm/KapybaraGit.git",
+    "directory": "npm/kapygit"
+  },
+  "license": "MIT",
+  "author": "cmm-cmm",
+  "bin": {
+    "kapygit": "bin/kapygit.js"
+  },
+  "files": [
+    "bin/kapygit.js",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "optionalDependencies": {
+    "@kapygit/linux-x64": "0.0.0",
+    "@kapygit/linux-arm64": "0.0.0",
+    "@kapygit/darwin-arm64": "0.0.0",
+    "@kapygit/darwin-x64": "0.0.0",
+    "@kapygit/win32-x64": "0.0.0"
+  },
+  "scripts": {
+    "test": "node --test test/"
+  }
+}

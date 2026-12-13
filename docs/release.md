@@ -1,0 +1,103 @@
+# Phát hành: GitHub Releases, npm, website
+
+Tài liệu này ghi cách đưa một phiên bản ra ngoài: file chạy trên GitHub Releases, gói npm `kapygit` và website `kapybara.konexforge.com`. Những bước cần tài khoản (npm, Cloudflare) làm tay; workflow không giữ token nào.
+
+## 1. Chuẩn bị phiên bản
+
+1. Đổi `version` trong `Cargo.toml` (gốc workspace), chạy `cargo build` để cập nhật `Cargo.lock`.
+2. Thêm mục phiên bản vào đầu `CHANGELOG.md`.
+3. Sửa số phiên bản và câu trạng thái trên website (`site/index.html`, `site/en/index.html`, `site/llms.txt`), rồi chạy `python3 scripts/check-site.py`.
+4. Chạy `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` và `node --test npm/kapygit/test/`.
+5. Merge `dev` vào `main` qua pull request (workflow **Check** chạy trên PR này).
+
+## 2. GitHub Releases
+
+Push tag trên `main`:
+
+```bash
+git tag v2.0.0-alpha.5
+git push origin v2.0.0-alpha.5
+```
+
+Workflow **Release** (`.github/workflows/release.yml`):
+
+- build và test file chạy cho Linux x86_64/ARM64, macOS Apple Silicon/Intel và Windows x86_64;
+- đóng gói `kapygit-<phiên bản>-<target>.tar.gz|zip`, tính `SHA256SUMS.txt`;
+- tạo `kapygit.rb` (Homebrew) và `kapygit.json` (Scoop) bằng `scripts/release/manifests.py`;
+- tạo **bản nháp** release, đánh dấu prerelease khi tag có `-` (alpha, beta, rc);
+- job `npm` tạo 6 gói npm và giữ chúng thành artifact `npm-packages` (xem phần 3).
+
+Kiểm tra bản nháp (tải một archive, đối chiếu SHA-256, chạy `kapygit --version`), rồi bấm **Publish release**.
+
+## 3. npm
+
+### Cách đóng gói
+
+Gói `kapygit` (thư mục `npm/kapygit/`) chỉ có launcher `bin/kapygit.js`. File chạy nằm trong 5 gói nền tảng, khai báo trong `optionalDependencies`. Mỗi gói có trường `os`/`cpu` (và `libc` với Linux), nên npm chỉ cài gói khớp với máy:
+
+| Gói | Target Rust | Ghi chú |
+| --- | --- | --- |
+| `@kapygit/linux-x64` | `x86_64-unknown-linux-gnu` | glibc |
+| `@kapygit/linux-arm64` | `aarch64-unknown-linux-gnu` | glibc |
+| `@kapygit/darwin-arm64` | `aarch64-apple-darwin` | |
+| `@kapygit/darwin-x64` | `x86_64-apple-darwin` | |
+| `@kapygit/win32-x64` | `x86_64-pc-windows-msvc` | Windows ARM64 chạy bản này qua giả lập |
+
+Launcher chạy binary với cùng tham số và terminal (`stdio: "inherit"`) và trả lại mã thoát của nó. Nếu máy không có gói phù hợp (Linux musl/Alpine, nền tảng khác) hoặc gói bị bỏ qua (`--omit=optional`), nó báo cách sửa và thoát mã 1. Biến `KAPYGIT_BINARY` chỉ tới một binary khác.
+
+`scripts/release/npm-pack.mjs <phiên bản> <thư mục archive> <thư mục ra>` giải nén archive của release, tạo 6 thư mục sẵn sàng cho `npm publish` và đặt mọi gói cùng một phiên bản. Bản có `-` (alpha, beta, rc) dùng dist-tag `next`, nên `npm install kapygit` vẫn lấy bản ổn định; bản ổn định dùng `latest`.
+
+Thử trên máy (không cần đủ 5 archive):
+
+```bash
+node scripts/release/npm-pack.mjs 2.0.0-alpha.5 <thư mục archive> npm-out --allow-missing
+cd npm-out/kapygit && npm pack --dry-run
+```
+
+### Lần publish đầu tiên (làm tay)
+
+npm chỉ cho cấu hình trusted publisher cho gói đã tồn tại, nên lần đầu publish bằng tài khoản:
+
+1. Trên npmjs.com tạo organization **`kapygit`** (gói miễn phí, cho scope `@kapygit`). Tên `kapygit` và scope `@kapygit` còn trống lúc kiểm tra ngày 13/12/2026.
+2. Tải artifact `npm-packages` của lượt chạy Release: `gh run download <run-id> -n npm-packages -D npm-out`.
+3. `npm login`, rồi publish 5 gói nền tảng trước, `kapygit` sau cùng:
+
+   ```bash
+   for p in linux-x64 linux-arm64 darwin-arm64 darwin-x64 win32-x64 kapygit; do
+     npm publish "npm-out/$p" --access public --tag next
+   done
+   ```
+
+### Trusted publishing (các lần sau)
+
+1. Trên npmjs.com, với **từng gói trong 6 gói**: Settings → Trusted publisher → GitHub Actions. Organization or user `cmm-cmm`, repository `KapybaraGit`, workflow filename `release.yml`, environment để trống.
+2. Trong repo GitHub đặt biến `NPM_PUBLISH=true` (Settings → Secrets and variables → Actions → Variables, hoặc `gh variable set NPM_PUBLISH --body true`).
+3. Từ đó mỗi tag `v*` tự publish lên npm bằng OIDC: job cần `id-token: write`, npm ≥ 11.5.1 và **không** đặt `registry-url` cho `actions/setup-node`. Khi repo public, npm tự gắn provenance.
+4. Sau khi trusted publishing chạy được, có thể bật "Require two-factor authentication and disallow tokens" trong Settings của từng gói.
+
+Muốn tạm dừng publish tự động thì xóa biến `NPM_PUBLISH` hoặc đặt giá trị khác `true`; job vẫn tạo artifact.
+
+### Kiểm tra sau khi publish
+
+- `npx kapygit@next --version` trên Linux, macOS và Windows;
+- mở TUI thật qua `npx kapygit@next`: phím, chuột, `Ctrl+C`, `q`, mã thoát;
+- `npx -y kapygit@next mcp` với một MCP client;
+- cài với `--ignore-scripts` (launcher không cần script cài đặt).
+
+Bước tiếp theo đã lên kế hoạch: `kapygit mcp install --npx` ghi cấu hình MCP dùng `npx -y kapygit mcp`.
+
+## 4. Website
+
+Website tĩnh nằm trong `site/` (không có bước build); cách viết và kiểm tra ở [site/README.md](../site/README.md). Repo có `wrangler.toml` (`name = "kapybara-git"`, `pages_build_output_dir = "site"`), nên dùng Wrangler.
+
+Lần đầu:
+
+```bash
+python3 scripts/check-site.py
+npx wrangler pages project create kapybara-git --production-branch main
+npx wrangler pages deploy
+```
+
+Sau đó gắn tên miền trong dashboard: project `kapybara-git` → Custom domains → `kapybara.konexforge.com`. Cloudflare tự tạo CNAME trỏ về `kapybara-git.pages.dev` vì `konexforge.com` cùng tài khoản; đừng tự tạo CNAME trước. Lần sau chỉ cần `npx wrangler pages deploy` từ `main`, hoặc kết nối project với repo GitHub để mỗi lần push lên `main` tự cập nhật.
+
+Khi gói npm đã lên, cập nhật mục cài đặt và Hỏi đáp của website (hai ngôn ngữ, cả JSON-LD FAQ) và `site/llms.txt`, rồi chạy lại `scripts/check-site.py`.

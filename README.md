@@ -7,13 +7,22 @@
 
 <p align="center"><b>&gt;_ MULTI-REPO • SYNC • MERGE • GRAPH</b></p>
 
-<p align="center"><b>Tiếng Việt</b> · <a href="README.en.md">English</a></p>
+<p align="center">
+  <a href="https://github.com/cmm-cmm/KapybaraGit/actions/workflows/ci.yml"><img alt="Check" src="https://github.com/cmm-cmm/KapybaraGit/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/cmm-cmm/KapybaraGit/releases"><img alt="Release" src="https://img.shields.io/github/v/release/cmm-cmm/KapybaraGit?include_prereleases&amp;label=release"></a>
+  <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
+  <img alt="Rust 1.89+" src="https://img.shields.io/badge/rust-1.89%2B-orange">
+  <img alt="Git 2.38.2+" src="https://img.shields.io/badge/git-2.38.2%2B-f05032">
+  <img alt="Linux · macOS · Windows" src="https://img.shields.io/badge/n%E1%BB%81n%20t%E1%BA%A3ng-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-555">
+</p>
+
+<p align="center"><b>Tiếng Việt</b> · <a href="README.en.md">English</a> · <a href="https://kapybara.konexforge.com/">Website</a> · <a href="docs/usage.md">Hướng dẫn</a> · <a href="docs/ai.md">AI &amp; MCP</a></p>
 
 Kapybara Git là ứng dụng terminal (TUI) để quản lý nhiều Git repo cùng lúc. Nó đồng bộ mọi remote, xem trước rồi merge các nhánh vào `dev` (hoặc nhánh đích riêng của từng repo, hay nhánh bạn chọn ngay lúc merge), và cho xem branch, lịch sử, diff mà không rời terminal. Bản 2.x viết bằng Rust: một file chạy duy nhất, không cần cài runtime.
 
 ![Workspace của Kapybara Git](docs/screenshots/dashboard.png)
 
-> **Trạng thái: 2.0.0-alpha.4.** Đang phát triển; chưa có bản phát hành đóng gói nào được công bố và chưa được kiểm tra tay trên Windows/macOS thật. Hiện chỉ build từ mã nguồn (bên dưới). Bản TypeScript 1.x nằm ở [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript) và do nhóm khác phụ trách.
+> **Trạng thái: 2.0.0-alpha.4.** Đang phát triển; chưa có bản phát hành đóng gói nào được công bố và chưa được kiểm tra tay trên Windows/macOS thật. Hiện chỉ build từ mã nguồn (bên dưới); gói npm `kapygit` đang được chuẩn bị cho bản alpha kế tiếp. Bản TypeScript 1.x nằm ở [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript) và do nhóm khác phụ trách.
 
 ## Tính năng
 
@@ -75,6 +84,16 @@ Hoặc build và cài thẳng bằng Cargo:
 cargo install --locked --git https://github.com/cmm-cmm/KapybaraGit kapygit
 ```
 
+**npm (sắp có).** Từ bản alpha kế tiếp, file chạy có sẵn qua npm, không cần Rust (vẫn cần Git). Bản alpha nằm ở dist-tag `next`:
+
+```bash
+npx kapygit@next                   # chạy thử một lần
+npm install --global kapygit@next  # cài lệnh kapygit
+npx -y kapygit@next mcp            # MCP server cho AI agent
+```
+
+Có gói cho Linux x64/ARM64 (glibc), macOS Apple Silicon/Intel và Windows x64. Quy trình phát hành ở [docs/release.md](docs/release.md).
+
 **Cấu hình:**
 
 - File mặc định là `$XDG_CONFIG_HOME/kapybara-git/config.json` hoặc `~/.config/kapybara-git/config.json`. Ghi đè bằng `--config` hoặc `KAPYBARA_GIT_CONFIG`.
@@ -104,6 +123,8 @@ schema/           JSON Schema của cấu hình
 docs/             hướng dẫn, kiến trúc, kế hoạch chuyển đổi, ảnh chụp màn hình
 icon/             bộ nhận diện: logo, biểu tượng, mascot, wordmark, .ico
 site/             website giới thiệu tĩnh (HTML/CSS), xem site/README.md
+npm/kapygit/      gói npm: launcher chọn binary đúng nền tảng
+scripts/release/  tạo manifest Homebrew/Scoop và các gói npm khi phát hành
 ```
 
 Mỗi lớp chỉ phụ thuộc lớp bên dưới. Chi tiết module và quy tắc bảo trì ở [docs/architecture.md](docs/architecture.md).
@@ -122,7 +143,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-CI chạy các lệnh trên trên Linux, Windows và macOS, cộng một job chạy test tích hợp với Git 2.38.2. CI chạy khi mở pull request vào `main` và khi bấm chạy tay (Actions > Check > Run workflow), không chạy mỗi lần push lên `dev`. Test tích hợp tạo repo tạm và bare remote, không cần mạng hay tài khoản.
+Workflow **Check** chạy các lệnh trên trên Linux, Windows và macOS, cộng một job chạy test tích hợp với Git 2.38.2. Nó chạy khi mở pull request vào `main` và khi bấm chạy tay (Actions > Check > Run workflow), không chạy mỗi lần push lên `dev`. Launcher npm có test riêng: `node --test npm/kapygit/test/`. Test tích hợp tạo repo tạm và bare remote, không cần mạng hay tài khoản.
 
 **Golden test.** `crates/kapygit-tui/tests/golden/*.json` là kết quả mẫu của bố cục 1.x, ghi từ bản TypeScript khi chuyển sang Rust; `cargo test` so từng ký tự. Không sửa tay. Thay đổi bố cục có chủ đích ghi ở [docs/differences.md](docs/differences.md) rồi ghi lại golden (xem [CONTRIBUTING.md](CONTRIBUTING.md)).
 
@@ -138,6 +159,8 @@ CI chạy các lệnh trên trên Linux, Windows và macOS, cộng một job ch�
 - [Đánh giá xử lý và hiệu suất 04/12/2026](docs/audit-2026-12-04.md)
 - [Khác biệt có chủ đích so với bản 1.x](docs/differences.md)
 - Lưu trữ: [quá trình chuyển sang Rust](docs/history/rust-migration.md), [đánh giá và đề xuất 11/2026](docs/history/improvements.md)
+- [Phát hành: GitHub Releases, npm, website](docs/release.md)
+- [Website](https://kapybara.konexforge.com/) (mã nguồn ở [site/](site/README.md))
 - [Changelog](CHANGELOG.md)
 
 ## Đóng góp

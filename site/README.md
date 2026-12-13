@@ -61,4 +61,4 @@ Sau khi site chạy: gửi `https://kapybara.konexforge.com/sitemap.xml` trong G
 
 **GitHub Pages.** GitHub Pages chỉ phục vụ thư mục gốc hoặc `docs/`, nên thư mục `site/` cần một workflow Actions (`actions/upload-pages-artifact` với `path: site`, rồi `actions/deploy-pages`). Với repo private, GitHub Pages cần gói trả phí. Site dạng `cmm-cmm.github.io/KapybaraGit/` chạy dưới đường dẫn con, nên `404.html` (dùng đường dẫn tuyệt đối `/`) cần sửa lại; hai trang chính dùng đường dẫn tương đối nên không ảnh hưởng.
 
-Link GitHub trên site chỉ tới `main`, nên nội dung tài liệu khớp sau khi `dev` được merge vào `main`. Khi repo còn private, người ngoài bấm các link đó sẽ gặp trang 404 của GitHub.
+Link GitHub trên site chỉ tới `main`, nên nội dung tài liệu khớp sau khi `dev` được merge vào `main`. Repo `cmm-cmm/KapybaraGit` là public từ 13/12/2026, nên người ngoài mở được các link này. Quy trình phát hành chung (GitHub Releases, npm, website) ở [docs/release.md](../docs/release.md).
