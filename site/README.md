@@ -33,10 +33,10 @@ Script kiểm tra: `lang`, title, mô tả, mọi link và ảnh nội bộ tồ
 ## Nội dung lấy từ đâu
 
 - Mô tả, tính năng, cài đặt và mô hình an toàn theo `README.md` / `README.en.md`.
-- Số đo hiệu năng theo `CHANGELOG.md` (mục Chưa phát hành) và `docs/performance.md`.
+- Số đo hiệu năng theo `CHANGELOG.md` (mục 2.0.0-alpha.4) và `docs/performance.md`.
 - Ảnh trong `assets/img/` chuyển từ `docs/screenshots/` và từ ảnh chụp ứng dụng các đợt 12–13/12/2026, thu lại còn chiều ngang tối đa 1.600 px.
 
-Khi phát hành phiên bản đầu tiên, cập nhật dòng trạng thái (`2.0.0-alpha.3 · đang phát triển`) và khung "Chưa có bản phát hành đóng gói" ở cả hai trang.
+Khi phát hành phiên bản đầu tiên, cập nhật dòng trạng thái (`2.0.0-alpha.4 · đang phát triển`) và khung "Chưa có bản phát hành đóng gói" ở cả hai trang.
 
 ## Publish
 

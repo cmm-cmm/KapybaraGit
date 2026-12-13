@@ -69,7 +69,7 @@
    "applicationCategory": "DeveloperApplication",
    "applicationSubCategory": "Git client (terminal UI)",
    "operatingSystem": "Linux, macOS, Windows",
-   "softwareVersion": "2.0.0-alpha.3",
+   "softwareVersion": "2.0.0-alpha.4",
    "softwareRequirements": "Git 2.38.2 or later",
    "license": "https://opensource.org/licenses/MIT",
    "inLanguage": [
@@ -117,7 +117,7 @@
      "name": "Is there a ready-made installer?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Not yet. The current version is 2.0.0-alpha.3 and is built from source with cargo build --release or cargo install. Once a version is tagged, executables for Linux, macOS and Windows will be on GitHub Releases."
+      "text": "Not yet. The current version is 2.0.0-alpha.4 and is built from source with cargo build --release or cargo install. Once a version is tagged, executables for Linux, macOS and Windows will be on GitHub Releases."
      }
     },
     {
@@ -185,7 +185,7 @@
       <p class="tagline">&gt;_ MULTI-REPO • SYNC • MERGE • GRAPH</p>
       <h1>Manage many Git repositories at once, without leaving the terminal</h1>
       <p class="lead">Kapybara Git synchronizes every remote, previews and merges branches into <code>dev</code> or a target you pick when you merge, and lets you browse branches, history and diffs in one terminal UI. Version 2.x is written in Rust: a single executable, no runtime to install.</p>
-      <p class="status">2.0.0-alpha.3 · in development · build from source</p>
+      <p class="status">2.0.0-alpha.4 · in development · build from source</p>
       <div class="actions">
         <a class="btn primary" href="#install">Build and run</a>
         <a class="btn" href="https://github.com/cmm-cmm/KapybaraGit">Source on GitHub</a>
@@ -204,7 +204,7 @@
       <dl class="facts">
         <div><dt>What it is</dt><dd>A terminal app (TUI) for managing many Git repositories at once: sync remotes, previewed merges, branches, Git graph and diffs.</dd></div>
         <div><dt>Written in</dt><dd>Rust (edition 2024). One executable, no runtime to install.</dd></div>
-        <div><dt>Version</dt><dd>2.0.0-alpha.3, in development. No packaged release yet; build it from source.</dd></div>
+        <div><dt>Version</dt><dd>2.0.0-alpha.4, in development. No packaged release yet; build it from source.</dd></div>
         <div><dt>Platforms</dt><dd>CI runs on Linux, Windows and macOS. Not yet tested by hand on real Windows and macOS machines.</dd></div>
         <div><dt>Requires</dt><dd>Git ≥ 2.38.2, a terminal of at least 74 × 24 characters, Rust ≥ 1.89 to build.</dd></div>
         <div><dt>Commands</dt><dd><code>kapygit</code> (the interface), <code>kapygit ai</code> (JSON for AI agents), <code>kapygit mcp</code> (an MCP server).</dd></div>
@@ -468,7 +468,7 @@
       <h2>Frequently asked questions</h2>
       <div class="faq">
         <div class="qa"><h3>What is Kapybara Git for?</h3><p>Working with many Git repositories at once from the terminal: fetch every remote, fast-forward local branches, merge branches into <code>dev</code> or a target branch you pick after a preview, and browse branches, history, diffs, stashes and tags without switching tools.</p></div>
-        <div class="qa"><h3>Is there a ready-made installer?</h3><p>Not yet. The current version is 2.0.0-alpha.3 and is built from source with <code>cargo build --release</code> or <code>cargo install</code>. Once a version is tagged, executables for Linux, macOS and Windows will be on GitHub Releases.</p></div>
+        <div class="qa"><h3>Is there a ready-made installer?</h3><p>Not yet. The current version is 2.0.0-alpha.4 and is built from source with <code>cargo build --release</code> or <code>cargo install</code>. Once a version is tagged, executables for Linux, macOS and Windows will be on GitHub Releases.</p></div>
         <div class="qa"><h3>Does Kapybara Git ever reset, rebase or force-push on its own?</h3><p>No. Sync only fetches and fast-forwards. Every write, such as a merge, push, commit or stash, has a preview screen and needs your confirmation; <code>main</code>, <code>master</code> and protected branches are never a merge source or target.</p></div>
         <div class="qa"><h3>Can AI agents use it?</h3><p>Yes. <code>kapygit ai &lt;command&gt;</code> runs without a terminal and prints JSON; <code>kapygit mcp</code> offers the same commands as MCP tools. Install it for Claude Code, Codex, Cursor, VS Code, Gemini CLI and other clients with <code>kapygit mcp install &lt;client&gt;</code>. Writes still need a preview and confirmation.</p></div>
         <div class="qa"><h3>Which operating systems does Kapybara Git run on?</h3><p>CI builds it and runs the tests on Linux, Windows and macOS. It has not yet been tested by hand on real Windows and macOS machines.</p></div>

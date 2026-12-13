@@ -13,7 +13,7 @@ Kapybara Git là ứng dụng terminal (TUI) để quản lý nhiều Git repo c
 
 ![Workspace của Kapybara Git](docs/screenshots/dashboard.png)
 
-> **Trạng thái: 2.0.0-alpha.3.** Đang phát triển; chưa có bản phát hành đóng gói nào được công bố và chưa được kiểm tra tay trên Windows/macOS thật. Hiện chỉ build từ mã nguồn (bên dưới). Bản TypeScript 1.x nằm ở [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript) và do nhóm khác phụ trách.
+> **Trạng thái: 2.0.0-alpha.4.** Đang phát triển; chưa có bản phát hành đóng gói nào được công bố và chưa được kiểm tra tay trên Windows/macOS thật. Hiện chỉ build từ mã nguồn (bên dưới). Bản TypeScript 1.x nằm ở [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript) và do nhóm khác phụ trách.
 
 ## Tính năng
 

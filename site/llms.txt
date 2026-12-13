@@ -1,6 +1,6 @@
 # Kapybara Git
 
-> Kapybara Git is a terminal app (TUI) written in Rust for managing many Git repositories at once: it syncs every remote, previews and then merges branches into `dev` or a target branch you pick, and shows branches, a Git graph, history, diffs, stashes and tags without leaving the terminal. Version 2.0.0-alpha.3, in development, MIT licensed.
+> Kapybara Git is a terminal app (TUI) written in Rust for managing many Git repositories at once: it syncs every remote, previews and then merges branches into `dev` or a target branch you pick, and shows branches, a Git graph, history, diffs, stashes and tags without leaving the terminal. Version 2.0.0-alpha.4, in development, MIT licensed.
 
 Key facts:
 

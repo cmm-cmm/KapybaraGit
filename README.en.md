@@ -13,7 +13,7 @@ Kapybara Git is a terminal dashboard (TUI) for managing many Git repositories at
 
 ![Kapybara Git dashboard in English](docs/screenshots/dashboard-en.png)
 
-> **Status: 2.0.0-alpha.3.** In development: no packaged release has been published yet and it has not been tried by hand on real Windows/macOS terminals. For now, build it from source (below). The TypeScript version 1.x lives at [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript) and is maintained by another team.
+> **Status: 2.0.0-alpha.4.** In development: no packaged release has been published yet and it has not been tried by hand on real Windows/macOS terminals. For now, build it from source (below). The TypeScript version 1.x lives at [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript) and is maintained by another team.
 
 ## Features
 
