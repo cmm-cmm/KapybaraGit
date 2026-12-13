@@ -14,7 +14,7 @@ use crate::git::operations::{GitOperation, OperationPlan, diff_hunks, execute_op
 use crate::git::refs::{
     BranchSelection, TagRemote, TagSelection, create_branch, create_tag, delete_branch, delete_tag, push_tag, read_tag_remotes, rename_branch,
 };
-use crate::git::transfer::{BranchTransfer, BranchTransferPlan, TransferKind, execute_branch_transfer, prepare_branch_transfer};
+use crate::git::transfer::{BranchTransfer, BranchTransferPlan, TransferKind, execute_branch_transfer, finish_fetched_pull, prepare_branch_transfer};
 use crate::journal::Level;
 use crate::t;
 use std::path::{Path, PathBuf};
@@ -50,6 +50,31 @@ pub fn compare(root: &str, from: &str, to: &str) -> Task {
 pub fn compare_diff(root: &str, comparison: Comparison, file: usize, word: bool) -> Task {
     let key = format!("{}|{}|{file}|{word}", comparison.from_sha, comparison.to_sha);
     read("compareDiff", root, key, Box::new(move |_| done::<FileDiff>(comparison_diff(&comparison, file, word)?)))
+}
+
+/// The last commit subjects of HEAD, newest first, for recalling a message; empty before the
+/// first commit.
+pub fn recent_subjects(root: &str) -> Task {
+    let path = PathBuf::from(root);
+    read("recentSubjects", root, String::new(), Box::new(move |_| done::<Vec<String>>(crate::git::operations::recent_subjects(&path))))
+}
+
+/// What the commit prompt shows: the files a commit takes, their line counts and a suggested
+/// subject (see [`crate::git::commit_context`]).
+pub fn commit_context(root: &str) -> Task {
+    let path = PathBuf::from(root);
+    read(
+        "commitContext",
+        root,
+        String::new(),
+        Box::new(move |_| done::<crate::git::commit_context::CommitContext>(crate::git::commit_context::commit_context(&path)?)),
+    )
+}
+
+/// Every changed path of the work tree (what a quick stash takes).
+pub fn working_paths(root: &str) -> Task {
+    let path = PathBuf::from(root);
+    read("workingPaths", root, String::new(), Box::new(move |_| done::<Vec<String>>(crate::git::inspect::working_paths(&path)?)))
 }
 
 pub fn inspect(root: &str, kind: InspectKind) -> Task {
@@ -131,6 +156,24 @@ pub fn branch_transfer_apply(root: &str, plan: BranchTransferPlan, protected: Ve
     )
 }
 
+/// Completes a pull whose plan fetched moments ago, with no confirmation in between
+/// ([`finish_fetched_pull`]): no second fetch.
+pub fn branch_pull_finish(root: &str, plan: BranchTransferPlan) -> Task {
+    let owned = root.to_string();
+    write(
+        "branchTransferApply",
+        root,
+        Box::new(move |context| {
+            if plan.root != Path::new(&owned) {
+                return Err(crate::Error::refused(t!("Preview không thuộc repo đang khóa.")));
+            }
+            finish_fetched_pull(&plan)?;
+            log(context, &owned, "branch.pull", Some(Level::Success), &t!("Hoàn tất {0} · {1} ↔ {2}", "pull", plan.request.branch.name, plan.remote));
+            done(())
+        }),
+    )
+}
+
 pub fn branch_rename(root: &str, branch: BranchSelection, name: &str, protected: Vec<String>) -> Task {
     let (path, owned, name) = (PathBuf::from(root), root.to_string(), name.to_string());
     write(
@@ -196,6 +239,72 @@ pub fn tag_delete(root: &str, tag: TagSelection) -> Task {
         Box::new(move |context| {
             delete_tag(&path, &tag)?;
             log(context, &owned, "tag.delete", Some(Level::Success), &t!("Đã xóa tag local {0}", tag.name));
+            done(())
+        }),
+    )
+}
+
+/// Which remotes have which tags (network, so pages load it after showing the local list).
+pub fn commit_push_plan(root: &str, message: &str, all: bool, protected: Vec<String>) -> Task {
+    let (path, message) = (PathBuf::from(root), message.to_string());
+    write(
+        "commitPushPlan",
+        root,
+        Box::new(move |_| done::<crate::git::commit_push::CommitPushPlan>(crate::git::commit_push::prepare_commit_push(&path, &message, all, &protected)?)),
+    )
+}
+
+pub fn commit_push_apply(root: &str, plan: crate::git::commit_push::CommitPushPlan, protected: Vec<String>) -> Task {
+    let owned = root.to_string();
+    write(
+        "commitPushApply",
+        root,
+        Box::new(move |context| {
+            if plan.root != Path::new(&owned) {
+                return Err(crate::Error::refused(t!("Preview không thuộc repo đang khóa.")));
+            }
+            let head = crate::git::commit_push::execute_commit_push(&plan, &protected)?;
+            log(context, &owned, "git.commitPush", Some(Level::Success), &t!("Đã commit và push {0} → {1}", plan.push.request.branch.name, plan.push.remote));
+            done(head)
+        }),
+    )
+}
+
+/// The commits between a tag and the one before it (the Tag tab's `c`).
+pub fn tag_changes(root: &str, tag: &str, previous: Option<String>) -> Task {
+    let (path, tag) = (PathBuf::from(root), tag.to_string());
+    let key = format!("{tag}|{previous:?}");
+    read("tagChanges", root, key, Box::new(move |_| done::<String>(crate::git::inspect::tag_changes(&path, &tag, previous.as_deref())?)))
+}
+
+/// The full SHA of HEAD (a new tag on the Tags page goes there).
+pub fn head_sha(root: &str) -> Task {
+    let path = PathBuf::from(root);
+    read("headSha", root, String::new(), Box::new(move |_| done::<String>(crate::git::git(&path, &["rev-parse", "--verify", "HEAD^{commit}"])?)))
+}
+
+/// Each remote's tags; `fresh` asks the network even when a list read a moment ago is kept.
+pub fn tag_remote_status(root: &str, fresh: bool) -> Task {
+    let path = PathBuf::from(root);
+    read(
+        "tagRemoteStatus",
+        root,
+        fresh.to_string(),
+        Box::new(move |_| {
+            let remotes = if fresh { crate::git::refs::tag_remote_status(&path)? } else { crate::git::refs::tag_remote_status_recent(&path)? };
+            done::<Vec<crate::git::refs::RemoteTags>>(remotes)
+        }),
+    )
+}
+
+pub fn tag_delete_remote(root: &str, tag: TagSelection, remote: &str) -> Task {
+    let (path, owned, remote) = (PathBuf::from(root), root.to_string(), remote.to_string());
+    write(
+        "tagDeleteRemote",
+        root,
+        Box::new(move |context| {
+            crate::git::refs::delete_remote_tag(&path, &tag, &remote)?;
+            log(context, &owned, "tag.deleteRemote", Some(Level::Success), &t!("Đã xóa tag {0} trên {1}", tag.name, remote));
             done(())
         }),
     )

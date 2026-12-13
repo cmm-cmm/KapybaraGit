@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kapybara Git · Manage many Git repositories from your terminal</title>
+  <meta name="description" content="Kapybara Git is a Rust terminal app (TUI) for managing many Git repositories at once: sync every remote, previewed Merge all, Git graph and AI agent commands.">
+  <meta name="theme-color" content="#0a1020">
+  <link rel="icon" type="image/png" sizes="32x32" href="../assets/img/favicon-32.png">
+  <link rel="apple-touch-icon" href="../assets/img/icon-256.png">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Kapybara Git · Manage many Git repositories from your terminal">
+  <meta property="og:description" content="Manage many Git repositories from your terminal: sync, previewed Merge all, Git graph. One executable, written in Rust.">
+  <meta property="og:locale" content="en_US">
+  <!-- seo:start (scripts/set-site-domain.py) -->
+  <link rel="canonical" href="https://kapybara.konexforge.com/en/">
+  <link rel="alternate" hreflang="vi" href="https://kapybara.konexforge.com/">
+  <link rel="alternate" hreflang="en" href="https://kapybara.konexforge.com/en/">
+  <link rel="alternate" hreflang="x-default" href="https://kapybara.konexforge.com/">
+  <meta property="og:url" content="https://kapybara.konexforge.com/en/">
+  <meta property="og:site_name" content="Kapybara Git">
+  <meta property="og:image" content="https://kapybara.konexforge.com/assets/img/og-image.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Kapybara Git logo next to a screenshot of the Workspace screen in a terminal">
+  <meta property="og:locale:alternate" content="vi_VN">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Kapybara Git · Manage many Git repositories from your terminal">
+  <meta name="twitter:description" content="Manage many Git repositories from your terminal: sync, previewed Merge all, Git graph. One executable, written in Rust.">
+  <meta name="twitter:image" content="https://kapybara.konexforge.com/assets/img/og-image.jpg">
+  <meta name="twitter:image:alt" content="Kapybara Git logo next to a screenshot of the Workspace screen in a terminal">
+  <script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "WebSite",
+   "@id": "https://kapybara.konexforge.com/#website",
+   "url": "https://kapybara.konexforge.com/",
+   "name": "Kapybara Git",
+   "inLanguage": [
+    "vi",
+    "en"
+   ]
+  },
+  {
+   "@type": "WebPage",
+   "@id": "https://kapybara.konexforge.com/en/#page",
+   "url": "https://kapybara.konexforge.com/en/",
+   "name": "Kapybara Git · Manage many Git repositories from your terminal",
+   "description": "Kapybara Git is a Rust terminal app (TUI) for managing many Git repositories at once: sync every remote, previewed Merge all, Git graph and AI agent commands.",
+   "inLanguage": "en",
+   "isPartOf": {
+    "@id": "https://kapybara.konexforge.com/#website"
+   },
+   "about": {
+    "@id": "https://kapybara.konexforge.com/#app"
+   },
+   "primaryImageOfPage": "https://kapybara.konexforge.com/assets/img/og-image.jpg"
+  },
+  {
+   "@type": "SoftwareApplication",
+   "@id": "https://kapybara.konexforge.com/#app",
+   "name": "Kapybara Git",
+   "alternateName": "kapygit",
+   "description": "Kapybara Git is a Rust terminal app (TUI) for managing many Git repositories at once: sync every remote, previewed Merge all, Git graph and AI agent commands.",
+   "url": "https://kapybara.konexforge.com/",
+   "applicationCategory": "DeveloperApplication",
+   "applicationSubCategory": "Git client (terminal UI)",
+   "operatingSystem": "Linux, macOS, Windows",
+   "softwareVersion": "2.0.0-alpha.4",
+   "softwareRequirements": "Git 2.38.2 or later",
+   "license": "https://opensource.org/licenses/MIT",
+   "inLanguage": [
+    "vi",
+    "en"
+   ],
+   "image": "https://kapybara.konexforge.com/assets/img/icon-512.png",
+   "screenshot": "https://kapybara.konexforge.com/assets/img/workspace-en.webp",
+   "author": {
+    "@type": "Organization",
+    "name": "cmm-cmm",
+    "url": "https://github.com/cmm-cmm"
+   },
+   "sameAs": [
+    "https://github.com/cmm-cmm/KapybaraGit"
+   ]
+  },
+  {
+   "@type": "SoftwareSourceCode",
+   "@id": "https://kapybara.konexforge.com/#source",
+   "name": "Kapybara Git",
+   "codeRepository": "https://github.com/cmm-cmm/KapybaraGit",
+   "programmingLanguage": "Rust",
+   "runtimePlatform": "Rust 1.89 or later (to build)",
+   "license": "https://opensource.org/licenses/MIT",
+   "targetProduct": {
+    "@id": "https://kapybara.konexforge.com/#app"
+   }
+  },
+  {
+   "@type": "FAQPage",
+   "@id": "https://kapybara.konexforge.com/en/#faq",
+   "inLanguage": "en",
+   "mainEntity": [
+    {
+     "@type": "Question",
+     "name": "What is Kapybara Git for?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Working with many Git repositories at once from the terminal: fetch every remote, fast-forward local branches, merge branches into dev or a target branch you pick after a preview, and browse branches, history, diffs, stashes and tags without switching tools."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Is there a ready-made installer?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Not yet. The current version is 2.0.0-alpha.4 and is built from source with cargo build --release or cargo install. Once a version is tagged, executables for Linux, macOS and Windows will be on GitHub Releases."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Does Kapybara Git ever reset, rebase or force-push on its own?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "No. Sync only fetches and fast-forwards. Every write, such as a merge, push, commit or stash, has a preview screen and needs your confirmation; main, master and protected branches are never a merge source or target."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Can AI agents use it?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Yes. kapygit ai \u003ccommand> runs without a terminal and prints JSON; kapygit mcp offers the same commands as MCP tools. Install it for Claude Code, Codex, Cursor, VS Code, Gemini CLI and other clients with kapygit mcp install \u003cclient>. Writes still need a preview and confirmation."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Which operating systems does Kapybara Git run on?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "CI builds it and runs the tests on Linux, Windows and macOS. It has not yet been tested by hand on real Windows and macOS machines."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Is Kapybara Git free?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Yes. Kapybara Git is open source under the MIT license."
+     }
+    }
+   ]
+  }
+ ]
+}
+  </script>
+  <!-- seo:end -->
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="../assets/img/icon-256.png" alt="" width="28" height="28">Kapybara <span class="git">Git</span></a>
+    <nav class="nav" aria-label="Site">
+      <a class="opt" href="#features">Features</a>
+      <a class="opt" href="#merge-all">Merge all</a>
+      <a class="opt" href="#performance">Performance</a>
+      <a class="opt" href="#faq">FAQ</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/cmm-cmm/KapybaraGit">GitHub</a>
+      <a class="lang" href="../" hreflang="vi" lang="vi">Tiếng Việt</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <div class="wrap">
+      <img class="hero-logo" src="../assets/img/logo-dark.webp" alt="Kapybara Git" width="640" height="479">
+      <p class="tagline">&gt;_ MULTI-REPO • SYNC • MERGE • GRAPH</p>
+      <h1>Manage many Git repositories at once, without leaving the terminal</h1>
+      <p class="lead">Kapybara Git synchronizes every remote, previews and merges branches into <code>dev</code> or a target you pick when you merge, and lets you browse branches, history and diffs in one terminal UI. Version 2.x is written in Rust: a single executable, no runtime to install.</p>
+      <p class="status">2.0.0-alpha.4 · in development · build from source</p>
+      <div class="actions">
+        <a class="btn primary" href="#install">Build and run</a>
+        <a class="btn" href="https://github.com/cmm-cmm/KapybaraGit">Source on GitHub</a>
+      </div>
+      <figure class="shot">
+        <img src="../assets/img/workspace-en.webp" alt="Kapybara Git Workspace in English: four repositories on the left, repository overview and source branches on the right, activity log below" width="1600" height="1015">
+        <figcaption>Workspace: each repository's state, which branches have new commits, and check boxes for batch merges.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="at-a-glance" class="facts-sec">
+    <div class="wrap">
+      <p class="eyebrow">At a glance</p>
+      <h2>Kapybara Git in one minute</h2>
+      <dl class="facts">
+        <div><dt>What it is</dt><dd>A terminal app (TUI) for managing many Git repositories at once: sync remotes, previewed merges, branches, Git graph and diffs.</dd></div>
+        <div><dt>Written in</dt><dd>Rust (edition 2024). One executable, no runtime to install.</dd></div>
+        <div><dt>Version</dt><dd>2.0.0-alpha.4, in development. No packaged release yet; build it from source.</dd></div>
+        <div><dt>Platforms</dt><dd>CI runs on Linux, Windows and macOS. Not yet tested by hand on real Windows and macOS machines.</dd></div>
+        <div><dt>Requires</dt><dd>Git ≥ 2.38.2, a terminal of at least 74 × 24 characters, Rust ≥ 1.89 to build.</dd></div>
+        <div><dt>Commands</dt><dd><code>kapygit</code> (the interface), <code>kapygit ai</code> (JSON for AI agents), <code>kapygit mcp</code> (an MCP server).</dd></div>
+        <div><dt>Languages</dt><dd>Vietnamese and English interface, switchable in Settings.</dd></div>
+        <div><dt>License</dt><dd>MIT, open source.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="wrap">
+      <p class="eyebrow">Features</p>
+      <h2>Everyday Git work, for many repositories at a time</h2>
+      <p class="intro">Six screens, one number key each: <kbd>1</kbd> Workspace, <kbd>2</kbd> Branch, <kbd>3</kbd> Stash, <kbd>4</kbd> Tag, <kbd>5</kbd> Logs, <kbd>6</kbd> Settings. Start <code>kapygit</code> inside a Git folder and it opens that repository's Branch screen.</p>
+      <div class="grid">
+        <article class="card">
+          <span class="ico" aria-hidden="true">⌂</span>
+          <h3>Multi-repository workspace</h3>
+          <p>Add repositories by path or with <code>--scan &lt;dir&gt;</code>. Each one has its own display name, notes, group and target branch; live search and filters by state or group.</p>
+        </article>
+        <article class="card hl">
+          <span class="ico" aria-hidden="true">⇢</span>
+          <h3>Merge all, with a target branch</h3>
+          <p>Merge one repository, the checked ones, or all of them. Pick the target when you merge, preview every source branch, and see predicted conflicts before anything is written.</p>
+        </article>
+        <article class="card">
+          <span class="ico" aria-hidden="true">⟳</span>
+          <h3>Safe sync</h3>
+          <p>Fetches every remote with <code>--prune</code>, then fast-forwards local branches in one <code>update-ref</code> transaction. It never resets, rebases or force-pushes.</p>
+        </article>
+        <article class="card">
+          <span class="ico" aria-hidden="true">⎇</span>
+          <h3>Branches and Git graph</h3>
+          <p>Local and remote branches, a colored lane graph, commit details and per-file diffs. The graph loads more history as you scroll, up to 1,000 commits.</p>
+        </article>
+        <article class="card">
+          <span class="ico" aria-hidden="true">▣</span>
+          <h3>Stash</h3>
+          <p>Files and source branch of each stash, saving with options, apply with a conflict check, and a branch from a stash.</p>
+        </article>
+        <article class="card">
+          <span class="ico" aria-hidden="true">◇</span>
+          <h3>Tags</h3>
+          <p>Tags by version, the newest tag in HEAD, where each tag is on the remotes, changes between two tags, push and delete.</p>
+        </article>
+        <article class="card">
+          <span class="ico" aria-hidden="true">☼</span>
+          <h3>Themes and icon sets</h3>
+          <p>Five color themes, <code>dark</code>, <code>light</code>, <code>contrast</code>, <code>soft</code> and <code>warm</code>, switched live in Settings. Icon sets <code>unicode</code>, <code>nerd</code>, <code>ascii</code> or <code>classic</code>.</p>
+        </article>
+        <article class="card">
+          <span class="ico" aria-hidden="true">?</span>
+          <h3>Key list and command palette</h3>
+          <p>The <kbd>?</kbd> key list filters as you type. Command palette on <kbd>Ctrl+P</kbd> or <kbd>.</kbd>, mouse support and remappable keys.</p>
+        </article>
+        <article class="card">
+          <span class="ico" aria-hidden="true">✦</span>
+          <h3>Ready for AI agents</h3>
+          <p><code>kapygit ai</code> prints JSON and <code>kapygit mcp</code> is an MCP server. Writes still need a preview and a confirmation, as in the UI.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="merge-all" class="alt">
+    <div class="wrap">
+      <div class="feature">
+        <div class="text">
+          <p class="eyebrow">Merge all</p>
+          <h2>Pick the target branch when you merge</h2>
+          <p>Press <kbd>m</kbd> for the current repository, <kbd>b</kbd> for the checked ones, <kbd>B</kbd> for the whole list. The first dialog asks for the target:</p>
+          <ul>
+            <li>The first row is the configured target; <kbd>Enter</kbd> works as before.</li>
+            <li>Next come the unprotected local branches of the repositories being merged, with how many repositories have each one.</li>
+            <li>The last row lets you type another branch name. Your choice applies to that merge only.</li>
+          </ul>
+        </div>
+        <figure class="shot">
+          <img src="../assets/img/merge-target.webp" alt="Merge target picker: configured target dev, branches feature/login, feature/payments, fix/timeout, release/2.0 and a row to type another branch" width="1104" height="708" loading="lazy">
+          <figcaption>The target picker opens before the sync.</figcaption>
+        </figure>
+      </div>
+      <div class="feature flip">
+        <div class="text">
+          <h3>Preview, predict conflicts, then write</h3>
+          <ul>
+            <li>The preview lists each repository, its source branches and how many commits each brings.</li>
+            <li><code>git merge-tree</code> predicts which files will conflict under each source branch, without touching the working tree.</li>
+            <li>When a conflict is predicted, you choose to stop the whole run at the first conflict or to skip that repository and carry on with the others.</li>
+            <li>SHAs, a clean tree and protected branches are checked again right before writing. Nothing is pushed for you.</li>
+            <li>Afterwards each repository returns to the branch you were on.</li>
+          </ul>
+        </div>
+        <figure class="shot">
+          <img src="../assets/img/merge-preview.webp" alt="Merge confirmation for one repository into dev, listing feature/login and feature/payments with their commit counts, with y Merge and Esc Cancel buttons" width="1400" height="888" loading="lazy">
+          <figcaption>The main button names the action, <code>y · Merge</code>; Cancel is the default.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="screens">
+    <div class="wrap">
+      <p class="eyebrow">Screens</p>
+      <h2>A look at each screen</h2>
+      <p class="intro">Captured from the app itself on sample repositories. These show the Vietnamese interface; switch to English in Settings or start with <code>--lang en</code>.</p>
+      <div class="feature">
+        <div class="text">
+          <h3>Branches and Git graph</h3>
+          <p>Branches on the left, a colored lane graph on the right, the commit preview below. Browsing is read-only; a fast-forward pull runs at once, while pushing a branch or committing goes through a preview.</p>
+        </div>
+        <figure class="shot">
+          <img src="../assets/img/graph.webp" alt="Branch screen with the branch list and a colored lane Git graph" width="1400" height="917" loading="lazy">
+        </figure>
+      </div>
+      <div class="feature flip">
+        <div class="text">
+          <h3>Five color themes</h3>
+          <p>Dark, light, high contrast, soft and warm. Change it on the color theme row in Settings with <kbd>←</kbd>/<kbd>→</kbd>; it applies at once and saves itself.</p>
+        </div>
+        <figure class="shot">
+          <img src="../assets/img/themes.webp" alt="The same Branch screen in five themes: dark, light, contrast, soft and warm" width="1600" height="1617" loading="lazy">
+        </figure>
+      </div>
+      <div class="feature">
+        <div class="text">
+          <h3>A key list that filters as you type</h3>
+          <p>In the <kbd>?</kbd> list of any screen, type to keep only the matching keys. Vietnamese labels match without diacritics.</p>
+        </div>
+        <figure class="shot">
+          <img src="../assets/img/help-filter.webp" alt="Stash key list filtered by typing, leaving two delete keys" width="1284" height="708" loading="lazy">
+        </figure>
+      </div>
+      <div class="gallery">
+        <figure class="shot">
+          <img src="../assets/img/stash.webp" alt="Stash screen: stash list and file details" width="1400" height="888" loading="lazy">
+          <figcaption>Stash</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="../assets/img/tags.webp" alt="Tag screen: tags by version and their state on the remotes" width="1400" height="888" loading="lazy">
+          <figcaption>Tag</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="../assets/img/logs.webp" alt="Logs screen: task history with filters" width="1400" height="888" loading="lazy">
+          <figcaption>Logs</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="../assets/img/settings.webp" alt="Settings screen: application settings, language and workers" width="1400" height="888" loading="lazy">
+          <figcaption>Settings</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="performance" class="alt">
+    <div class="wrap">
+      <p class="eyebrow">Performance</p>
+      <h2>Every key answers within 150 ms</h2>
+      <p class="intro">That is the project's goal, with a regression test that times each key from press to the target frame. Work that waits on the network, such as fetch or pull, shows progress at once and fills in when Git answers.</p>
+      <div class="stats">
+        <div class="stat">
+          <span class="num"><s>~880</s> → ~4</span>
+          <p>Git commands for 400 cursor moves across 40 repositories in the Workspace. CPU per key 4.25 → 1.35 ms.</p>
+        </div>
+        <div class="stat">
+          <span class="num"><s>57</s> → 22</span>
+          <p>Git commands to pull one branch that only needs a fast-forward; remote calls down from 3 to 1.</p>
+        </div>
+        <div class="stat">
+          <span class="num"><s>2.84</s> → 2.27 s</span>
+          <p>Sync of 40 repositories. Fetch 0.98 → 0.85 s, pull all 1.82 → 1.34 s.</p>
+        </div>
+        <div class="stat">
+          <span class="num"><s>13.8</s> → 0.06 ms</span>
+          <p>Per frame while scrolling a 50,000-line diff: only the visible lines are colored.</p>
+        </div>
+      </div>
+      <p class="note">Measured on Linux with a release build, from the <a href="https://github.com/cmm-cmm/KapybaraGit/blob/main/CHANGELOG.md">CHANGELOG</a> and <a href="https://github.com/cmm-cmm/KapybaraGit/blob/main/docs/performance.md">docs/performance.md</a> (both in Vietnamese). Your numbers will differ.</p>
+    </div>
+  </section>
+
+  <section id="safety">
+    <div class="wrap cols">
+      <div>
+        <p class="eyebrow">Safety model</p>
+        <h2>No write runs behind your back</h2>
+        <p class="intro">Kapybara Git works on your real repositories, so everything that changes data goes through a preview and a confirmation.</p>
+      </div>
+      <ul class="checks">
+        <li><strong>Every write has a preview and a confirmation</strong>, and the main button names the action (<code>y · Merge</code>, <code>y · Push</code>).</li>
+        <li><strong>Batch merges run in order:</strong> check that every repository is clean, sync and plan, then check again that source and target are still at the previewed commits.</li>
+        <li><strong><code>main</code>, <code>master</code> and protected branches</strong> can only be viewed and fast-forward pulled; they are never a merge source or target and are never batch-pushed.</li>
+        <li><strong>A conflict stops</strong> on the target branch so you can resolve it or abort with <kbd>A</kbd>.</li>
+        <li><strong>Git runs without a shell</strong> and with terminal prompts off. Credentials in URLs and tokens are masked in logs.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="ai" class="alt">
+    <div class="wrap cols">
+      <div>
+        <p class="eyebrow">AI agents and MCP</p>
+        <h2>Every feature available to AI agents</h2>
+        <p><code>kapygit ai &lt;command&gt;</code> runs without a terminal and prints JSON: workspace, sync, merge, branches, graph, commits, diffs, tags, working tree, stash, rebase, bisect, worktrees, single-branch pull/push, settings. <code>kapygit mcp</code> serves the same commands as MCP tools.</p>
+        <p>Writes still need a preview and an explicit confirmation, and a running TUI marks what the agent did with <code>✦</code>.</p>
+      </div>
+      <div>
+        <pre><code><span class="c"># register the MCP server with a client</span>
+<span class="p">$ </span>kapygit mcp install &lt;client&gt;
+
+<span class="c"># shell-only agents: install the skill</span>
+<span class="p">$ </span>kapygit ai skill install</code></pre>
+        <p class="note">Clients supported by <code>mcp install</code>:</p>
+        <ul class="clients">
+          <li>Codex</li><li>opencode</li><li>Claude Code</li><li>Claude Desktop</li><li>Antigravity</li><li>Cursor</li><li>VS Code</li><li>Gemini CLI</li><li>Windsurf</li>
+        </ul>
+        <p class="note">Details in <a href="https://github.com/cmm-cmm/KapybaraGit/blob/main/docs/ai.md">docs/ai.md</a> (Vietnamese); <code>kapygit ai help</code> describes every command in English.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap">
+      <p class="eyebrow">Install</p>
+      <h2>Build and run</h2>
+      <div class="cols">
+        <div>
+          <h3>You need</h3>
+          <ul class="req">
+            <li><strong>Git ≥ 2.38.2</strong></li>
+            <li>An ANSI/UTF-8 terminal of at least 74 × 24 characters (110 × 36 or larger recommended)</li>
+            <li>To build from source: <strong>Rust ≥ 1.89</strong> (edition 2024)</li>
+          </ul>
+          <h3>Build from source</h3>
+          <pre><code><span class="p">$ </span>git clone https://github.com/cmm-cmm/KapybaraGit
+<span class="p">$ </span>cd KapybaraGit
+<span class="p">$ </span>cargo build --release
+<span class="p">$ </span>./target/release/kapygit --version</code></pre>
+          <h3>Or install with Cargo</h3>
+          <pre><code><span class="p">$ </span>cargo install --locked --git https://github.com/cmm-cmm/KapybaraGit kapygit</code></pre>
+        </div>
+        <div>
+          <h3>Run</h3>
+          <pre><code><span class="p">$ </span>kapygit                                <span class="c"># Workspace, or Branch inside a repository</span>
+<span class="p">$ </span>kapygit ~/projects/api ~/projects/web  <span class="c"># add repositories at start</span>
+<span class="p">$ </span>kapygit --scan ~/projects              <span class="c"># find repositories in a folder</span>
+<span class="p">$ </span>kapygit --lang en                      <span class="c"># English interface</span>
+<span class="p">$ </span>kapygit --help</code></pre>
+          <p class="note">The configuration lives in <code>~/.config/kapybara-git/config.json</code> (or <code>$XDG_CONFIG_HOME/kapybara-git/config.json</code>); override it with <code>--config</code> or <code>KAPYBARA_GIT_CONFIG</code>.</p>
+          <div class="callout">
+            <p><strong>No packaged release yet.</strong> Once a version is tagged, binaries for Linux (x86_64, ARM64), macOS (Apple Silicon, Intel) and Windows x86_64 will be on <a href="https://github.com/cmm-cmm/KapybaraGit/releases">GitHub Releases</a>, with <code>SHA256SUMS.txt</code> to check them. It has not yet been tried by hand on real Windows and macOS terminals.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq" class="alt">
+    <div class="wrap">
+      <p class="eyebrow">FAQ</p>
+      <h2>Frequently asked questions</h2>
+      <div class="faq">
+        <div class="qa"><h3>What is Kapybara Git for?</h3><p>Working with many Git repositories at once from the terminal: fetch every remote, fast-forward local branches, merge branches into <code>dev</code> or a target branch you pick after a preview, and browse branches, history, diffs, stashes and tags without switching tools.</p></div>
+        <div class="qa"><h3>Is there a ready-made installer?</h3><p>Not yet. The current version is 2.0.0-alpha.4 and is built from source with <code>cargo build --release</code> or <code>cargo install</code>. Once a version is tagged, executables for Linux, macOS and Windows will be on GitHub Releases.</p></div>
+        <div class="qa"><h3>Does Kapybara Git ever reset, rebase or force-push on its own?</h3><p>No. Sync only fetches and fast-forwards. Every write, such as a merge, push, commit or stash, has a preview screen and needs your confirmation; <code>main</code>, <code>master</code> and protected branches are never a merge source or target.</p></div>
+        <div class="qa"><h3>Can AI agents use it?</h3><p>Yes. <code>kapygit ai &lt;command&gt;</code> runs without a terminal and prints JSON; <code>kapygit mcp</code> offers the same commands as MCP tools. Install it for Claude Code, Codex, Cursor, VS Code, Gemini CLI and other clients with <code>kapygit mcp install &lt;client&gt;</code>. Writes still need a preview and confirmation.</p></div>
+        <div class="qa"><h3>Which operating systems does Kapybara Git run on?</h3><p>CI builds it and runs the tests on Linux, Windows and macOS. It has not yet been tested by hand on real Windows and macOS machines.</p></div>
+        <div class="qa"><h3>Is Kapybara Git free?</h3><p>Yes. Kapybara Git is open source under the MIT license.</p></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>
+      <p><strong>Kapybara Git</strong> · <a href="https://github.com/cmm-cmm/KapybaraGit/blob/main/LICENSE">MIT</a> © 2026 cmm-cmm</p>
+      <p>TypeScript version 1.x: <a href="https://github.com/cmm-cmm/Kapybara-Git-Type-Stript">cmm-cmm/Kapybara-Git-Type-Stript</a></p>
+    </div>
+    <nav aria-label="Documentation">
+      <a href="https://github.com/cmm-cmm/KapybaraGit/blob/main/docs/usage.md">Usage guide</a>
+      <a href="https://github.com/cmm-cmm/KapybaraGit/blob/main/docs/keybindings.md">Keys</a>
+      <a href="https://github.com/cmm-cmm/KapybaraGit/blob/main/docs/architecture.md">Architecture</a>
+      <a href="https://github.com/cmm-cmm/KapybaraGit/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/cmm-cmm/KapybaraGit/blob/main/CONTRIBUTING.md">Contributing</a>
+      <a href="https://github.com/cmm-cmm/KapybaraGit/blob/main/SECURITY.md">Security</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

@@ -2,7 +2,7 @@
 //! groups, the repository to start in and the merge confirmation. Ported from
 //! `src/repo-state.ts`, `src/merge-preview.ts` and `src/startup.ts`.
 
-use crate::git::merge::MergePlan;
+use crate::git::merge::{MergePlan, OnConflict};
 use crate::git::paths::{repository, same_path};
 use crate::git::status::RepoStatus;
 use crate::t;
@@ -137,7 +137,7 @@ pub fn matches_filter(filter: &RepoFilter, signals: &RepoSignals) -> bool {
 }
 
 /// The merge confirmation: title and lines.
-pub fn merge_preview(plans: &[MergePlan], return_to_branch: bool, skipped: &[String]) -> (String, Vec<String>) {
+pub fn merge_preview(plans: &[MergePlan], return_to_branch: bool, skipped: &[String], on_conflict: OnConflict) -> (String, Vec<String>) {
     let mut lines = vec![t!("Đã fetch và đồng bộ local. Nhánh đích theo từng repo:"), String::new()];
     for plan in plans {
         let path = plan.path.to_string_lossy().into_owned();
@@ -145,6 +145,9 @@ pub fn merge_preview(plans: &[MergePlan], return_to_branch: bool, skipped: &[Str
         lines.push(path);
         for source in &plan.sources {
             lines.push(t!("  {0} {1}  · {2} commit chưa có trong {3}", if source.commits > 0 { "→" } else { "✓" }, source.name, source.commits, plan.target));
+            if !source.conflicts.is_empty() {
+                lines.push(t!("    ⚠ dự báo xung đột: {0}", source.conflicts.join(", ")));
+            }
         }
         lines.push(String::new());
     }
@@ -157,7 +160,10 @@ pub fn merge_preview(plans: &[MergePlan], return_to_branch: bool, skipped: &[Str
     if !skipped.is_empty() {
         lines.push(t!("Bỏ qua {0} repo mới thêm, chưa tham gia Merge tất cả: {1} (Space ở Workspace để thêm).", skipped.len(), skipped.join(", ")));
     }
-    lines.push(t!("Xung đột sẽ dừng cả batch. Các merge đã thành công vẫn được giữ."));
+    lines.push(match on_conflict {
+        OnConflict::Stop => t!("Xung đột sẽ dừng cả batch. Các merge đã thành công vẫn được giữ."),
+        OnConflict::SkipRepo => t!("Gặp xung đột: abort merge đó, giữ các merge trước của repo, bỏ qua phần còn lại của repo và chạy tiếp repo sau."),
+    });
     lines.push(t!("Không push."));
     let mut targets: Vec<&str> = Vec::new();
     for plan in plans {
@@ -247,6 +253,7 @@ mod tests {
             merged,
         };
         let repo = |branches: Vec<Branch>| RepoStatus {
+            changes: Default::default(),
             path: "/r".into(),
             branch: "dev".into(),
             dirty: 0,
@@ -291,6 +298,7 @@ mod tests {
 
     fn status(dirty: u32, ahead: u32) -> RepoStatus {
         RepoStatus {
+            changes: Default::default(),
             path: "/r".into(),
             branch: "dev".into(),
             dirty,

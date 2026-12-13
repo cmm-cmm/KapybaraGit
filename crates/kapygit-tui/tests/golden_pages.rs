@@ -141,6 +141,7 @@ fn inspect_data(value: &Value) -> InspectData {
         kind: InspectKind::parse(value["kind"].as_str().unwrap()).unwrap(),
         branch: s(&value["branch"]),
         read_at: s(&value["readAt"]),
+        working: Vec::new(),
         items: value["items"]
             .as_array()
             .unwrap()
@@ -155,6 +156,9 @@ fn inspect_data(value: &Value) -> InspectData {
                 staged: i["staged"].as_bool().unwrap_or(false),
                 conflict: i["conflict"].as_bool().unwrap_or(false),
                 stamp: None,
+                change: None,
+                tag: None,
+                stash: None,
             })
             .collect(),
     }
@@ -191,6 +195,7 @@ fn settings(value: &Value) -> AppSettings {
 #[test]
 fn pages_match_the_typescript_output() {
     screen::init_color(&["--no-color".to_string()]);
+    screen::use_utc_times(true);
     // The recorded output is the 1.x look.
     kapygit_tui::render::icons::set_icon_set(kapygit_tui::render::icons::IconSet::Classic);
     let golden: Value = serde_json::from_str(include_str!("golden/pages.json")).unwrap();
@@ -336,6 +341,7 @@ fn pages_match_the_typescript_output() {
             }
             "switcher" => {
                 let snapshot = case["snapshot"].as_object().map(|object| RepoStatus {
+                    changes: Default::default(),
                     path: String::new(),
                     branch: String::new(),
                     dirty: object["dirty"].as_u64().unwrap() as u32,

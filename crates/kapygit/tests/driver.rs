@@ -37,7 +37,13 @@ struct App {
     frames: Receiver<Value>,
     last: Option<Value>,
     errors: std::sync::Arc<std::sync::Mutex<String>>,
+    /// Held while the app runs; see [`ALONE`].
+    _shared: Option<std::sync::RwLockReadGuard<'static, ()>>,
 }
+
+/// The latency test measures the app, not a machine busy with the other driver tests and their
+/// Git processes: every app holds this lock shared, the latency test takes it alone.
+static ALONE: std::sync::RwLock<()> = std::sync::RwLock::new(());
 
 impl App {
     fn start(config: &Path, cwd: &Path) -> App {
@@ -45,6 +51,13 @@ impl App {
     }
 
     fn start_with(config: &Path, cwd: &Path, env: &[(&str, &str)]) -> App {
+        let shared = ALONE.read().unwrap_or_else(|poison| poison.into_inner());
+        let mut app = App::spawn(config, cwd, env);
+        app._shared = Some(shared);
+        app
+    }
+
+    fn spawn(config: &Path, cwd: &Path, env: &[(&str, &str)]) -> App {
         let mut child = Command::new(env!("CARGO_BIN_EXE_kapygit"))
             .args(["--no-color", "--config", config.to_str().unwrap()])
             .current_dir(cwd)
@@ -73,14 +86,14 @@ impl App {
         let (sender, frames) = channel();
         std::thread::spawn(move || {
             for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-                if let Ok(frame) = serde_json::from_str::<Value>(&line) {
-                    if sender.send(frame).is_err() {
-                        return;
-                    }
+                if let Ok(frame) = serde_json::from_str::<Value>(&line)
+                    && sender.send(frame).is_err()
+                {
+                    return;
                 }
             }
         });
-        App { child, stdin, frames, last: None, errors }
+        App { child, stdin, frames, last: None, errors, _shared: None }
     }
 
     /// The first frame (after any already received) for which `done` holds.
@@ -129,6 +142,17 @@ impl App {
                 panic!("kapygit did not exit after q\n--- last frame ---\n{last}\n--- stderr ---\n{}", self.errors.lock().unwrap());
             }
             std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+/// A failed test must not leave the app running: on Windows it keeps the test runner's output
+/// pipe open, so `cargo test` would wait for it forever.
+impl Drop for App {
+    fn drop(&mut self) {
+        if let Ok(None) = self.child.try_wait() {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
         }
     }
 }
@@ -209,23 +233,85 @@ fn the_unicode_icon_set_draws_boxes_tabs_and_states() {
     let mut app = App::start_with(&config, &dir.0, &[("KAPYGIT_ICONS", "unicode")]);
     let frame = app.wait("the Workspace with icons", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "topic"));
     let all = lines(&frame).join("\n");
-    for expected in ["1 ⌂ Workspace", "╭", "╰", "⌂ REPOSITORIES", "⎇ BRANCHES", "[✓]", "✎ repo"] {
+    // At 110 columns every tab keeps its name: the optional counts make room first.
+    for expected in ["1 ⌂ Workspace", "2 ⎇ Branch", "6 ☼ Settings", "╭", "╰", "⌂ REPOSITORIES", "⎇ BRANCHES", "[■]", "✎ repo"] {
         assert!(all.contains(expected), "missing {expected:?} in:\n{all}");
     }
+    // The box no longer repeats the ✓ that marks a clean repository next to it.
+    assert!(!all.contains("[✓]"), "{all}");
     // Branches the target contains sit under a divider that counts them.
     let rows = lines(&frame);
     let divider = rows.iter().position(|l| l.contains("── ✓ 1 nhánh đã có trong dev ──")).expect("divider");
     assert!(rows[divider - 1].contains("topic") && rows[divider + 1].contains("same-as-dev"), "{all}");
     // Settings lists the set and can switch to ASCII on the spot.
-    app.send("5");
-    app.wait("Settings", |f| f["view"] == "settings" && shows(f, "Bộ icon"));
-    app.send(&"j".repeat(11));
+    app.send("6");
+    let settings = app.wait("Settings", |f| f["view"] == "settings" && shows(f, "Bộ icon") && shows(f, "Chuột trong TUI"));
+    // How to change a value shows on the selected row only.
+    let hints = |frame: &Value| lines(frame).iter().filter(|l| l.contains("← tắt · → bật · Enter đổi")).count();
+    assert_eq!(hints(&settings), 0, "{}", lines(&settings).join("\n"));
+    app.send("jjj");
+    let toggle = app.wait("the cache row", |f| f["selection"]["settings"] == 3);
+    assert_eq!(hints(&toggle), 1, "{}", lines(&toggle).join("\n"));
+    assert!(row(&toggle, "← tắt · → bật").contains("Cache trạng thái Git"), "{}", lines(&toggle).join("\n"));
+    app.send(&"j".repeat(8));
     app.wait("the icon row", |f| f["selection"]["settings"] == 11);
     app.send("\x1b[D");
     app.wait("the classic set", |f| shows(f, "Bộ icon") && shows(f, "classic") && shows(f, "┌"));
     assert_eq!(app.quit(), 0);
     let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
     assert_eq!(saved["icons"], "classic");
+}
+
+#[test]
+fn typing_filters_the_shortcut_list_and_the_graph_loads_more_at_its_end() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-help-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let root = dir.0.join("repo");
+    std::fs::create_dir_all(&root).unwrap();
+    git(&root, &["init", "-q", "--initial-branch=dev"]);
+    // 250 commits, more than the 200 the graph shows first.
+    let mut stream = String::new();
+    for i in 1..=250 {
+        stream
+            .push_str(&format!("commit refs/heads/dev\nmark :{i}\ncommitter Dev <dev@example.com> {} +0000\ndata 10\ncommit {i:03}\n", 1_700_000_000 + i * 60));
+        if i > 1 {
+            stream.push_str(&format!("from :{}\n", i - 1));
+        }
+        stream.push_str(&format!("M 644 inline a.txt\ndata {}\n{i}\n\n", format!("{i}\n").len()));
+    }
+    let mut import = Command::new("git").args(["fast-import", "--quiet"]).current_dir(&root).stdin(Stdio::piped()).spawn().unwrap();
+    import.stdin.take().unwrap().write_all(stream.as_bytes()).unwrap();
+    assert!(import.wait().unwrap().success());
+    git(&root, &["reset", "-q", "--hard", "dev"]);
+    let config = dir.0.join("config.json");
+    let repo = root.to_string_lossy().replace('\\', "/");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
+
+    let mut app = App::start(&config, &dir.0);
+    app.wait("the Workspace", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "repo"));
+    app.send("?");
+    // The list's own row; the key bar under the dialog also names "Merge tất cả".
+    let merge_all = "B        Merge tất cả";
+    app.wait("the shortcut list", |f| shows(f, "PHÍM TẮT") && shows(f, "Gõ để lọc phím tắt") && shows(f, merge_all));
+    // Marks are optional: "them" finds "Thêm repo"; the other keys leave.
+    app.send("them");
+    let frame = app.wait("the filtered list", |f| shows(f, "/ them") && shows(f, "Thêm repo"));
+    assert!(!shows(&frame, merge_all), "{}", lines(&frame).join("\n"));
+    app.send("\x7f\x7f\x7f\x7f");
+    app.wait("the whole list again", |f| shows(f, "Gõ để lọc phím tắt") && shows(f, merge_all));
+    app.send("zzz");
+    app.wait("no match", |f| shows(f, "Không có phím tắt nào khớp."));
+    app.send("\x1b");
+    app.wait("the Workspace again", |f| !shows(f, "PHÍM TẮT"));
+
+    app.send("2");
+    app.wait("the first 200 commits", |f| shows(f, "200 commit"));
+    app.send("\t");
+    app.send("\x1b[F");
+    // The whole history now; the cursor stays on the commit it reached.
+    let frame = app.wait("more history after reaching the end", |f| shows(f, "250 commit"));
+    assert!(!shows(&frame, "+ tải thêm") && shows(&frame, "commit 051"), "{}", lines(&frame).join("\n"));
+    assert_eq!(app.quit(), 0);
 }
 
 #[test]
@@ -255,9 +341,134 @@ fn the_common_80_by_24_terminal_gets_the_full_interface() {
     assert!(all[1].contains("1 ⌂ Workspace") && all[1].contains("1 repo · 0 online"), "{}", all[1]);
     assert!(all[2].starts_with('╭'), "{}", all[2]);
     app.send("m");
+    app.wait("the target picker", |f| shows(f, "CHỌN NHÁNH ĐÍCH") && shows(f, "Đích theo cấu hình: dev"));
+    app.send("\r");
     app.wait("the merge confirmation", |f| f["confirm"] == true && shows(f, "MERGE 1 REPO"));
     app.send("\x1b");
     app.wait("the Workspace again", |f| f["confirm"] == false);
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn merge_asks_for_the_target_branch_and_merges_into_the_one_chosen() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-merge-target-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let root = dir.0.join("repo");
+    std::fs::create_dir_all(&root).unwrap();
+    git(&root, &["init", "-q", "--initial-branch=dev"]);
+    std::fs::write(root.join("a.txt"), "base\n").unwrap();
+    git(&root, &["add", "a.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+    git(&root, &["branch", "release"]);
+    // dev collected work since release was cut.
+    std::fs::write(root.join("c.txt"), "c\n").unwrap();
+    git(&root, &["add", "c.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "collected on dev"]);
+    git(&root, &["switch", "-q", "-c", "topic"]);
+    std::fs::write(root.join("b.txt"), "b\n").unwrap();
+    git(&root, &["add", "b.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "topic"]);
+    git(&root, &["switch", "-q", "dev"]);
+    let dev = git(&root, &["rev-parse", "dev"]);
+    let config = dir.0.join("config.json");
+    let repo = root.to_string_lossy().replace('\\', "/");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
+
+    let mut app = App::start(&config, &dir.0);
+    app.wait("the Workspace", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "topic"));
+    app.send("m");
+    let frame = app.wait("the target picker", |f| shows(f, "MERGE · CHỌN NHÁNH ĐÍCH"));
+    // The configured target comes first; the other local branches follow in natural order.
+    let all = lines(&frame).join("\n");
+    let (configured, release, typed) = (all.find("Đích theo cấu hình: dev"), all.find("release"), all.find("Nhập tên nhánh khác"));
+    assert!(configured.is_some() && release.is_some() && typed.is_some(), "{all}");
+    assert!(configured < release && release < typed, "{all}");
+    // Nothing is synced or planned until a target is chosen.
+    assert_eq!(frame["confirm"], false);
+    app.send("\x1b[B");
+    app.send("\r");
+    let frame = app.wait("the merge confirmation into release", |f| f["confirm"] == true && shows(f, "MERGE 1 REPO → release"));
+    assert!(shows(&frame, "→ dev") && shows(&frame, "→ topic"), "{}", lines(&frame).join("\n"));
+    app.send("y");
+    app.wait("the merge result", |f| f["view"] == "dialog" && !f["busy"].as_bool().unwrap_or(true) && shows(f, "Đã merge vào nhánh đích"));
+    let release = git(&root, &["rev-parse", "release"]);
+    assert_eq!(git(&root, &["merge-base", "--is-ancestor", "topic", "release"]), "");
+    // The configured target joins as a source when merging elsewhere.
+    assert_eq!(git(&root, &["merge-base", "--is-ancestor", "dev", "release"]), "");
+    assert_ne!(release, dev, "release moved");
+    assert_eq!(git(&root, &["rev-parse", "dev"]), dev, "the configured target is untouched");
+    assert_eq!(git(&root, &["branch", "--show-current"]), "dev", "back on the branch it started on");
+    app.send("\r");
+    app.wait("the closed message", |f| f["view"] != "dialog");
+    // Again into release: release already has dev, so dev is not a source this time.
+    app.send("m");
+    app.wait("the target picker again", |f| shows(f, "Nhập tên nhánh khác"));
+    app.send("\x1b[B");
+    app.send("\r");
+    let frame = app.wait("the second confirmation", |f| f["confirm"] == true && !f["busy"].as_bool().unwrap_or(true) && shows(f, "MERGE 1 REPO → release"));
+    assert!(!shows(&frame, " dev  · ") && shows(&frame, "topic  · 0 commit"), "{}", lines(&frame).join("\n"));
+    app.send("\x1b");
+    app.wait("the Workspace", |f| f["confirm"] == false && f["view"] != "dialog");
+    // The last item takes a typed name; a repo without that branch stops before any merge.
+    app.send("m");
+    app.wait("the target picker again", |f| shows(f, "Nhập tên nhánh khác"));
+    app.send("\x1b[B\x1b[B\x1b[B");
+    app.send("\r");
+    app.wait("the branch prompt", |f| shows(f, "Nhánh đích:"));
+    app.send("nope");
+    app.send("\r");
+    // The error stays under the prompt so the name can be fixed.
+    app.wait("the missing branch", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "nope|") && shows(f, "Không có nhánh local no"));
+    assert_eq!(git(&root, &["rev-parse", "release"]), release, "nothing merged");
+    app.send("\x1b");
+    app.wait("the picker behind the prompt", |f| f["view"] == "menu" && !shows(f, "Nhánh đích:"));
+    app.send("\x1b");
+    app.wait("the Workspace", |f| f["view"] != "menu");
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn predicted_conflicts_ask_whether_to_stop_or_skip_the_repository() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-merge-conflict-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let root = dir.0.join("repo");
+    std::fs::create_dir_all(&root).unwrap();
+    let commit = |file: &str, text: &str, message: &str| {
+        std::fs::write(root.join(file), text).unwrap();
+        git(&root, &["add", file]);
+        git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", message]);
+    };
+    git(&root, &["init", "-q", "--initial-branch=dev"]);
+    commit("a.txt", "base\n", "base");
+    git(&root, &["switch", "-q", "-c", "topic"]);
+    commit("a.txt", "topic\n", "topic");
+    git(&root, &["switch", "-q", "dev"]);
+    commit("a.txt", "dev\n", "dev");
+    let dev = git(&root, &["rev-parse", "dev"]);
+    let config = dir.0.join("config.json");
+    let repo = root.to_string_lossy().replace('\\', "/");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
+
+    let mut app = App::start(&config, &dir.0);
+    app.wait("the Workspace", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "topic"));
+    app.send("m");
+    app.wait("the target picker", |f| shows(f, "Đích theo cấu hình: dev"));
+    app.send("\r");
+    let frame = app.wait("the conflict question", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "DỰ BÁO XUNG ĐỘT · 1 NHÁNH: repo · topic"));
+    assert!(shows(&frame, "Dừng cả lượt ở xung đột đầu tiên") && shows(&frame, "Bỏ qua repo bị xung đột"), "{}", lines(&frame).join("\n"));
+    assert_eq!(git(&root, &["rev-parse", "dev"]), dev, "nothing merged yet");
+    app.send("\x1b[B");
+    app.send("\r");
+    let frame = app.wait("the preview", |f| f["confirm"] == true && shows(f, "MERGE 1 REPO → dev"));
+    assert!(shows(&frame, "⚠ dự báo xung đột: a.txt") && shows(&frame, "Gặp xung đột: abort merge đó"), "{}", lines(&frame).join("\n"));
+    app.send("y");
+    app.wait("the summary", |f| f["view"] == "dialog" && !f["busy"].as_bool().unwrap_or(true) && shows(f, "Merge xong, bỏ qua 1 repo xung đột"));
+    // The conflicting merge was aborted: no merge in progress, dev unchanged, back on dev.
+    assert_eq!(git(&root, &["rev-parse", "dev"]), dev);
+    assert_eq!(git(&root, &["status", "--porcelain"]), "");
+    assert!(!root.join(".git").join("MERGE_HEAD").exists());
+    app.send("\r");
+    app.wait("the closed message", |f| f["view"] != "dialog");
     assert_eq!(app.quit(), 0);
 }
 
@@ -292,6 +503,49 @@ fn what_an_ai_agent_does_shows_up_in_the_running_tui() {
 }
 
 #[test]
+fn settings_and_repos_an_agent_saves_apply_without_a_restart() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-reload-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let config = dir.0.join("config.json");
+    let mut roots = Vec::new();
+    for name in ["repo", "other"] {
+        let root = dir.0.join(name);
+        std::fs::create_dir_all(&root).unwrap();
+        git(&root, &["init", "-q", "--initial-branch=dev"]);
+        std::fs::write(root.join("a.txt"), "base\n").unwrap();
+        git(&root, &["add", "a.txt"]);
+        git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+        roots.push(root);
+    }
+    let repo = roots[0].to_string_lossy().replace('\\', "/");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
+    let agent = |args: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_kapygit"))
+            .arg("ai")
+            .args(args)
+            .args(["--lang", "vi", "--config", config.to_str().unwrap()])
+            .current_dir(&dir.0)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
+    };
+
+    let mut app = App::start(&config, &dir.0);
+    app.wait("the Workspace", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "1 repo"));
+    // A repo the agent adds joins the running session.
+    agent(&["repo-add", "--paths", roots[1].to_str().unwrap()]);
+    app.wait("the agent's repo, read and selected", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "other") && shows(f, "2 chọn"));
+    // A setting with a visible effect applies at once.
+    agent(&["settings-set", "--language", "en"]);
+    app.wait("the English interface", |f| shows(f, "2 selected"));
+    assert_eq!(app.quit(), 0);
+    // The session saved on the way out without undoing the agent's changes.
+    let saved = std::fs::read_to_string(&config).unwrap();
+    assert!(saved.contains("\"language\": \"en\"") && saved.contains("other"), "{saved}");
+}
+
+#[test]
 fn a_task_that_panics_is_reported_and_the_tui_keeps_working() {
     let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-panic-{}", std::process::id())));
     let _ = std::fs::remove_dir_all(&dir.0);
@@ -313,9 +567,655 @@ fn a_task_that_panics_is_reported_and_the_tui_keeps_working() {
     // Still responsive: close the dialog, switch pages, quit normally.
     app.send("\x1b");
     app.wait("the Workspace again", |f| f["dialog"].is_null() && f["view"] == "workspace");
-    app.send("3");
+    app.send("5");
     app.wait("the Logs page", |f| f["view"] == "logs" && shows(f, "crash"));
     assert_eq!(app.quit(), 0);
     let log = std::fs::read_to_string(dir.0.join("config.logs").join("crash.log")).unwrap();
     assert!(log.contains("test panic") && log.contains("thread main"), "{log}");
+}
+
+/// Presses and releases a mouse button at a 0-based cell, as an SGR mouse report.
+fn click(app: &mut App, button: u8, x: usize, y: usize) {
+    app.send(&format!("\x1b[<{button};{};{}M\x1b[<{button};{};{}m", x + 1, y + 1, x + 1, y + 1));
+}
+/// The 0-based cell where `text` starts on the first row showing it.
+fn cell(frame: &Value, text: &str) -> (usize, usize) {
+    let all = lines(frame);
+    let y = all.iter().position(|line| line.contains(text)).unwrap_or_else(|| panic!("no {text:?} in:\n{}", all.join("\n")));
+    let x = all[y].chars().count() - all[y].split_once(text).unwrap().1.chars().count() - text.chars().count();
+    (x, y)
+}
+
+#[test]
+fn adding_a_repository_browses_folders_with_keys_and_mouse() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-browse-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let root = dir.0.join("repo");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::create_dir_all(dir.0.join("notes")).unwrap();
+    git(&root, &["init", "-q", "--initial-branch=dev"]);
+    std::fs::write(root.join("a.txt"), "base\n").unwrap();
+    git(&root, &["add", "a.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+    let config = dir.0.join("config.json");
+    std::fs::write(&config, r#"{"version":1,"target":"dev","refreshSeconds":0,"repos":[]}"#).unwrap();
+    let mut app = App::start_with(&config, &dir.0, &[("KAPYGIT_ICONS", "unicode")]);
+    app.wait("the empty Workspace", |f| !f["busy"].as_bool().unwrap_or(true) && f["view"] == "workspace");
+    let open = |app: &mut App| {
+        app.send("a");
+        app.wait("the folders of the working folder", |f| f["prompt"] == "add" && shows(f, "⎇ repo") && shows(f, "▸ notes"))
+    };
+    let closed = |app: &mut App, what: &str| {
+        app.wait(what, |f| f["prompt"].is_null() && f["dialog"].is_null());
+    };
+
+    // The field is one rounded box; the folders start next to it.
+    let frame = open(&mut app);
+    assert!(shows(&frame, "╭──") && shows(&frame, "repo Git"), "{}", lines(&frame).join("\n"));
+    // Esc, right click and the Esc · Hủy button all close the dialog.
+    app.send("\x1b");
+    closed(&mut app, "Esc to close the dialog");
+    let frame = open(&mut app);
+    let (x, y) = cell(&frame, "notes");
+    click(&mut app, 2, x, y);
+    closed(&mut app, "a right click to close the dialog");
+    let frame = open(&mut app);
+    let (x, y) = cell(&frame, "Esc · Hủy");
+    click(&mut app, 0, x, y);
+    closed(&mut app, "the cancel button to close the dialog");
+
+    // Tab completes a typed name; a missing folder says so instead of a Git error.
+    open(&mut app);
+    app.send("no");
+    app.wait("the typed filter", |f| shows(f, "▸ notes") && !shows(f, "⎇ repo"));
+    app.send("\t");
+    let frame = app.wait("the notes folder opened", |f| shows(f, "Không có thư mục con phù hợp"));
+    assert!(lines(&frame).iter().any(|l| l.contains(&format!("notes{}", std::path::MAIN_SEPARATOR))), "{}", lines(&frame).join("\n"));
+    app.send("\x15nope\r");
+    app.wait("the missing folder error", |f| f["prompt"] == "add" && shows(f, "Không tìm thấy thư mục"));
+    app.send("\x1b");
+    closed(&mut app, "Esc after an error");
+
+    // A click highlights the repository, the primary button adds it.
+    let frame = open(&mut app);
+    let (x, y) = cell(&frame, "⎇ repo");
+    click(&mut app, 0, x, y);
+    let frame = app.wait("the highlighted repository", |f| shows(f, "› ⎇ repo"));
+    let (x, y) = cell(&frame, "Enter · Tiếp tục");
+    click(&mut app, 0, x, y);
+    app.wait("the added repository", |f| f["prompt"].is_null() && shows(f, "1/1 repo"));
+    assert_eq!(app.quit(), 0);
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
+    assert_eq!(saved["repos"].as_array().map(Vec::len), Some(1), "{saved}");
+}
+
+/// A bare remote, a `seed` clone that publishes to it and the `repo` clone the app manages
+/// (`dev` tracks `origin/dev`), with a configuration listing `repo`.
+struct Remote {
+    dir: Temp,
+    seed: PathBuf,
+    root: PathBuf,
+    config: PathBuf,
+}
+
+impl Remote {
+    fn new(name: &str) -> Remote {
+        let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-{name}-{}", std::process::id())));
+        let _ = std::fs::remove_dir_all(&dir.0);
+        let (remote, seed, root) = (dir.0.join("remote.git"), dir.0.join("seed"), dir.0.join("repo"));
+        std::fs::create_dir_all(&seed).unwrap();
+        git(&dir.0, &["init", "-q", "--bare", "--initial-branch=dev", remote.to_str().unwrap()]);
+        git(&seed, &["init", "-q", "--initial-branch=dev"]);
+        std::fs::write(seed.join("a.txt"), "base\n").unwrap();
+        git(&seed, &["add", "a.txt"]);
+        git(&seed, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+        git(&seed, &["remote", "add", "origin", remote.to_str().unwrap()]);
+        git(&seed, &["push", "-q", "-u", "origin", "dev"]);
+        git(&dir.0, &["clone", "-q", remote.to_str().unwrap(), root.to_str().unwrap()]);
+        // The app commits in this clone itself: CI runners have no global identity to fall back on.
+        git(&root, &["config", "user.name", "Driver"]);
+        git(&root, &["config", "user.email", "driver@example.test"]);
+        let config = dir.0.join("config.json");
+        let repo = root.to_string_lossy().replace('\\', "/");
+        std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
+        Remote { dir, seed, root, config }
+    }
+    /// Commits `file` on the seed's current branch and pushes it.
+    fn publish(&self, file: &str) {
+        std::fs::write(self.seed.join(file), file).unwrap();
+        git(&self.seed, &["add", file]);
+        git(&self.seed, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", file]);
+        git(&self.seed, &["push", "-q", "-u", "origin", "HEAD"]);
+    }
+    fn start(&self) -> App {
+        let mut app = App::start(&self.config, &self.dir.0);
+        app.wait("the repo", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "repo"));
+        app
+    }
+}
+
+#[test]
+fn branch_page_pulls_with_the_workspace_key_and_dot_opens_the_command_menu() {
+    let fixture = Remote::new("branch-keys");
+    let (seed, root) = (&fixture.seed, &fixture.root);
+    fixture.publish("b.txt");
+    let mut app = fixture.start();
+    app.send("2");
+    let frame = app.wait("the Branch page", |f| f["view"] == "graph" && !f["busy"].as_bool().unwrap_or(true) && shows(f, "L/R dev"));
+    assert!(shows(&frame, "p  Pull branch   u  Pull all   P  Push branch"), "{}", lines(&frame).join("\n"));
+    // `p` pulls on Branch as on Workspace (it was `f` before 2.0.0-alpha.3).
+    app.send("\x1b[B");
+    app.wait("the dev row", |f| row(f, "L/R dev").contains('›'));
+    app.send("p");
+    app.wait("the pull result", |f| shows(f, "Đã pull dev"));
+    assert_eq!(git(root, &["rev-parse", "dev"]), git(seed, &["rev-parse", "dev"]));
+    // `.` opens the command menu where terminals keep Ctrl+P for themselves.
+    app.send(".");
+    app.wait("the command menu", |f| shows(f, "TÌM LỆNH"));
+    app.send("\x1b");
+    app.wait("the closed menu", |f| !shows(f, "TÌM LỆNH"));
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn pull_fast_forwards_at_once_and_asks_only_when_the_branch_diverged() {
+    let fixture = Remote::new("pull");
+    let (seed, root) = (&fixture.seed, &fixture.root);
+    let publish = |file: &str| fixture.publish(file);
+    publish("b.txt");
+    let mut app = fixture.start();
+    app.send("p");
+    let frame = app.wait("the pull result", |f| shows(f, "Đã pull dev"));
+    assert!(!shows(&frame, "PULL BRANCH"), "a fast-forward needs no confirmation");
+    assert_eq!(git(root, &["rev-parse", "dev"]), git(seed, &["rev-parse", "dev"]));
+    // Both sides moved: a menu offers rebase or merge, and nothing changes until one is confirmed.
+    std::fs::write(root.join("local.txt"), "local\n").unwrap();
+    git(root, &["add", "local.txt"]);
+    git(root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "local"]);
+    publish("c.txt");
+    let local = git(root, &["rev-parse", "dev"]);
+    app.send("p");
+    let frame = app.wait("the divergence menu", |f| shows(f, "PHÂN KỲ"));
+    assert!(shows(&frame, "Rebase commit local lên origin/dev") && shows(&frame, "Merge origin/dev vào dev") && shows(&frame, "Hủy"));
+    assert_eq!(git(root, &["rev-parse", "dev"]), local);
+    app.send("\x1b");
+    app.wait("the closed menu", |f| !shows(f, "PHÂN KỲ"));
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn pull_all_reports_updated_created_and_skipped_branches() {
+    let fixture = Remote::new("pull-all");
+    let (seed, root) = (&fixture.seed, &fixture.root);
+    fixture.publish("b.txt");
+    git(seed, &["switch", "-q", "-c", "feature/new"]);
+    fixture.publish("feature.txt");
+    // A local branch that diverged from its upstream is skipped, never reset.
+    git(seed, &["switch", "-q", "-c", "topic", "dev"]);
+    fixture.publish("topic.txt");
+    git(root, &["fetch", "-q"]);
+    git(root, &["switch", "-q", "topic"]);
+    std::fs::write(root.join("mine.txt"), "mine\n").unwrap();
+    git(root, &["add", "mine.txt"]);
+    git(root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "mine"]);
+    let mine = git(root, &["rev-parse", "topic"]);
+    git(root, &["switch", "-q", "dev"]);
+    fixture.publish("topic2.txt");
+    let mut app = fixture.start();
+    app.send("u");
+    let frame = app.wait("the pull all report", |f| shows(f, "PULL ALL"));
+    assert!(shows(&frame, "PULL ALL · CÓ NHÁNH BỊ BỎ QUA"), "{}", lines(&frame).join("\n"));
+    assert!(shows(&frame, "↓ dev  thêm 1 commit ← origin/dev"), "{}", lines(&frame).join("\n"));
+    assert!(shows(&frame, "+ feature/new  nhánh mới ← origin/feature/new"));
+    assert!(shows(&frame, "! topic: topic phân kỳ với origin/topic"));
+    assert_eq!(git(root, &["rev-parse", "dev"]), git(seed, &["rev-parse", "dev"]));
+    assert_eq!(git(root, &["rev-parse", "feature/new"]), git(seed, &["rev-parse", "feature/new"]));
+    assert_eq!(git(root, &["rev-parse", "topic"]), mine);
+    app.send("\x1b");
+    app.wait("the closed report", |f| !shows(f, "PULL ALL"));
+    assert_eq!(app.quit(), 0);
+}
+
+/// Every key gets its screen within 150 ms (`KAPYGIT_LATENCY_BUDGET_MS` to change): pages and
+/// dialogs open at once and fill in when Git answers, since each Git process alone costs
+/// 40–80 ms on Windows. The median of three tries keeps one slow scheduler tick from failing it.
+#[test]
+fn keys_open_their_screen_within_the_latency_budget() {
+    let budget: u128 = std::env::var("KAPYGIT_LATENCY_BUDGET_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(150);
+    // Alone: the other driver tests wait, so a busy machine does not count as a slow app.
+    let _alone = ALONE.write().unwrap_or_else(|poison| poison.into_inner());
+    let fixture = Remote::new("latency");
+    let mut app = App::spawn(&fixture.config, &fixture.dir.0, &[]);
+    app.wait("the repo", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "repo"));
+    type Shown = fn(&Value) -> bool;
+    let probes: [(&str, &str, Shown, &str); 8] = [
+        ("a", "add repo", |f| f["prompt"] == "add", "\x1b"),
+        ("\x10", "command menu", |f| f["dialog"].is_object(), "\x1b"),
+        ("2", "Branch", |f| f["view"] == "graph", "1"),
+        ("3", "Stash", |f| f["page"] == "stash", "1"),
+        ("4", "Tag", |f| f["page"] == "tags", "1"),
+        ("5", "Logs", |f| f["view"] == "logs", "1"),
+        ("6", "Settings", |f| f["view"] == "settings", "1"),
+        ("z", "Working tree", |f| f["view"] == "inspect", "1"),
+    ];
+    let mut slow = Vec::new();
+    for (key, view, shown, back) in probes {
+        let mut times = Vec::new();
+        for _ in 0..3 {
+            app.wait("the Workspace", |f| f["view"] == "workspace" && f["prompt"].is_null() && f["dialog"].is_null());
+            let start = Instant::now();
+            app.send(key);
+            app.wait(view, shown);
+            times.push(start.elapsed().as_millis());
+            app.send(back);
+        }
+        times.sort();
+        if times[1] > budget {
+            slow.push(format!("{key:?} → {view}: {times:?} ms"));
+        }
+    }
+    assert!(slow.is_empty(), "slower than {budget} ms:\n{}", slow.join("\n"));
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn the_working_tree_groups_files_and_counts_lines_with_icons() {
+    let fixture = Remote::new("stage-info");
+    let root = &fixture.root;
+    std::fs::write(root.join("a.txt"), "base\nmore\n").unwrap();
+    git(root, &["add", "a.txt"]);
+    std::fs::write(root.join("a.txt"), "base\nmore\nlater\n").unwrap();
+    std::fs::write(root.join("new.txt"), "x\ny\n").unwrap();
+    let mut app = App::start_with(&fixture.config, &fixture.dir.0, &[("KAPYGIT_ICONS", "unicode")]);
+    let frame = app.wait("the repo", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "chưa stage"));
+    assert!(shows(&frame, "1 staged · 1 chưa stage · 1 mới"), "{}", lines(&frame).join("\n"));
+    app.send("z");
+    let frame = app.wait("the working tree", |f| f["view"] == "inspect" && shows(f, "MỘT PHẦN ĐÃ STAGE"));
+    assert!(shows(&frame, "MỘT PHẦN ĐÃ STAGE · 1") && shows(&frame, "FILE MỚI · 1"), "{}", lines(&frame).join("\n"));
+    assert!(shows(&frame, "1 staged · 1 chưa stage · 1 mới"), "{}", lines(&frame).join("\n"));
+    assert!(row(&frame, "new.txt").contains("+2"), "{}", row(&frame, "new.txt"));
+    app.send("1");
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn commit_and_push_runs_behind_one_confirmation() {
+    let fixture = Remote::new("commit-push");
+    let root = &fixture.root;
+    std::fs::write(root.join("b.txt"), "b\n").unwrap();
+    let mut app = fixture.start();
+    app.send("z");
+    app.wait("the working tree", |f| f["view"] == "inspect" && shows(f, "b.txt"));
+    app.send("c");
+    let frame = app.wait("the commit prompt", |f| f["prompt"] == "commit-message" && shows(f, "↑ gợi ý: add b.txt"));
+    assert!(shows(&frame, "Tiêu đề 0/72 ký tự"), "{}", lines(&frame).join("\n"));
+    // What the commit takes in: nothing is staged, so every change, with its line count.
+    assert!(shows(&frame, "CHƯA STAGE") && shows(&frame, "? b.txt") && shows(&frame, "commit sẽ stage cả 1 file"), "{}", lines(&frame).join("\n"));
+    // ↑ recalls the suggestion, then the last subject; ↓ goes back to what was typed.
+    app.send("\x1b[A");
+    app.wait("the suggested subject", |f| shows(f, "add b.txt") && shows(f, "↑↓ gợi ý và message gần đây"));
+    app.send("\x1b[A");
+    app.wait("the recalled subject", |f| shows(f, "base"));
+    app.send("\x1b[B");
+    app.send("\x1b[B");
+    app.send("Add b");
+    app.wait("the typed message", |f| shows(f, "Tiêu đề 5/72 ký tự"));
+    app.send("\r");
+    let frame = app.wait("the commit menu", |f| shows(f, "COMMIT · chưa stage gì"));
+    assert!(shows(&frame, "Stage tất cả rồi Commit & Push"), "{}", lines(&frame).join("\n"));
+    app.send("\x1b[B");
+    app.send("\r");
+    let frame = app.wait("the commit and push preview", |f| f["confirm"] == true && shows(f, "COMMIT & PUSH"));
+    assert!(shows(&frame, "b.txt") && shows(&frame, "Sau khi commit thành công, push commit mới:"), "{}", lines(&frame).join("\n"));
+    assert_eq!(
+        git(&fixture.seed, &["ls-remote", "origin", "dev"]).split('\t').next().unwrap(),
+        git(root, &["rev-parse", "HEAD"]),
+        "nothing is written before y"
+    );
+    app.send("y");
+    app.wait("the result", |f| shows(f, "Đã commit và push dev → origin"));
+    assert_eq!(git(root, &["log", "-1", "--format=%s"]), "Add b");
+    assert_eq!(git(&fixture.seed, &["ls-remote", "origin", "dev"]).split('\t').next().unwrap(), git(root, &["rev-parse", "HEAD"]));
+    app.send("1");
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn the_stash_tab_and_workers_in_settings() {
+    let fixture = Remote::new("stash-tab");
+    let root = &fixture.root;
+    std::fs::write(root.join("note.txt"), "later\n").unwrap();
+    git(root, &["stash", "push", "-q", "--include-untracked", "-m", "hello"]);
+    let mut app = fixture.start();
+    let frame = app.wait("the tabs", |f| shows(f, "3 Stash"));
+    assert!(shows(&frame, "4 Tag") && shows(&frame, "5 Logs") && shows(&frame, "6 Settings") && !shows(&frame, "Workers"), "{}", lines(&frame)[1]);
+    app.send("3");
+    let frame = app.wait("the Stash tab", |f| f["page"] == "stash" && shows(f, "stash@{0} · hello · 1 file"));
+    assert!(shows(&frame, "Nhánh lúc lưu: dev"), "{}", lines(&frame).join("\n"));
+    // A main page: Esc stays.
+    app.send("\x1b");
+    app.send("j");
+    let frame = app.wait("the Stash tab after Esc", |f| f["page"] == "stash" && !f["busy"].as_bool().unwrap_or(true));
+    assert_eq!(frame["view"], "inspect");
+    // The workers live in Settings now.
+    app.send("6");
+    let frame = app.wait("Settings", |f| f["view"] == "settings" && shows(f, "WORKER 1") && shows(f, "JOB QUEUE"));
+    assert!(shows(&frame, "IDLE") || shows(&frame, "BUSY"), "{}", lines(&frame).join("\n"));
+    // w in the Workspace opens Settings too: no worker page of its own.
+    app.send("1");
+    app.wait("the Workspace", |f| f["view"] == "workspace");
+    app.send("w");
+    app.wait("Settings from w", |f| f["view"] == "settings" && shows(f, "WORKER 1"));
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn quick_stash_and_the_apply_forecast() {
+    let fixture = Remote::new("quick-stash");
+    let root = &fixture.root;
+    // A stash holding a.txt, then a.txt changed again: applying it may conflict.
+    std::fs::write(root.join("a.txt"), "stashed\n").unwrap();
+    git(root, &["stash", "push", "-q", "-m", "hello"]);
+    std::fs::write(root.join("a.txt"), "again\n").unwrap();
+    std::fs::write(root.join("new.txt"), "new\n").unwrap();
+    let mut app = App::start_with(&fixture.config, &fixture.dir.0, &[("KAPYGIT_ICONS", "unicode")]);
+    app.wait("the repo", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "repo"));
+    app.send("3");
+    let frame = app.wait("the forecast", |f| f["page"] == "stash" && shows(f, "1 file đang sửa cũng có trong stash"));
+    assert!(row(&frame, "hello").contains("⚠") && row(&frame, "hello").contains("vừa xong · 1f"), "{}", row(&frame, "hello"));
+    assert!(shows(&frame, "Lưu trên nhánh đang mở (dev)"), "{}", lines(&frame).join("\n"));
+    // s: every change, new files included, under a name that says where and what; one confirmation.
+    app.send("s");
+    let frame = app.wait("the quick stash preview", |f| f["confirm"] == true && shows(f, "Tên stash: WIP dev: a.txt, new.txt"));
+    assert_eq!(git(root, &["stash", "list"]).lines().count(), 1, "nothing is written before y");
+    assert!(shows(&frame, "Stash"), "{}", lines(&frame).join("\n"));
+    app.send("y");
+    let frame = app.wait("the new stash", |f| shows(f, "WIP dev: a.txt, new.txt") && f["confirm"] != true && !f["busy"].as_bool().unwrap_or(true));
+    assert_eq!(git(root, &["status", "--porcelain"]), "", "the work tree is clean");
+    assert_eq!(git(root, &["stash", "list"]).lines().count(), 2);
+    // The new stash is first and the work tree no longer touches either: both are safe now.
+    assert!(shows(&frame, "An toàn: working tree không sửa file nào của stash"), "{}", lines(&frame).join("\n"));
+    // K in the Workspace with nothing to commit says so instead of a prompt.
+    app.send("1");
+    app.wait("the Workspace", |f| f["view"] == "workspace");
+    app.send("K");
+    app.wait("the clean notice", |f| shows(f, "không có gì để commit"));
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn quick_commit_from_the_workspace_suggests_a_subject() {
+    let fixture = Remote::new("quick-commit");
+    let root = &fixture.root;
+    std::fs::create_dir_all(root.join("docs")).unwrap();
+    std::fs::write(root.join("docs/guide.md"), "# Guide\n").unwrap();
+    git(root, &["add", "docs/guide.md"]);
+    std::fs::write(root.join("a.txt"), "left out\n").unwrap();
+    let mut app = fixture.start();
+    app.send("K");
+    let frame = app.wait("the commit prompt", |f| f["prompt"] == "commit-message" && shows(f, "↑ gợi ý: docs: add guide.md"));
+    assert!(
+        shows(&frame, "SẼ COMMIT") && shows(&frame, "A docs/guide.md") && shows(&frame, "1 thay đổi chưa stage không vào commit này"),
+        "{}",
+        lines(&frame).join("\n")
+    );
+    app.send("\x1b[A");
+    app.wait("the suggestion in the field", |f| shows(f, "Tiêu đề 18/72 ký tự"));
+    app.send("\r");
+    app.wait("the commit menu", |f| shows(f, "COMMIT · đã có nội dung staged"));
+    app.send("\r");
+    app.wait("the commit preview", |f| f["confirm"] == true);
+    app.send("y");
+    app.wait("the commit", |f| {
+        f["confirm"] != true && !f["busy"].as_bool().unwrap_or(true) && git(root, &["log", "-1", "--format=%s"]) == "docs: add guide.md"
+    });
+    // (the helper trims the leading space of " M a.txt")
+    assert_eq!(git(root, &["status", "--porcelain"]), "M a.txt", "the unstaged change stays");
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn the_tags_page_shows_versions_head_and_remotes_and_deletes_remote_tags() {
+    let fixture = Remote::new("tags-page");
+    let root = &fixture.root;
+    git(root, &["-c", "user.name=T", "-c", "user.email=t@t", "tag", "-a", "v1.0.0", "-m", "First release"]);
+    git(root, &["push", "-q", "origin", "v1.0.0"]);
+    std::fs::write(root.join("c.txt"), "c\n").unwrap();
+    git(root, &["add", "c.txt"]);
+    git(root, &["-c", "commit.gpgsign=false", "-c", "user.name=T", "-c", "user.email=t@t", "commit", "-q", "-m", "c"]);
+    git(root, &["tag", "v1.1.0"]);
+    let mut app = App::start_with(&fixture.config, &fixture.dir.0, &[("KAPYGIT_ICONS", "unicode")]);
+    app.wait("the repo", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "repo"));
+    // The Tag tab.
+    app.send("4");
+    let frame = app.wait("the remote marks", |f| f["page"] == "tags" && shows(f, "✓ origin"));
+    assert!(row(&frame, "v1.1.0").contains("← HEAD") && row(&frame, "v1.1.0").contains("chỉ local"), "{}", row(&frame, "v1.1.0"));
+    assert!(shows(&frame, "2 tag · 1 chỉ local"), "{}", lines(&frame).join("\n"));
+    // c: what changed since the release before.
+    app.send("c");
+    let frame = app.wait("the changes", |f| shows(f, "Thay đổi v1.0.0 → v1.1.0: 1 commit"));
+    assert!(shows(&frame, "  c"), "{}", lines(&frame).join("\n"));
+    // Tab back to the list (Esc then j at once would read as Alt+j).
+    app.send("\t");
+    // v1.1.0 (newest) is first: move to v1.0.0 and delete it on origin.
+    app.send("j");
+    app.wait("v1.0.0 selected", |f| shows(f, "◇ v1.0.0") && shows(f, "đã push, cùng đối tượng"));
+    app.send("X");
+    app.wait("the remote menu", |f| shows(f, "XÓA TAG v1.0.0 · chọn remote"));
+    app.send("\r");
+    app.wait("the confirmation", |f| f["confirm"] == true && shows(f, "XÓA TAG TRÊN REMOTE"));
+    app.send("y");
+    app.wait("both local now", |f| shows(f, "2 tag · 2 chỉ local"));
+    assert_eq!(git(&fixture.seed, &["ls-remote", "--tags", "origin"]), "");
+    assert_eq!(git(root, &["tag", "--list"]), "v1.0.0\nv1.1.0", "local tags stay");
+    app.send("1");
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn stash_tag_and_logs_switch_repositories_like_branch() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-switch-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let mut roots = Vec::new();
+    for name in ["alpha", "beta"] {
+        let root = dir.0.join(name);
+        std::fs::create_dir_all(&root).unwrap();
+        git(&root, &["init", "-q", "--initial-branch=dev"]);
+        std::fs::write(root.join("a.txt"), "base\n").unwrap();
+        git(&root, &["add", "a.txt"]);
+        git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+        std::fs::write(root.join("a.txt"), format!("{name} work\n")).unwrap();
+        git(&root, &["stash", "push", "-q", "-m", &format!("{name} stash")]);
+        git(&root, &["tag", &format!("{name}-v1")]);
+        roots.push(root.to_string_lossy().replace('\\', "/"));
+    }
+    let config = dir.0.join("config.json");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{}","{}"]}}"#, roots[0], roots[1])).unwrap();
+    let mut app = App::start(&config, &dir.0);
+    app.wait("the Workspace", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "alpha"));
+    // Stash: the switcher row, then the next repository.
+    app.send("3");
+    app.wait("alpha's stash", |f| f["page"] == "stash" && shows(f, "REPO 1/2 · ● alpha") && shows(f, "alpha stash"));
+    app.send("]");
+    app.wait("beta's stash", |f| f["page"] == "stash" && shows(f, "REPO 2/2 · ● beta") && shows(f, "beta stash"));
+    // The Tag tab opens on the repository chosen there; e lists them.
+    app.send("4");
+    app.wait("beta's tags", |f| f["page"] == "tags" && shows(f, "beta-v1"));
+    app.send("e");
+    app.wait("the repo list", |f| shows(f, "CHỌN REPO"));
+    // Esc and [ sent together would read as the start of an escape sequence.
+    app.send("\x1b");
+    app.wait("the closed list", |f| f["page"] == "tags" && !shows(f, "CHỌN REPO"));
+    app.send("[");
+    app.wait("alpha's tags", |f| f["page"] == "tags" && shows(f, "alpha-v1"));
+    // Logs: every repository first, then each one.
+    app.send("5");
+    app.wait("all logs", |f| f["view"] == "logs" && shows(f, "TẤT CẢ REPO"));
+    app.send("]");
+    app.wait("alpha's logs", |f| f["view"] == "logs" && shows(f, "REPO 1/2 · ● alpha"));
+    app.send("[");
+    app.wait("all logs again", |f| f["view"] == "logs" && shows(f, "TẤT CẢ REPO"));
+    app.send("1");
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn keys_keep_working_while_a_slow_disk_saves_and_the_change_is_kept() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-slow-save-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let root = dir.0.join("repo");
+    std::fs::create_dir_all(&root).unwrap();
+    git(&root, &["init", "-q", "--initial-branch=dev"]);
+    std::fs::write(root.join("a.txt"), "base\n").unwrap();
+    git(&root, &["add", "a.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+    let config = dir.0.join("config.json");
+    let repo = root.to_string_lossy().replace('\\', "/");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
+
+    // Every write of the configuration and of the cache takes 1.5 s.
+    let mut app = App::start_with(&config, &dir.0, &[("KAPYGIT_ICONS", "unicode"), ("KAPYGIT_TEST_SAVE_DELAY_MS", "1500")]);
+    app.wait("the Workspace", |f| !f["busy"].as_bool().unwrap_or(true) && f["view"] == "workspace");
+    app.send("6");
+    app.wait("Settings", |f| f["view"] == "settings" && shows(f, "Bộ icon"));
+    app.send(&"j".repeat(11));
+    app.wait("the icon row", |f| f["selection"]["settings"] == 11);
+    app.send("\x1b[D");
+    let started = Instant::now();
+    // Keys pressed while the save runs: the cursor moves at once, not after the disk.
+    app.send("k");
+    app.wait("the cursor moved during the save", |f| f["selection"]["settings"] == 10);
+    assert!(started.elapsed() < Duration::from_millis(1000), "the key waited {:?} for the disk", started.elapsed());
+    app.wait("the classic set", |f| shows(f, "classic") && shows(f, "┌"));
+    // Quitting right away still leaves the change on disk.
+    assert_eq!(app.quit(), 0);
+    let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
+    assert_eq!(saved["icons"], "classic");
+}
+
+#[test]
+fn the_periodic_refresh_waits_while_the_terminal_window_is_in_the_background() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-focus-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let root = dir.0.join("repo");
+    std::fs::create_dir_all(&root).unwrap();
+    git(&root, &["init", "-q", "--initial-branch=dev"]);
+    std::fs::write(root.join("a.txt"), "base\n").unwrap();
+    git(&root, &["add", "a.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+    let config = dir.0.join("config.json");
+    let repo = root.to_string_lossy().replace('\\', "/");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":5,"repos":["{repo}"]}}"#)).unwrap();
+    let mut app = App::start(&config, &dir.0);
+    let reads = |frame: &Value| frame["statusReads"].as_u64().unwrap_or(0);
+    let first = reads(&app.wait("the first status read", |f| !f["busy"].as_bool().unwrap_or(true) && f["statusReads"].as_u64().unwrap_or(0) >= 1));
+    app.wait("a periodic refresh", |f| f["statusReads"].as_u64().unwrap_or(0) > first);
+    // The window goes to the background: no refresh for more than a period.
+    app.send("\x1b[O");
+    let before = reads(&app.wait("the frame after losing focus", |_| true));
+    std::thread::sleep(Duration::from_millis(6500));
+    while let Ok(frame) = app.frames.try_recv() {
+        app.last = Some(frame);
+    }
+    let during = app.last.as_ref().map(reads).unwrap_or(before);
+    assert!(during <= before + 1, "refreshed in the background: {before} → {during}");
+    // Back in front, the refresh that came due runs at once.
+    app.send("\x1b[I");
+    app.wait("a refresh after getting focus back", |f| f["statusReads"].as_u64().unwrap_or(0) > during);
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn the_settings_theme_row_switches_and_saves_the_color_theme() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-theme-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let root = dir.0.join("repo");
+    std::fs::create_dir_all(&root).unwrap();
+    git(&root, &["init", "-q", "--initial-branch=dev"]);
+    std::fs::write(root.join("a.txt"), "base\n").unwrap();
+    git(&root, &["add", "a.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+    let config = dir.0.join("config.json");
+    let repo = root.to_string_lossy().replace('\\', "/");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
+
+    // Each save takes 300 ms, so presses land while earlier saves still run.
+    let mut app = App::start_with(&config, &dir.0, &[("KAPYGIT_ICONS", "unicode"), ("KAPYGIT_TEST_SAVE_DELAY_MS", "300")]);
+    app.wait("the Workspace", |f| !f["busy"].as_bool().unwrap_or(true) && f["view"] == "workspace");
+    app.send("6");
+    app.wait("Settings", |f| f["view"] == "settings" && shows(f, "Theme màu"));
+    app.send(&"j".repeat(12));
+    app.wait("the theme row", |f| f["selection"]["settings"] == 12 && shows(f, "tối / sáng"));
+    // Right goes to the next theme, left back past dark to the last one, Enter forward again.
+    app.send("\x1b[C");
+    app.wait("the light theme", |f| shows(f, "Theme màu: sáng"));
+    app.send("\x1b[D");
+    app.send("\x1b[D");
+    app.wait("the warm theme", |f| shows(f, "Theme màu: ấm"));
+    app.send("\r");
+    app.wait("back to dark", |f| shows(f, "Theme màu: tối"));
+    app.send("\x1b[D");
+    app.wait("the warm theme again", |f| shows(f, "Theme màu: ấm"));
+    // Once the saves are done the row still shows the last choice, and the file holds it.
+    app.send("\x1b[A");
+    app.wait("the saves done", |f| f["selection"]["settings"] == 11);
+    std::thread::sleep(Duration::from_millis(1500));
+    app.send("\x1b[B");
+    app.wait("the warm row", |f| f["selection"]["settings"] == 12 && shows(f, "Theme màu               ấm"));
+    assert_eq!(app.quit(), 0);
+    let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
+    assert_eq!(saved["theme"], "warm");
+}
+
+/// Moving the Workspace cursor quickly across repositories reads ahead (graph and stashes) only
+/// for the one it stops on, and not again for a repo read moments ago. Git is counted with a
+/// wrapper put first in PATH (a shell script, so Unix only).
+#[cfg(unix)]
+#[test]
+fn a_quick_scroll_reads_ahead_only_where_the_cursor_stops() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-prefetch-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let mut roots = Vec::new();
+    for name in ["alpha", "beta", "gamma"] {
+        let root = dir.0.join(name);
+        std::fs::create_dir_all(&root).unwrap();
+        git(&root, &["init", "-q", "--initial-branch=dev"]);
+        std::fs::write(root.join("a.txt"), "base\n").unwrap();
+        git(&root, &["add", "a.txt"]);
+        git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+        roots.push(root.to_string_lossy().into_owned());
+    }
+    let real_git = std::env::var_os("PATH").and_then(|path| std::env::split_paths(&path).map(|p| p.join("git")).find(|p| p.is_file())).expect("git in PATH");
+    let wrap = dir.0.join("wrap");
+    std::fs::create_dir_all(&wrap).unwrap();
+    let log = dir.0.join("git.log");
+    std::fs::write(&log, "").unwrap();
+    std::fs::write(wrap.join("git"), format!("#!/bin/sh\necho \"${{PWD##*/}}\t$1 $2\" >> '{}'\nexec '{}' \"$@\"\n", log.display(), real_git.display()))
+        .unwrap();
+    std::fs::set_permissions(wrap.join("git"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:{}", wrap.display(), std::env::var("PATH").unwrap());
+    let config = dir.0.join("config.json");
+    let repos = roots.iter().map(|r| format!("\"{r}\"")).collect::<Vec<_>>().join(",");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":[{repos}]}}"#)).unwrap();
+
+    let mut app = App::start_with(&config, &dir.0, &[("PATH", &path)]);
+    app.wait("the Workspace", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "gamma"));
+    // The first repo is read ahead once the cursor has rested on it.
+    std::thread::sleep(Duration::from_millis(1500));
+    let stash_reads =
+        |name: &str| std::fs::read_to_string(&log).unwrap().lines().filter(|l| l.starts_with(&format!("{name}\t")) && l.ends_with("stash list")).count();
+    assert!(stash_reads("alpha") > 0, "alpha was not read ahead:\n{}", std::fs::read_to_string(&log).unwrap());
+    let alpha_before = stash_reads("alpha");
+    // Down to gamma and back to alpha, many times over, faster than the cursor settles.
+    for key in "jjkk".repeat(20).chars() {
+        app.send(&key.to_string());
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    std::thread::sleep(Duration::from_millis(1500));
+    // beta and gamma were only passed over; alpha, where it stopped, was read moments ago.
+    assert_eq!(stash_reads("beta"), 0, "{}", std::fs::read_to_string(&log).unwrap());
+    assert_eq!(stash_reads("gamma"), 0, "{}", std::fs::read_to_string(&log).unwrap());
+    assert_eq!(stash_reads("alpha"), alpha_before, "{}", std::fs::read_to_string(&log).unwrap());
+    assert_eq!(app.quit(), 0);
 }

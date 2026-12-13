@@ -5,6 +5,12 @@ Mọi chức năng của TUI đều có lệnh tương ứng không cần termin
 - `kapygit ai <lệnh>`: chạy một lệnh và in đúng một object JSON. Hợp với AI agent chạy lệnh shell (Claude Code, Codex, Cursor…) và với script, CI.
 - `kapygit mcp`: máy chủ [Model Context Protocol](https://modelcontextprotocol.io) qua stdio, cung cấp cùng các lệnh đó dưới dạng tool cho Claude Desktop, Claude Code và các MCP client khác.
 
+**Không có HTTP API, theo quyết định ngày 09/11/2026.**
+
+- Kapybara Git chỉ chạy trên máy của người dùng, cho người dùng và AI agent ở cùng máy. `kapygit ai` chính là API dạng dòng lệnh (JSON), còn `kapygit mcp` là cùng các lệnh đó qua MCP.
+- Cả hai được sinh từ một bảng lệnh duy nhất (`crates/kapygit/src/agent/catalog.rs`), nên lệnh mới chỉ khai báo một lần.
+- Một máy chủ HTTP sẽ phải có xác thực cho các lệnh push và xóa trên remote, có vòng đời tiến trình nền và một bề mặt nữa phải bảo trì, trong khi chưa có ai cần dùng nó.
+
 Cả hai dùng chung cấu hình, workspace và log với TUI. Việc AI làm hiện ngay trong Activity và trang Logs của TUI đang mở, có icon riêng để phân biệt (`✦` trong bộ `unicode`). Workspace cũng tự cập nhật vì ứng dụng theo dõi thư mục `.git`.
 
 `kapygit ai help` liệt kê mọi lệnh kèm tham số (JSON schema). `kapygit ai help <lệnh>` mô tả một lệnh. `kapygit ai guide` in hướng dẫn cho agent dạng Markdown, gồm quy tắc, quy trình mẫu và mọi lệnh; nội dung này sinh từ cùng bảng lệnh.
@@ -39,7 +45,7 @@ Các quy tắc của TUI vẫn giữ nguyên:
   - thao tác working tree và lịch sử: `operation-plan` → `operation-apply`, so HEAD, nhánh, index, working tree và stash.
 - Xóa hoặc đổi tên branch/tag cũng so SHA: chỉ thực hiện khi ref vẫn đúng SHA đã đọc. Xóa branch luôn dùng `git branch --delete` (từ chối nếu chưa merge), không bao giờ ép buộc.
 - Nhánh được bảo vệ (`main`, `master` và các nhánh khai báo trong Settings) chỉ được đọc và pull fast-forward. Không lệnh nào ghi lên chúng.
-- Không lệnh nào force, reset hay rebase ngầm. Chỉ hai lệnh gửi thay đổi lên remote: `tag-push` và `transfer-apply` với một plan push.
+- Không lệnh nào force, reset hay rebase ngầm. Chỉ các lệnh sau gửi thay đổi lên remote: `tag-push`, `tag-delete-remote`, `commit-push-apply` và `transfer-apply` với một plan push.
 
 ## Danh sách lệnh
 
@@ -54,7 +60,9 @@ Tên lệnh CLI dùng gạch ngang (`merge-plan`), tên tool MCP dùng gạch d�
 | `check` | Kiểm tra remote có trả lời không | network-read |
 | `fetch` | `git fetch --all --prune` | network-read |
 | `sync` | Fetch rồi fast-forward nhánh local | repository-write |
-| `merge-plan` / `merge-apply` | Preview rồi merge các nhánh có commit mới vào nhánh đích | read / repository-write |
+| `pull` | Pull fast-forward một nhánh (mặc định nhánh đang checkout) như `p` ở Workspace; đã mới nhất thì báo `upToDate`; phân kỳ thì không đụng gì và trả `ahead`/`behind`/`remoteSha` để dùng `operation_plan` rebase hoặc merge | repository-write |
+| `pull_all` | Pull mọi remote về local: fast-forward mọi nhánh đang chậm hơn upstream, tạo nhánh local cho nhánh chỉ có trên remote; nhánh không di chuyển được thì bỏ qua kèm lý do | repository-write |
+| `merge-plan` / `merge-apply` | Preview rồi merge các nhánh có commit mới vào nhánh đích. Mỗi nhánh nguồn trong plan có `conflicts`: các file `git merge-tree` dự báo sẽ xung đột (rỗng thì bỏ qua). `merge-apply` nhận `on_conflict`: `stop` (mặc định, dừng ở xung đột đầu tiên) hoặc `skip_repo` (abort merge đó, giữ merge trước của repo, bỏ qua phần còn lại của repo, chạy tiếp repo sau); kết quả có `skipped` | read / repository-write |
 | `merge-abort` | `git merge --abort` sau khi có xung đột | repository-write |
 | `logs` | Log hoạt động (giống trang Logs) | read |
 | `repo-add` | Thêm repo theo đường dẫn (`--paths`) hoặc quét thư mục (`--scan`) | workspace-config |
@@ -75,7 +83,7 @@ Tên lệnh CLI dùng gạch ngang (`merge-plan`), tên tool MCP dùng gạch d�
 | `commit` | Một commit: tác giả, ngày, parent, message đầy đủ, file thay đổi |
 | `diff` | Diff của một file trong commit (theo số thứ tự hoặc đường dẫn); `--word` để diff theo từ |
 | `compare` / `compare-diff` | So sánh hai ref: danh sách file, rồi diff từng file |
-| `inspect` | `--kind` là `tags`, `working`, `stash`, `reflog`, `worktrees`, `submodules` hoặc `conflicts` |
+| `inspect` | `--kind` là `tags`, `working`, `stash`, `reflog`, `worktrees`, `submodules` hoặc `conflicts`. Với `stash`: `working` là các file đang thay đổi, mỗi stash có `overlap` (file của stash mà working tree đang sửa: apply có thể xung đột) |
 | `inspect-diff` | Diff của một mục trong `inspect` |
 | `hunks` | Các hunk chưa stage của một file, đánh số cho `stage_hunk` / `stage_lines` |
 | `identity` | `user.name` / `user.email`: global, local, giá trị hiệu lực và nơi khai báo |
@@ -92,7 +100,13 @@ Tên lệnh CLI dùng gạch ngang (`merge-plan`), tên tool MCP dùng gạch d�
 | `tag-create` | Tạo tag: có `--message` là annotated, không có là lightweight. Không ký, không push |
 | `tag-delete` | Xóa tag local |
 | `tag-push` | Push một tag lên một remote (effect `remote-write`) |
-| `transfer-plan` / `transfer-apply` | Pull (chỉ fast-forward) hoặc push một nhánh, như phím `p`/`P` ở Workspace và `f`/`I` ở Branch |
+| `commit-suggest` | Gợi ý cho message commit, giống bảng SẼ COMMIT của TUI: `suggestion` (cả tiêu đề), tiền tố từ tên nhánh, các subject gần đây, giới hạn 72 ký tự, có nội dung staged hay không, `files` sẽ commit kèm số dòng, `added`/`removed`, `leftOut`, `conflicts` (effect `read`) |
+| `commit-push-plan` | Preview Commit & Push (commit phần staged, hoặc tất cả với `--all`, rồi push nhánh đang checkout); một lần duyệt cho cả hai (effect `read`) |
+| `commit-push-apply` | Chạy plan của `commit-push-plan`: commit rồi push đúng remote/nhánh/URL đã duyệt; push lỗi thì giữ commit và báo lại (effect `remote-write`) |
+| `tag-changes` | Commit của một tag kể từ tag trước (`--previous`), như `c` ở thẻ Tag (effect `read`) |
+| `tag-remote-status` | Tag trên từng remote (`git ls-remote --tags`): tên → đối tượng, hoặc lỗi của remote đó (effect `network`) |
+| `tag-delete-remote` | Xóa một tag trên một remote khi nó vẫn đúng đối tượng của tag local (`--force-with-lease`); giữ tag local (effect `remote-write`) |
+| `transfer-plan` / `transfer-apply` | Pull (chỉ fast-forward) hoặc push một nhánh, như phím `p`/`P` ở Workspace và Branch |
 | `operation-plan` / `operation-apply` | Thao tác trên nhánh đang checkout. Xem danh sách ngay dưới bảng |
 | `identity-set` | Đặt `user.name` / `user.email` (global hoặc local) |
 | `identity-inherit` | Xóa `user.name` / `user.email` local để repo dùng danh tính global |
@@ -106,6 +120,7 @@ Tên lệnh CLI dùng gạch ngang (`merge-plan`), tên tool MCP dùng gạch d�
 | `stash_save` | `message` |
 | `stash_apply`, `stash_pop`, `stash_drop` | `id`, `sha` (lấy từ `inspect --kind stash`) |
 | `cherry_pick`, `revert`, `rebase`, `squash`, `fixup` | `sha` |
+| `merge` | `sha`, `from`: tên nhánh local hoặc nhánh remote đã fetch (ví dụ `origin/dev`) đang trỏ đúng vào `sha`. Nhánh protected (`main`, `master`, nhánh bảo vệ thêm, kể cả bản remote như `origin/main`) bị từ chối |
 | `continue`, `abort`, `skip` | — (cho rebase, cherry-pick, revert hoặc merge đang dở) |
 | `bisect_start` | `good`, `bad` |
 | `bisect_good`, `bisect_bad`, `bisect_skip`, `bisect_reset` | — |
@@ -150,7 +165,7 @@ Thất bại:
 | `refused` | Một quy tắc an toàn từ chối (tree có thay đổi, ref đã đổi, nhánh được bảo vệ…) | 1 |
 | `git` | Lệnh Git lỗi; `message` là output của Git | 1 |
 | `io` | Lỗi file hoặc tiến trình | 1 |
-| `git_unavailable` | Chưa cài Git, hoặc Git cũ hơn 2.38.2 | 1 |
+| `git_unavailable` | Git không dùng được. `data.git.problem` là `missing` (chưa cài), `notOnPath` (đã cài nhưng thiếu PATH), `outdated` (cũ hơn 2.38.2) hoặc `broken` (lỗi/treo). `data.git.steps` là các lệnh cài/cập nhật cho máy này, `data.git.found` là phiên bản đang có | 1 |
 
 Thông báo dùng ngôn ngữ của ứng dụng (`--lang`, `KAPYGIT_LANG` hoặc Settings). Tên trường JSON luôn bằng tiếng Anh.
 
@@ -279,7 +294,9 @@ Agent không dùng MCP vẫn gọi được `kapygit ai`. `kapygit ai skill inst
 | Client | Người dùng | `--project` |
 | --- | --- | --- |
 | `claude-code` | `~/.claude/skills/kapybara-git/SKILL.md` | `.claude/skills/kapybara-git/SKILL.md` |
-| `codex` | `$CODEX_HOME/skills/kapybara-git/SKILL.md` (mặc định `~/.codex/skills`) | `.agents/skills/kapybara-git/SKILL.md` |
+| `codex` | `~/.agents/skills/kapybara-git/SKILL.md` | `.agents/skills/kapybara-git/SKILL.md` |
+
+Codex đọc skill người dùng ở `~/.agents/skills`, không đọc `$CODEX_HOME/skills` (theo [tài liệu Codex](https://developers.openai.com/codex/skills)). Nếu đã cài bằng bản cũ hơn, xóa thư mục `~/.codex/skills/kapybara-git` rồi cài lại.
 
 Một số tùy chọn khác:
 
@@ -294,4 +311,8 @@ Với agent khác, có thể thêm hướng dẫn vào tệp chỉ dẫn của p
 - Log do AI ghi hiện trong Activity và trang Logs sau khoảng 1 giây, có icon `✦` trước tên repo.
 - Header hiện `✦ AI · … phút trước` khi agent vừa làm việc trong 10 phút gần nhất.
 - Ở trang Logs, phím `s` lần lượt lọc: tất cả phiên → phiên hiện tại → chỉ các phiên AI (khi đã có).
-- Thiết lập, preset hay workspace mà agent đổi được lưu vào tệp cấu hình. TUI đang chạy nhận thiết lập mới ở lần lưu kế tiếp hoặc khi mở lại. Workspace hay preset mới thì cần mở lại TUI.
+- Thiết lập, repo, preset hay workspace mà agent lưu vào tệp cấu hình có hiệu lực trong TUI đang chạy sau khoảng 1 giây, không cần mở lại:
+  - repo được thêm hiện trong danh sách và được đọc ngay; repo bị gỡ rời khỏi danh sách;
+  - số worker, bộ icon, theme, ngôn ngữ, chuột và trang Settings áp dụng ngay.
+- Nhánh đang chọn của một repo đã mở trong TUI vẫn theo lựa chọn trong TUI: TUI ghi lại lựa chọn của mình ở lần lưu kế tiếp.
+- Nếu tệp cấu hình bị sửa sai cú pháp, TUI giữ cấu hình đang dùng và ghi một dòng lỗi vào log.

@@ -77,7 +77,7 @@ pub fn terminal_active(active: bool) {
 
 fn restore_terminal() {
     if TERMINAL.swap(false, Ordering::SeqCst) {
-        let _ = crossterm::terminal::disable_raw_mode();
+        crate::terminal::raw_off();
         let mut out = std::io::stdout();
         let _ = out.write_all(format!("{}{}\x1b[0m\x1b[?25h\x1b[?1049l\n", crate::terminal::PASTE_OFF, crate::terminal::MOUSE_OFF).as_bytes());
         let _ = out.flush();

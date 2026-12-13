@@ -28,13 +28,27 @@ pub fn locale() -> &'static str {
     if language() == Language::En { "en-GB" } else { "vi-VN" }
 }
 
+static UTC_TIMES: AtomicBool = AtomicBool::new(false);
+
+/// Shows times in UTC instead of the machine's time zone. The golden data was recorded in UTC,
+/// and Windows ignores `TZ`, so golden tests switch this on rather than relying on the runner.
+pub fn use_utc_times(on: bool) {
+    UTC_TIMES.store(on, Ordering::Relaxed);
+}
+
+/// `millis` as a date and time in the displayed time zone: local, or UTC after [`use_utc_times`].
+pub fn display_time(millis: i64) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+    use chrono::{Local, TimeZone, Utc};
+    if UTC_TIMES.load(Ordering::Relaxed) {
+        Utc.timestamp_millis_opt(millis).single().map(|time| time.fixed_offset())
+    } else {
+        Local.timestamp_millis_opt(millis).single().map(|time| time.fixed_offset())
+    }
+}
+
 /// `HH:MM:SS` in local time, 24-hour (the same in both locales).
 pub fn format_time(millis: i64) -> String {
-    use chrono::{Local, TimeZone};
-    match Local.timestamp_millis_opt(millis).single() {
-        Some(time) => time.format("%H:%M:%S").to_string(),
-        None => String::new(),
-    }
+    display_time(millis).map(|time| time.format("%H:%M:%S").to_string()).unwrap_or_default()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -78,12 +92,44 @@ fn dark() -> Palette {
 
 struct State {
     options: RenderingOptions,
-    palette: Palette,
+    /// The SGR sequence of every color number for this palette, built once per theme: frames
+    /// ask for colors thousands of times, and formatting each one cost more than drawing.
+    escapes: Escapes,
+}
+
+struct Escapes {
+    fg: Vec<String>,
+    bg: Vec<String>,
+}
+
+impl Escapes {
+    fn new(palette: &Palette) -> Escapes {
+        let sequence = |layer: u8, n: u8| match palette.get(&n) {
+            Some([r, g, b]) => format!("\x1b[{layer};2;{r};{g};{b}m"),
+            None => format!("\x1b[{layer};5;{n}m"),
+        };
+        Escapes { fg: (0..=255).map(|n| sequence(38, n)).collect(), bg: (0..=255).map(|n| sequence(48, n)).collect() }
+    }
 }
 
 fn state() -> &'static RwLock<State> {
     static STATE: OnceLock<RwLock<State>> = OnceLock::new();
-    STATE.get_or_init(|| RwLock::new(State { options: RenderingOptions::default(), palette: dark() }))
+    STATE.get_or_init(|| RwLock::new(State { options: RenderingOptions::default(), escapes: Escapes::new(&dark()) }))
+}
+
+/// Runs `read` with the current escape table (a poisoned lock still holds a whole table).
+fn with_escapes<T>(read: impl FnOnce(&Escapes) -> T) -> T {
+    let state = state().read().unwrap_or_else(|poisoned| poisoned.into_inner());
+    read(&state.escapes)
+}
+
+/// `parts` joined into one string sized up front, without the formatting machinery.
+fn join(parts: &[&str]) -> String {
+    let mut out = String::with_capacity(parts.iter().map(|part| part.len()).sum());
+    for part in parts {
+        out.push_str(part);
+    }
+    out
 }
 
 pub fn rendering() -> RenderingOptions {
@@ -116,6 +162,56 @@ pub fn set_rendering(options: RenderingOptions) {
             palette.insert(key, value);
         }
     }
+    if options.theme == "soft" {
+        // Dark with less glare: warm grey surfaces and quieter accents, for long sessions.
+        for (key, value) in [
+            (22, [34, 48, 40]),
+            (24, [52, 62, 78]),
+            (52, [64, 38, 42]),
+            (81, [126, 190, 200]),
+            (111, [140, 165, 210]),
+            (121, [150, 200, 160]),
+            (147, [180, 165, 215]),
+            (210, [225, 140, 145]),
+            (222, [225, 195, 130]),
+            (231, [236, 234, 228]),
+            (234, [30, 31, 34]),
+            (235, [36, 38, 42]),
+            (236, [44, 47, 52]),
+            (238, [54, 58, 64]),
+            (240, [74, 79, 88]),
+            (243, [120, 125, 134]),
+            (245, [150, 155, 163]),
+            (253, [208, 206, 200]),
+        ] {
+            palette.insert(key, value);
+        }
+    }
+    if options.theme == "warm" {
+        // Light on warm paper, with darker accents so text stays readable.
+        for (key, value) in [
+            (22, [222, 238, 214]),
+            (24, [236, 222, 196]),
+            (52, [246, 218, 212]),
+            (81, [0, 105, 120]),
+            (111, [40, 80, 150]),
+            (121, [40, 115, 50]),
+            (147, [115, 60, 150]),
+            (210, [175, 40, 50]),
+            (222, [150, 90, 0]),
+            (231, [40, 30, 20]),
+            (234, [251, 247, 238]),
+            (235, [246, 240, 228]),
+            (236, [238, 230, 214]),
+            (238, [230, 221, 203]),
+            (240, [180, 165, 140]),
+            (243, [115, 100, 80]),
+            (245, [90, 75, 58]),
+            (253, [48, 38, 28]),
+        ] {
+            palette.insert(key, value);
+        }
+    }
     if options.theme == "contrast" {
         for (key, value) in
             [(234, [0, 0, 0]), (235, [8, 8, 12]), (240, [150, 165, 195]), (243, [150, 165, 195]), (245, [210, 220, 240]), (253, [255, 255, 255])]
@@ -125,34 +221,25 @@ pub fn set_rendering(options: RenderingOptions) {
     }
     let normalized = RenderingOptions { theme: if options.theme.is_empty() { "dark".into() } else { options.theme }, ..options };
     if let Ok(mut state) = state().write() {
-        *state = State { options: normalized, palette };
+        *state = State { options: normalized, escapes: Escapes::new(&palette) };
     }
 }
 
-fn rgb(n: u8) -> Option<[u8; 3]> {
-    state().read().ok().and_then(|state| state.palette.get(&n).copied())
-}
 pub fn fg(n: u8) -> String {
     if !colored() {
         return String::new();
     }
-    match rgb(n) {
-        Some([r, g, b]) => format!("\x1b[38;2;{r};{g};{b}m"),
-        None => format!("\x1b[38;5;{n}m"),
-    }
+    with_escapes(|escapes| escapes.fg[n as usize].clone())
 }
 pub fn bg(n: u8) -> String {
     if !colored() {
         return String::new();
     }
-    match rgb(n) {
-        Some([r, g, b]) => format!("\x1b[48;2;{r};{g};{b}m"),
-        None => format!("\x1b[48;5;{n}m"),
-    }
+    with_escapes(|escapes| escapes.bg[n as usize].clone())
 }
 /// Reset plus the page background and text color.
 pub fn canvas() -> String {
-    if colored() { format!("\x1b[0m{}{}", bg(234), fg(253)) } else { String::new() }
+    if colored() { with_escapes(|escapes| join(&["\x1b[0m", &escapes.bg[234], &escapes.fg[253]])) } else { String::new() }
 }
 
 pub fn panel_width(size: usize, fraction: f64, minimum: usize, maximum: Option<usize>) -> usize {
@@ -213,8 +300,46 @@ pub fn wrap_text(value: &str, size: usize, limit: usize) -> Vec<String> {
     rows
 }
 
+/// Like [`wrap_text`], but breaks prose between words: a row ends at its last space when one is in
+/// its second half, and the space is not carried to the next row. A word longer than a row is
+/// still cut by cells. The first row keeps its indentation.
+pub fn wrap_words(value: &str, size: usize, limit: usize) -> Vec<String> {
+    let mut rows: Vec<String> = Vec::new();
+    let mut rest: Vec<char> = safe(value).chars().collect();
+    while !rest.is_empty() && rows.len() < limit {
+        let (mut cells, mut end, mut space) = (0, 0, None);
+        while end < rest.len() {
+            let cell = char_width(rest[end]);
+            if cells + cell > size && end > 0 {
+                break;
+            }
+            if rest[end] == ' ' && end > 0 {
+                space = Some(end);
+            }
+            cells += cell;
+            end += 1;
+        }
+        let cut = match space {
+            Some(at) if end < rest.len() && rest[end] != ' ' && at * 2 >= end => at,
+            _ => end,
+        };
+        rows.push(rest[..cut].iter().collect::<String>().trim_end().to_string());
+        rest.drain(..cut);
+        while rest.first() == Some(&' ') {
+            rest.remove(0);
+        }
+    }
+    if rows.is_empty() {
+        rows.push(String::new());
+    }
+    rows
+}
+
 fn tint(n: u8, text: &str) -> String {
-    format!("{}{text}{}", fg(n), fg(253))
+    if !colored() {
+        return text.to_string();
+    }
+    with_escapes(|escapes| join(&[&escapes.fg[n as usize], text, &escapes.fg[253]]))
 }
 
 /// The palette of `src/screen.ts` (`color.*`).
@@ -248,10 +373,10 @@ pub mod color {
         tint(240, s)
     }
     pub fn bold(s: &str) -> String {
-        if colored() { format!("\x1b[1m{s}\x1b[22m") } else { s.to_string() }
+        if colored() { join(&["\x1b[1m", s, "\x1b[22m"]) } else { s.to_string() }
     }
     pub fn selected(s: &str) -> String {
-        if colored() { format!("{}{}{}\x1b[49m{}", bg(24), fg(231), plain(s), fg(253)) } else { s.to_string() }
+        if colored() { with_escapes(|escapes| join(&[&escapes.bg[24], &escapes.fg[231], &plain(s), "\x1b[49m", &escapes.fg[253]])) } else { s.to_string() }
     }
     /// A color function chosen at run time (`(active ? color.cyan : color.edge)(…)`).
     pub type Paint = fn(&str) -> String;
@@ -261,13 +386,17 @@ pub fn surface(text: &str, background: u8) -> String {
     if !colored() {
         return plain(text);
     }
-    let back = bg(background);
-    let prefix = format!("{back}{}", fg(253));
-    // Most text carries no reset to rewrite: skip the two copies `replace` makes.
-    if !text.contains("\x1b[0m") && !text.contains("\x1b[49m") {
-        return format!("{prefix}{text}{}", canvas());
-    }
-    format!("{prefix}{}{}", text.replace("\x1b[0m", &prefix).replace("\x1b[49m", &back), canvas())
+    with_escapes(|escapes| {
+        let (back, text_color) = (&escapes.bg[background as usize], &escapes.fg[253]);
+        let canvas = ["\x1b[0m", &escapes.bg[234], text_color];
+        // Most text carries no reset to rewrite: skip the two copies `replace` makes.
+        if !text.contains("\x1b[0m") && !text.contains("\x1b[49m") {
+            return join(&[back, text_color, text, canvas[0], canvas[1], canvas[2]]);
+        }
+        let prefix = join(&[back, text_color]);
+        let body = text.replace("\x1b[0m", &prefix).replace("\x1b[49m", back);
+        join(&[&prefix, &body, canvas[0], canvas[1], canvas[2]])
+    })
 }
 pub fn surface_default(text: &str) -> String {
     surface(text, 235)
@@ -362,12 +491,12 @@ pub fn fit(text: &str, size: usize) -> String {
     while let Some(ch) = rest.chars().next() {
         if ch == '\x1b' && rest[1..].starts_with('[') {
             let end = rest[2..].find(|c: char| !(c.is_ascii_digit() || c == ';')).map(|i| i + 2);
-            if let Some(end) = end {
-                if rest[end..].starts_with('m') {
-                    result.push_str(&rest[..=end]);
-                    rest = &rest[end + 1..];
-                    continue;
-                }
+            if let Some(end) = end
+                && rest[end..].starts_with('m')
+            {
+                result.push_str(&rest[..=end]);
+                rest = &rest[end + 1..];
+                continue;
             }
         }
         let w = char_width(ch);
@@ -480,6 +609,9 @@ mod tests {
         assert_eq!(short_path("/home/me/projects/api", 40, "/home/me"), "~/projects/api");
         assert_eq!(short_path("/very/long/path/to/the/repository-name", 22, ""), "…o/the/repository-name");
         assert_eq!(wrap_text("abcdef", 4, 3), vec!["abcd", "ef"]);
+        assert_eq!(wrap_words("nếu xung đột thì dừng", 10, 9), vec!["nếu xung", "đột thì", "dừng"]);
+        assert_eq!(wrap_words("  → abcdefghij", 6, 9), vec!["  →", "abcdef", "ghij"]);
+        assert_eq!(wrap_words("", 6, 9), vec![""]);
         let mut list = ListViewport::default();
         assert_eq!(list.show(10, 0, 4), 0..4);
         assert_eq!(list.show(10, 3, 4), 0..4);

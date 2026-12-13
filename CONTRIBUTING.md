@@ -12,7 +12,7 @@ By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md). Co
 
 ## Development setup
 
-Requires Rust ≥ 1.88 and Git ≥ 2.38.2.
+Requires Rust ≥ 1.89 and Git ≥ 2.38.2.
 
 ```sh
 git clone https://github.com/cmm-cmm/KapybaraGit
@@ -53,7 +53,7 @@ Tests create temporary repositories and local bare remotes; they need no network
 - **Style:** `rustfmt.toml` (width 160). snake_case functions and modules, CamelCase types.
 - **UI text:** write the Vietnamese sentence inside `t!("…")` with `{0}` placeholders, and add the English translation to `i18n/en.json`. A test fails when a translation is missing.
 - **Every TUI feature also gets an agent command** in `crates/kapygit/src/agent/catalog.rs`.
-- **Golden files** in `crates/kapygit-tui/tests/golden/` are never edited by hand. For an intended layout change, record it in "Khác biệt có chủ đích" in `docs/rust-migration.md`, then re-record the affected cases with `KAPYGIT_BLESS=<file> cargo test -p kapygit-tui --test golden_views`.
+- **Golden files** in `crates/kapygit-tui/tests/golden/` are never edited by hand. For an intended layout change, record it in `docs/differences.md`, then re-record the affected cases with `KAPYGIT_BLESS=<file> cargo test -p kapygit-tui --test golden_views`.
 - **Docs:** update `CHANGELOG.md`, and `docs/usage.md` plus both READMEs when keys or commands change.
 
 ## Safety rules

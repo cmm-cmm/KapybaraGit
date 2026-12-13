@@ -8,8 +8,18 @@ use std::path::{Path, PathBuf};
 /// The top-level work tree containing `input`, resolved to its real path.
 pub fn repository(input: &Path) -> Result<PathBuf> {
     let absolute = if input.is_absolute() { input.to_path_buf() } else { std::env::current_dir()?.join(input) };
-    let top = git(&absolute, &["rev-parse", "--show-toplevel"])?;
-    real_path(Path::new(&top))
+    // Git cannot start in a missing folder; say so instead of the OS error it would report.
+    if !absolute.is_dir() {
+        return Err(Error::refused(crate::t!("Không tìm thấy thư mục: {0}", absolute.display())));
+    }
+    match git(&absolute, &["rev-parse", "--show-toplevel"]) {
+        Ok(top) => real_path(Path::new(&top)),
+        // The runner sets LC_ALL=C, so Git's wording is stable.
+        Err(error) if error.git_output().contains("not a git repository") => {
+            Err(Error::refused(crate::t!("Không phải repository Git: {0}", absolute.display())))
+        }
+        Err(error) => Err(error),
+    }
 }
 
 /// The real path without Windows `\\?\` verbatim prefixes.

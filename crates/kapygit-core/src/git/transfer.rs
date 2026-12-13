@@ -6,7 +6,7 @@ use super::inspect::worktree_info;
 use super::paths::same_path;
 use super::refs::{BranchSelection, config_value, is_sha, read_tag_remotes};
 use super::runner::{Overflow, exit_code, git, git_limited};
-use super::status::{assert_clean, is_protected_branch, status};
+use super::status::{is_protected_branch, operation, read_working_state, refuse_unclean, status};
 use crate::error::{Error, Result};
 use crate::t;
 use crate::text::redact;
@@ -40,6 +40,29 @@ pub struct BranchTransferPlan {
     pub tracking: (String, String),
     pub current: String,
     pub lines: Vec<String>,
+    /// Pull only: local commits the fetched upstream does not have, and the reverse. Both
+    /// non-zero means the branch diverged: a fast-forward is impossible and the plan cannot run.
+    #[serde(default)]
+    pub ahead: u32,
+    #[serde(default)]
+    pub behind: u32,
+}
+
+impl BranchTransferPlan {
+    pub fn diverged(&self) -> bool {
+        self.ahead > 0 && self.behind > 0
+    }
+    /// A pull with nothing to bring in.
+    pub fn up_to_date(&self) -> bool {
+        self.request.kind == TransferKind::Pull && self.behind == 0
+    }
+}
+
+/// `(ahead, behind)` of `local` against `upstream`.
+fn ahead_behind(root: &Path, local: &str, upstream: &str) -> Result<(u32, u32)> {
+    let counts = git(root, &["rev-list", "--left-right", "--count", &format!("{local}...{upstream}")])?;
+    let mut parts = counts.split_whitespace().map(|count| count.parse().unwrap_or(0));
+    Ok((parts.next().unwrap_or(0), parts.next().unwrap_or(0)))
 }
 
 const NETWORK: u64 = 300_000;
@@ -103,7 +126,8 @@ pub fn prepare_branch_transfer(root: &Path, request: &BranchTransfer, protected:
         return Err(Error::refused(t!("Branch được bảo vệ: chỉ xem hoặc pull, không push.")));
     }
     if request.kind == TransferKind::Pull {
-        assert_clean(root)?;
+        // Judged from the `git status` read above: nothing has written since.
+        refuse_unclean(root, &state.operation, state.dirty, &state.branch)?;
         if let Some(tree) = worktree_info(root)?.into_iter().find(|tree| tree.branch == branch.name && !same_path(Path::new(&tree.path), root)) {
             return Err(Error::refused(t!("Branch đang dùng tại worktree {0}.", tree.path)));
         }
@@ -115,13 +139,12 @@ pub fn prepare_branch_transfer(root: &Path, request: &BranchTransfer, protected:
     if request.kind == TransferKind::Push && urls.len() != 1 {
         return Err(Error::refused(t!("Remote có nhiều địa chỉ push; chọn remote với một đích push để xác nhận chính xác.")));
     }
+    let mut counts = (0, 0);
     let remote_sha = if request.kind == TransferKind::Pull && fetch {
         git_limited(root, &["fetch", "--no-tags", "--", &remote, &destination], NETWORK, 100_000, Overflow::Tail)?;
         let fetched = git(root, &["rev-parse", "--verify", "FETCH_HEAD^{commit}"])?;
-        // An ahead local branch needs no update; divergence must never create a merge.
-        if !is_ancestor(root, &branch.sha, &fetched)? && !is_ancestor(root, &fetched, &branch.sha).unwrap_or(false) {
-            return Err(Error::refused(t!("Branch phân kỳ với upstream; pull chỉ hỗ trợ fast-forward.")));
-        }
+        // An ahead local branch needs no update; a diverged one is reported, never merged here.
+        counts = ahead_behind(root, &branch.sha, &fetched)?;
         fetched
     } else {
         let target = if request.kind == TransferKind::Push { urls[0].clone() } else { remote.clone() };
@@ -139,32 +162,91 @@ pub fn prepare_branch_transfer(root: &Path, request: &BranchTransfer, protected:
     ];
     lines.extend(urls.iter().map(|url| format!("URL: {}", redact(url))));
     lines.push(t!("Remote HEAD: {0}", if remote_sha.is_empty() { t!("(branch mới)") } else { remote_sha.clone() }));
+    let (ahead, behind) = counts;
     lines.push(match request.kind {
+        TransferKind::Pull if ahead > 0 && behind > 0 => {
+            t!(
+                "Phân kỳ: local có {0} commit upstream chưa có, upstream có {1} commit local chưa có. Không fast-forward được; chọn rebase hoặc merge.",
+                ahead,
+                behind
+            )
+        }
         TransferKind::Pull => t!("Chỉ fast-forward branch này; giữ nguyên branch đang checkout. Local ahead được giữ nguyên."),
         TransferKind::Push => t!("Chỉ push branch này; không force hoặc gửi kèm tag. Branch chưa có upstream sẽ được thiết lập sau khi push."),
     });
-    Ok(BranchTransferPlan { root: root.to_path_buf(), request: request.clone(), remote, destination, remote_sha, urls, tracking, current: state.branch, lines })
+    Ok(BranchTransferPlan {
+        root: root.to_path_buf(),
+        request: request.clone(),
+        remote,
+        destination,
+        remote_sha,
+        urls,
+        tracking,
+        current: state.branch,
+        lines,
+        ahead,
+        behind,
+    })
+}
+
+/// Fast-forwards a branch to what its pull plan fetched moments ago, when no confirmation came
+/// in between (`p` on a branch): no second fetch and no second round of checks. Local state is
+/// still verified: the checked-out branch must be the one the plan saw, a checked-out branch
+/// must still be clean and at the planned commit, and any other branch moves only from its
+/// planned commit (`update-ref` compares it). `merge --ff-only` refuses to overwrite changes.
+pub fn finish_fetched_pull(plan: &BranchTransferPlan) -> Result<()> {
+    let (root, branch) = (plan.root.as_path(), &plan.request.branch);
+    if plan.request.kind != TransferKind::Pull || plan.remote_sha.is_empty() {
+        return Err(Error::refused(t!("Git hoặc remote đã thay đổi sau preview. Xác nhận lại.")));
+    }
+    if plan.diverged() {
+        return Err(Error::refused(t!("Branch phân kỳ với upstream; pull chỉ hỗ trợ fast-forward.")));
+    }
+    if plan.up_to_date() {
+        return Ok(());
+    }
+    let state = read_working_state(root)?;
+    if state.branch != plan.current {
+        return Err(Error::refused(t!("Git hoặc remote đã thay đổi sau preview. Xác nhận lại.")));
+    }
+    if state.branch == branch.name {
+        refuse_unclean(root, &operation(root)?, state.dirty, &state.branch)?;
+        if state.head_sha != branch.sha {
+            return Err(Error::refused(t!("Branch đã thay đổi. Tải lại Branch và tạo preview mới.")));
+        }
+        git(root, &["merge", "--ff-only", "--", &plan.remote_sha])?;
+    } else {
+        git(root, &["update-ref", "-m", "kapybara-git: pull fast-forward", &format!("refs/heads/{}", branch.name), &plan.remote_sha, &branch.sha])?;
+    }
+    Ok(())
 }
 
 pub fn execute_branch_transfer(plan: &BranchTransferPlan, protected: &[String]) -> Result<()> {
     let (root, request) = (plan.root.as_path(), &plan.request);
-    let fresh = prepare_branch_transfer(root, request, protected, false)?;
+    // A pull fetches again and compares that exact object; reading the remote's tip with
+    // `ls-remote` first as well would only add a second network round trip and the same local
+    // reads.
+    let fresh = prepare_branch_transfer(root, request, protected, request.kind == TransferKind::Pull)?;
     if fresh.remote != plan.remote
         || fresh.destination != plan.destination
         || fresh.tracking != plan.tracking
         || fresh.current != plan.current
-        || fresh.remote_sha != plan.remote_sha
         || fresh.urls != plan.urls
     {
         return Err(Error::refused(t!("Git hoặc remote đã thay đổi sau preview. Xác nhận lại.")));
     }
+    if fresh.remote_sha != plan.remote_sha {
+        return Err(Error::refused(match request.kind {
+            TransferKind::Pull => t!("Remote đã thay đổi sau preview. Xác nhận lại."),
+            TransferKind::Push => t!("Git hoặc remote đã thay đổi sau preview. Xác nhận lại."),
+        }));
+    }
     let branch = &request.branch;
     match request.kind {
         TransferKind::Pull => {
-            // Fetch again, then compare the exact object with the confirmed preview.
-            let fetched = prepare_branch_transfer(root, request, protected, true)?;
-            if fetched.remote_sha != plan.remote_sha {
-                return Err(Error::refused(t!("Remote đã thay đổi sau preview. Xác nhận lại.")));
+            let fetched = &fresh;
+            if fetched.diverged() {
+                return Err(Error::refused(t!("Branch phân kỳ với upstream; pull chỉ hỗ trợ fast-forward.")));
             }
             if plan.remote_sha == branch.sha || is_ancestor(root, &plan.remote_sha, &branch.sha)? {
                 return Ok(());

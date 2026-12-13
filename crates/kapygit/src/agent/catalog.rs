@@ -88,7 +88,7 @@ const SHA: Param = needed("sha", Kind::Text, "Commit: full SHA, or any revision 
 const FILE: Param = needed("file", Kind::Text, "The file: its index in the `files` list of the commit/comparison, or its path.");
 const WORD: Param = param("word", Kind::Flag, "Word-level diff instead of line-level.");
 
-const OPERATION_HELP: &str = "The operation, as {\"kind\": …, …}: stage {paths}, unstage {paths}, commit {message}, stash_save {message}, stash_apply {id, sha}, stash_pop {id, sha}, stash_drop {id, sha} (id and sha from inspect kind=stash), cherry_pick {sha}, revert {sha}, rebase {sha}, squash {sha}, fixup {sha}, continue, abort, skip (a rebase/cherry-pick/revert/merge in progress), bisect_start {good, bad}, bisect_good, bisect_bad, bisect_skip, bisect_reset, worktree_add {location, branch}, worktree_remove {location}, submodule_update {path}, stage_hunk {path, hunk}, stage_lines {path, hunk, first, last} (hunk numbers and lines from the hunks command).";
+const OPERATION_HELP: &str = "The operation, as {\"kind\": …, …}: stage {paths}, unstage {paths}, commit {message, all?, amend?} (all: stage every change first; amend: replace the last commit, refused once it is on its upstream), stash_save {message, mode?} (mode: \"all\" (default, untracked included), \"keep_index\", \"staged\" or {\"paths\": [...]}), stash_branch {id, sha, name}, stash_apply {id, sha}, stash_pop {id, sha}, stash_drop {id, sha} (id and sha from inspect kind=stash), cherry_pick {sha}, revert {sha}, rebase {sha}, merge {sha, from} (from: a local branch or fetched remote branch such as origin/dev that points at sha, e.g. after a diverged transfer_plan; protected branches are refused as sources), squash {sha}, fixup {sha}, continue, abort, skip (a rebase/cherry-pick/revert/merge in progress), bisect_start {good, bad}, bisect_good, bisect_bad, bisect_skip, bisect_reset, worktree_add {location, branch}, worktree_remove {location}, submodule_update {path}, stage_hunk {path, hunk}, stage_lines {path, hunk, first, last} (hunk numbers and lines from the hunks command).";
 
 pub const COMMANDS: &[Command] = &[
     // Workspace.
@@ -128,10 +128,17 @@ pub const COMMANDS: &[Command] = &[
         params: &[REPOS, CONFIRM],
     },
     Command {
+        name: "pull_all",
+        group: "workspace",
+        effect: Effect::Git,
+        description: "Pull every remote into local, like u in the Workspace and Y in Branch: fetch all remotes, fast-forward every local branch that trails its upstream and create a local branch for each remote-only one. A branch that cannot move (diverged, used by another worktree, the checked-out branch with changes) is skipped with a reason instead of stopping the rest. Never merges, rebases, resets or forces.",
+        params: &[REPOS, CONFIRM],
+    },
+    Command {
         name: "merge_plan",
         group: "workspace",
         effect: Effect::Read,
-        description: "Preview merging local branches into the merge target of repositories, without changing anything. By default every branch with commits the target lacks (protected branches and the target excluded). Returns `plans` (exact SHAs) for merge_apply and a `preview` to show the user. Does not fetch: run sync first to merge the latest remote state.",
+        description: "Preview merging local branches into the merge target of repositories, without changing anything. By default every branch with commits the target lacks (protected branches and the target excluded). Returns `plans` (exact SHAs) for merge_apply and a `preview` to show the user; a source Git predicts will conflict lists the files in `conflicts`. Does not fetch: run sync first to merge the latest remote state.",
         params: &[
             REPOS,
             param("target", Kind::Text, "Merge target for every repository. Default: each repository's configured target."),
@@ -147,8 +154,16 @@ pub const COMMANDS: &[Command] = &[
         name: "merge_apply",
         group: "workspace",
         effect: Effect::Git,
-        description: "Run the plans of merge_plan after the user approved the preview: checks again that no branch moved, every tree is clean and nothing is protected, then merges each source SHA into its target. A conflict stops the batch (merges already done are kept). Returns to the branch that was checked out when that setting is on. Never pushes.",
-        params: &[needed("plans", Kind::Objects, "The `plans` returned by merge_plan, unchanged."), CONFIRM],
+        description: "Run the plans of merge_plan after the user approved the preview: checks again that no branch moved, every tree is clean and nothing is protected, then merges each source SHA into its target. By default a conflict stops the batch (merges already done are kept); with on_conflict skip_repo that merge is aborted, the repository keeps its earlier merges and the batch goes on, and `skipped` lists what was left out. Returns to the branch that was checked out when that setting is on. Never pushes.",
+        params: &[
+            needed("plans", Kind::Objects, "The `plans` returned by merge_plan, unchanged."),
+            param(
+                "on_conflict",
+                Kind::Text,
+                "stop (default): a conflict stops the batch. skip_repo: abort that merge, skip the rest of that repository and go on.",
+            ),
+            CONFIRM,
+        ],
     },
     Command {
         name: "merge_abort",
@@ -273,7 +288,7 @@ pub const COMMANDS: &[Command] = &[
             param("mouse_enabled", Kind::Flag, "Mouse in the TUI."),
             param("language", Kind::Text, "vi or en."),
             param("icons", Kind::Text, "unicode, nerd, ascii or classic."),
-            param("theme", Kind::Text, "Color theme (dark, light, contrast)."),
+            param("theme", Kind::Text, "Color theme (dark, light, contrast, soft, warm)."),
             param("refresh_seconds", Kind::Number, "Periodic refresh in seconds (0 turns it off)."),
             param("auto_fetch_seconds", Kind::Number, "Automatic fetch in seconds (0 turns it off)."),
         ],
@@ -460,10 +475,65 @@ pub const COMMANDS: &[Command] = &[
         ],
     },
     Command {
+        name: "tag_changes",
+        group: "changes",
+        effect: Effect::Read,
+        description: "The commits of a tag since an earlier one (release notes), newest first, at most 300; like c on the Tag tab, where the earlier tag is the next one down the version order. Without previous: the tag's whole history.",
+        params: &[REPO, needed("name", Kind::Text, "The tag."), param("previous", Kind::Text, "The earlier tag.")],
+    },
+    Command {
+        name: "tag_remote_status",
+        group: "changes",
+        effect: Effect::Network,
+        description: "Which remotes have which tags (git ls-remote --tags per remote): name → object for each remote, or that remote's error. Compare with the local tags of inspect kind=tags to see what is local only or differs.",
+        params: &[REPO],
+    },
+    Command {
+        name: "tag_delete_remote",
+        group: "changes",
+        effect: Effect::Remote,
+        description: "Delete one tag on a remote, like X on the Tags page. Refused unless the remote tag is still the local tag object (force-with-lease); never touches branches or other tags. The local tag stays.",
+        params: &[
+            REPO,
+            needed("name", Kind::Text, "The tag."),
+            needed("remote", Kind::Text, "Remote name."),
+            param("object_sha", Kind::Text, "Expected tag object. Default: its current value."),
+            CONFIRM,
+        ],
+    },
+    Command {
+        name: "pull",
+        group: "changes",
+        effect: Effect::Git,
+        description: "Pull one local branch (default: the checked-out one) like p in the Workspace: fetch its upstream and fast-forward it at once. Nothing to bring in reports upToDate. A diverged branch is not touched: the answer gives ahead/behind and remoteSha for operation_plan rebase {sha} or merge {sha, from} on the checked-out branch.",
+        params: &[REPO, param("branch", Kind::Text, "Local branch. Default: the checked-out one."), CONFIRM],
+    },
+    Command {
+        name: "commit_suggest",
+        group: "changes",
+        effect: Effect::Read,
+        description: "What the commit prompt offers: a whole suggested subject (branch prefix or a conventional type the files imply, a verb, what changed), the prefix alone, the recent subjects of HEAD, the subject length limit, whether anything is staged, and the files the commit takes with their line counts (leftOut: changes a staged commit leaves out; conflicts: files to resolve first).",
+        params: &[REPO],
+    },
+    Command {
+        name: "commit_push_plan",
+        group: "changes",
+        effect: Effect::Read,
+        description: "Preview Commit & Push like the working tree's c menu: the commit (staged content, or everything with all) and the push of the checked-out branch to its upstream, else the only remote or origin. Returns a `plan` for commit_push_apply and a `preview` to show the user; one approval covers both.",
+        params: &[REPO, needed("message", Kind::Text, "Commit message."), param("all", Kind::Flag, "Stage every change first (git add -A).")],
+    },
+    Command {
+        name: "commit_push_apply",
+        group: "changes",
+        effect: Effect::Remote,
+        description: "Run a plan of commit_push_plan after the user approved it: commit, then push the new commit only to the confirmed remote, branch and URL (planned again for the new HEAD; refused if it changed). A failed push keeps the commit and says so. Never forces.",
+        params: &[needed("plan", Kind::Object, "The `plan` returned by commit_push_plan, unchanged."), CONFIRM],
+    },
+    Command {
         name: "transfer_plan",
         group: "changes",
         effect: Effect::Network,
-        description: "Preview pulling (fast-forward only) or pushing one local branch, like p/P in the Workspace and f/I in Branch. Fetches the remote branch to compare. Returns a `plan` for transfer_apply and a `preview` to show the user.",
+        description: "Preview pulling (fast-forward only) or pushing one local branch, like p/P in the Workspace and f/I in Branch. Fetches the remote branch to compare. Returns a `plan` for transfer_apply and a `preview` to show the user. A pull plan with both `ahead` and `behind` above zero diverged and cannot be applied: offer operation_plan rebase {sha: remoteSha} or merge {sha: remoteSha, from} on the checked-out branch instead.",
         params: &[
             REPO,
             needed("direction", Kind::Text, "pull or push."),

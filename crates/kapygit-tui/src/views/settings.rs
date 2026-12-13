@@ -33,7 +33,8 @@ pub fn toggle_row(row: usize) -> Option<Toggle> {
 }
 pub const LANGUAGE_ROW: usize = 10;
 pub const ICONS_ROW: usize = 11;
-pub const LAST_APP_ROW: usize = ICONS_ROW;
+pub const THEME_ROW: usize = 12;
+pub const LAST_APP_ROW: usize = THEME_ROW;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingsChange {
@@ -41,6 +42,7 @@ pub enum SettingsChange {
     Toggle(Toggle, bool),
     Language(Language),
     Icons(crate::render::icons::IconSet),
+    Theme(&'static str),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,6 +67,10 @@ pub struct AppSettings {
 }
 
 pub struct SettingsBrowser {
+    /// How the session's workers are doing (`2 worker · 1 đang chạy · 0 chờ`), filled in by the app.
+    pub workers: String,
+    /// One line per worker and per running or queued task, shown under the settings.
+    pub worker_lines: Vec<String>,
     pub data: GitIdentity,
     pub scope: IdentityScope,
     pub cursor: usize,
@@ -93,6 +99,8 @@ impl SettingsBrowser {
             section: Section::App,
             app_cursor: 0,
             worker_count: 2,
+            workers: String::new(),
+            worker_lines: Vec::new(),
             target: "dev".into(),
             repo_target: None,
             cache_enabled: true,
@@ -144,6 +152,9 @@ impl SettingsBrowser {
         if self.app_cursor == ICONS_ROW {
             return Some(SettingsChange::Icons(next_icons(crate::render::icons::icon_set(), direction)));
         }
+        if self.app_cursor == THEME_ROW {
+            return Some(SettingsChange::Theme(next_theme(&crate::render::screen::rendering().theme, direction)));
+        }
         None
     }
     pub fn key(&self) -> IdentityKey {
@@ -169,10 +180,35 @@ pub fn next_icons(current: crate::render::icons::IconSet, direction: i8) -> crat
     all[((index + direction as isize).rem_euclid(all.len() as isize)) as usize]
 }
 
+/// The theme after (or before, with a negative `direction`) `current`; an unknown name counts as `dark`.
+pub fn next_theme(current: &str, direction: i8) -> &'static str {
+    let all = kapygit_core::config::THEMES;
+    let index = all.iter().position(|theme| *theme == current).unwrap_or(0) as isize;
+    all[((index + direction as isize).rem_euclid(all.len() as isize)) as usize]
+}
+
+/// The name of `theme` shown in Settings, in the display language.
+pub fn theme_label(theme: &str) -> String {
+    match theme {
+        "light" => t!("sáng"),
+        "contrast" => t!("tương phản cao"),
+        "soft" => t!("dịu"),
+        "warm" => t!("ấm"),
+        _ => t!("tối"),
+    }
+}
+
 pub fn next_language(current: Language, direction: i8) -> Language {
     let all = Language::ALL;
     let index = all.iter().position(|language| *language == current).unwrap_or(0) as isize;
     all[((index + direction as isize).rem_euclid(all.len() as isize)) as usize]
+}
+
+/// The theme's name and a strip of its accent colors, so the row shows what the theme looks like.
+fn theme_value() -> String {
+    let theme = crate::render::screen::rendering().theme;
+    let swatch: String = [c::cyan("■"), c::blue("■"), c::green("■"), c::violet("■"), c::yellow("■"), c::red("■")].concat();
+    format!("{} {swatch}", c::cyan(&theme_label(&theme)))
 }
 
 pub fn render_settings(browser: &mut SettingsBrowser, size: usize, height: usize, git_version: &str, mouse: Option<&mut dyn Areas>) -> Vec<String> {
@@ -198,6 +234,7 @@ pub fn render_settings(browser: &mut SettingsBrowser, size: usize, height: usize
             t!("Về nhánh cũ sau merge"),
             t!("Ngôn ngữ"),
             t!("Bộ icon"),
+            t!("Theme màu"),
         ];
         let icons = crate::render::icons::icons();
         let on_off = |value: bool| {
@@ -224,17 +261,33 @@ pub fn render_settings(browser: &mut SettingsBrowser, size: usize, height: usize
             on_off(browser.return_after_merge),
             c::cyan(browser.language.name()),
             c::cyan(&crate::render::icons::with_icon(icons.settings, crate::render::icons::icon_set().name())),
+            theme_value(),
         ];
+        // The longest label plus a gap, so a long name never runs into its value (classic keeps
+        // the 1.x column).
+        let label_size = if icons.decorated { labels.iter().map(|label| width(label)).max().unwrap_or(0).max(19) + 2 } else { 21 };
         for (_, index) in viewport(&labels, browser.app_cursor, count) {
             let y = rows.len() + 2;
             if let Some(mouse) = mouse.as_deref_mut() {
                 mouse.add_area(2, y, size.saturating_sub(4), 1, Some(Hit::Row { list: "settings-app", index }), None);
             }
-            let prefix = format!(" {} {} {}", if browser.app_cursor == index { "›" } else { " " }, fit(&labels[index], 21), values[index]);
+            let prefix = format!(" {} {} {}", if browser.app_cursor == index { "›" } else { " " }, fit(&labels[index], label_size), values[index]);
+            // With an icon set, how to change a value shows on the selected row only, so the list
+            // reads as names and values (classic keeps a hint on every row, as in 1.x).
+            let hint = !icons.decorated || browser.app_cursor == index;
             let extra = if index == 0 {
                 let x = 2 + width(&prefix) + 2;
                 let keys = buttons(&[button("-", ""), button("+", "")], shift(mouse.as_deref_mut(), x, y).as_mut().map(|m| m as &mut dyn Areas), None);
-                t!("  {0} {1}", keys, c::dim(&t!("←→ · 1–4 · mặc định theo CPU (2–4)")))
+                let range = t!("←→ · 1–4 · mặc định theo CPU (2–4)");
+                // The live status first (it is what the row is for now), the editing hint after.
+                match (browser.workers.is_empty(), hint) {
+                    (true, true) => t!("  {0} {1}", keys, c::dim(&range)),
+                    (true, false) => format!("  {keys}"),
+                    (false, true) => format!("  {keys} {} {}", c::cyan(&browser.workers), c::dim(&format!("· {range}"))),
+                    (false, false) => format!("  {keys} {}", c::cyan(&browser.workers)),
+                }
+            } else if !hint {
+                String::new()
             } else if index == 2 {
                 c::dim(&t!(" · u kế thừa"))
             } else if toggle_row(index).is_some() {
@@ -243,6 +296,8 @@ pub fn render_settings(browser: &mut SettingsBrowser, size: usize, height: usize
                 c::dim(" · n · ←→ · Enter · Tiếng Việt / English")
             } else if index == ICONS_ROW {
                 c::dim(&t!(" · ←→ · Enter · unicode / nerd (cần Nerd Font) / ascii / classic"))
+            } else if index == THEME_ROW {
+                c::dim(&t!(" · ←→ · Enter · tối / sáng / tương phản cao / dịu / ấm"))
             } else {
                 String::new()
             };
@@ -254,6 +309,12 @@ pub fn render_settings(browser: &mut SettingsBrowser, size: usize, height: usize
                 "Repo: {0}",
                 safe(&browser.data.root.as_ref().map(|root| root.to_string_lossy().into_owned()).unwrap_or_else(|| t!("(chưa chọn)")))
             )));
+        }
+        // The workers right here: they are the app's own processes, not a page of their own.
+        let room = height.saturating_sub(if height >= 11 { 4 } else { 3 }).saturating_sub(rows.len());
+        if !browser.worker_lines.is_empty() && room >= 3 {
+            rows.push(String::new());
+            rows.extend(browser.worker_lines.iter().take(room - 1).map(|line| fit(line, size.saturating_sub(4))));
         }
         while rows.len() < height.saturating_sub(if height >= 11 { 4 } else { 3 }) {
             rows.push(String::new());

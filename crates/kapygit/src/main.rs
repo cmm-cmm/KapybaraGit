@@ -40,8 +40,10 @@ pub enum LoopEvent {
     InputClosed,
     Pool(PoolEvent),
     Render,
-    /// The file watcher saw these repositories change.
-    Changed(Vec<String>),
+    /// The file watcher saw these repositories change, each last at this time.
+    Changed(Vec<(String, Instant)>),
+    /// Work finished on another thread: poll the tasks waiting for it.
+    Wake,
     Exit,
 }
 
@@ -249,13 +251,19 @@ fn main() {
         driver_input_revision: 0,
         previous_driver_input_revision: None,
         metadata_pending: 0,
+        metadata_queue: Vec::new(),
         external_active: false,
         ignored_key: String::new(),
+        graph_prefetched: None,
+        graph_prefetched_at: Default::default(),
+        graph_prefetch_generation: 0,
+        commit_prefetched: None,
         notice: String::new(),
         notice_level: NoticeLevel::Info,
         repo_filter,
         read_epochs: HashMap::new(),
         status_reads: 0,
+        status_read_started: HashMap::new(),
         visible_log_rows: 1,
         last_click: (usize::MAX, usize::MAX, 0),
         log_browser: LogBrowser::new(),
@@ -270,10 +278,12 @@ fn main() {
         settings: None,
         context_timer: 0,
         last_refresh: Instant::now(),
+        focused: true,
         last_fetch: Instant::now(),
         background_reading: false,
         changed_roots: Default::default(),
     };
+    let cache_file = file.clone();
     let app: app::Shared = Rc::new(App {
         s: RefCell::new(state),
         journal: RefCell::new(journal),
@@ -295,6 +305,9 @@ fn main() {
         size: Cell::new(terminal::size(test_driver)),
         branch_cache: RefCell::new(None),
         branch_cache_snapshot: RefCell::new(None),
+        cache_writer: kapygit_core::config::cache::CacheWriter::new(&cache_file, Duration::from_millis(test_save_delay)),
+        cache_sent: RefCell::new((Vec::new(), HashMap::new())),
+        saved_context: RefCell::new(None),
     });
     kapygit_tui::views::common::set_app_version(version);
     {
@@ -386,7 +399,14 @@ fn main() {
                 LoopEvent::InputClosed => {}
                 LoopEvent::Pool(event) => pool_event(&app, event),
                 LoopEvent::Render => app.render_requested.set(true),
-                LoopEvent::Changed(roots) => app.s.borrow_mut().changed_roots.extend(roots),
+                LoopEvent::Changed(roots) => {
+                    let mut s = app.s.borrow_mut();
+                    for (root, at) in roots {
+                        let latest = s.changed_roots.entry(root).or_insert(at);
+                        *latest = (*latest).max(at);
+                    }
+                }
+                LoopEvent::Wake => {}
                 LoopEvent::Exit => exiting = true,
             }
         }
@@ -413,6 +433,8 @@ fn main() {
         flows::read_changed(&app);
         if now.duration_since(last_refresh_tick) >= Duration::from_secs(1) {
             last_refresh_tick = now;
+            // Settings and repos an agent or another TUI saved take effect here first.
+            flows::reload_saved_config(&app);
             flows::refresh_tick(&app);
             sync_watcher(&mut watcher, &app);
             // Entries written by `kapygit ai`, `kapygit mcp` or another TUI.
@@ -470,10 +492,15 @@ fn dispatch(app: &app::Shared, event: InputEvent) {
 }
 
 fn dispatch_event(app: &app::Shared, event: InputEvent) {
+    if !matches!(event, InputEvent::Focus(_)) {
+        // Typing or clicking means the window is in front, whatever the terminal reported.
+        app.s.borrow_mut().focused = true;
+    }
     match event {
         InputEvent::Key(event) => keys::keyboard_input(app, event.text, event.key),
         InputEvent::Mouse(event) => keys::mouse_input(app, event),
         InputEvent::Paste(text) => keys::paste_input(app, text),
+        InputEvent::Focus(on) => flows::focus_changed(app, on),
     }
 }
 

@@ -22,6 +22,8 @@ use std::time::UNIX_EPOCH;
 
 /// Ctrl+P keeps this many recently run commands at the top.
 pub const RECENT_LIMIT: usize = 5;
+/// Color themes, in the order Settings cycles through them. `dark` is the default.
+pub const THEMES: [&str; 5] = ["dark", "light", "contrast", "soft", "warm"];
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct RepoContext {
@@ -180,10 +182,10 @@ pub fn parse_config(data: &Value) -> Result<Config> {
     config.return_after_merge = bool_field("returnAfterMerge", t!("Thiết lập quay lại nhánh sau merge không hợp lệ."))?;
     config.auto_select_new_branches = bool_field("autoSelectNewBranches", t!("Thiết lập tự chọn nhánh mới không hợp lệ."))?;
     config.import_remote_branches = bool_field("importRemoteBranches", t!("Thiết lập import nhánh remote không hợp lệ."))?;
-    if let Some(active) = object.get("activeRepo").and_then(Value::as_str) {
-        if config.repos.iter().any(|root| root == active) {
-            config.active_repo = Some(active.to_string());
-        }
+    if let Some(active) = object.get("activeRepo").and_then(Value::as_str)
+        && config.repos.iter().any(|root| root == active)
+    {
+        config.active_repo = Some(active.to_string());
     }
     if let Some(value) = object.get("metadata") {
         let metadata = value.as_object().ok_or_else(|| invalid(t!("Metadata không hợp lệ.")))?;
@@ -241,8 +243,7 @@ pub fn parse_config(data: &Value) -> Result<Config> {
         config.icons = Some(icons.to_string());
     }
     if let Some(value) = object.get("theme") {
-        let theme =
-            value.as_str().filter(|theme| ["dark", "light", "contrast"].contains(theme)).ok_or_else(|| invalid(t!("Theme cần dark/light/contrast.")))?;
+        let theme = value.as_str().filter(|theme| THEMES.contains(theme)).ok_or_else(|| invalid(t!("Theme cần dark/light/contrast/soft/warm.")))?;
         config.theme = Some(theme.to_string());
     }
     if let Some(value) = object.get("sidePanelPercent") {
@@ -341,11 +342,17 @@ pub fn write_private(file: &Path, text: &str) -> Result<()> {
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let temp = file.with_file_name(format!("{}.{}.tmp", file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), std::process::id()));
-    {
+    // A name of its own per write: two threads of one process never share a temporary file.
+    let temp = file.with_file_name(format!(
+        "{}.{}.{}.tmp",
+        file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
+        std::process::id(),
+        crate::journal::random_uuid()
+    ));
+    let written = (|| -> Result<()> {
         use std::io::Write;
         let mut options = std::fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
+        options.write(true).create_new(true);
         #[cfg(unix)]
         {
             use std::os::unix::fs::OpenOptionsExt;
@@ -354,9 +361,40 @@ pub fn write_private(file: &Path, text: &str) -> Result<()> {
         let mut handle = options.open(&temp)?;
         handle.write_all(text.as_bytes())?;
         handle.sync_all()?;
+        drop(handle);
+        std::fs::rename(&temp, file)?;
+        Ok(())
+    })();
+    if written.is_err() {
+        let _ = std::fs::remove_file(&temp);
     }
-    std::fs::rename(&temp, file)?;
-    Ok(())
+    written
+}
+
+/// How long a save waits for another process (another TUI, an agent or the MCP server) that is
+/// saving the same configuration.
+const CONFIG_LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// An exclusive lock on `<file>.lock`, held for one read-change-write of the configuration. The
+/// operating system releases it when the handle is dropped or the process ends, so a process
+/// killed while saving never leaves the configuration locked.
+fn lock_config(file: &Path) -> Result<std::fs::File> {
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let name = format!("{}.lock", file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
+    let lock = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(file.with_file_name(name))?;
+    let start = std::time::Instant::now();
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return Ok(lock),
+            Err(std::fs::TryLockError::WouldBlock) if start.elapsed() < CONFIG_LOCK_WAIT => std::thread::sleep(std::time::Duration::from_millis(20)),
+            Err(std::fs::TryLockError::WouldBlock) => {
+                return Err(Error::refused(t!("Một tiến trình Kapybara Git khác đang lưu cấu hình {0}. Thử lại sau.", file.display())));
+            }
+            Err(std::fs::TryLockError::Error(error)) => return Err(error.into()),
+        }
+    }
 }
 
 /// Size and modification time of the file this session last wrote or read.
@@ -372,16 +410,21 @@ pub fn config_stamp(file: &Path) -> Option<ConfigStamp> {
 }
 
 /// Applies `update` to the newest saved configuration instead of this session's copy; the file
-/// is read again only when its size or modification time changed since `known`.
+/// is read again only when its size or modification time changed since `known`. The whole
+/// read-change-write holds [`lock_config`], so two processes saving at once keep both changes.
+/// A file changed elsewhere that no longer reads is refused and left as it is.
 pub fn update_config_file(
     file: &Path,
     memory: &Config,
     known: Option<ConfigStamp>,
     update: impl FnOnce(&Config) -> Result<Config>,
 ) -> Result<(Config, Option<ConfigStamp>)> {
+    let _lock = lock_config(file)?;
     let current = config_stamp(file);
     let base = match current {
-        Some(stamp) if Some(stamp) != known => load_config(file).unwrap_or_else(|_| memory.clone()),
+        Some(stamp) if Some(stamp) != known => load_config(file).map_err(|error| {
+            Error::refused(t!("Không lưu: {0}\nFile đã được sửa ngoài Kapybara Git và đang lỗi nên được giữ nguyên. Sửa file rồi thử lại.", error))
+        })?,
         _ => memory.clone(),
     };
     let next = update(&base)?;
@@ -604,6 +647,63 @@ mod tests {
         let before = std::fs::read_to_string(&file).unwrap();
         let (same, _) = update_config_file(&file, &with_context, stamp, |current| Ok(current.clone())).unwrap();
         assert_eq!((same, std::fs::read_to_string(&file).unwrap()), (with_context, before));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_broken_file_changed_elsewhere_is_refused_and_kept_until_it_is_fixed() {
+        let dir = temp("broken");
+        let file = dir.join("config.json");
+        save_config(&Config { repos: vec!["/api".into()], ..Config::empty() }, &file).unwrap();
+        let (memory, known) = (load_config(&file).unwrap(), config_stamp(&file));
+        // Someone is editing the file by hand and saved it half done.
+        let broken = "{\"version\": 1, \"repos\": [\"/api\", \"/web\"";
+        std::fs::write(&file, broken).unwrap();
+        let filter = |current: &Config| Ok(Config { repo_filter: Some("changes".into()), ..current.clone() });
+        assert!(update_config_file(&file, &memory, known, filter).is_err());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), broken, "the broken file is left as it was");
+        // Once fixed, the next save keeps the hand edit.
+        std::fs::write(&file, r#"{"version": 1, "repos": ["/api", "/web"], "target": "dev"}"#).unwrap();
+        let (saved, _) = update_config_file(&file, &memory, known, filter).unwrap();
+        assert_eq!((saved.repos, saved.repo_filter.as_deref()), (vec!["/api".to_string(), "/web".to_string()], Some("changes")));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn sessions_saving_at_the_same_time_keep_every_change() {
+        let dir = temp("concurrent");
+        let file = dir.join("config.json");
+        save_config(&Config::empty(), &file).unwrap();
+        // Every session read the same configuration, then each adds its own repo at once.
+        let (memory, known) = (load_config(&file).unwrap(), config_stamp(&file));
+        let sessions = 8;
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(sessions));
+        let handles: Vec<_> = (0..sessions)
+            .map(|index| {
+                let (file, memory, barrier) = (file.clone(), memory.clone(), barrier.clone());
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    update_config_file(&file, &memory, known, |current| {
+                        let mut next = current.clone();
+                        next.repos.push(format!("/repo-{index}"));
+                        Ok(next)
+                    })
+                    .map(|_| ())
+                })
+            })
+            .collect();
+        for handle in handles {
+            handle.join().unwrap().unwrap();
+        }
+        let mut repos = load_config(&file).unwrap().repos;
+        repos.sort();
+        assert_eq!(repos, (0..sessions).map(|index| format!("/repo-{index}")).collect::<Vec<_>>());
+        // A failed change releases the lock and leaves no temporary file behind.
+        assert!(update_config_file(&file, &memory, known, |_| Err(Error::refused("no"))).is_err());
+        update_config_file(&file, &memory, None, |current| Ok(Config { repo_filter: Some("changes".into()), ..current.clone() })).unwrap();
+        let leftovers: Vec<_> =
+            std::fs::read_dir(&dir).unwrap().filter_map(|entry| entry.ok()).filter(|entry| entry.file_name().to_string_lossy().ends_with(".tmp")).collect();
+        assert!(leftovers.is_empty());
         let _ = std::fs::remove_dir_all(dir);
     }
 

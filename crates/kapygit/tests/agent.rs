@@ -49,6 +49,12 @@ fn workspace(name: &str) -> Workspace {
     let repo = dir.join("repo");
     git(&dir, &["clone", "-q", remote.to_str().unwrap(), repo.to_str().unwrap()]);
     git(&repo, &["switch", "-q", "-c", "dev"]);
+    // Commands that write objects themselves (annotated tags, commits) need an identity; CI
+    // runners have no global one.
+    git(&repo, &["config", "user.name", "Agent"]);
+    git(&repo, &["config", "user.email", "agent@example.test"]);
+    git(&repo, &["config", "commit.gpgsign", "false"]);
+    git(&repo, &["config", "tag.gpgsign", "false"]);
     commit(&repo, "base.txt", "base\n");
     git(&repo, &["push", "-q", "-u", "origin", "dev"]);
     git(&repo, &["branch", "old"]);
@@ -153,6 +159,19 @@ fn writes_keep_the_dirty_tree_and_protected_branch_safeguards() {
     assert_eq!(code, 1, "{refused}");
     let merged = Command::new("git").args(["merge-base", "--is-ancestor", "feature/a", "dev"]).current_dir(&ws.repo).status().unwrap();
     assert!(!merged.success(), "nothing was merged");
+
+    // The merge operation refuses main as a source too, under its own name or another one.
+    for from in ["main", "feature/a"] {
+        let operation = json!({"kind": "merge", "sha": main, "from": from}).to_string();
+        let (code, refused) = ai(&ws, &["operation-plan", "--repo", "repo", "--operation", &operation]);
+        assert_eq!((code, refused["error"]["kind"].as_str()), (1, Some("refused")), "{from}: {refused}");
+    }
+    let dev = git(&ws.repo, &["rev-parse", "dev"]);
+    let feature = git(&ws.repo, &["rev-parse", "feature/a"]);
+    let operation = json!({"kind": "merge", "sha": feature, "from": "feature/a"}).to_string();
+    let (code, plan) = ai(&ws, &["operation-plan", "--repo", "repo", "--operation", &operation]);
+    assert_eq!(code, 0, "a source that is not protected still plans: {plan}");
+    assert_eq!(git(&ws.repo, &["rev-parse", "dev"]), dev);
 }
 
 #[test]
@@ -167,6 +186,96 @@ fn sync_fast_forwards_from_the_remote() {
     assert_eq!(git(&ws.repo, &["rev-parse", "dev"]), git(&other, &["rev-parse", "HEAD"]));
     let (code, unknown) = ai(&ws, &["status", "--repo", "no-such-repo"]);
     assert_eq!((code, unknown["error"]["kind"].as_str()), (2, Some("usage")));
+}
+
+#[test]
+fn pull_all_fast_forwards_and_creates_branches_and_reports_what_it_skipped() {
+    let ws = workspace("pull-all");
+    let other = ws.dir.join("other");
+    git(&ws.dir, &["clone", "-q", ws.dir.join("remote.git").to_str().unwrap(), other.to_str().unwrap()]);
+    commit(
+        &other,
+        "remote.txt",
+        "remote
+",
+    );
+    git(&other, &["push", "-q"]);
+    git(&other, &["switch", "-q", "-c", "shared"]);
+    commit(
+        &other,
+        "shared.txt",
+        "shared
+",
+    );
+    git(&other, &["push", "-q", "-u", "origin", "shared"]);
+    // The checked-out dev has changes: it stays, the rest still moves.
+    std::fs::write(
+        ws.repo.join("base.txt"),
+        "changed
+",
+    )
+    .unwrap();
+    let before = git(&ws.repo, &["rev-parse", "dev"]);
+    let (code, pulled) = ai(&ws, &["pull_all", "--yes"]);
+    assert_eq!(code, 0, "{pulled}");
+    let repo = &pulled["data"]["pulled"][0];
+    assert_eq!(repo["created"][0]["branch"], "shared", "{pulled}");
+    assert_eq!(repo["skipped"][0]["branch"], "dev", "{pulled}");
+    assert_eq!(git(&ws.repo, &["rev-parse", "dev"]), before);
+    assert_eq!(git(&ws.repo, &["rev-parse", "shared"]), git(&other, &["rev-parse", "shared"]));
+    git(&ws.repo, &["checkout", "--", "base.txt"]);
+    let (code, pulled) = ai(&ws, &["pull_all", "--yes"]);
+    assert_eq!((code, pulled["data"]["pulled"][0]["updated"][0]["commits"].as_u64()), (0, Some(1)), "{pulled}");
+}
+
+#[test]
+fn pull_fast_forwards_and_reports_a_divergence_without_touching_it() {
+    let ws = workspace("pull");
+    let other = ws.dir.join("other");
+    git(&ws.dir, &["clone", "-q", ws.dir.join("remote.git").to_str().unwrap(), other.to_str().unwrap()]);
+    commit(&other, "remote.txt", "remote\n");
+    git(&other, &["push", "-q"]);
+    let (code, refused) = ai(&ws, &["pull"]);
+    assert_eq!((code, refused["error"]["kind"].as_str()), (2, Some("confirmation_required")), "{refused}");
+    let (code, pulled) = ai(&ws, &["pull", "--yes"]);
+    assert_eq!((code, pulled["data"]["pulled"].as_u64()), (0, Some(1)), "{pulled}");
+    assert_eq!(git(&ws.repo, &["rev-parse", "dev"]), git(&other, &["rev-parse", "HEAD"]));
+    let (_, again) = ai(&ws, &["pull", "--yes"]);
+    assert_eq!(again["data"]["upToDate"], true, "{again}");
+    // Both sides move: nothing is changed, the answer says how to combine them.
+    commit(&ws.repo, "local.txt", "local\n");
+    commit(&other, "remote2.txt", "remote\n");
+    git(&other, &["push", "-q"]);
+    let local = git(&ws.repo, &["rev-parse", "dev"]);
+    let (code, diverged) = ai(&ws, &["pull", "--yes"]);
+    assert_eq!((code, diverged["error"]["kind"].as_str()), (1, Some("refused")), "{diverged}");
+    assert_eq!((diverged["data"]["ahead"].as_u64(), diverged["data"]["behind"].as_u64()), (Some(1), Some(1)), "{diverged}");
+    assert_eq!(git(&ws.repo, &["rev-parse", "dev"]), local);
+}
+
+#[test]
+fn commit_suggestions_and_commit_and_push_behind_one_plan() {
+    let ws = workspace("commit-push");
+    git(&ws.repo, &["switch", "-q", "-c", "feature/ABC-12-login"]);
+    git(&ws.repo, &["push", "-q", "-u", "origin", "feature/ABC-12-login"]);
+    let (code, suggest) = ai(&ws, &["commit_suggest"]);
+    assert_eq!(code, 0, "{suggest}");
+    assert_eq!((suggest["data"]["prefix"].as_str(), suggest["data"]["staged"].as_bool()), (Some("ABC-12: "), Some(false)), "{suggest}");
+    assert!(suggest["data"]["recent"].as_array().unwrap().iter().any(|s| s.as_str() == Some("base.txt")), "{suggest}");
+    std::fs::write(ws.repo.join("login.txt"), "login\n").unwrap();
+    let (code, plan) = ai(&ws, &["commit_push_plan", "--message", "ABC-12: Add login", "--all"]);
+    assert_eq!(code, 0, "{plan}");
+    assert!(plan["data"]["preview"].as_array().unwrap().iter().any(|line| line.as_str().unwrap_or("").contains("login.txt")), "{plan}");
+    let file = ws.dir.join("commit-push.json");
+    std::fs::write(&file, plan.to_string()).unwrap();
+    let (code, refused) = ai(&ws, &["commit_push_apply", "--plan", file.to_str().unwrap()]);
+    assert_eq!((code, refused["error"]["kind"].as_str()), (2, Some("confirmation_required")), "{refused}");
+    let (code, done) = ai(&ws, &["commit_push_apply", "--plan", file.to_str().unwrap(), "--yes"]);
+    assert_eq!(code, 0, "{done}");
+    let head = git(&ws.repo, &["rev-parse", "HEAD"]);
+    assert_eq!(done["data"]["head"].as_str(), Some(head.as_str()));
+    assert_eq!(git(&ws.dir.join("remote.git"), &["rev-parse", "feature/ABC-12-login"]), head);
+    assert_eq!(git(&ws.repo, &["log", "-1", "--format=%s"]), "ABC-12: Add login");
 }
 
 #[test]
@@ -563,7 +672,9 @@ fn skills_and_the_other_clients_install_into_their_folders() {
     assert_eq!(run(&["ai", "skill", "install", "codex", "--project"]).0, Some(0));
     assert!(ws.dir.join(".agents/skills/kapybara-git/SKILL.md").exists());
     assert_eq!(run(&["ai", "skill", "install", "codex"]).0, Some(0));
-    assert!(home.join(".codex/skills/kapybara-git/SKILL.md").exists());
+    // Codex reads user skills from ~/.agents/skills, not from $CODEX_HOME (set above).
+    assert!(home.join(".agents/skills/kapybara-git/SKILL.md").exists());
+    assert!(!home.join(".codex/skills").exists());
 
     for (client, file) in [("cursor", ".cursor/mcp.json"), ("gemini", ".gemini/settings.json"), ("windsurf", ".codeium/windsurf/mcp_config.json")] {
         assert_eq!(run(&["mcp", "install", client, "--command", "kapygit"]).0, Some(0), "{client}");
@@ -610,4 +721,47 @@ fn a_command_that_panics_fails_alone() {
     let replies: Vec<Value> = String::from_utf8_lossy(&output.stdout).lines().map(|line| serde_json::from_str(line).unwrap()).collect();
     assert_eq!(replies[0]["result"]["isError"], true);
     assert_eq!(replies[1]["result"]["isError"], false, "the server keeps serving");
+}
+
+/// Without a usable Git the agent says why and what to run, in data an agent can act on; the TUI
+/// shows the same steps instead of starting. A fake `git` stands in for an old and a hung one.
+#[cfg(unix)]
+#[test]
+fn an_unusable_git_is_reported_with_the_steps_that_fix_it() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("kapygit-agent-nogit-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let run = |script: &str, args: &[&str]| {
+        let bin = dir.join(format!("bin-{}", script.len()));
+        std::fs::create_dir_all(&bin).unwrap();
+        let git = bin.join("git");
+        std::fs::write(&git, format!("#!/bin/sh\n{script}\n")).unwrap();
+        std::fs::set_permissions(&git, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_kapygit"))
+            .args(args)
+            .args(["--config", dir.join("config.json").to_str().unwrap(), "--lang", "en"])
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+            .env("HOME", &dir)
+            .stdin(Stdio::null())
+            .output()
+            .expect("run kapygit");
+        (output.status.code().unwrap_or(-1), String::from_utf8_lossy(&output.stdout).into_owned(), String::from_utf8_lossy(&output.stderr).into_owned())
+    };
+    // Too old: the agent gets the problem, the version found, the minimum and update steps.
+    let (code, stdout, _) = run("echo 'git version 2.30.1'", &["ai", "status"]);
+    let value: Value = serde_json::from_str(&stdout).unwrap_or_else(|error| panic!("not JSON ({error}): {stdout}"));
+    assert_eq!(code, 1, "{value}");
+    assert_eq!(value["error"]["kind"], "git_unavailable");
+    let git = &value["data"]["git"];
+    assert_eq!(
+        (git["problem"].as_str(), git["found"].as_str(), git["minimum"].as_str()),
+        (Some("outdated"), Some("git version 2.30.1"), Some("2.38.2")),
+        "{value}"
+    );
+    assert!(!git["steps"].as_array().unwrap().is_empty() && value["data"]["next"].is_string(), "{value}");
+    // Hung: no install steps, a hint to check PATH and permissions; the TUI exits with the same.
+    let (code, _, stderr) = run("sleep 30", &[]);
+    assert_eq!(code, 1, "{stderr}");
+    assert!(stderr.contains("Git is not ready") && stderr.contains("did not respond") && stderr.contains("git --version"), "{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
 }

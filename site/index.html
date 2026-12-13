@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kapybara Git · Quản lý nhiều Git repo ngay trong terminal</title>
+  <meta name="description" content="Kapybara Git là ứng dụng terminal viết bằng Rust để quản lý nhiều Git repo cùng lúc: đồng bộ remote, Merge all có xem trước, Git graph và lệnh cho AI agent.">
+  <meta name="theme-color" content="#0a1020">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/img/favicon-32.png">
+  <link rel="apple-touch-icon" href="assets/img/icon-256.png">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Kapybara Git · Quản lý nhiều Git repo ngay trong terminal">
+  <meta property="og:description" content="Quản lý nhiều Git repo ngay trong terminal: sync, Merge all có xem trước, Git graph. Một file chạy, viết bằng Rust.">
+  <meta property="og:locale" content="vi_VN">
+  <!-- seo:start (scripts/set-site-domain.py) -->
+  <link rel="canonical" href="https://kapybara.konexforge.com/">
+  <link rel="alternate" hreflang="vi" href="https://kapybara.konexforge.com/">
+  <link rel="alternate" hreflang="en" href="https://kapybara.konexforge.com/en/">
+  <link rel="alternate" hreflang="x-default" href="https://kapybara.konexforge.com/">
+  <meta property="og:url" content="https://kapybara.konexforge.com/">
+  <meta property="og:site_name" content="Kapybara Git">
+  <meta property="og:image" content="https://kapybara.konexforge.com/assets/img/og-image.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Logo Kapybara Git cạnh ảnh chụp trang Workspace trong terminal">
+  <meta property="og:locale:alternate" content="en_US">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Kapybara Git · Quản lý nhiều Git repo ngay trong terminal">
+  <meta name="twitter:description" content="Quản lý nhiều Git repo ngay trong terminal: sync, Merge all có xem trước, Git graph. Một file chạy, viết bằng Rust.">
+  <meta name="twitter:image" content="https://kapybara.konexforge.com/assets/img/og-image.jpg">
+  <meta name="twitter:image:alt" content="Logo Kapybara Git cạnh ảnh chụp trang Workspace trong terminal">
+  <script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "WebSite",
+   "@id": "https://kapybara.konexforge.com/#website",
+   "url": "https://kapybara.konexforge.com/",
+   "name": "Kapybara Git",
+   "inLanguage": [
+    "vi",
+    "en"
+   ]
+  },
+  {
+   "@type": "WebPage",
+   "@id": "https://kapybara.konexforge.com/#page",
+   "url": "https://kapybara.konexforge.com/",
+   "name": "Kapybara Git · Quản lý nhiều Git repo ngay trong terminal",
+   "description": "Kapybara Git là ứng dụng terminal viết bằng Rust để quản lý nhiều Git repo cùng lúc: đồng bộ remote, Merge all có xem trước, Git graph và lệnh cho AI agent.",
+   "inLanguage": "vi",
+   "isPartOf": {
+    "@id": "https://kapybara.konexforge.com/#website"
+   },
+   "about": {
+    "@id": "https://kapybara.konexforge.com/#app"
+   },
+   "primaryImageOfPage": "https://kapybara.konexforge.com/assets/img/og-image.jpg"
+  },
+  {
+   "@type": "SoftwareApplication",
+   "@id": "https://kapybara.konexforge.com/#app",
+   "name": "Kapybara Git",
+   "alternateName": "kapygit",
+   "description": "Kapybara Git là ứng dụng terminal viết bằng Rust để quản lý nhiều Git repo cùng lúc: đồng bộ remote, Merge all có xem trước, Git graph và lệnh cho AI agent.",
+   "url": "https://kapybara.konexforge.com/",
+   "applicationCategory": "DeveloperApplication",
+   "applicationSubCategory": "Git client (terminal UI)",
+   "operatingSystem": "Linux, macOS, Windows",
+   "softwareVersion": "2.0.0-alpha.4",
+   "softwareRequirements": "Git 2.38.2 or later",
+   "license": "https://opensource.org/licenses/MIT",
+   "inLanguage": [
+    "vi",
+    "en"
+   ],
+   "image": "https://kapybara.konexforge.com/assets/img/icon-512.png",
+   "screenshot": "https://kapybara.konexforge.com/assets/img/workspace-vi.webp",
+   "author": {
+    "@type": "Organization",
+    "name": "cmm-cmm",
+    "url": "https://github.com/cmm-cmm"
+   },
+   "sameAs": [
+    "https://github.com/cmm-cmm/KapybaraGit"
+   ]
+  },
+  {
+   "@type": "SoftwareSourceCode",
+   "@id": "https://kapybara.konexforge.com/#source",
+   "name": "Kapybara Git",
+   "codeRepository": "https://github.com/cmm-cmm/KapybaraGit",
+   "programmingLanguage": "Rust",
+   "runtimePlatform": "Rust 1.89 or later (to build)",
+   "license": "https://opensource.org/licenses/MIT",
+   "targetProduct": {
+    "@id": "https://kapybara.konexforge.com/#app"
+   }
+  },
+  {
+   "@type": "FAQPage",
+   "@id": "https://kapybara.konexforge.com/#faq",
+   "inLanguage": "vi",
+   "mainEntity": [
+    {
+     "@type": "Question",
+     "name": "Kapybara Git dùng để làm gì?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Để làm việc với nhiều Git repo cùng lúc trong terminal: fetch mọi remote, fast-forward nhánh local, merge các nhánh vào dev hoặc nhánh đích bạn chọn sau khi xem trước, và xem branch, lịch sử, diff, stash, tag mà không đổi công cụ."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Đã có bản cài đặt sẵn chưa?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Chưa. Bản hiện tại là 2.0.0-alpha.4 và chỉ build từ mã nguồn bằng cargo build --release hoặc cargo install. Khi có tag phiên bản, file chạy cho Linux, macOS và Windows sẽ nằm ở GitHub Releases."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Kapybara Git có tự reset, rebase hay push cưỡng bức không?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Không. Đồng bộ chỉ fetch và fast-forward. Mọi thao tác ghi như merge, push, commit, stash đều có màn hình xem trước và cần bạn xác nhận; main, master và nhánh bảo vệ không bao giờ là nguồn hay đích merge."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Có dùng được với AI agent không?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Có. kapygit ai \u003clệnh> chạy không cần terminal và in JSON; kapygit mcp cung cấp cùng các lệnh làm tool MCP. Cài cho Claude Code, Codex, Cursor, VS Code, Gemini CLI và các client khác bằng kapygit mcp install \u003cclient>. Lệnh ghi vẫn cần xem trước và xác nhận."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Kapybara Git chạy trên hệ điều hành nào?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "CI build và chạy test trên Linux, Windows và macOS. Ứng dụng chưa được kiểm tra tay trên Windows và macOS thật."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Kapybara Git có miễn phí không?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Có. Kapybara Git là mã nguồn mở theo giấy phép MIT."
+     }
+    }
+   ]
+  }
+ ]
+}
+  </script>
+  <!-- seo:end -->
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Bỏ qua tới nội dung</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/img/icon-256.png" alt="" width="28" height="28">Kapybara <span class="git">Git</span></a>
+    <nav class="nav" aria-label="Điều hướng">
+      <a class="opt" href="#tinh-nang">Tính năng</a>
+      <a class="opt" href="#merge-all">Merge all</a>
+      <a class="opt" href="#hieu-nang">Hiệu năng</a>
+      <a class="opt" href="#hoi-dap">Hỏi đáp</a>
+      <a href="#cai-dat">Cài đặt</a>
+      <a href="https://github.com/cmm-cmm/KapybaraGit">GitHub</a>
+      <a class="lang" href="en/" hreflang="en" lang="en">English</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <div class="wrap">
+      <img class="hero-logo" src="assets/img/logo-dark.webp" alt="Kapybara Git" width="640" height="479">
+      <p class="tagline">&gt;_ MULTI-REPO • SYNC • MERGE • GRAPH</p>
+      <h1>Quản lý nhiều Git repo cùng lúc, không rời terminal</h1>
+      <p class="lead">Kapybara Git đồng bộ mọi remote, xem trước rồi merge các nhánh vào <code>dev</code> hay nhánh bạn chọn ngay lúc merge, và cho xem branch, lịch sử, diff trong một giao diện terminal. Bản 2.x viết bằng Rust: một file chạy duy nhất, không cần cài runtime.</p>
+      <p class="status">2.0.0-alpha.4 · đang phát triển · build từ mã nguồn</p>
+      <div class="actions">
+        <a class="btn primary" href="#cai-dat">Build và chạy</a>
+        <a class="btn" href="https://github.com/cmm-cmm/KapybaraGit">Mã nguồn trên GitHub</a>
+      </div>
+      <figure class="shot">
+        <img src="assets/img/workspace-vi.webp" alt="Trang Workspace của Kapybara Git: danh sách 4 repo bên trái, tổng quan repo và các nhánh nguồn bên phải, nhật ký hoạt động phía dưới" width="1600" height="1015">
+        <figcaption>Workspace: trạng thái từng repo, nhánh nào có commit mới, tích repo để merge hàng loạt.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="tom-tat" class="facts-sec">
+    <div class="wrap">
+      <p class="eyebrow">Tóm tắt</p>
+      <h2>Kapybara Git trong một phút</h2>
+      <dl class="facts">
+        <div><dt>Là gì</dt><dd>Ứng dụng terminal (TUI) quản lý nhiều Git repo cùng lúc: đồng bộ remote, merge có xem trước, xem branch, Git graph và diff.</dd></div>
+        <div><dt>Viết bằng</dt><dd>Rust (edition 2024). Một file chạy duy nhất, không cần cài runtime.</dd></div>
+        <div><dt>Phiên bản</dt><dd>2.0.0-alpha.4, đang phát triển. Chưa có bản phát hành đóng gói; hiện build từ mã nguồn.</dd></div>
+        <div><dt>Hệ điều hành</dt><dd>CI chạy trên Linux, Windows và macOS. Chưa được kiểm tra tay trên Windows và macOS thật.</dd></div>
+        <div><dt>Cần có</dt><dd>Git ≥ 2.38.2, terminal tối thiểu 74 × 24 ký tự, Rust ≥ 1.89 để build.</dd></div>
+        <div><dt>Lệnh</dt><dd><code>kapygit</code> (giao diện), <code>kapygit ai</code> (JSON cho AI agent), <code>kapygit mcp</code> (máy chủ MCP).</dd></div>
+        <div><dt>Ngôn ngữ</dt><dd>Giao diện tiếng Việt và English, đổi ngay trong Settings.</dd></div>
+        <div><dt>Giấy phép</dt><dd>MIT, mã nguồn mở.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section id="tinh-nang">
+    <div class="wrap">
+      <p class="eyebrow">Tính năng</p>
+      <h2>Mọi việc Git thường ngày, cho nhiều repo một lúc</h2>
+      <p class="intro">Sáu trang bấm phím số là tới: <kbd>1</kbd> Workspace, <kbd>2</kbd> Branch, <kbd>3</kbd> Stash, <kbd>4</kbd> Tag, <kbd>5</kbd> Logs, <kbd>6</kbd> Settings. Mở <code>kapygit</code> trong một thư mục Git thì vào thẳng trang Branch của repo đó.</p>
+      <div class="grid">
+        <article class="card">
+          <span class="ico" aria-hidden="true">⌂</span>
+          <h3>Workspace nhiều repo</h3>
+          <p>Thêm repo bằng đường dẫn hoặc <code>--scan &lt;thư mục&gt;</code>. Mỗi repo có tên hiển thị, ghi chú, nhóm và nhánh đích riêng; có tìm kiếm, bộ lọc theo trạng thái hoặc nhóm.</p>
+        </article>
+        <article class="card hl">
+          <span class="ico" aria-hidden="true">⇢</span>
+          <h3>Merge all chọn nhánh đích</h3>
+          <p>Merge một repo, các repo đã tích hoặc tất cả. Chọn nhánh đích ngay lúc merge, xem trước từng nhánh nguồn, dự báo xung đột trước khi ghi.</p>
+        </article>
+        <article class="card">
+          <span class="ico" aria-hidden="true">⟳</span>
+          <h3>Đồng bộ an toàn</h3>
+          <p>Fetch mọi remote với <code>--prune</code>, fast-forward các nhánh local trong một giao dịch <code>update-ref</code>. Không bao giờ reset, rebase hay push cưỡng bức.</p>
+        </article>
+        <article class="card">
+          <span class="ico" aria-hidden="true">⎇</span>
+          <h3>Branch và Git graph</h3>
+          <p>Branch local và remote, graph có lane màu, chi tiết commit và diff theo file. Graph tự tải thêm khi cuộn tới cuối, tới 1.000 commit.</p>
+        </article>
+        <article class="card">
+          <span class="ico" aria-hidden="true">▣</span>
+          <h3>Stash</h3>
+          <p>Xem file trong từng stash và nhánh lúc lưu, lưu có tùy chọn, áp dụng có kiểm tra xung đột, tạo branch từ stash.</p>
+        </article>
+        <article class="card">
+          <span class="ico" aria-hidden="true">◇</span>
+          <h3>Tag</h3>
+          <p>Tag theo phiên bản, tag gần HEAD, tình trạng trên remote, thay đổi giữa hai tag, push và xóa tag.</p>
+        </article>
+        <article class="card">
+          <span class="ico" aria-hidden="true">☼</span>
+          <h3>Theme và bộ icon</h3>
+          <p>Năm theme màu <code>dark</code>, <code>light</code>, <code>contrast</code>, <code>soft</code>, <code>warm</code>, đổi ngay trong Settings. Bộ icon <code>unicode</code>, <code>nerd</code>, <code>ascii</code> hoặc <code>classic</code>.</p>
+        </article>
+        <article class="card">
+          <span class="ico" aria-hidden="true">?</span>
+          <h3>Phím tắt và command palette</h3>
+          <p>Bảng phím tắt <kbd>?</kbd> lọc khi gõ, không cần dấu. Command palette bằng <kbd>Ctrl+P</kbd> hoặc <kbd>.</kbd>, có chuột, phím đổi được.</p>
+        </article>
+        <article class="card">
+          <span class="ico" aria-hidden="true">✦</span>
+          <h3>Dùng được từ AI agent</h3>
+          <p><code>kapygit ai</code> in JSON, <code>kapygit mcp</code> là MCP server. Lệnh ghi vẫn cần xem trước và xác nhận như trong giao diện.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="merge-all" class="alt">
+    <div class="wrap">
+      <div class="feature">
+        <div class="text">
+          <p class="eyebrow">Merge all</p>
+          <h2>Chọn nhánh đích ngay lúc merge</h2>
+          <p>Nhấn <kbd>m</kbd> cho repo hiện tại, <kbd>b</kbd> cho các repo đã tích, <kbd>B</kbd> cho toàn bộ danh sách. Bảng đầu tiên hỏi nhánh đích:</p>
+          <ul>
+            <li>Dòng đầu là nhánh đích theo cấu hình, nhấn <kbd>Enter</kbd> là như mọi khi.</li>
+            <li>Các dòng sau là nhánh local không protected của các repo đang merge, kèm số repo có nhánh đó.</li>
+            <li>Dòng cuối để nhập tên nhánh khác. Lựa chọn chỉ dùng cho lượt merge đó.</li>
+          </ul>
+        </div>
+        <figure class="shot">
+          <img src="assets/img/merge-target.webp" alt="Bảng Merge · chọn nhánh đích: đích theo cấu hình dev, các nhánh feature/login, feature/payments, fix/timeout, release/2.0 và dòng nhập tên nhánh khác" width="1104" height="708" loading="lazy">
+          <figcaption>Bảng chọn nhánh đích mở ra trước khi sync.</figcaption>
+        </figure>
+      </div>
+      <div class="feature flip">
+        <div class="text">
+          <h3>Xem trước, dự báo xung đột, rồi mới ghi</h3>
+          <ul>
+            <li>Preview liệt kê từng repo, nhánh nguồn và số commit sẽ vào nhánh đích.</li>
+            <li><code>git merge-tree</code> dự báo các file sẽ xung đột dưới từng nhánh nguồn, không đụng working tree.</li>
+            <li>Khi có dự báo, bạn chọn dừng cả lượt ở xung đột đầu tiên hay bỏ qua repo bị xung đột và chạy tiếp các repo khác.</li>
+            <li>SHA, cây sạch và nhánh protected được kiểm tra lại ngay trước khi ghi. Không tự push.</li>
+            <li>Merge xong, mỗi repo quay về nhánh đang làm.</li>
+          </ul>
+        </div>
+        <figure class="shot">
+          <img src="assets/img/merge-preview.webp" alt="Hộp xác nhận Merge 1 repo vào dev: hai nhánh nguồn feature/login và feature/payments kèm số commit, nút y Merge và Esc Hủy" width="1400" height="888" loading="lazy">
+          <figcaption>Nút chính nói rõ việc sẽ làm: <code>y · Merge</code>. Mặc định là Hủy.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="giao-dien">
+    <div class="wrap">
+      <p class="eyebrow">Giao diện</p>
+      <h2>Từng trang trong ứng dụng</h2>
+      <p class="intro">Ảnh chụp từ chính ứng dụng, chạy trên repo mẫu. Giao diện đổi giữa tiếng Việt và English ngay trong Settings.</p>
+      <div class="feature">
+        <div class="text">
+          <h3>Branch và Git graph</h3>
+          <p>Danh sách nhánh bên trái, graph có lane màu bên phải, xem trước commit phía dưới. Phần xem chỉ đọc; pull fast-forward chạy ngay, push từng nhánh và commit đều qua preview.</p>
+        </div>
+        <figure class="shot">
+          <img src="assets/img/graph.webp" alt="Trang Branch với danh sách nhánh và Git graph có lane màu" width="1400" height="917" loading="lazy">
+        </figure>
+      </div>
+      <div class="feature flip">
+        <div class="text">
+          <h3>Năm theme màu</h3>
+          <p>Tối, sáng, tương phản cao, dịu và ấm. Đổi ở dòng Theme màu trong Settings · Ứng dụng bằng <kbd>←</kbd>/<kbd>→</kbd>, áp dụng ngay và tự lưu.</p>
+        </div>
+        <figure class="shot">
+          <img src="assets/img/themes.webp" alt="Cùng trang Branch ở năm theme: dark, light, contrast, soft và warm" width="1600" height="1617" loading="lazy">
+        </figure>
+      </div>
+      <div class="feature">
+        <div class="text">
+          <h3>Bảng phím tắt lọc khi gõ</h3>
+          <p>Trong bảng <kbd>?</kbd> của mọi trang, gõ chữ để chỉ giữ các phím khớp. Không cần gõ dấu: <code>xoa</code> tìm được <em>Xóa stash</em>.</p>
+        </div>
+        <figure class="shot">
+          <img src="assets/img/help-filter.webp" alt="Bảng phím tắt trang Stash sau khi gõ xoa, còn hai phím Áp dụng rồi xóa stash và Xóa stash" width="1284" height="708" loading="lazy">
+        </figure>
+      </div>
+      <div class="gallery">
+        <figure class="shot">
+          <img src="assets/img/stash.webp" alt="Trang Stash: danh sách stash và chi tiết file" width="1400" height="888" loading="lazy">
+          <figcaption>Stash</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="assets/img/tags.webp" alt="Trang Tag: tag theo phiên bản và tình trạng trên remote" width="1400" height="888" loading="lazy">
+          <figcaption>Tag</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="assets/img/logs.webp" alt="Trang Logs: lịch sử tác vụ có bộ lọc" width="1400" height="888" loading="lazy">
+          <figcaption>Logs</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="assets/img/settings.webp" alt="Trang Settings: cấu hình ứng dụng, ngôn ngữ, worker" width="1400" height="888" loading="lazy">
+          <figcaption>Settings</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="hieu-nang" class="alt">
+    <div class="wrap">
+      <p class="eyebrow">Hiệu năng</p>
+      <h2>Mỗi phím có phản hồi trong 150 ms</h2>
+      <p class="intro">Đó là mục tiêu của dự án, có test hồi quy đo thời gian từ lúc gửi phím tới khung hình đích. Việc phải chờ mạng như fetch hay pull hiện tiến trình ngay và điền kết quả khi Git trả lời.</p>
+      <div class="stats">
+        <div class="stat">
+          <span class="num"><s>~880</s> → ~4</span>
+          <p>Lệnh Git khi di con trỏ 400 lần qua 40 repo ở Workspace. CPU mỗi phím 4,25 → 1,35 ms.</p>
+        </div>
+        <div class="stat">
+          <span class="num"><s>57</s> → 22</span>
+          <p>Lệnh Git khi pull một branch chỉ cần fast-forward; gọi remote từ 3 lần còn 1.</p>
+        </div>
+        <div class="stat">
+          <span class="num"><s>2,84</s> → 2,27 s</span>
+          <p>Sync 40 repo. Fetch 0,98 → 0,85 s, pull all 1,82 → 1,34 s.</p>
+        </div>
+        <div class="stat">
+          <span class="num"><s>13,8</s> → 0,06 ms</span>
+          <p>Mỗi khung hình khi cuộn diff 50.000 dòng: chỉ tô màu các dòng đang hiện.</p>
+        </div>
+      </div>
+      <p class="note">Số đo trên Linux, bản release, lấy từ <a href="https://github.com/cmm-cmm/KapybaraGit/blob/main/CHANGELOG.md">CHANGELOG</a> và <a href="https://github.com/cmm-cmm/KapybaraGit/blob/main/docs/performance.md">docs/performance.md</a>. Kết quả trên máy bạn sẽ khác.</p>
+    </div>
+  </section>
+
+  <section id="an-toan">
+    <div class="wrap cols">
+      <div>
+        <p class="eyebrow">Mô hình an toàn</p>
+        <h2>Không có thao tác ghi nào chạy ngầm</h2>
+        <p class="intro">Kapybara Git làm việc trên repo thật của bạn, nên mọi thứ thay đổi dữ liệu đều đi qua xem trước và xác nhận.</p>
+      </div>
+      <ul class="checks">
+        <li><strong>Mọi thao tác ghi có preview và xác nhận</strong>, nút chính nói rõ việc sẽ làm (<code>y · Merge</code>, <code>y · Push</code>).</li>
+        <li><strong>Merge hàng loạt theo thứ tự:</strong> kiểm tra mọi repo đều sạch, sync và lập kế hoạch, rồi kiểm tra lại nhánh nguồn và đích vẫn đúng commit đã xem trước.</li>
+        <li><strong><code>main</code>, <code>master</code> và nhánh bảo vệ</strong> chỉ được xem và pull fast-forward, không bao giờ là nguồn hay đích merge, không push hàng loạt.</li>
+        <li><strong>Gặp xung đột thì dừng</strong> ở nhánh đích để bạn xử lý hoặc abort bằng <kbd>A</kbd>.</li>
+        <li><strong>Git chạy không qua shell</strong> và tắt prompt terminal. Credential trong URL và token bị che khỏi log.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="ai" class="alt">
+    <div class="wrap cols">
+      <div>
+        <p class="eyebrow">AI agent và MCP</p>
+        <h2>Mọi chức năng dùng được từ AI agent</h2>
+        <p><code>kapygit ai &lt;lệnh&gt;</code> chạy không cần terminal và in JSON: workspace, sync, merge, branch, graph, commit, diff, tag, working tree, stash, rebase, bisect, worktree, pull/push từng nhánh, thiết lập. <code>kapygit mcp</code> cung cấp cùng các lệnh làm tool MCP.</p>
+        <p>Lệnh ghi vẫn cần preview và xác nhận. TUI đang mở hiện việc AI làm với icon <code>✦</code>.</p>
+      </div>
+      <div>
+        <pre><code><span class="c"># cài MCP server cho một client</span>
+<span class="p">$ </span>kapygit mcp install &lt;client&gt;
+
+<span class="c"># agent chỉ dùng shell: cài skill</span>
+<span class="p">$ </span>kapygit ai skill install</code></pre>
+        <p class="note">Client hỗ trợ <code>mcp install</code>:</p>
+        <ul class="clients">
+          <li>Codex</li><li>opencode</li><li>Claude Code</li><li>Claude Desktop</li><li>Antigravity</li><li>Cursor</li><li>VS Code</li><li>Gemini CLI</li><li>Windsurf</li>
+        </ul>
+        <p class="note">Chi tiết: <a href="https://github.com/cmm-cmm/KapybaraGit/blob/main/docs/ai.md">docs/ai.md</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="cai-dat">
+    <div class="wrap">
+      <p class="eyebrow">Cài đặt</p>
+      <h2>Build và chạy</h2>
+      <div class="cols">
+        <div>
+          <h3>Cần có</h3>
+          <ul class="req">
+            <li><strong>Git ≥ 2.38.2</strong></li>
+            <li>Terminal ANSI/UTF-8 rộng tối thiểu 74 × 24 ký tự (nên từ 110 × 36)</li>
+            <li>Để build từ mã nguồn: <strong>Rust ≥ 1.89</strong> (edition 2024)</li>
+          </ul>
+          <h3>Build từ mã nguồn</h3>
+          <pre><code><span class="p">$ </span>git clone https://github.com/cmm-cmm/KapybaraGit
+<span class="p">$ </span>cd KapybaraGit
+<span class="p">$ </span>cargo build --release
+<span class="p">$ </span>./target/release/kapygit --version</code></pre>
+          <h3>Hoặc cài bằng Cargo</h3>
+          <pre><code><span class="p">$ </span>cargo install --locked --git https://github.com/cmm-cmm/KapybaraGit kapygit</code></pre>
+        </div>
+        <div>
+          <h3>Chạy</h3>
+          <pre><code><span class="p">$ </span>kapygit                                <span class="c"># Workspace, hoặc Branch nếu đang ở trong repo</span>
+<span class="p">$ </span>kapygit ~/projects/api ~/projects/web  <span class="c"># thêm repo khi khởi động</span>
+<span class="p">$ </span>kapygit --scan ~/projects              <span class="c"># tìm repo trong thư mục</span>
+<span class="p">$ </span>kapygit --lang en                      <span class="c"># giao diện tiếng Anh</span>
+<span class="p">$ </span>kapygit --help</code></pre>
+          <p class="note">Cấu hình nằm ở <code>~/.config/kapybara-git/config.json</code> (hoặc <code>$XDG_CONFIG_HOME/kapybara-git/config.json</code>), đổi bằng <code>--config</code> hoặc biến <code>KAPYBARA_GIT_CONFIG</code>.</p>
+          <div class="callout">
+            <p><strong>Chưa có bản phát hành đóng gói.</strong> Khi có tag phiên bản, file chạy cho Linux (x86_64, ARM64), macOS (Apple Silicon, Intel) và Windows x86_64 sẽ nằm ở <a href="https://github.com/cmm-cmm/KapybaraGit/releases">GitHub Releases</a>, kèm <code>SHA256SUMS.txt</code> để đối chiếu. Ứng dụng chưa được kiểm tra tay trên Windows và macOS thật.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="hoi-dap" class="alt">
+    <div class="wrap">
+      <p class="eyebrow">Hỏi đáp</p>
+      <h2>Câu hỏi thường gặp</h2>
+      <div class="faq">
+        <div class="qa"><h3>Kapybara Git dùng để làm gì?</h3><p>Để làm việc với nhiều Git repo cùng lúc trong terminal: fetch mọi remote, fast-forward nhánh local, merge các nhánh vào <code>dev</code> hoặc nhánh đích bạn chọn sau khi xem trước, và xem branch, lịch sử, diff, stash, tag mà không đổi công cụ.</p></div>
+        <div class="qa"><h3>Đã có bản cài đặt sẵn chưa?</h3><p>Chưa. Bản hiện tại là 2.0.0-alpha.4 và chỉ build từ mã nguồn bằng <code>cargo build --release</code> hoặc <code>cargo install</code>. Khi có tag phiên bản, file chạy cho Linux, macOS và Windows sẽ nằm ở GitHub Releases.</p></div>
+        <div class="qa"><h3>Kapybara Git có tự reset, rebase hay push cưỡng bức không?</h3><p>Không. Đồng bộ chỉ fetch và fast-forward. Mọi thao tác ghi như merge, push, commit, stash đều có màn hình xem trước và cần bạn xác nhận; <code>main</code>, <code>master</code> và nhánh bảo vệ không bao giờ là nguồn hay đích merge.</p></div>
+        <div class="qa"><h3>Có dùng được với AI agent không?</h3><p>Có. <code>kapygit ai &lt;lệnh&gt;</code> chạy không cần terminal và in JSON; <code>kapygit mcp</code> cung cấp cùng các lệnh làm tool MCP. Cài cho Claude Code, Codex, Cursor, VS Code, Gemini CLI và các client khác bằng <code>kapygit mcp install &lt;client&gt;</code>. Lệnh ghi vẫn cần xem trước và xác nhận.</p></div>
+        <div class="qa"><h3>Kapybara Git chạy trên hệ điều hành nào?</h3><p>CI build và chạy test trên Linux, Windows và macOS. Ứng dụng chưa được kiểm tra tay trên Windows và macOS thật.</p></div>
+        <div class="qa"><h3>Kapybara Git có miễn phí không?</h3><p>Có. Kapybara Git là mã nguồn mở theo giấy phép MIT.</p></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>
+      <p><strong>Kapybara Git</strong> · <a href="https://github.com/cmm-cmm/KapybaraGit/blob/main/LICENSE">MIT</a> © 2026 cmm-cmm</p>
+      <p>Bản TypeScript 1.x: <a href="https://github.com/cmm-cmm/Kapybara-Git-Type-Stript">cmm-cmm/Kapybara-Git-Type-Stript</a></p>
+    </div>
+    <nav aria-label="Tài liệu">
+      <a href="https://github.com/cmm-cmm/KapybaraGit/blob/main/docs/usage.md">Hướng dẫn sử dụng</a>
+      <a href="https://github.com/cmm-cmm/KapybaraGit/blob/main/docs/keybindings.md">Phím tắt</a>
+      <a href="https://github.com/cmm-cmm/KapybaraGit/blob/main/docs/architecture.md">Kiến trúc</a>
+      <a href="https://github.com/cmm-cmm/KapybaraGit/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/cmm-cmm/KapybaraGit/blob/main/CONTRIBUTING.md">Đóng góp</a>
+      <a href="https://github.com/cmm-cmm/KapybaraGit/blob/main/SECURITY.md">Bảo mật</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

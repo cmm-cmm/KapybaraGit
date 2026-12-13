@@ -2,7 +2,7 @@
 //! Everything here only reads.
 
 use super::refs::is_sha;
-use super::runner::{Overflow, git, git_limited, git_read};
+use super::runner::{Overflow, git, git_limited, git_read, joined};
 use super::status::read_working_state;
 use crate::error::{Error, Result};
 use crate::t;
@@ -218,19 +218,52 @@ pub fn read_graph(root: &Path, reference: Option<&str>, requested_limit: usize, 
 
 fn read_graph_uncached(root: &Path, reference: Option<&str>, requested_limit: usize, file_path: Option<&str>) -> Result<GraphData> {
     let limit = requested_limit.clamp(20, 1000);
-    let raw_refs = git_read(
-        root,
-        &[
-            "for-each-ref",
-            "--sort=refname",
-            "--format=%(refname)%09%(objectname)%09%(upstream)%09%(upstream:track,nobracket)%09%(symref)",
-            "refs/heads/",
-            "refs/remotes/",
-        ],
-    )?;
-    let raw_remotes = git(root, &["remote"])?;
-    let tags = read_tags(root)?;
-    let state = read_working_state(root)?;
+    let max_count = format!("--max-count={}", limit + 1);
+    let mut args: Vec<&str> = vec![
+        "--literal-pathspecs",
+        "log",
+        "--graph",
+        "--topo-order",
+        "--decorate=short",
+        "--no-color",
+        "--no-show-signature",
+        &max_count,
+        "--pretty=format:%x1e%H%x00%h%x00%P%x00%an%x00%aI%x00%D%x00%s%x1f",
+    ];
+    // `--all` already includes HEAD, detached or not, so the log does not wait for the status.
+    // Stashes have a page of their own: their internal commits ("WIP on", "index on", "untracked
+    // files on") would only crowd the history, so `refs/stash` is left out of `--all`.
+    match reference {
+        Some(reference) => args.push(reference),
+        None => args.extend(["--exclude=refs/stash", "--all"]),
+    }
+    args.push("--");
+    if let Some(file) = file_path {
+        args.push(file);
+    }
+    // Every read at once: none needs another's answer.
+    let (raw_refs, raw_remotes, tags, state, trees, merged_output, log) = std::thread::scope(|scope| {
+        let refs = super::runner::spawn(scope, || {
+            git_read(
+                root,
+                &[
+                    "for-each-ref",
+                    "--sort=refname",
+                    "--format=%(refname)%09%(objectname)%09%(upstream)%09%(upstream:track,nobracket)%09%(symref)",
+                    "refs/heads/",
+                    "refs/remotes/",
+                ],
+            )
+        });
+        let remotes = super::runner::spawn(scope, || git(root, &["remote"]));
+        let tags = super::runner::spawn(scope, || read_tags(root));
+        let trees = super::runner::spawn(scope, || git_read(root, &["worktree", "list", "--porcelain", "-z"]));
+        let merged = super::runner::spawn(scope, || git_read(root, &["for-each-ref", "--merged=HEAD", "--format=%(refname)", "refs/heads/"]));
+        let log = super::runner::spawn(scope, || git_limited(root, &args, LONG, 8_000_000, Overflow::Error));
+        let state = read_working_state(root);
+        (joined(refs), joined(remotes), joined(tags), state, joined(trees), joined(merged), joined(log))
+    });
+    let (raw_refs, raw_remotes, tags, state) = (raw_refs?, raw_remotes?, tags?, state?);
     let mut remote_names: Vec<&str> = raw_remotes.lines().filter(|line| !line.is_empty()).collect();
     remote_names.sort_by_key(|name| std::cmp::Reverse(name.len()));
     let mut branches: Vec<GraphBranch> = Vec::new();
@@ -285,35 +318,9 @@ fn read_graph_uncached(root: &Path, reference: Option<&str>, requested_limit: us
     if state.head_sha.is_empty() && result.branches.is_empty() && result.tags.is_empty() {
         return Ok(result);
     }
-    let max_count = format!("--max-count={}", limit + 1);
-    let mut args: Vec<&str> = vec![
-        "--literal-pathspecs",
-        "log",
-        "--graph",
-        "--topo-order",
-        "--decorate=short",
-        "--no-color",
-        "--no-show-signature",
-        &max_count,
-        "--pretty=format:%x1e%H%x00%h%x00%P%x00%an%x00%aI%x00%D%x00%s%x1f",
-    ];
-    match reference {
-        Some(reference) => args.push(reference),
-        None => {
-            args.push("--all");
-            if !state.head_sha.is_empty() {
-                args.push("HEAD");
-            }
-        }
-    }
-    args.push("--");
-    if let Some(file) = file_path {
-        args.push(file);
-    }
-    let trees = git_read(root, &["worktree", "list", "--porcelain", "-z"])?;
-    let merged_output =
-        if state.head_sha.is_empty() { String::new() } else { git_read(root, &["for-each-ref", "--merged=HEAD", "--format=%(refname)", "refs/heads/"])? };
-    let output = git_limited(root, &args, LONG, 8_000_000, Overflow::Error)?;
+    let trees = trees?;
+    let merged_output = if state.head_sha.is_empty() { String::new() } else { merged_output? };
+    let output = log?;
     let merged: HashSet<&str> = merged_output.lines().collect();
     let branch_refs: HashSet<String> = result.branches.iter().map(|branch| branch.reference.clone()).collect();
     let mut occupied: HashMap<String, String> = HashMap::new();
@@ -441,17 +448,58 @@ pub fn parse_diff(output: &str, file: &ChangedFile) -> FileDiff {
     diff
 }
 
+/// Commits and file diffs read before: their content never changes for a SHA, so going back to a
+/// commit, or opening one the graph already prefetched, needs no Git at all.
+type Cache<K, V> = std::sync::Mutex<Option<HashMap<K, V>>>;
+/// A file of a commit: root, SHA, file index, word diff.
+type DiffKey = (PathBuf, String, usize, bool);
+static COMMITS: Cache<(PathBuf, String), CommitData> = std::sync::Mutex::new(None);
+static DIFFS: Cache<DiffKey, FileDiff> = std::sync::Mutex::new(None);
+const CACHED: usize = 256;
+
+fn remember<K: std::hash::Hash + Eq, V: Clone>(cache: &Cache<K, V>, key: K, value: &V) {
+    let mut cache = cache.lock().unwrap_or_else(|poison| poison.into_inner());
+    let map = cache.get_or_insert_with(Default::default);
+    if map.len() >= CACHED {
+        map.clear();
+    }
+    map.insert(key, value.clone());
+}
+
+fn recall<K: std::hash::Hash + Eq, V: Clone>(cache: &Cache<K, V>, key: &K) -> Option<V> {
+    cache.lock().unwrap_or_else(|poison| poison.into_inner()).as_ref().and_then(|map| map.get(key).cloned())
+}
+
 pub fn read_commit(root: &Path, sha: &str) -> Result<CommitData> {
     if !is_sha(sha) {
         return Err(Error::refused(t!("SHA commit không hợp lệ.")));
     }
-    let raw = git_limited(
-        root,
-        &["show", "--no-patch", "--no-show-signature", "--format=%H%x00%s%x00%an%x00%ae%x00%aI%x00%P%x00%B", sha, "--"],
-        LONG,
-        2_000_000,
-        Overflow::Error,
-    )?;
+    let key = (root.to_path_buf(), sha.to_string());
+    if let Some(data) = recall(&COMMITS, &key) {
+        return Ok(data);
+    }
+    let data = read_commit_uncached(root, sha)?;
+    remember(&COMMITS, key, &data);
+    Ok(data)
+}
+
+fn read_commit_uncached(root: &Path, sha: &str) -> Result<CommitData> {
+    // The metadata and the files against the first parent at once; a root commit has no parent
+    // (`sha^1` fails) and is listed against the empty tree instead.
+    let first_parent = format!("{sha}^1");
+    let files_args = ["diff-tree", "--no-commit-id", "--name-status", "-r", "-z", "--find-renames", first_parent.as_str(), sha, "--"];
+    let (raw, files) = std::thread::scope(|scope| {
+        let files = super::runner::spawn(scope, || git_limited(root, &files_args, LONG, 4_000_000, Overflow::Error));
+        let raw = git_limited(
+            root,
+            &["show", "--no-patch", "--no-show-signature", "--format=%H%x00%s%x00%an%x00%ae%x00%aI%x00%P%x00%B", sha, "--"],
+            LONG,
+            2_000_000,
+            Overflow::Error,
+        );
+        (raw, joined(files))
+    });
+    let raw = raw?;
     let fields: Vec<&str> = raw.split('\0').collect();
     if fields.len() < 7 || !is_sha(fields[0]) {
         return Err(Error::refused(t!("Đối tượng được chọn không phải commit hợp lệ.")));
@@ -468,13 +516,18 @@ pub fn read_commit(root: &Path, sha: &str) -> Result<CommitData> {
         body: fields[6..].join("\0"),
         files: Vec::new(),
     };
-    let mut args = vec!["diff-tree", "--root", "--no-commit-id", "--name-status", "-r", "-z", "--find-renames"];
-    let parent = result.parents.first().cloned();
-    if let Some(parent) = &parent {
-        args.push(parent);
-    }
-    args.extend([sha, "--"]);
-    result.files = parse_changed_files(&git_limited(root, &args, LONG, 4_000_000, Overflow::Error)?)?;
+    let files = match (files, result.parents.is_empty()) {
+        (Ok(files), false) => files,
+        (_, true) => git_limited(
+            root,
+            &["diff-tree", "--root", "--no-commit-id", "--name-status", "-r", "-z", "--find-renames", sha, "--"],
+            LONG,
+            4_000_000,
+            Overflow::Error,
+        )?,
+        (Err(error), false) => return Err(error),
+    };
+    result.files = parse_changed_files(&files)?;
     Ok(result)
 }
 
@@ -487,6 +540,16 @@ pub fn diff_paths(file: &ChangedFile) -> Vec<String> {
 }
 
 pub fn read_file_diff(root: &Path, sha: &str, file_index: usize, word: bool) -> Result<FileDiff> {
+    let key = (root.to_path_buf(), sha.to_string(), file_index, word);
+    if let Some(diff) = recall(&DIFFS, &key) {
+        return Ok(diff);
+    }
+    let diff = read_file_diff_uncached(root, sha, file_index, word)?;
+    remember(&DIFFS, key, &diff);
+    Ok(diff)
+}
+
+fn read_file_diff_uncached(root: &Path, sha: &str, file_index: usize, word: bool) -> Result<FileDiff> {
     let commit = read_commit(root, sha)?;
     let Some(file) = commit.files.get(file_index).cloned() else { return Err(Error::refused(t!("File không nằm trong commit đã chọn."))) };
     let paths = diff_paths(&file);

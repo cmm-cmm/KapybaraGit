@@ -1,5 +1,7 @@
 # Đánh giá và đề xuất cải thiện (bản Rust 2.0.0-alpha.1)
 
+> **Lưu trữ.** Bản rà soát ngày 08/11/2026 (2.0.0-alpha.1). Đề xuất đã làm hoặc chủ động bỏ (B2, B3), trừ D1 (kiểm thử tay trên terminal thật) và D4 (ký bản macOS) còn mở và được theo dõi trên Notion; xem mục kết quả bên dưới. Giữ lại để tra cứu số đo và lý do. Số đo mới nằm ở [docs/performance.md](../performance.md).
+
 Tài liệu này ghi lại lần rà soát toàn bộ bản Rust về **xử lý**, **hiệu năng** và **giao diện**: cách đo, những gì đã sửa, và các đề xuất còn lại theo thứ tự ưu tiên. Tiến độ chuyển đổi từ bản TypeScript vẫn ở [rust-migration.md](rust-migration.md).
 
 ## Cách đo

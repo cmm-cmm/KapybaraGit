@@ -1,10 +1,12 @@
 # Chuyển Kapybara Git từ TypeScript sang Rust
 
+> **Lưu trữ.** Quá trình chuyển sang Rust đã xong (11/2026); bản TypeScript do nhóm khác phụ trách và không còn là nguồn so sánh. Tài liệu này giữ lại để tra cứu lịch sử. Bảng khác biệt có chủ đích nằm ở [docs/differences.md](../differences.md).
+
 Quyết định ngày 07/11/2026: viết lại toàn bộ bằng Rust, **giao diện TUI giữ nguyên như bản TypeScript**. Bản TS đã chuyển sang repo riêng [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript), giữ nguyên lịch sử. Nó chỉ nhận sửa lỗi và là chuẩn đối chiếu cho bản Rust. Đường dẫn `src/…`, `test/…`, `scripts/…` trong tài liệu này và trong comment mã Rust trỏ tới repo đó.
 
 ## Cách đảm bảo TUI không đổi
 
-Bộ E2E `test/tui.test.ts` điều khiển ứng dụng qua chế độ test driver (`KAPYGIT_TEST_DRIVER=1`): mỗi frame là một dòng JSON gồm `view`, `page`, `busy`, `lines` (nội dung màn hình), `selection`, `dialog`, `statusReads`… Bản Rust phát cùng giao thức, nên cùng một bộ test chạy được cho cả hai bản: trong repo TS, `KAPYGIT_TEST_ENTRY=../kapybara-git/target/release/kapygit node scripts/test.ts test/tui.test.ts` (driver chạy thẳng file không phải JS). Bản Rust chỉ được thay bản TS khi **toàn bộ** bộ E2E đạt mà không sửa kỳ vọng của test (trừ các khác biệt được ghi rõ ở cuối tài liệu này).
+Bộ E2E `test/tui.test.ts` điều khiển ứng dụng qua chế độ test driver (`KAPYGIT_TEST_DRIVER=1`): mỗi frame là một dòng JSON gồm `view`, `page`, `busy`, `lines` (nội dung màn hình), `selection`, `dialog`, `statusReads`… Bản Rust phát cùng giao thức, nên cùng một bộ test chạy được cho cả hai bản: trong repo TS, `KAPYGIT_TEST_ENTRY=../KapybaraGit/target/release/kapygit node scripts/test.ts test/tui.test.ts` (driver chạy thẳng file không phải JS). Bản Rust chỉ được thay bản TS khi **toàn bộ** bộ E2E đạt mà không sửa kỳ vọng của test (trừ các khác biệt được ghi rõ ở cuối tài liệu này).
 
 Các module giao diện (`screen`, `views`, `*-view`) được port sát từng hàm để cho ra đúng từng ký tự.
 
@@ -85,21 +87,4 @@ Số đo hiện tại (bản TS, 501 branch): đọc trạng thái 1 repo 10,9 m
 
 ## Khác biệt có chủ đích
 
-Từ khi bản TypeScript được giao cho nhóm khác (11/2026), bản Rust là nơi phát triển chính. Các khác biệt dưới đây có chủ đích; dữ liệu golden của các trường hợp liên quan được ghi lại từ output Rust (`KAPYGIT_BLESS=<file> cargo test -p kapygit-tui --test golden_views`). Các test E2E của bản TS còn giả định hành vi cũ, nên 4 test sau trượt là đúng; hành vi mới có test riêng bên Rust.
-
-| Khác biệt | Lý do | Test bên Rust | Test E2E TS trượt |
-| --- | --- | --- | --- |
-| Không tự chọn nhánh mà nhánh đích đã chứa (cả lần đầu, nhánh mới và trong Merge all); nhánh đó hiện mờ `✓ đã có trong đích`, xếp cuối | Tránh lập kế hoạch hàng trăm merge rỗng | `workspace::update_branch_picks`, `tests/status_cache.rs`, `crates/kapygit/tests/driver.rs` | `a new branch tracking a remote is selected only with auto-select new…` (2 subtest), `Merge all checks every repo before syncing any…` |
-| Thứ tự nhánh tự nhiên (`b2` trước `b10`), nhánh có commit mới lên đầu | Dễ đọc | `text::natural_cmp`, `driver.rs` | — |
-| Danh sách repo một dòng khi dài hơn khung | Thấy 13 thay vì 6 repo ở 30 dòng | golden `repositoryRows` | — |
-| Activity gộp các dòng "remote online" liên tiếp | Không bị 40 dòng kết nối lấp | — | — |
-| Footer tối đa 2 dòng, `?` → "tất cả phím" | Gọn, ổn định | — | — |
-| Ngày tương đối trong Git graph (7 ngày gần nhất) | Dễ đọc | golden graph (đồng hồ cố định) | — |
-| Dòng trạng thái ghi "đọc lúc …" hoặc "cache" | Biết dữ liệu mới tới đâu | — | — |
-| Số worker mặc định theo CPU (2–4) | Nhanh hơn trên máy nhiều nhân | `Config::workers` | — |
-| Bộ icon `unicode` mặc định: icon trên tab, tiêu đề panel, hàng repo/nhánh, log, job, toggle và dialog; góc panel bo tròn; tab không đang chọn thu gọn còn icon khi hẹp. Bộ `classic` giữ đúng giao diện cũ và là mặc định của test driver | Giao diện trực quan hơn | `render::icons` (độ rộng 1 ô cho mọi bộ), `driver.rs` (bộ unicode và đổi bộ trong Settings); golden chạy với `classic` | — |
-| Settings có thêm dòng **Bộ icon**; gợi ý số worker ghi "mặc định theo CPU (2–4)" | Đi kèm bộ icon và số worker theo CPU | golden `settings` | — |
-| Theo dõi thư mục `.git` (notify) | Cập nhật ngay, không tốn tài nguyên khi rảnh | `watch.rs` | — (tắt trong test driver) |
-| Bộ icon có trang trí: nhánh đã có trong đích đứng dưới dòng phân cách `── ✓ N nhánh đã có trong dev ──`; số file thay đổi trên dòng repo ẩn khi bằng 0; màn hình trống có gợi ý dùng với AI | Đọc nhanh hơn khi repo có nhiều nhánh đã merge | `driver.rs` (`the_unicode_icon_set_draws_boxes_tabs_and_states`); bộ `classic` không đổi | — |
-| Panic trong một tác vụ, frame hoặc phím chỉ dừng việc đó: TUI báo lỗi và vẫn chạy; panic không bắt được thì trả terminal về bình thường; mọi panic ghi vào `crash.log` cạnh log | Ổn định | `crash::tests`, `driver.rs` (`a_task_that_panics_is_reported_and_the_tui_keeps_working`), `tests/agent.rs` (`a_command_that_panics_fails_alone`) | — |
-| Lệnh `kapygit ai …` (JSON) và `kapygit mcp` (máy chủ MCP) cho mọi chức năng; log của tiến trình khác hiện trong TUI đang chạy, việc AI làm có icon `✦` trong Activity/Logs và dấu `✦ AI` trên header | Cho AI agent dùng chương trình mà người dùng vẫn thấy rõ nó làm gì | `tests/agent.rs`, `driver.rs` (`what_an_ai_agent_does_shows_up_in_the_running_tui`), `journal::tests` | — |
+Bảng này đã chuyển sang [docs/differences.md](../differences.md) và vẫn được cập nhật ở đó.

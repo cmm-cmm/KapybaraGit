@@ -9,8 +9,10 @@ use std::sync::mpsc::Sender;
 
 pub const MOUSE_ON: &str = "\x1b[?1000h\x1b[?1006h";
 pub const MOUSE_OFF: &str = "\x1b[?1006l\x1b[?1000l";
-pub const PASTE_ON: &str = "\x1b[?2004h";
-pub const PASTE_OFF: &str = "\x1b[?2004l";
+/// Bracketed paste, and focus reporting (mode 1004): while the terminal window is in the
+/// background, the periodic refresh and auto-fetch wait ([`crate::app::flows::refresh_tick`]).
+pub const PASTE_ON: &str = "\x1b[?2004h\x1b[?1004h";
+pub const PASTE_OFF: &str = "\x1b[?1004l\x1b[?2004l";
 
 /// While set, the stdin thread leaves input to the external program.
 static PAUSED: AtomicBool = AtomicBool::new(false);
@@ -52,10 +54,81 @@ pub fn is_tty() -> bool {
     *TTY.get_or_init(|| std::io::stdin().is_terminal() && std::io::stdout().is_terminal())
 }
 
-pub fn enter(test_driver: bool, mouse: bool) {
+/// Raw input for the TUI. On Windows the console must also send virtual-terminal sequences:
+/// without them it hands over plain characters only, so mouse reports ([`MOUSE_ON`]) and
+/// special keys never reach the TUI. QuickEdit is switched off too, or the console keeps left
+/// clicks for selecting text. [`raw_off`] puts the console back the way it was.
+pub fn raw_on() {
     if is_tty() {
+        #[cfg(windows)]
+        console::save();
         let _ = crossterm::terminal::enable_raw_mode();
+        #[cfg(windows)]
+        console::virtual_terminal_input();
     }
+}
+
+pub fn raw_off() {
+    if is_tty() {
+        let _ = crossterm::terminal::disable_raw_mode();
+        #[cfg(windows)]
+        console::restore();
+    }
+}
+
+#[cfg(windows)]
+mod console {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    type Handle = *mut core::ffi::c_void;
+    const STD_INPUT_HANDLE: u32 = -10i32 as u32;
+    const ENABLE_MOUSE_INPUT: u32 = 0x0010;
+    const ENABLE_QUICK_EDIT_MODE: u32 = 0x0040;
+    const ENABLE_EXTENDED_FLAGS: u32 = 0x0080;
+    const ENABLE_VIRTUAL_TERMINAL_INPUT: u32 = 0x0200;
+    /// The input mode before the TUI changed it; `u32::MAX` while nothing is saved.
+    static SAVED: AtomicU32 = AtomicU32::new(u32::MAX);
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetStdHandle(which: u32) -> Handle;
+        fn GetConsoleMode(handle: Handle, mode: *mut u32) -> i32;
+        fn SetConsoleMode(handle: Handle, mode: u32) -> i32;
+    }
+
+    fn mode() -> Option<u32> {
+        let mut mode = 0;
+        // SAFETY: the standard input handle is owned by the process; `mode` is a valid out pointer.
+        (unsafe { GetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), &mut mode) } != 0).then_some(mode)
+    }
+    fn set(mode: u32) {
+        // SAFETY: the standard input handle is owned by the process.
+        unsafe { SetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), mode) };
+    }
+
+    /// Remembers the mode the user's console had, once (raw mode is entered again after an
+    /// external program).
+    pub fn save() {
+        if let Some(mode) = mode() {
+            let _ = SAVED.compare_exchange(u32::MAX, mode, Ordering::SeqCst, Ordering::SeqCst);
+        }
+    }
+    pub fn virtual_terminal_input() {
+        if let Some(mode) = mode() {
+            set((mode | ENABLE_VIRTUAL_TERMINAL_INPUT | ENABLE_MOUSE_INPUT | ENABLE_EXTENDED_FLAGS) & !ENABLE_QUICK_EDIT_MODE);
+        }
+    }
+    pub fn restore() {
+        let saved = SAVED.load(Ordering::SeqCst);
+        if saved != u32::MAX {
+            // QuickEdit can only be switched back on together with the extended flag.
+            set(saved | ENABLE_EXTENDED_FLAGS);
+        }
+    }
+}
+
+pub fn enter(test_driver: bool, mouse: bool) {
+    raw_on();
     if !test_driver {
         write_plain(&format!("\x1b[?1049h\x1b[?25l\x1b[2J{PASTE_ON}{}", if mouse { MOUSE_ON } else { MOUSE_OFF }));
         crate::crash::terminal_active(true);
@@ -72,9 +145,7 @@ pub fn mouse_mode(app: &Shared, on: bool) {
 pub fn suspend(app: &Shared) {
     pause_reader();
     crate::crash::terminal_active(false);
-    if is_tty() {
-        let _ = crossterm::terminal::disable_raw_mode();
-    }
+    raw_off();
     if !app.test_driver {
         write_plain(&format!("{PASTE_OFF}{MOUSE_OFF}\x1b[?1049l\x1b[?25h"));
     }
@@ -82,9 +153,7 @@ pub fn suspend(app: &Shared) {
 
 /// Takes the terminal back after an external program.
 pub fn resume(app: &Shared) {
-    if is_tty() {
-        let _ = crossterm::terminal::enable_raw_mode();
-    }
+    raw_on();
     if !app.test_driver {
         let mouse = app.s.borrow().config.mouse_enabled != Some(false);
         write_plain(&format!("\x1b[?1049h\x1b[?25l{PASTE_ON}{}", if mouse { MOUSE_ON } else { MOUSE_OFF }));
@@ -103,9 +172,7 @@ pub fn cleanup(app: &Shared) {
         s.exiting = true;
     }
     crate::crash::terminal_active(false);
-    if is_tty() {
-        let _ = crossterm::terminal::disable_raw_mode();
-    }
+    raw_off();
     if app.test_driver {
         write_line(&serde_json::json!({"type": "exit"}).to_string());
     } else {

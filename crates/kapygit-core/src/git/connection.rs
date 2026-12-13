@@ -90,10 +90,10 @@ mod tests {
 
     #[test]
     fn hosts_of_remote_urls() {
-        assert_eq!(remote_host("https://github.com/cmm-cmm/kapybara-git.git").as_deref(), Some("github.com"));
+        assert_eq!(remote_host("https://github.com/cmm-cmm/KapybaraGit.git").as_deref(), Some("github.com"));
         assert_eq!(remote_host("https://token@GitHub.com/a/b").as_deref(), Some("github.com"));
         assert_eq!(remote_host("ssh://git@gitlab.example.com:2222/a/b.git").as_deref(), Some("gitlab.example.com:2222"));
-        assert_eq!(remote_host("git@github.com:cmm-cmm/kapybara-git.git").as_deref(), Some("github.com"));
+        assert_eq!(remote_host("git@github.com:cmm-cmm/KapybaraGit.git").as_deref(), Some("github.com"));
         assert_eq!(remote_host("/srv/git/repo.git"), None);
         assert_eq!(remote_host("../remote.git"), None);
         assert_eq!(remote_host("file:///srv/git/repo.git"), None);

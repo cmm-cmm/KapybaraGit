@@ -3,13 +3,12 @@
 //! tests in branches, tags, branch-transfer, workflow, graph, commit and settings.
 
 mod common;
-use common::{commit, fixture, identity, run};
+use common::{commit, fixture, run};
 use kapygit_core::git::graph::{BranchKind, DiffKind, read_commit, read_file_diff, read_graph};
-use kapygit_core::git::identity::{IdentityKey, IdentityScope, inherit_global_identity, read_identity, write_identity};
 use kapygit_core::git::inspect::{InspectKind, compare_refs, inspect};
 use kapygit_core::git::operations::{GitOperation, diff_hunks, execute_operation, prepare_operation};
 use kapygit_core::git::refs::{BranchSelection, TagSelection, create_branch, create_tag, delete_branch, delete_tag, push_tag, rename_branch};
-use kapygit_core::git::transfer::{BranchTransfer, TransferKind, execute_branch_transfer, prepare_branch_transfer};
+use kapygit_core::git::transfer::{BranchTransfer, TransferKind, execute_branch_transfer, finish_fetched_pull, prepare_branch_transfer};
 use std::fs;
 
 #[test]
@@ -66,6 +65,49 @@ fn tags_target_the_selected_commit_and_push_exactly_one_tag() {
 }
 
 #[test]
+fn the_tags_page_knows_head_history_and_the_remotes() {
+    use kapygit_core::git::refs::{delete_remote_tag, tag_remote_status};
+    let f = fixture();
+    let first = run(&f.local, &["rev-parse", "HEAD"]);
+    create_tag(&f.local, "v1.0.0", &first, "First").unwrap();
+    let second = commit(&f.local, "a.txt", "a\n");
+    create_tag(&f.local, "v1.10.0", &second, "").unwrap();
+    commit(&f.local, "b.txt", "b\n");
+    // A tag on a side branch is not in the history of HEAD.
+    run(&f.local, &["switch", "-q", "-c", "side"]);
+    let side = commit(&f.local, "side.txt", "side\n");
+    create_tag(&f.local, "v1.9.0", &side, "").unwrap();
+    run(&f.local, &["switch", "-q", "dev"]);
+    let tags = inspect(&f.local, InspectKind::Tags).unwrap();
+    let names: Vec<&str> = tags.items.iter().map(|item| item.id.as_str()).collect();
+    assert_eq!(names, vec!["v1.10.0", "v1.9.0", "v1.0.0"]);
+    let info = |name: &str| tags.items.iter().find(|item| item.id == name).unwrap().tag.clone().unwrap();
+    assert!(info("v1.10.0").contained && !info("v1.9.0").contained && info("v1.0.0").contained);
+    assert_eq!(info("v1.10.0").head_distance, Some(1), "HEAD is one commit past the newest tag");
+    assert_eq!((info("v1.0.0").kind.as_str(), info("v1.10.0").kind.as_str()), ("annotated", "lightweight"));
+    // Remotes: pushed, then deleted there only while it is the same object.
+    let object = run(&f.local, &["rev-parse", "refs/tags/v1.0.0"]);
+    let tag = TagSelection { name: "v1.0.0".into(), object_sha: object.clone() };
+    push_tag(&f.local, &tag, "origin").unwrap();
+    let status = tag_remote_status(&f.local).unwrap();
+    assert_eq!(status[0].tags.get("v1.0.0"), Some(&object));
+    assert!(!status[0].tags.contains_key("v1.10.0"));
+    assert!(delete_remote_tag(&f.local, &TagSelection { name: "v1.10.0".into(), object_sha: second.clone() }, "origin").is_err(), "not on the remote");
+    delete_remote_tag(&f.local, &tag, "origin").unwrap();
+    assert!(run(&f.remote, &["tag", "--list"]).is_empty());
+    assert_eq!(run(&f.local, &["rev-parse", "refs/tags/v1.0.0"]), object, "the local tag stays");
+    // A remote tag that moved is not deleted.
+    run(&f.local, &["push", "-q", "origin", "dev"]);
+    run(&f.remote, &["tag", "v1.0.0", &second]);
+    assert!(delete_remote_tag(&f.local, &tag, "origin").unwrap_err().to_string().contains("khác"));
+    // An unreachable remote reports its error and leaves the others.
+    run(&f.local, &["remote", "add", "gone", f.local.join("missing.git").to_str().unwrap()]);
+    let status = tag_remote_status(&f.local).unwrap();
+    assert!(status.iter().find(|remote| remote.remote == "gone").unwrap().error.is_some());
+    assert!(status.iter().find(|remote| remote.remote == "origin").unwrap().error.is_none());
+}
+
+#[test]
 fn pull_fast_forwards_without_checkout_and_push_sets_a_new_upstream() {
     let f = fixture();
     run(&f.local, &["switch", "-q", "-c", "topic"]);
@@ -101,6 +143,95 @@ fn pull_fast_forwards_without_checkout_and_push_sets_a_new_upstream() {
 }
 
 #[test]
+fn a_fetched_pull_finishes_without_fetching_again_and_still_checks_local_state() {
+    let f = fixture();
+    run(&f.local, &["switch", "-q", "-c", "topic"]);
+    run(&f.local, &["branch", "-q", "--set-upstream-to=origin/dev"]);
+    run(&f.local, &["switch", "-q", "dev"]);
+    let dev = run(&f.local, &["rev-parse", "dev"]);
+    let upstream = commit(&f.seed, "seed.txt", "seed\n");
+    run(&f.seed, &["push", "-q", "origin", "dev"]);
+    let pull =
+        |name: &str, sha: &str| BranchTransfer { kind: TransferKind::Pull, branch: BranchSelection { name: name.into(), sha: sha.into() }, remote: None };
+    // Checked-out branch: fast-forward from the plan's fetch.
+    let plan = prepare_branch_transfer(&f.local, &pull("dev", &dev), &[], true).unwrap();
+    // A commit pushed after the plan is not fetched again: the finish uses the plan's fetch.
+    commit(&f.seed, "later.txt", "later\n");
+    run(&f.seed, &["push", "-q", "origin", "dev"]);
+    finish_fetched_pull(&plan).unwrap();
+    assert_eq!(run(&f.local, &["rev-parse", "dev"]), upstream);
+    // Another branch moves by update-ref, only from its planned commit.
+    let plan = prepare_branch_transfer(&f.local, &pull("topic", &dev), &[], true).unwrap();
+    finish_fetched_pull(&plan).unwrap();
+    assert_eq!(run(&f.local, &["rev-parse", "topic"]), run(&f.local, &["rev-parse", "origin/dev"]));
+    assert_eq!(run(&f.local, &["branch", "--show-current"]), "dev");
+    // Local changes after the plan are refused: a dirty tree, a moved branch, a switch.
+    let dev = run(&f.local, &["rev-parse", "dev"]);
+    let plan = prepare_branch_transfer(&f.local, &pull("dev", &dev), &[], true).unwrap();
+    fs::write(f.local.join("base.txt"), "changed\n").unwrap();
+    assert!(finish_fetched_pull(&plan).is_err());
+    run(&f.local, &["checkout", "-q", "--", "base.txt"]);
+    commit(&f.local, "own.txt", "own\n");
+    assert!(finish_fetched_pull(&plan).is_err());
+    run(&f.local, &["reset", "-q", "--hard", &dev]);
+    run(&f.local, &["switch", "-q", "topic"]);
+    assert!(finish_fetched_pull(&plan).is_err());
+    run(&f.local, &["switch", "-q", "dev"]);
+    finish_fetched_pull(&plan).unwrap();
+    assert_eq!(run(&f.local, &["rev-parse", "dev"]), run(&f.local, &["rev-parse", "origin/dev"]));
+    // A push plan is never finished this way.
+    let push = BranchTransfer {
+        kind: TransferKind::Push,
+        branch: BranchSelection { name: "topic".into(), sha: run(&f.local, &["rev-parse", "topic"]) },
+        remote: Some("origin".into()),
+    };
+    let plan = prepare_branch_transfer(&f.local, &push, &[], true).unwrap();
+    assert!(finish_fetched_pull(&plan).is_err());
+}
+
+#[test]
+fn working_items_group_files_and_count_the_lines_of_each_side() {
+    use kapygit_core::git::inspect::{LineCount, WorkingGroup, working_items};
+    let f = fixture();
+    fs::write(f.local.join("staged.txt"), "one\ntwo\n").unwrap();
+    run(&f.local, &["add", "staged.txt"]);
+    // Staged, then changed again: both sides counted.
+    fs::write(f.local.join("base.txt"), "base\nstaged\n").unwrap();
+    run(&f.local, &["add", "base.txt"]);
+    fs::write(f.local.join("base.txt"), "base\nstaged\nlater\n").unwrap();
+    fs::write(f.local.join("new.txt"), "a\nb\nc").unwrap();
+    fs::write(f.local.join("blob.bin"), [0u8, 1, 2]).unwrap();
+    let items = working_items(&f.local, None).unwrap();
+    let groups: Vec<(&str, WorkingGroup)> = items.iter().map(|item| (item.id.as_str(), item.change.as_ref().unwrap().group())).collect();
+    assert_eq!(
+        groups,
+        vec![
+            ("staged.txt", WorkingGroup::Staged),
+            ("base.txt", WorkingGroup::Partial),
+            ("blob.bin", WorkingGroup::Untracked),
+            ("new.txt", WorkingGroup::Untracked)
+        ]
+    );
+    let change = |id: &str| items.iter().find(|item| item.id == id).unwrap().change.clone().unwrap();
+    assert_eq!(change("staged.txt").staged_lines, Some(LineCount { added: 2, removed: 0 }));
+    assert_eq!(
+        (change("base.txt").staged_lines, change("base.txt").unstaged_lines),
+        (Some(LineCount { added: 1, removed: 0 }), Some(LineCount { added: 1, removed: 0 }))
+    );
+    assert_eq!(change("new.txt").unstaged_lines, Some(LineCount { added: 3, removed: 0 }));
+    assert_eq!(change("blob.bin").unstaged_lines, None);
+    assert!(items.iter().find(|item| item.id == "base.txt").unwrap().lines.iter().any(|line| line.contains("Một phần đã stage")));
+    // The Workspace counts come from the same status read.
+    let status = kapygit_core::git::status(&f.local).unwrap();
+    assert_eq!((status.changes.staged, status.changes.unstaged, status.changes.untracked, status.dirty), (2, 1, 2, 4));
+    // A rename keeps its old name.
+    run(&f.local, &["commit", "-q", "-m", "staged"]);
+    run(&f.local, &["mv", "staged.txt", "moved.txt"]);
+    let moved = working_items(&f.local, None).unwrap().into_iter().find(|item| item.id == "moved.txt").unwrap();
+    assert_eq!(moved.change.unwrap().renamed_from.as_deref(), Some("staged.txt"));
+}
+
+#[test]
 fn stage_and_commit_only_selected_files_and_refuse_a_changed_tree() {
     let f = fixture();
     fs::write(f.local.join("a.txt"), "a\n").unwrap();
@@ -112,14 +243,44 @@ fn stage_and_commit_only_selected_files_and_refuse_a_changed_tree() {
     assert!(execute_operation(&plan, &[]).is_err());
     let plan = prepare_operation(&f.local, &stage, &[]).unwrap();
     execute_operation(&plan, &[]).unwrap();
-    let commit_plan = prepare_operation(&f.local, &GitOperation::Commit { message: "Add a".into() }, &[]).unwrap();
+    let commit_plan = prepare_operation(&f.local, &GitOperation::Commit { message: "Add a".into(), all: false, amend: false }, &[]).unwrap();
     execute_operation(&commit_plan, &[]).unwrap();
     assert_eq!(run(&f.local, &["show", "--name-only", "--format=", "HEAD"]), "a.txt");
     assert!(run(&f.local, &["status", "--porcelain"]).contains("?? b.txt"));
-    assert!(prepare_operation(&f.local, &GitOperation::Commit { message: "empty".into() }, &[]).is_err(), "nothing staged");
+    assert!(prepare_operation(&f.local, &GitOperation::Commit { message: "empty".into(), all: false, amend: false }, &[]).is_err(), "nothing staged");
     assert!(prepare_operation(&f.local, &GitOperation::Stage { paths: vec!["missing.txt".into()] }, &[]).is_err());
     // Protected branches refuse every write.
     assert!(prepare_operation(&f.local, &GitOperation::Stage { paths: vec!["b.txt".into()] }, &["dev".into()]).is_err());
+}
+
+#[test]
+fn commit_can_stage_everything_first_and_amends_only_what_is_not_pushed() {
+    let f = fixture();
+    fs::write(f.local.join("base.txt"), "changed\n").unwrap();
+    fs::write(f.local.join("new.txt"), "new\n").unwrap();
+    let all = GitOperation::Commit { message: "Everything".into(), all: true, amend: false };
+    let plan = prepare_operation(&f.local, &all, &[]).unwrap();
+    assert!(plan.lines.iter().any(|line| line.contains("new.txt")), "{:?}", plan.lines);
+    assert_eq!(run(&f.local, &["diff", "--cached", "--name-only"]), "", "a preview stages nothing");
+    execute_operation(&plan, &[]).unwrap();
+    assert_eq!(run(&f.local, &["status", "--porcelain"]), "");
+    assert_eq!(run(&f.local, &["show", "--name-only", "--format=", "HEAD"]), "base.txt\nnew.txt");
+    // Not pushed yet: amend replaces the message.
+    let amend = GitOperation::Commit { message: "Everything, reworded".into(), all: false, amend: true };
+    let plan = prepare_operation(&f.local, &amend, &[]).unwrap();
+    execute_operation(&plan, &[]).unwrap();
+    assert_eq!(run(&f.local, &["log", "-1", "--format=%s"]), "Everything, reworded");
+    assert_eq!(run(&f.local, &["rev-list", "--count", "origin/dev..dev"]), "1");
+    // Once on the upstream, amend is refused.
+    run(&f.local, &["push", "-q", "origin", "dev"]);
+    let error = prepare_operation(&f.local, &amend, &[]).unwrap_err().to_string();
+    assert!(error.contains("upstream"), "{error}");
+    // A long subject is flagged in the preview.
+    fs::write(f.local.join("later.txt"), "x\n").unwrap();
+    let long = GitOperation::Commit { message: "x".repeat(80), all: true, amend: false };
+    assert!(prepare_operation(&f.local, &long, &[]).unwrap().lines.iter().any(|line| line.contains("80")));
+    let clean = fixture();
+    assert!(prepare_operation(&clean.local, &all, &[]).is_err(), "nothing to commit");
 }
 
 #[test]
@@ -137,11 +298,92 @@ fn line_staging_keeps_unselected_edits() {
 }
 
 #[test]
+fn stash_modes_suggest_conflicts_and_branch_off() {
+    use kapygit_core::git::operations::StashMode;
+    let f = fixture();
+    let save = |message: &str, mode: StashMode| {
+        let plan = prepare_operation(&f.local, &GitOperation::StashSave { message: message.into(), mode }, &[]).unwrap();
+        execute_operation(&plan, &[]).unwrap();
+    };
+    // Keep index: the staged part is saved and also stays.
+    fs::write(
+        f.local.join("base.txt"),
+        "staged
+",
+    )
+    .unwrap();
+    run(&f.local, &["add", "base.txt"]);
+    fs::write(
+        f.local.join("loose.txt"),
+        "loose
+",
+    )
+    .unwrap();
+    save("keep", StashMode::KeepIndex);
+    assert_eq!(run(&f.local, &["status", "--porcelain"]), "M  base.txt");
+    // Staged only: unstaged edits stay.
+    fs::write(
+        f.local.join("other.txt"),
+        "other
+",
+    )
+    .unwrap();
+    save("staged", StashMode::Staged);
+    assert_eq!(run(&f.local, &["status", "--porcelain"]), "?? other.txt");
+    assert!(prepare_operation(&f.local, &GitOperation::StashSave { message: "none".into(), mode: StashMode::Staged }, &[]).is_err(), "nothing staged");
+    // Chosen paths only, a new file included.
+    fs::write(
+        f.local.join("base.txt"),
+        "edited
+",
+    )
+    .unwrap();
+    save("paths", StashMode::Paths(vec!["other.txt".into()]));
+    assert_eq!(run(&f.local, &["status", "--porcelain"]), " M base.txt");
+    run(&f.local, &["checkout", "--", "base.txt"]);
+    // The list says where each stash came from and what it holds.
+    let stash = inspect(&f.local, InspectKind::Stash).unwrap();
+    assert_eq!(stash.items.len(), 3);
+    assert_eq!(stash.items[0].label, "stash@{0} · paths · 1 file", "{:?}", stash.items[0]);
+    assert!(stash.items[0].lines.iter().any(|line| line.contains("dev")));
+    // HEAD changes a file of the "staged" stash: applying it may conflict.
+    let staged = stash.items.iter().find(|item| item.label.contains("· staged ·")).unwrap().clone();
+    commit(
+        &f.local,
+        "base.txt",
+        "moved on
+",
+    );
+    let apply = GitOperation::StashApply { id: staged.id.clone(), sha: staged.sha.clone().unwrap() };
+    let preview = prepare_operation(&f.local, &apply, &[]).unwrap();
+    assert!(
+        preview.lines.iter().any(|line| line.contains("Có thể xung đột")) && preview.lines.iter().any(|line| line.trim() == "base.txt"),
+        "{:?}",
+        preview.lines
+    );
+    // A branch from the "paths" stash: checked out at its base, stash applied and dropped.
+    let first = stash.items[0].clone();
+    let branch = GitOperation::StashBranch { id: first.id.clone(), sha: first.sha.clone().unwrap(), name: "from-stash".into() };
+    assert!(
+        prepare_operation(&f.local, &GitOperation::StashBranch { id: first.id.clone(), sha: first.sha.clone().unwrap(), name: "dev".into() }, &[]).is_err(),
+        "existing branch"
+    );
+    execute_operation(&prepare_operation(&f.local, &branch, &[]).unwrap(), &[]).unwrap();
+    assert_eq!(run(&f.local, &["branch", "--show-current"]), "from-stash");
+    assert_eq!(
+        fs::read_to_string(f.local.join("other.txt")).unwrap(),
+        "other
+"
+    );
+    assert_eq!(inspect(&f.local, InspectKind::Stash).unwrap().items.len(), 2);
+}
+
+#[test]
 fn stash_round_trip_and_squash_rewrite_locally() {
     let f = fixture();
     fs::write(f.local.join("base.txt"), "stashed\n").unwrap();
     fs::write(f.local.join("new.txt"), "untracked\n").unwrap();
-    let plan = prepare_operation(&f.local, &GitOperation::StashSave { message: "work".into() }, &[]).unwrap();
+    let plan = prepare_operation(&f.local, &GitOperation::StashSave { message: "work".into(), mode: Default::default() }, &[]).unwrap();
     execute_operation(&plan, &[]).unwrap();
     assert!(run(&f.local, &["status", "--porcelain"]).is_empty());
     let stash = inspect(&f.local, InspectKind::Stash).unwrap();
@@ -208,16 +450,83 @@ fn graph_commit_and_comparison_read_without_changing_head() {
 }
 
 #[test]
-fn identity_edits_keep_local_overrides_and_can_inherit_again() {
+fn a_diverged_pull_is_reported_and_merges_or_rebases_only_through_an_operation() {
     let f = fixture();
-    write_identity(IdentityScope::Global, IdentityKey::Name, "Global Name", Some(&f.local)).unwrap();
-    let identity_now = write_identity(IdentityScope::Local, IdentityKey::Email, "local@example.test", Some(&f.local)).unwrap();
-    assert_eq!(identity_now.global.name.value, "Global Name");
-    assert_eq!(identity_now.local.as_ref().unwrap().email.value, "local@example.test");
-    assert!(write_identity(IdentityScope::Local, IdentityKey::Email, "bad", Some(&f.local)).is_err());
-    let inherited = inherit_global_identity(&f.local).unwrap();
-    assert!(inherited.local.unwrap().email.value.is_empty());
-    let missing = read_identity(Some(&f.local.join("nope"))).unwrap();
-    assert!(missing.local_error.is_some());
-    identity(&f.local);
+    let upstream = commit(&f.seed, "seed.txt", "seed\n");
+    run(&f.seed, &["push", "-q", "origin", "dev"]);
+    let local = commit(&f.local, "local.txt", "local\n");
+    let request = BranchTransfer { kind: TransferKind::Pull, branch: BranchSelection { name: "dev".into(), sha: local.clone() }, remote: None };
+    let plan = prepare_branch_transfer(&f.local, &request, &[], true).unwrap();
+    assert_eq!((plan.ahead, plan.behind, plan.diverged(), plan.up_to_date()), (1, 1, true, false));
+    assert_eq!(plan.remote_sha, upstream);
+    assert!(execute_branch_transfer(&plan, &[]).is_err(), "a diverged pull never runs");
+    assert_eq!(run(&f.local, &["rev-parse", "dev"]), local);
+    // Merge keeps both sides under one merge commit; the preview lists what comes in.
+    let merge = GitOperation::Merge { sha: upstream.clone(), from: "origin/dev".into() };
+    let preview = prepare_operation(&f.local, &merge, &[]).unwrap();
+    assert!(preview.lines.iter().any(|line| line.contains("origin/dev")));
+    execute_operation(&preview, &[]).unwrap();
+    assert_eq!(run(&f.local, &["rev-list", "--parents", "-n", "1", "HEAD"]).split(' ').count(), 3);
+    assert_eq!(run(&f.local, &["log", "-1", "--format=%s"]), "Merge origin/dev into dev");
+    // Now only ahead: the pull plan has nothing to bring in.
+    let head = run(&f.local, &["rev-parse", "HEAD"]);
+    let request = BranchTransfer { kind: TransferKind::Pull, branch: BranchSelection { name: "dev".into(), sha: head }, remote: None };
+    let plan = prepare_branch_transfer(&f.local, &request, &[], true).unwrap();
+    assert_eq!((plan.ahead, plan.behind, plan.up_to_date()), (2, 0, true));
+    // Merge is refused on a protected branch like every other write.
+    assert!(prepare_operation(&f.local, &merge, &["dev".into()]).is_err());
+}
+
+#[test]
+fn an_operation_merge_refuses_a_protected_or_mislabelled_source() {
+    let f = fixture();
+    // main, release and topic each carry a commit that dev lacks, locally and on origin.
+    run(&f.seed, &["switch", "-q", "-c", "main"]);
+    let main = commit(&f.seed, "main.txt", "main\n");
+    run(&f.seed, &["switch", "-q", "-c", "release", "dev"]);
+    let release = commit(&f.seed, "release.txt", "release\n");
+    run(&f.seed, &["switch", "-q", "-c", "topic", "dev"]);
+    let topic = commit(&f.seed, "topic.txt", "topic\n");
+    run(&f.seed, &["push", "-q", "origin", "main", "release", "topic"]);
+    run(&f.local, &["fetch", "-q", "origin"]);
+    run(&f.local, &["branch", "-q", "main", "origin/main"]);
+    let dev = run(&f.local, &["rev-parse", "dev"]);
+    let extra = vec!["release".to_string()];
+    let refused = |sha: &str, from: &str| prepare_operation(&f.local, &GitOperation::Merge { sha: sha.into(), from: from.into() }, &extra).is_err();
+    // Protected sources, local or remote-tracking, built-in or added in Settings.
+    assert!(refused(&main, "main"));
+    assert!(refused(&main, "origin/main"));
+    assert!(refused(&release, "origin/release"));
+    // The label must name a real ref that points at the SHA.
+    assert!(refused(&main, "origin/topic"), "a protected SHA under another name");
+    assert!(refused(&main, "dev-of-main"), "a name that is no branch");
+    assert!(refused(&topic, "nowhere/topic"), "a remote that does not exist");
+    // execute_operation checks again right before the write, so a plan made earlier is refused too.
+    let plan = prepare_operation(&f.local, &GitOperation::Merge { sha: topic.clone(), from: "origin/topic".into() }, &[]).unwrap();
+    assert!(execute_operation(&plan, &["topic".into()]).is_err());
+    assert_eq!(run(&f.local, &["rev-parse", "dev"]), dev, "nothing was merged");
+    // A source that is not protected still merges.
+    execute_operation(&plan, &extra).unwrap();
+    assert_eq!(run(&f.local, &["log", "-1", "--format=%s"]), "Merge origin/topic into dev");
+    assert_eq!(run(&f.local, &["rev-list", "--parents", "-n", "1", "HEAD"]).split(' ').count(), 3);
+}
+
+#[test]
+fn the_graph_leaves_out_the_internal_commits_of_stashes() {
+    let f = fixture();
+    let head = run(&f.local, &["rev-parse", "HEAD"]);
+    fs::write(f.local.join("base.txt"), "changed\n").unwrap();
+    fs::write(f.local.join("new.txt"), "new\n").unwrap();
+    run(&f.local, &["stash", "push", "-q", "--include-untracked", "-m", "kept for later"]);
+    let stash = run(&f.local, &["rev-parse", "refs/stash"]);
+    let graph = read_graph(&f.local, None, 200, None).unwrap();
+    assert_eq!(graph.commits[0].sha, head, "the stash commits are not drawn: {:?}", graph.commits.iter().map(|c| &c.subject).collect::<Vec<_>>());
+    assert!(
+        !graph.commits.iter().any(|c| c.sha == stash
+            || c.subject.contains("kept for later")
+            || c.subject.starts_with("index on")
+            || c.subject.starts_with("untracked files on"))
+    );
+    // The stash itself is still there for the Stash page.
+    assert_eq!(inspect(&f.local, InspectKind::Stash).unwrap().items.len(), 1);
 }

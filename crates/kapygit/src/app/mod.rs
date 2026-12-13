@@ -36,7 +36,7 @@ use kapygit_tui::views::inspect::InspectBrowser;
 use kapygit_tui::views::logs::LogBrowser;
 use kapygit_tui::views::settings::SettingsBrowser;
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
@@ -115,8 +115,14 @@ pub struct Modal {
     pub danger: Option<bool>,
     pub done: Option<String>,
     pub back_to_graph: bool,
+    /// An inspector shown as a main tab (Stash, Tag): no parent, Esc stays.
+    pub main_page: Option<kapygit_tui::views::common::Page>,
     pub back_to_commit: bool,
     pub back_to_settings: bool,
+    /// The shortcut list of a page (`?`): labelled HELP rather than NOTICE.
+    pub help: bool,
+    /// The whole shortcut list of a help dialog; `lines` holds what the typed filter keeps.
+    pub help_all: Vec<String>,
 }
 pub type ModalRef = Rc<RefCell<Modal>>;
 
@@ -138,11 +144,108 @@ pub struct Prompt {
     pub identity_key: Option<kapygit_core::git::identity::IdentityKey>,
     pub origin: Option<usize>,
     pub accept: Option<Accept>,
+    /// Path prompts (`add`, `scan`) browse the folders the value points into.
+    pub folders: Option<FolderBrowser>,
+    /// Values ↑↓ recall (the commit message prompt: recent subjects), and which one is shown.
+    pub history: Vec<String>,
+    pub history_index: Option<usize>,
+    /// The value typed before recalling, restored by ↓ past the newest entry.
+    pub typed: Option<String>,
+    /// The commit message prompt: what the commit takes in and the suggested subject.
+    pub commit: Option<kapygit_core::git::commit_context::CommitContext>,
 }
 pub type PromptRef = Rc<RefCell<Prompt>>;
 
 pub fn prompt(kind: &'static str, label: impl Into<String>, value: impl Into<String>) -> Prompt {
     Prompt { kind, label: label.into(), value: value.into(), ..Prompt::default() }
+}
+
+/// The folders under a path prompt: listed again whenever the value changes.
+#[derive(Clone, Default)]
+pub struct FolderBrowser {
+    /// The value `listing` was read for.
+    pub listed: Option<String>,
+    pub listing: kapygit_core::folders::Listing,
+    /// The highlighted row; `None` while Enter takes the typed text.
+    pub selected: Option<usize>,
+}
+
+/// A prompt for a folder, starting next to the current repository (else the working folder)
+/// with its folders listed.
+pub fn path_prompt(kind: &'static str, label: impl Into<String>, current: Option<&str>) -> Prompt {
+    let start = current
+        .and_then(|root| std::path::Path::new(root).parent().map(std::path::Path::to_path_buf))
+        .or_else(|| std::env::current_dir().ok())
+        .map(|dir| {
+            let mut text = dir.to_string_lossy().into_owned();
+            if !text.ends_with(['/', std::path::MAIN_SEPARATOR]) {
+                text.push(std::path::MAIN_SEPARATOR);
+            }
+            text
+        })
+        .unwrap_or_default();
+    Prompt { folders: Some(FolderBrowser::default()), ..prompt(kind, label, start) }
+}
+
+impl Prompt {
+    /// Lists the folders for the current value if it changed since the last listing.
+    pub fn refresh_folders(&mut self) {
+        let Some(browser) = self.folders.as_mut() else { return };
+        if browser.listed.as_deref() == Some(self.value.as_str()) {
+            return;
+        }
+        let cwd = std::env::current_dir().unwrap_or_default();
+        let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(std::path::PathBuf::from);
+        browser.listing = kapygit_core::folders::list(&self.value, &cwd, home.as_deref());
+        browser.listed = Some(self.value.clone());
+        browser.selected = None;
+    }
+    /// Moves the highlight by `delta` rows; above the first row, Enter takes the typed text again.
+    pub fn step_folder(&mut self, delta: isize) {
+        self.refresh_folders();
+        let Some(browser) = self.folders.as_mut() else { return };
+        let count = browser.listing.folders.len() as isize;
+        if count == 0 {
+            return;
+        }
+        let current = browser.selected.map(|index| index as isize).unwrap_or(-1);
+        let next = (current + delta).clamp(-1, count - 1);
+        browser.selected = (next >= 0).then_some(next as usize);
+    }
+    /// Opens folder `index` (or the highlighted one): its path becomes the value.
+    pub fn open_folder(&mut self, index: Option<usize>) -> bool {
+        self.refresh_folders();
+        let Some(browser) = self.folders.as_ref() else { return false };
+        let Some(folder) = index.or(browser.selected).and_then(|index| browser.listing.folders.get(index)) else { return false };
+        self.value = folder.value.clone();
+        self.cursor = None;
+        self.error = None;
+        self.refresh_folders();
+        true
+    }
+    /// Tab without a highlight: completes the name being typed as far as the matches agree, or
+    /// opens the only match.
+    pub fn complete_folder(&mut self) -> bool {
+        self.refresh_folders();
+        let Some(browser) = self.folders.as_ref() else { return false };
+        let matches: Vec<usize> = browser.listing.folders.iter().enumerate().filter(|(_, folder)| !folder.up).map(|(index, _)| index).collect();
+        match matches.as_slice() {
+            [] => false,
+            [only] => self.open_folder(Some(*only)),
+            _ => {
+                let names: Vec<&str> = matches.iter().map(|index| browser.listing.folders[*index].name.as_str()).collect();
+                let shared = kapygit_core::folders::common_prefix(&names);
+                let head_end = self.value.rfind(['/', std::path::MAIN_SEPARATOR]).map(|index| index + 1).unwrap_or(0);
+                let typed = &self.value[head_end..];
+                if shared.chars().count() <= typed.chars().count() {
+                    return false;
+                }
+                self.value = format!("{}{shared}", &self.value[..head_end]);
+                self.cursor = None;
+                true
+            }
+        }
+    }
 }
 
 /// What owns the dialog on screen: a prompt or a modal, compared by identity.
@@ -217,13 +320,25 @@ pub struct State {
     pub driver_input_revision: u64,
     pub previous_driver_input_revision: Option<u64>,
     pub metadata_pending: usize,
+    /// Repo metadata changes from workers not yet saved; saved together, see `flows::metadata_event`.
+    pub metadata_queue: Vec<(String, serde_json::Value)>,
     pub external_active: bool,
     pub ignored_key: String,
+    /// What was read ahead in the background: the graph of a repo, the commit selected in Branch.
+    pub graph_prefetched: Option<String>,
+    /// When each repo's graph and stashes were last read ahead, so coming back to it reads nothing.
+    pub graph_prefetched_at: HashMap<String, std::time::Instant>,
+    /// Counts the moves of the read-ahead target, so a wait that the cursor moved past is dropped.
+    pub graph_prefetch_generation: u64,
+    pub commit_prefetched: Option<String>,
     pub notice: String,
     pub notice_level: NoticeLevel,
     pub repo_filter: RepoFilter,
     pub read_epochs: HashMap<String, u64>,
     pub status_reads: u64,
+    /// When the latest Workspace status read of each repository was asked for. A change the
+    /// watcher saw before that needs no read of its own: the read started after it.
+    pub status_read_started: HashMap<String, std::time::Instant>,
     pub visible_log_rows: usize,
     pub last_click: (usize, usize, u128),
     pub log_browser: LogBrowser,
@@ -238,15 +353,22 @@ pub struct State {
     pub settings: Option<Rc<RefCell<SettingsBrowser>>>,
     pub context_timer: u64,
     pub last_refresh: std::time::Instant,
+    /// False while the terminal window is in the background (focus reporting); any key or
+    /// click sets it again, for terminals that report losing focus but not getting it back.
+    pub focused: bool,
     pub last_fetch: std::time::Instant,
     pub background_reading: bool,
-    /// Repositories the file watcher saw change, waiting for a quiet moment to be read.
-    pub changed_roots: BTreeSet<String>,
+    /// Repositories the file watcher saw change, with the time of the latest change, waiting
+    /// for a quiet moment to be read.
+    pub changed_roots: BTreeMap<String, std::time::Instant>,
 }
 
 /// The application: state, the journal, the worker pool and terminal output.
 /// `((snapshot address, target), branches)` remembered by [`App::branches`].
 pub type BranchCache = ((usize, String), Rc<Vec<Branch>>);
+
+/// The repositories, in order, and the snapshots last handed to the cache writer.
+pub type SentCache = (Vec<String>, HashMap<String, Rc<RepoStatus>>);
 
 pub struct App {
     pub s: RefCell<State>,
@@ -271,6 +393,12 @@ pub struct App {
     /// [`App::branches`] for (snapshot address, target), and the snapshot that address belongs to.
     pub branch_cache: RefCell<Option<BranchCache>>,
     pub branch_cache_snapshot: RefCell<Option<Rc<RepoStatus>>>,
+    /// Writes the status cache off the interface thread.
+    pub cache_writer: kapygit_core::config::cache::CacheWriter,
+    /// The repositories and snapshots last handed to `cache_writer`, to send only what changed.
+    pub cache_sent: RefCell<SentCache>,
+    /// The workspace context last saved, to skip saves that would change nothing.
+    pub saved_context: RefCell<Option<kapygit_core::config::WorkspaceContext>>,
 }
 
 pub const SCREEN_TITLES: [(ModalKind, &str); 5] = [

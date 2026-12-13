@@ -25,10 +25,8 @@ shot() { # name lang cols rows keys...
 }
 shot dashboard vi 120 36
 shot dashboard-en en 120 36
-shot graph vi 120 36 2
-shot graph-en en 120 36 2
 shot dialog-merge vi 120 36 m
-shot logs vi 120 36 3
-shot workers vi 120 36 4
-shot settings vi 120 36 5
-shot command-palette vi 120 36 '\x10'
+shot stash vi 120 36 3
+shot tags vi 120 36 4
+shot logs vi 120 36 5
+shot settings vi 120 36 6

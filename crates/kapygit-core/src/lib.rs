@@ -4,6 +4,7 @@
 pub mod actions;
 pub mod config;
 pub mod error;
+pub mod folders;
 pub mod git;
 pub mod i18n;
 pub mod jobs;

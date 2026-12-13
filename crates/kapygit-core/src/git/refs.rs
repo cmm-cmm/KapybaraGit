@@ -164,7 +164,114 @@ pub fn push_tag(root: &Path, tag: &TagSelection, remote: &str) -> Result<()> {
     // Overrides mirror/followTags settings and pushes the confirmed object, never a branch ref.
     let mirror = format!("remote.{remote}.mirror=false");
     let spec = format!("{}:{reference}", tag.object_sha);
-    git(root, &["-c", &mirror, "push", "--no-mirror", "--no-follow-tags", "--no-force", "--recurse-submodules=no", "--", remote, &spec]).map(|_| ())
+    let pushed =
+        git(root, &["-c", &mirror, "push", "--no-mirror", "--no-follow-tags", "--no-force", "--recurse-submodules=no", "--", remote, &spec]).map(|_| ());
+    forget_remote_tags(root);
+    pushed
+}
+
+/// The tags of one remote, as `ls-remote` reports them: name → object.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct RemoteTags {
+    pub remote: String,
+    pub tags: std::collections::BTreeMap<String, String>,
+    /// Why the remote could not be read (offline, no access…); `tags` is empty then.
+    pub error: Option<String>,
+}
+
+/// `git ls-remote --tags --refs <remote>`: name → object (network).
+pub fn remote_tags(root: &Path, remote: &str) -> Result<std::collections::BTreeMap<String, String>> {
+    let output = super::runner::git_limited(root, &["ls-remote", "--tags", "--refs", "--", remote], 60_000, 8_000_000, super::runner::Overflow::Error)?;
+    Ok(output
+        .lines()
+        .filter_map(|line| {
+            let (sha, reference) = line.split_once('\t')?;
+            Some((reference.strip_prefix("refs/tags/")?.to_string(), sha.to_string()))
+        })
+        .collect())
+}
+
+/// How long a remote's tag list is reused by [`tag_remote_status_recent`]: opening the Tag page
+/// again within this time does not ask the network again.
+pub const REMOTE_TAGS_AGE: std::time::Duration = std::time::Duration::from_secs(60);
+
+type RemoteTagCache = std::collections::HashMap<(std::path::PathBuf, String), (std::time::Instant, std::collections::BTreeMap<String, String>)>;
+static REMOTE_TAGS: std::sync::Mutex<Option<RemoteTagCache>> = std::sync::Mutex::new(None);
+
+fn with_remote_tags<T>(f: impl FnOnce(&mut RemoteTagCache) -> T) -> T {
+    let mut guard = REMOTE_TAGS.lock().unwrap_or_else(|poison| poison.into_inner());
+    f(guard.get_or_insert_with(Default::default))
+}
+
+/// Forgets the remote tag lists of `root` (after this program pushed or deleted a tag).
+pub fn forget_remote_tags(root: &Path) {
+    with_remote_tags(|cache| cache.retain(|(path, _), _| path != root));
+}
+
+/// Every remote's tags; a remote that cannot be read keeps its error instead of failing the rest.
+/// Always asks the network; the answers are kept for [`tag_remote_status_recent`].
+pub fn tag_remote_status(root: &Path) -> Result<Vec<RemoteTags>> {
+    remote_tag_status(root, None)
+}
+
+/// Like [`tag_remote_status`], reusing a remote's list read less than [`REMOTE_TAGS_AGE`] ago.
+pub fn tag_remote_status_recent(root: &Path) -> Result<Vec<RemoteTags>> {
+    remote_tag_status(root, Some(REMOTE_TAGS_AGE))
+}
+
+fn remote_tag_status(root: &Path, reuse: Option<std::time::Duration>) -> Result<Vec<RemoteTags>> {
+    // The remote list is reused while the configuration is unchanged; a fresh read asks Git.
+    let remotes = if reuse.is_some() { super::status::remote_names(root)? } else { remote_names(root)? };
+    // One `ls-remote` per remote, side by side: each one waits on the network.
+    let answers: Vec<Result<std::collections::BTreeMap<String, String>>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = remotes
+            .iter()
+            .map(|remote| {
+                super::runner::spawn(scope, move || {
+                    let key = (root.to_path_buf(), remote.clone());
+                    if let Some(max) = reuse {
+                        let kept = with_remote_tags(|cache| cache.get(&key).filter(|(at, _)| at.elapsed() < max).map(|(_, tags)| tags.clone()));
+                        if let Some(tags) = kept {
+                            return Ok(tags);
+                        }
+                    }
+                    let tags = remote_tags(root, remote)?;
+                    with_remote_tags(|cache| cache.insert(key, (std::time::Instant::now(), tags.clone())));
+                    Ok(tags)
+                })
+            })
+            .collect();
+        handles.into_iter().map(super::runner::joined).collect()
+    });
+    Ok(remotes
+        .into_iter()
+        .zip(answers)
+        .map(|(remote, answer)| match answer {
+            Ok(tags) => RemoteTags { remote, tags, error: None },
+            Err(error) => RemoteTags { remote, tags: Default::default(), error: Some(error.to_string()) },
+        })
+        .collect())
+}
+
+/// Deletes `tag` on `remote`, only while the remote tag is still the confirmed local object:
+/// `--force-with-lease` refuses a tag someone moved meanwhile. Never touches branches.
+pub fn delete_remote_tag(root: &Path, tag: &TagSelection, remote: &str) -> Result<()> {
+    let reference = verify_tag(root, tag)?;
+    if !remote_names(root)?.iter().any(|name| name == remote) {
+        return Err(Error::refused(t!("Remote không tồn tại. Tải lại danh sách remote.")));
+    }
+    match remote_tags(root, remote)?.get(&tag.name) {
+        None => return Err(Error::refused(t!("Remote {0} không có tag {1}.", remote, tag.name))),
+        Some(sha) if *sha != tag.object_sha => return Err(Error::refused(t!("Tag {0} trên {1} khác bản local; không xóa.", tag.name, remote))),
+        Some(_) => {}
+    }
+    let mirror = format!("remote.{remote}.mirror=false");
+    let lease = format!("--force-with-lease={reference}:{}", tag.object_sha);
+    let deleted =
+        git(root, &["-c", &mirror, "push", "--no-mirror", "--no-follow-tags", &lease, "--recurse-submodules=no", "--", remote, &format!(":{reference}")])
+            .map(|_| ());
+    forget_remote_tags(root);
+    deleted
 }
 
 /// Reads `git config --get key`; an unset key is empty (exit code 1).

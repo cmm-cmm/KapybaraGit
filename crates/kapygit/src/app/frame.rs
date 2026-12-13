@@ -15,8 +15,8 @@ use kapygit_tui::views::commit::render_commit;
 use kapygit_tui::views::common::{
     Button, HeaderState, Page, activity, ago, app_version, branch_label, branch_row, button, flow_buttons, footer_actions, header, repository_rows, worker_view,
 };
-use kapygit_tui::views::dialog::{DialogKind, DialogModel, render_dialog};
-use kapygit_tui::views::graph::{render_graph, render_repo_switcher};
+use kapygit_tui::views::dialog::{DialogKind, DialogModel, FolderList, FolderRow, render_dialog};
+use kapygit_tui::views::graph::{RepoSwitch, render_graph, render_repo_switcher, render_repo_switcher_with};
 use kapygit_tui::views::inspect::{inspect_buttons, inspect_title, multi_select, render_inspect};
 use kapygit_tui::views::logs::render_logs;
 use kapygit_tui::views::settings::{Section, render_settings};
@@ -46,21 +46,69 @@ pub fn main_page_for(value: Option<ModalRef>) -> Page {
     while let Some(parent) = value.as_ref().and_then(|m| m.borrow().parent.clone()) {
         value = Some(parent);
     }
+    if let Some(page) = value.as_ref().and_then(|m| m.borrow().main_page) {
+        return page;
+    }
     match kind_of(&background_modal(value)) {
         Some(ModalKind::Graph | ModalKind::Commit) => Page::Graph,
         Some(ModalKind::Logs) => Page::Logs,
-        Some(ModalKind::Workers) => Page::Workers,
+        // Workers are run by the app itself: their screen belongs to Settings.
+        Some(ModalKind::Workers) => Page::Settings,
         Some(ModalKind::Settings) => Page::Settings,
         _ => Page::Workspace,
     }
+}
+
+/// `2 worker · 1 đang chạy · 3 chờ` for the Settings page.
+fn workers_summary(app: &Shared) -> String {
+    use kapygit_core::jobs::pool::JobStatus;
+    let jobs = app.pool.jobs();
+    let running = jobs.iter().filter(|job| job.status == JobStatus::Running).count();
+    let queued = jobs.iter().filter(|job| job.status == JobStatus::Queued).count();
+    t!("{0} worker · {1} đang chạy · {2} chờ", app.pool.size(), running, queued)
+}
+
+/// The workers and their tasks for the Settings page: one line per worker, then the running and
+/// queued tasks.
+fn worker_lines(app: &Shared) -> Vec<String> {
+    use kapygit_core::jobs::pool::{JobStatus, WorkerState};
+    let config = app.config();
+    let label = |roots: &[String]| roots.first().map(|root| safe(&kapygit_core::config::repo_name(&config, root))).unwrap_or_default();
+    let jobs = app.pool.jobs();
+    let now = kapygit_core::time::now_millis();
+    let mut lines = vec![c::bold(&t!("WORKER · {0}", workers_summary(app)))];
+    for worker in app.pool.workers() {
+        let job = worker.job.as_ref().and_then(|id| jobs.iter().find(|job| &job.id == id));
+        let state = match (worker.status, job) {
+            (WorkerState::Busy, Some(job)) => c::yellow(&t!("bận · {0} · {1}", job.kind, label(&job.roots))),
+            (WorkerState::Busy, None) => c::yellow(&t!("bận")),
+            (WorkerState::Idle, _) => c::green(&t!("rảnh")),
+            (WorkerState::Starting, _) => c::muted(&t!("đang khởi động")),
+            (WorkerState::Stopped, _) => c::muted(&t!("đã dừng")),
+            (WorkerState::Failed, _) => c::red(&t!("lỗi")),
+        };
+        lines.push(t!("  Worker {0}  {1}  {2}", worker.number, state, c::dim(&t!("{0} tác vụ đã xong", worker.completed))));
+    }
+    let waiting: Vec<_> = jobs.iter().filter(|job| matches!(job.status, JobStatus::Running | JobStatus::Queued)).collect();
+    for job in waiting.iter().take(5) {
+        let since = job.started_at.unwrap_or(job.created_at);
+        let seconds = (now - since).max(0) / 1000;
+        let state = if job.status == JobStatus::Running { c::yellow(&t!("đang chạy {0}s", seconds)) } else { c::muted(&t!("đang chờ {0}s", seconds)) };
+        lines.push(format!("  · {} · {}  {state}", job.kind, label(&job.roots)));
+    }
+    if waiting.len() > 5 {
+        lines.push(c::dim(&t!("  … và {0} tác vụ khác", waiting.len() - 5)));
+    }
+    lines
 }
 
 fn page_name(page: Page) -> &'static str {
     match page {
         Page::Workspace => "Workspace",
         Page::Graph => "Branch",
+        Page::Stash => "Stash",
+        Page::Tags => "Tag",
         Page::Logs => "Logs",
-        Page::Workers => "Workers",
         Page::Settings => "Settings",
     }
 }
@@ -142,6 +190,7 @@ fn dialog_model(app: &Shared) -> DialogModel {
         (s.dialog_focus, s.dialog_offset)
     };
     if let Some(prompt) = prompt {
+        prompt.borrow_mut().refresh_folders();
         let p = prompt.borrow();
         let title = match p.kind {
             "branch-name" => t!("Thêm branch mới"),
@@ -149,6 +198,7 @@ fn dialog_model(app: &Shared) -> DialogModel {
             "tag-name" => t!("Tạo tag · Tên tag"),
             "tag-message" => t!("Tạo tag · Chú thích"),
             "add" => t!("Thêm repository"),
+            "commit-message" => "Commit".to_string(),
             "scan" => t!("Quét thư mục repository"),
             "target" => t!("Nhánh merge mặc định"),
             "repo-target" => t!("Nhánh merge của repo"),
@@ -180,13 +230,35 @@ fn dialog_model(app: &Shared) -> DialogModel {
                     String::new()
                 },
             ]
+        } else if p.kind == "commit-message" {
+            let length = p.value.chars().count();
+            let limit = kapygit_core::git::operations::SUBJECT_LIMIT;
+            vec![
+                if length > limit {
+                    t!("Tiêu đề {0}/{1} ký tự · quá dài, nên rút gọn", length, limit)
+                } else {
+                    t!("Tiêu đề {0}/{1} ký tự", length, limit)
+                },
+                match p.commit.as_ref().map(|context| context.suggestion.as_str()).filter(|suggestion| !suggestion.is_empty()) {
+                    Some(suggestion) if p.history_index.is_none() => t!("↑ gợi ý: {0} · Enter: Commit, Commit & Push hoặc Amend", suggestion),
+                    _ if p.history.is_empty() => t!("Enter: chọn Commit, Commit & Push hoặc Amend"),
+                    _ => t!("↑↓ gợi ý và message gần đây ({0}) · Enter: Commit, Commit & Push hoặc Amend", p.history.len()),
+                },
+            ]
+        } else if p.kind == "add" {
+            vec![t!("Gõ đường dẫn hoặc chọn thư mục bên dưới. Ctrl+U xóa ô nhập.")]
+        } else if p.kind == "scan" {
+            vec![t!("Chọn thư mục chứa các repo; Kapybara tìm trong 2 cấp thư mục con.")]
         } else {
-            vec![if p.kind == "add" {
-                t!("Nhập đường dẫn repository Git, ví dụ D:\\projects\\api.")
-            } else {
-                t!("Ctrl+U xóa ô nhập · ←→ di chuyển con trỏ")
-            }]
+            vec![t!("Ctrl+U xóa ô nhập · ←→ di chuyển con trỏ")]
         };
+        let folders = p.folders.as_ref().map(|browser| FolderList {
+            folder: browser.listing.folder.clone(),
+            rows: browser.listing.folders.iter().map(|f| FolderRow { name: f.name.clone(), repository: f.repository, up: f.up }).collect(),
+            selected: browser.selected,
+            truncated: browser.listing.truncated,
+            unreadable: browser.listing.unreadable,
+        });
         return DialogModel {
             subtitle,
             field: Some(p.label.clone()),
@@ -195,6 +267,8 @@ fn dialog_model(app: &Shared) -> DialogModel {
             error: p.error.clone(),
             focus,
             lines,
+            folders,
+            commit: p.commit.clone(),
             ..DialogModel::new(DialogKind::Input, &title)
         };
     }
@@ -220,10 +294,14 @@ fn dialog_model(app: &Shared) -> DialogModel {
         items: m.menu.iter().map(|item| item.label.clone()).collect(),
         selected: m.offset.max(0) as usize,
         offset,
-        query: if m.command_context.is_some() || m.repo_picker { Some(m.query.clone().unwrap_or_default()) } else { None },
+        query: if m.command_context.is_some() || m.repo_picker || m.help { Some(m.query.clone().unwrap_or_default()) } else { None },
         focus,
         primary: if m.confirm { m.primary.clone().or_else(|| flows::inferred_primary(&m.title)) } else { None },
         danger: m.danger.unwrap_or(danger_title),
+        heading: m.help.then(|| t!("TRỢ GIÚP")),
+        // Taller than 1.x: a page's shortcut list fits whole on a 36-row terminal.
+        menu_rows: 16,
+        text_rows: 24,
         ..DialogModel::new(kind, &m.title)
     }
 }
@@ -239,6 +317,7 @@ impl Areas for Body<'_> {
 }
 
 fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_height: usize, running: &HashSet<String>) -> Vec<String> {
+    flows::prefetch_graph(app);
     let left_size = panel_width(size, 0.37, 28, None);
     let right_size = size - left_size - 1;
     let show_details = content_height >= 15;
@@ -329,7 +408,7 @@ fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_he
                 let state = if !s.operation.is_empty() {
                     s.operation.clone()
                 } else if s.dirty > 0 {
-                    t!("{0} thay đổi", s.dirty)
+                    kapygit_tui::views::common::changes_text(s)
                 } else {
                     t!("working tree sạch")
                 };
@@ -609,8 +688,10 @@ pub fn status_line(app: &Shared, view: &Option<ModalRef>, activity_rows: usize, 
                 Level::Info => c::muted,
             };
             let time = parse_iso(&entry.timestamp).map(format_time).unwrap_or_default();
-            let repo = entry.repo.as_ref().map(|r| format!("{}: ", app.label(r))).unwrap_or_default();
-            format!("  {} {}", c::dim("│"), paint(&format!("{time} {repo}{}", safe(&entry.message))))
+            // Separated from the repository part and split into time, repository and message,
+            // so the latest activity does not read as one run of text.
+            let repo = entry.repo.as_ref().map(|r| format!("{} ", c::bold(&app.label(r)))).unwrap_or_default();
+            format!("   {}  {}  {repo}{}", c::dim("│"), c::dim(&time), paint(&safe(&entry.message)))
         }
         None => String::new(),
     };
@@ -752,12 +833,27 @@ pub fn render_now(app: &Shared) {
             let body: Vec<String> = match kind_of(&view) {
                 None => render_workspace(app, &mut body_mouse, size, content_height, &running),
                 Some(ModalKind::Logs) => {
-                    app.s.borrow_mut().visible_log_rows = content_height.saturating_sub(6).max(1);
+                    app.s.borrow_mut().visible_log_rows = content_height.saturating_sub(7).max(1);
                     let config = app.config();
                     let label = |root: &str| safe(&kapygit_core::config::repo_name(&config, root));
+                    let filter = app.s.borrow().log_browser.filter.repo.clone();
+                    let index = filter.as_ref().and_then(|root| config.repos.iter().position(|r| r == root)).map(|i| i as isize).unwrap_or(-1);
+                    let snapshot = filter.as_ref().and_then(|root| app.s.borrow().snapshots.get(root).cloned());
+                    let name = filter.as_deref().map(|root| app.label(root)).unwrap_or_else(|| t!("mọi repo trong Workspace"));
+                    let mut lines = vec![render_repo_switcher_with(
+                        &name,
+                        index,
+                        config.repos.len(),
+                        size,
+                        Some(&mut body_mouse),
+                        (snapshot.as_deref(), false, false),
+                        RepoSwitch { picker: "r", all: true },
+                    )];
+                    let mut logs_mouse = Body { map: body_mouse.map, y: body_mouse.y + 1 };
                     let journal = app.journal.borrow();
                     let mut s = app.s.borrow_mut();
-                    render_logs(&mut s.log_browser, &journal, size, content_height, &label, Some(&mut body_mouse))
+                    lines.extend(render_logs(&mut s.log_browser, &journal, size, content_height.saturating_sub(1), &label, Some(&mut logs_mouse)));
+                    lines
                 }
                 Some(ModalKind::Workers) => {
                     let view_ref = view.clone().unwrap();
@@ -800,21 +896,29 @@ pub fn render_now(app: &Shared) {
                 Some(ModalKind::Graph) => match app.graph() {
                     Some(browser) => {
                         let root = browser.borrow().data.root.to_string_lossy().into_owned();
+                        let selected = browser.borrow().selected_commit().map(|commit| commit.sha.clone());
+                        if let Some(sha) = selected {
+                            flows::prefetch_commit(app, &root, &sha);
+                        }
                         let index = config.repos.iter().position(|r| *r == root).map(|i| i as isize).unwrap_or(-1);
                         let snapshot = app.s.borrow().snapshots.get(&root).cloned();
                         let dirty = browser.borrow().data.dirty;
                         // The switcher shows the graph's dirty count with the last status read's operation.
                         let indicator = RepoStatus {
+                            changes: Default::default(),
                             path: root.clone(),
                             branch: String::new(),
                             dirty,
                             operation: snapshot.map(|s| s.operation.clone()).unwrap_or_default(),
                             common_dir: None,
+                            // The switcher only asks whether a branch is ahead or behind: copy those alone,
+                            // not every branch of the repo on every frame.
                             branches: browser
                                 .borrow()
                                 .data
                                 .branches
                                 .iter()
+                                .filter(|b| b.ahead > 0 || b.behind > 0)
                                 .map(|b| kapygit_core::git::status::Branch {
                                     name: b.name.clone(),
                                     sha: b.sha.clone(),
@@ -854,11 +958,51 @@ pub fn render_now(app: &Shared) {
                 }
                 Some(ModalKind::Settings) => app
                     .settings()
-                    .map(|b| render_settings(&mut b.borrow_mut(), size, content_height, &app.git_version, Some(&mut body_mouse)))
+                    .map(|b| {
+                        // The settings first (every row when there is room), then the worker cards of
+                        // the former Workers page, then the latest tasks while rows remain.
+                        const SETTINGS: usize = 19;
+                        const CARDS: usize = 6;
+                        b.borrow_mut().workers = workers_summary(app);
+                        let workers = app.pool.workers();
+                        let settings_height = if content_height >= 11 + CARDS { SETTINGS.min(content_height - CARDS) } else { content_height };
+                        let room = content_height - settings_height;
+                        b.borrow_mut().worker_lines = if room >= CARDS { Vec::new() } else { worker_lines(app) };
+                        let mut lines = render_settings(&mut b.borrow_mut(), size, settings_height, &app.git_version, Some(&mut body_mouse));
+                        if room >= CARDS {
+                            lines.extend(kapygit_tui::views::common::worker_cards(&workers, size, kapygit_core::time::now_millis()));
+                            let jobs_height = room - CARDS;
+                            if jobs_height >= 4 {
+                                lines.extend(kapygit_tui::views::common::job_table(&jobs, size, jobs_height, &label, kapygit_core::time::now_millis()));
+                            }
+                        }
+                        while lines.len() < content_height {
+                            lines.push(String::new());
+                        }
+                        lines
+                    })
                     .unwrap_or_default(),
-                Some(ModalKind::Inspect) => {
-                    app.inspect().map(|b| render_inspect(&mut b.borrow_mut(), size, content_height, Some(&mut body_mouse))).unwrap_or_default()
-                }
+                Some(ModalKind::Inspect) => match app.inspect() {
+                    // Stash and Tag tabs switch repositories like Branch.
+                    Some(b) if view.as_ref().is_some_and(|v| v.borrow().main_page.is_some()) => {
+                        let root = b.borrow().data.root.to_string_lossy().into_owned();
+                        let index = config.repos.iter().position(|r| *r == root).map(|i| i as isize).unwrap_or(-1);
+                        let snapshot = app.s.borrow().snapshots.get(&root).cloned();
+                        let mut lines = vec![render_repo_switcher(
+                            &app.label(&root),
+                            index,
+                            config.repos.len(),
+                            size,
+                            Some(&mut body_mouse),
+                            (snapshot.as_deref(), false, false),
+                        )];
+                        let mut page_mouse = Body { map: body_mouse.map, y: body_mouse.y + 1 };
+                        lines.extend(render_inspect(&mut b.borrow_mut(), size, content_height.saturating_sub(1), Some(&mut page_mouse)));
+                        lines
+                    }
+                    Some(b) => render_inspect(&mut b.borrow_mut(), size, content_height, Some(&mut body_mouse)),
+                    None => Vec::new(),
+                },
                 Some(ModalKind::Menu) => Vec::new(),
             };
             let activity_rows = if activity_height > 0 {

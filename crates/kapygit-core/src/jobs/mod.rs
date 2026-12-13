@@ -107,8 +107,9 @@ pub fn fetch(roots: Vec<String>) -> Task {
     )
 }
 
+/// Callers check every repo clean first (see [`sync`]), so the fetch starts at once.
 fn sync_one(context: &JobContext, root: &str, import_remote: bool) -> crate::Result<()> {
-    git::synchronize(&PathBuf::from(root), &|message| log(context, root, "sync", None, message), import_remote)?;
+    git::synchronize_checked(&PathBuf::from(root), &|message| log(context, root, "sync", None, message), import_remote)?;
     context.metadata(root, json!({"lastSyncAt": now_iso()}));
     log(context, root, "sync.complete", Some(Level::Success), &t!("Đồng bộ hoàn tất"));
     Ok(())
@@ -130,6 +131,35 @@ pub fn sync(roots: Vec<String>, import_remote: bool) -> Task {
                 sync_one(context, root, import_remote)?;
             }
             done(())
+        }),
+    )
+}
+
+/// Pull every remote into local in each repo ([`git::pull_all`]); a branch that cannot move is
+/// reported in its repo's summary and does not stop the others.
+pub fn pull_all(roots: Vec<String>) -> Task {
+    let work_roots = roots.clone();
+    task(
+        "pullAll",
+        roots,
+        false,
+        String::new(),
+        Box::new(move |context| {
+            let mut summaries: Vec<git::PullSummary> = Vec::new();
+            for root in &work_roots {
+                let summary = git::pull_all(&PathBuf::from(root), &|message| log(context, root, "pull.all", None, message))?;
+                context.metadata(root, json!({"lastSyncAt": now_iso()}));
+                let level = if summary.skipped.is_empty() { Level::Success } else { Level::Info };
+                log(
+                    context,
+                    root,
+                    "pull.all.complete",
+                    Some(level),
+                    &t!("Pull all: {0} cập nhật, {1} tạo mới, {2} bỏ qua", summary.updated.len(), summary.created.len(), summary.skipped.len()),
+                );
+                summaries.push(summary);
+            }
+            done(summaries)
         }),
     )
 }
@@ -187,6 +217,8 @@ pub fn prepare(request: PrepareRequest) -> Task {
                 if let Some(chosen) = &chosen {
                     plan.sources.retain(|source| chosen.contains(&source.name));
                 }
+                // A prediction that fails (an unusual repository) only leaves the preview without it.
+                let _ = git::predict_conflicts(&mut plan);
                 if !plan.sources.is_empty() {
                     plans.push(plan);
                 }
@@ -196,7 +228,8 @@ pub fn prepare(request: PrepareRequest) -> Task {
     )
 }
 
-pub fn merge(plans: Vec<MergePlan>, protected: Vec<String>, return_to_branch: bool) -> Task {
+/// Runs the plans; the result is the repositories skipped after a conflict ([`git::OnConflict`]).
+pub fn merge(plans: Vec<MergePlan>, protected: Vec<String>, return_to_branch: bool, on_conflict: git::OnConflict) -> Task {
     let roots = plans.iter().map(|plan| plan.path.to_string_lossy().to_string()).collect();
     task(
         "merge",
@@ -210,8 +243,8 @@ pub fn merge(plans: Vec<MergePlan>, protected: Vec<String>, return_to_branch: bo
                 context.metadata(&root, json!({"lastMergeAt": now_iso()}));
                 log(context, &root, "merge.complete", Some(Level::Success), &t!("Merge hoàn tất → {0}", plan.target));
             };
-            git::execute_plans(&plans, &on_log, &mut on_complete, &protected, return_to_branch)?;
-            done(())
+            let skipped = git::execute_plans(&plans, &on_log, &mut on_complete, &protected, return_to_branch, on_conflict)?;
+            done(skipped)
         }),
     )
 }

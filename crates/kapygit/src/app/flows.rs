@@ -3,19 +3,22 @@
 use super::*;
 use crate::runtime::{self, sleep};
 use kapygit_core::actions::{Context, context_actions, disabled_reason};
-use kapygit_core::config::cache::save_status_cache;
 use kapygit_core::config::profiles::{export_workspace, import_workspace, list_presets, save_preset};
 use kapygit_core::config::{
-    RECENT_LIMIT, RepoInfo, WorkspaceContext, parse_config, scan_repos, update_config_file, update_repo_info, update_repo_infos, update_workspace_context,
+    RECENT_LIMIT, RepoInfo, WorkspaceContext, config_stamp, load_config, parse_config, scan_repos, update_config_file, update_repo_info, update_repo_infos,
+    update_workspace_context,
 };
+use kapygit_core::git::commit_context::CommitContext;
+use kapygit_core::git::commit_push::CommitPushPlan;
 use kapygit_core::git::graph::{CommitData, FileDiff, GraphData, GraphTag};
 use kapygit_core::git::identity::{GitIdentity, IdentityKey, IdentityScope};
 use kapygit_core::git::inspect::{InspectData, InspectKind};
-use kapygit_core::git::merge::MergePlan;
+use kapygit_core::git::merge::{MergePlan, OnConflict, SkippedMerge};
 use kapygit_core::git::operations::{GitOperation, OperationPlan};
 use kapygit_core::git::paths::repository;
 use kapygit_core::git::refs::{BranchSelection, TagRemote, TagSelection};
 use kapygit_core::git::status::{assert_merge_target, protected_branch_names};
+use kapygit_core::git::sync::PullSummary;
 use kapygit_core::git::transfer::{BranchTransfer, BranchTransferPlan, TransferKind};
 use kapygit_core::i18n::{Language, language, set_language};
 use kapygit_core::jobs::{self, Task, editing};
@@ -24,11 +27,12 @@ use kapygit_core::time::{now_iso, parse_iso};
 use kapygit_core::workspace::{display_name, filter_cycle, merge_preview};
 use kapygit_tui::render::icons::{IconSet, icon_set, set_icon_set};
 use kapygit_tui::render::screen::{RenderingOptions, set_rendering, short_path};
+use kapygit_tui::views::common::Page;
 use kapygit_tui::views::inspect::inspect_title;
 use kapygit_tui::views::settings::{AppSettings, SettingsBrowser, Toggle};
 use serde_json::Value;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub type R<T = ()> = Result<T, String>;
 
@@ -51,6 +55,9 @@ pub fn stamp(value: Option<&str>) -> String {
 /// driver uses `classic` so frames stay comparable with the 1.x expectations).
 pub static DEFAULT_ICONS: std::sync::OnceLock<IconSet> = std::sync::OnceLock::new();
 
+/// Theme saves still running: the theme on screen is newer than the one in the configuration.
+static THEME_SAVES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 pub fn set_rendering_from(config: &Config) {
     let icons = config
         .icons
@@ -60,7 +67,11 @@ pub fn set_rendering_from(config: &Config) {
         .unwrap_or_else(|| *DEFAULT_ICONS.get().unwrap_or(&IconSet::Unicode));
     set_icon_set(icons);
     set_rendering(RenderingOptions {
-        theme: config.theme.clone().unwrap_or_else(|| "dark".into()),
+        theme: if THEME_SAVES.load(std::sync::atomic::Ordering::SeqCst) > 0 {
+            kapygit_tui::render::screen::rendering().theme
+        } else {
+            config.theme.clone().unwrap_or_else(|| "dark".into())
+        },
         side_panel_percent: config.side_panel_percent,
         wrap_diff: config.wrap_diff == Some(true),
     });
@@ -297,33 +308,83 @@ pub fn details(app: &Shared, root: &str) {
 
 // ---- Branch page -------------------------------------------------------------------------
 
+/// Entering Branch from the Workspace shows the page at once: this repo's last graph, or an empty
+/// one saying it is loading. Git takes 40–80 ms per process on Windows, so waiting for the graph
+/// before switching would make the key feel slow.
+fn show_graph_now(app: &Shared, root: &str, reference: &Option<String>, limit: usize, fresh: bool) {
+    if app.modal().is_some() {
+        return;
+    }
+    let same = |browser: &Rc<RefCell<GraphBrowser>>| browser.borrow().data.root.to_string_lossy() == root;
+    let current = app.graph();
+    if let Some(other) = current.clone().filter(|browser| !same(browser)) {
+        let key = other.borrow().data.root.to_string_lossy().into_owned();
+        app.s.borrow_mut().graph_repos.insert(key, other);
+    }
+    let cached = current.filter(same).or_else(|| app.s.borrow().graph_repos.get(root).cloned());
+    let browser = match cached {
+        Some(cached) if !fresh => cached,
+        // A fresh view starts over, but can still show the last graph until the new one arrives.
+        Some(cached) => Rc::new(RefCell::new(GraphBrowser::new(cached.borrow().data.clone()))),
+        None => {
+            let data = GraphData { root: std::path::PathBuf::from(root), reference: reference.clone(), limit, ..GraphData::default() };
+            Rc::new(RefCell::new(GraphBrowser::new(data)))
+        }
+    };
+    browser.borrow_mut().notice = loading_notice();
+    app.s.borrow_mut().graph = Some(browser);
+    app.set_modal(Some(screen(ModalKind::Graph)));
+    app.render();
+}
+
+/// The notice a page shows while its data loads; cleared when the data arrives.
+fn loading_notice() -> String {
+    t!("Đang đọc dữ liệu Git…")
+}
+
 pub async fn load_graph(app: &Shared, root: String, reference: Option<String>, limit: usize, preserve_commit: bool, fresh: bool) {
+    show_graph_now(app, &root, &reference, limit, fresh);
     let revision = app.view_revision();
     let flow_app = app.clone();
-    run(
-        app,
-        t!("Worker đang đọc Git graph…"),
-        async move {
-            let app = flow_app;
-            let file_path = app.graph().filter(|g| g.borrow().data.root.to_string_lossy() == root && !fresh).and_then(|g| g.borrow().data.file_path.clone());
-            // The repo bar shows this repo's status: read it alongside the graph.
-            let graph = app.work_as::<GraphData>(editing::graph(&root, reference.clone(), limit, file_path), 1);
-            let (data, _) = futures::join!(graph, refresh(&app, false, Some(vec![root.clone()])));
-            let data = data?;
-            if revision != app.view_revision() {
-                return Ok(());
+    run_read(app, async move {
+        let app = flow_app;
+        let file_path = app.graph().filter(|g| g.borrow().data.root.to_string_lossy() == root && !fresh).and_then(|g| g.borrow().data.file_path.clone());
+        // The repo bar shows this repo's status: read it alongside the graph.
+        let graph = app.work_as::<GraphData>(editing::graph(&root, reference.clone(), limit, file_path), 1);
+        // The repo bar status refreshes on its own: the graph does not wait for it.
+        refresh_soon(&app, &root);
+        let data = graph.await;
+        let data = match data {
+            Ok(data) => data,
+            Err(error) => {
+                // Leave a placeholder page for where it was opened from, so the error is shown there.
+                if revision == app.view_revision() && app.graph().is_some_and(|g| g.borrow().notice == loading_notice()) {
+                    app.s.borrow_mut().graph = None;
+                    app.set_modal(None);
+                }
+                return Err(error);
             }
-            let existing = app.graph().filter(|g| g.borrow().data.root.to_string_lossy() == root && !fresh);
-            match existing {
-                Some(browser) => browser.borrow_mut().replace(data, preserve_commit),
-                None => app.s.borrow_mut().graph = Some(Rc::new(RefCell::new(GraphBrowser::new(data)))),
+        };
+        if revision != app.view_revision() {
+            return Ok(());
+        }
+        // The placeholder shown at once has no commits yet: it takes the data like a reload.
+        let existing = app.graph().filter(|g| g.borrow().data.root.to_string_lossy() == root && (!fresh || g.borrow().data.read_at.is_empty()));
+        match existing {
+            Some(browser) => {
+                let mut browser = browser.borrow_mut();
+                browser.replace(data, preserve_commit);
+                if browser.notice == loading_notice() {
+                    browser.notice.clear();
+                }
             }
+            None => app.s.borrow_mut().graph = Some(Rc::new(RefCell::new(GraphBrowser::new(data)))),
+        }
+        if !app.modal().is_some_and(|m| m.borrow().kind == Some(ModalKind::Graph)) {
             app.set_modal(Some(screen(ModalKind::Graph)));
-            Ok(())
-        },
-        None,
-        true,
-    )
+        }
+        Ok(())
+    })
     .await;
 }
 
@@ -354,7 +415,9 @@ pub async fn switch_graph_repo(app: &Shared, root: String) {
                 })
                 .unwrap_or((None, 200, None));
             let graph = app.work_as::<GraphData>(editing::graph(&root, reference, limit, file_path), 1);
-            let (data, _) = futures::join!(graph, refresh(&app, false, Some(vec![root.clone()])));
+            // The repo bar status refreshes on its own: the graph does not wait for it.
+            refresh_soon(&app, &root);
+            let data = graph.await;
             let data = data?;
             if revision != app.view_revision() || !app.config().repos.contains(&root) {
                 return Ok(());
@@ -385,40 +448,123 @@ pub async fn switch_graph_repo(app: &Shared, root: String) {
     .await;
 }
 
+/// The repository a page with a repo switcher shows: Branch's graph, the Stash or Tag tab's
+/// inspector, the Logs filter (`None`: every repository).
+fn page_repo(app: &Shared, page: &ModalRef) -> Option<String> {
+    let (kind, main_page) = {
+        let p = page.borrow();
+        (p.kind, p.main_page)
+    };
+    match kind {
+        Some(ModalKind::Graph) => app.graph().map(|g| g.borrow().data.root.to_string_lossy().into_owned()),
+        Some(ModalKind::Inspect) if main_page.is_some() => app.inspect().map(|b| b.borrow().data.root.to_string_lossy().into_owned()),
+        Some(ModalKind::Logs) => app.s.borrow().log_browser.filter.repo.clone(),
+        _ => None,
+    }
+}
+
+/// Shows `root` (`None`: every repository, Logs only) on the page `page` belongs to.
+pub async fn switch_page_repo(app: &Shared, page: &ModalRef, root: Option<String>) {
+    let (kind, main_page) = {
+        let p = page.borrow();
+        (p.kind, p.main_page)
+    };
+    match (kind, main_page, root) {
+        (Some(ModalKind::Graph), _, Some(root)) => switch_graph_repo(app, root).await,
+        (Some(ModalKind::Inspect), Some(main), Some(root)) => {
+            if app.busy() || !app.config().repos.contains(&root) {
+                return;
+            }
+            // The Workspace selection follows, so the other tabs open on the same repository.
+            let index = app.config().repos.iter().position(|r| *r == root);
+            if let Some(index) = index {
+                app.s.borrow_mut().repo_cursor = index;
+            }
+            let kind = if main == Page::Tags { InspectKind::Tags } else { InspectKind::Stash };
+            app.bump_revision();
+            app.set_modal(None);
+            open_inspect_page(app, kind, Some(root), Some(main)).await;
+        }
+        (Some(ModalKind::Logs), _, root) => {
+            let mut s = app.s.borrow_mut();
+            s.log_browser.filter.repo = root;
+            s.log_browser.cursor = 0;
+        }
+        _ => {}
+    }
+    app.render();
+}
+
+/// `[` / `]` on a page with a repo switcher; Logs passes through "every repository" first.
+pub async fn step_page_repo(app: &Shared, page: &ModalRef, delta: isize) {
+    let repos = app.config().repos.clone();
+    let all = page.borrow().kind == Some(ModalKind::Logs);
+    let current = page_repo(app, page);
+    let index = current.as_ref().and_then(|root| repos.iter().position(|r| r == root)).map(|i| i as isize).unwrap_or(-1);
+    let next = index + delta;
+    if next >= 0 && (next as usize) < repos.len() {
+        switch_page_repo(app, page, Some(repos[next as usize].clone())).await;
+    } else if all && next == -1 && current.is_some() {
+        switch_page_repo(app, page, None).await;
+    }
+}
+
 pub fn repo_picker_items(app: &Shared, query: &str, parent: &ModalRef) -> Vec<MenuItem> {
     let matcher = Matcher::new(query);
     let config = app.config();
-    let current = app.graph().map(|g| g.borrow().data.root.to_string_lossy().into_owned());
-    config
-        .repos
-        .iter()
-        .filter(|root| {
-            let info = repo_info(&config, root);
-            matcher.matches(&format!("{} {root} {} {}", safe(&info.name), info.notes, info.group.clone().unwrap_or_default()))
-        })
-        .map(|root| {
-            let (root, parent) = (root.clone(), parent.clone());
-            let label = format!("{} {} · {root}", if current.as_deref() == Some(root.as_str()) { "●" } else { "○" }, app.label(&root));
-            MenuItem::new(
-                label,
-                act(move |app| {
-                    let (root, parent) = (root.clone(), parent.clone());
-                    async move {
-                        app.set_modal(Some(parent));
-                        switch_graph_repo(&app, root).await;
-                        Ok(())
-                    }
-                }),
-            )
-        })
-        .collect()
+    let current = page_repo(app, parent);
+    let all = parent.borrow().kind == Some(ModalKind::Logs);
+    let choice = |root: Option<String>, label: String| {
+        let parent = parent.clone();
+        MenuItem::new(
+            label,
+            act(move |app| {
+                let (root, parent) = (root.clone(), parent.clone());
+                async move {
+                    app.set_modal(Some(parent.clone()));
+                    switch_page_repo(&app, &parent, root).await;
+                    Ok(())
+                }
+            }),
+        )
+    };
+    let mut items = Vec::new();
+    if all && matcher.matches(&t!("Tất cả repo")) {
+        items.push(choice(None, format!("{} {}", if current.is_none() { "●" } else { "○" }, t!("Tất cả repo"))));
+    }
+    items.extend(
+        config
+            .repos
+            .iter()
+            .filter(|root| {
+                let info = repo_info(&config, root);
+                matcher.matches(&format!("{} {root} {} {}", safe(&info.name), info.notes, info.group.clone().unwrap_or_default()))
+            })
+            .map(|root| {
+                choice(Some(root.clone()), format!("{} {} · {root}", if current.as_deref() == Some(root.as_str()) { "●" } else { "○" }, app.label(root)))
+            }),
+    );
+    items
 }
 
-pub fn choose_graph_repo(app: &Shared) {
-    let Some(browser) = app.graph() else { return };
-    let Some(parent) = app.modal().filter(|m| m.borrow().kind == Some(ModalKind::Graph)) else { return };
-    let root = browser.borrow().data.root.to_string_lossy().into_owned();
-    let offset = app.config().repos.iter().position(|r| *r == root).unwrap_or(0) as isize;
+/// The repo list of the page's switcher (`e` in Branch, Stash and Tag, `r` in Logs).
+pub fn choose_page_repo(app: &Shared) {
+    let Some(parent) = app.modal() else { return };
+    let switchable = {
+        let p = parent.borrow();
+        matches!(p.kind, Some(ModalKind::Graph | ModalKind::Logs)) || (p.kind == Some(ModalKind::Inspect) && p.main_page.is_some())
+    };
+    if !switchable {
+        return;
+    }
+    let current = page_repo(app, &parent);
+    let all = parent.borrow().kind == Some(ModalKind::Logs);
+    let position = current.as_ref().and_then(|root| app.config().repos.iter().position(|r| r == root));
+    let offset = match (all, position) {
+        (true, Some(index)) => index + 1,
+        (true, None) => 0,
+        (false, index) => index.unwrap_or(0),
+    } as isize;
     let menu = repo_picker_items(app, "", &parent);
     app.set_modal(Some(modal(Modal {
         title: t!("CHỌN REPO · danh sách Workspace"),
@@ -654,7 +800,7 @@ pub async fn transfer_branch(
         })
     };
     if kind == TransferKind::Pull {
-        return preview(app.clone(), None).await;
+        return pull_branch(app, root, branch, parent, reload).await;
     }
     let remotes = app.work_as::<Vec<TagRemote>>(editing::tag_remotes(&root), 1).await?;
     if remotes.is_empty() {
@@ -683,6 +829,175 @@ pub async fn transfer_branch(
         .collect();
     app.set_modal(Some(modal(Modal { title: t!("PUSH {0} · chọn remote", branch.name), kind: Some(ModalKind::Menu), parent, menu, ..Modal::default() })));
     Ok(())
+}
+
+/// Pull without a confirmation: a fast-forward only moves the branch to commits its upstream
+/// already has, and Git checks it again right before writing. A diverged branch opens a menu
+/// instead: rebase or merge, each with its own preview and confirmation.
+async fn pull_branch(app: &Shared, root: String, branch: BranchSelection, parent: Option<ModalRef>, reload: Reload) -> R {
+    let revision = app.view_revision();
+    let request = BranchTransfer { kind: TransferKind::Pull, branch: branch.clone(), remote: None };
+    let plan = app.work_as::<BranchTransferPlan>(editing::branch_transfer_plan(&root, request, app.protected()), 1).await?;
+    let upstream = upstream_name(&plan);
+    if plan.diverged() {
+        if revision == app.view_revision() {
+            diverged_pull_menu(app, root, plan, parent);
+        }
+        return Ok(());
+    }
+    if plan.up_to_date() {
+        app.notify(&t!("{0} đã mới nhất so với {1}", branch.name, upstream), NoticeLevel::Info);
+        return Ok(());
+    }
+    let behind = plan.behind;
+    // The plan fetched just now: finish from that fetch instead of fetching again.
+    app.work(editing::branch_pull_finish(&root, plan)).await?;
+    reload(app.clone()).await?;
+    app.notify(&t!("Đã pull {0} · thêm {1} commit từ {2}", branch.name, behind, upstream), NoticeLevel::Success);
+    Ok(())
+}
+
+/// `origin/main` for a plan whose upstream is `refs/heads/main` on `origin`.
+fn upstream_name(plan: &BranchTransferPlan) -> String {
+    format!("{}/{}", plan.remote, plan.destination.trim_start_matches("refs/heads/"))
+}
+
+fn diverged_pull_menu(app: &Shared, root: String, plan: BranchTransferPlan, parent: Option<ModalRef>) {
+    let branch = plan.request.branch.name.clone();
+    let upstream = upstream_name(&plan);
+    let mut lines = vec![
+        t!("{0} và {1} đã phân kỳ:", branch, upstream),
+        t!("· local có {0} commit chưa có trên upstream", plan.ahead),
+        t!("· upstream có {0} commit chưa có ở local", plan.behind),
+        String::new(),
+    ];
+    let mut menu = Vec::new();
+    if plan.current == branch {
+        lines.push(t!("Chọn cách gộp; mỗi cách có preview và xác nhận riêng."));
+        let sha = plan.remote_sha.clone();
+        for (label, operation) in [
+            (t!("Rebase commit local lên {0}", upstream), GitOperation::Rebase { sha: sha.clone() }),
+            (t!("Merge {0} vào {1}", upstream, branch), GitOperation::Merge { sha, from: upstream.clone() }),
+        ] {
+            let root = root.clone();
+            menu.push(MenuItem::new(
+                label,
+                act(move |app| {
+                    let (operation, root) = (operation.clone(), root.clone());
+                    async move {
+                        preview_operation(&app, operation, root).await;
+                        Ok(())
+                    }
+                }),
+            ));
+        }
+    } else {
+        lines.push(t!("Rebase hoặc merge cần checkout {0}. Checkout branch này rồi pull lại.", branch));
+    }
+    let back = parent.clone();
+    menu.push(MenuItem::new(
+        t!("Hủy"),
+        act(move |app| {
+            let back = back.clone();
+            async move {
+                app.set_modal(back);
+                Ok(())
+            }
+        }),
+    ));
+    app.set_modal(Some(modal(Modal { title: t!("PULL {0} · PHÂN KỲ", branch), kind: Some(ModalKind::Menu), parent, lines, menu, ..Modal::default() })));
+}
+
+/// Pull all remotes into local in `roots` (u in the Workspace, Y in Branch), then show what moved
+/// and what was skipped. Nothing to confirm: only fast-forwards and new branches are written.
+pub async fn pull_all(app: &Shared, roots: Vec<String>, reload: Reload, return_to: Option<ReturnTo>) {
+    if roots.is_empty() {
+        app.message("PULL ALL", &t!("Chọn repo trước."));
+        return;
+    }
+    let inner = app.clone();
+    run(
+        app,
+        t!("Đang pull all · {0} repo…", roots.len()),
+        async move {
+            let revision = inner.view_revision();
+            let summaries = inner.work_as::<Vec<PullSummary>>(jobs::pull_all(roots), 1).await?;
+            wait_metadata(&inner).await;
+            reload(inner.clone()).await?;
+            if revision == inner.view_revision() {
+                let skipped = summaries.iter().any(|summary| !summary.skipped.is_empty());
+                let title = if skipped { t!("PULL ALL · CÓ NHÁNH BỊ BỎ QUA") } else { t!("PULL ALL HOÀN TẤT") };
+                inner.message(&title, &pull_all_report(&inner, &summaries));
+            }
+            Ok(())
+        },
+        return_to,
+        true,
+    )
+    .await;
+}
+
+/// One block per repository: fast-forwarded, created, unchanged, then skipped branches with why.
+fn pull_all_report(app: &Shared, summaries: &[PullSummary]) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    for summary in summaries {
+        if !lines.is_empty() {
+            lines.push(String::new());
+        }
+        lines.push(app.label(&summary.root));
+        for pulled in &summary.updated {
+            lines.push(t!("  ↓ {0}  thêm {1} commit ← {2}", pulled.branch, pulled.commits, pulled.upstream));
+        }
+        for pulled in &summary.created {
+            lines.push(t!("  + {0}  nhánh mới ← {1}", pulled.branch, pulled.upstream));
+        }
+        let mut quiet = Vec::new();
+        if summary.up_to_date > 0 {
+            quiet.push(t!("{0} nhánh đã mới nhất", summary.up_to_date));
+        }
+        if !summary.ahead.is_empty() {
+            quiet.push(t!("giữ commit local: {0}", summary.ahead.join(", ")));
+        }
+        if quiet.is_empty() && summary.updated.is_empty() && summary.created.is_empty() && summary.skipped.is_empty() {
+            quiet.push(t!("không có nhánh nào theo dõi remote"));
+        }
+        if !quiet.is_empty() {
+            lines.push(format!("  = {}", quiet.join(" · ")));
+        }
+        for skipped in &summary.skipped {
+            lines.push(t!("  ! {0}: {1}", skipped.branch, skipped.reason));
+        }
+    }
+    if summaries.iter().any(|summary| !summary.skipped.is_empty()) {
+        lines.push(String::new());
+        lines.push(t!("Nhánh bị bỏ qua được giữ nguyên."));
+        lines.push(t!("Nhánh phân kỳ: chọn nhánh rồi Pull branch để rebase hoặc merge."));
+    }
+    lines.join("\n")
+}
+
+pub async fn pull_all_graph(app: &Shared) {
+    let Some(browser) = app.graph() else { return };
+    let root = browser.borrow().data.root.to_string_lossy().into_owned();
+    let reload: Reload = {
+        let browser = browser.clone();
+        Rc::new(move |app: Shared| {
+            let browser = browser.clone();
+            Box::pin(async move { reload_graph(&app, &browser, None).await })
+        })
+    };
+    pull_all(app, vec![root], reload, Some(ReturnTo::Graph)).await;
+}
+
+/// The checked repositories, or the current one when none is checked.
+pub async fn pull_all_workspace(app: &Shared) {
+    let roots: Vec<String> = {
+        let s = app.s.borrow();
+        let checked: Vec<String> = s.config.repos.iter().filter(|root| s.checked.contains(*root)).cloned().collect();
+        if checked.is_empty() { app.current().into_iter().collect() } else { checked }
+    };
+    let reload: Reload = Rc::new(|app: Shared| Box::pin(async move { refresh_stale(&app).await }));
+    pull_all(app, roots, reload, None).await;
 }
 
 pub async fn transfer_graph_branch(app: &Shared, kind: TransferKind) {
@@ -877,35 +1192,35 @@ pub async fn transfer_workspace_branch(app: &Shared, kind: TransferKind) {
     .await;
 }
 
+/// The commit page opens as soon as the commit is read (usually already cached: Branch reads the
+/// selected commit ahead), and the first file's diff fills in after. A read-only page: keys keep
+/// working meanwhile and no status pass follows.
 pub async fn load_commit(app: &Shared, root: String, sha: String) {
     let revision = app.view_revision();
     let parent = app.modal();
     let flow_app = app.clone();
-    run(
-        app,
-        t!("Worker đang đọc commit và file thay đổi…"),
-        async move {
-            let app = flow_app;
-            let data = app.work_as::<CommitData>(editing::commit(&root, &sha), 1).await?;
-            let mut browser = CommitBrowser::new(data.clone());
-            if !data.files.is_empty() {
-                match app.work_as::<FileDiff>(editing::diff(&root, &sha, 0, false), 1).await {
-                    Ok(diff) => browser.load(0, diff),
-                    Err(error) => browser.fail(0, &error),
-                }
-            }
-            if revision != app.view_revision() {
-                return Ok(());
-            }
+    run_read(app, async move {
+        let app = flow_app;
+        let data = app.work_as::<CommitData>(editing::commit(&root, &sha), 1).await?;
+        if revision != app.view_revision() {
+            return Ok(());
+        }
+        let browser = Rc::new(RefCell::new(CommitBrowser::new(data.clone())));
+        {
             let mut s = app.s.borrow_mut();
             s.comparison = None;
-            s.commit = Some(Rc::new(RefCell::new(browser)));
+            s.commit = Some(browser.clone());
             s.modal = Some(modal(Modal { title: "COMMIT".into(), kind: Some(ModalKind::Commit), parent, ..Modal::default() }));
-            Ok(())
-        },
-        Some(ReturnTo::Graph),
-        true,
-    )
+        }
+        app.render();
+        if !data.files.is_empty() {
+            match app.work_as::<FileDiff>(editing::diff(&root, &sha, 0, false), 1).await {
+                Ok(diff) => browser.borrow_mut().load(0, diff),
+                Err(error) => browser.borrow_mut().fail(0, &error),
+            }
+        }
+        Ok(())
+    })
     .await;
 }
 
@@ -940,39 +1255,97 @@ pub async fn load_commit_file(app: &Shared, index: usize) {
     .await;
 }
 
+/// Each remote's tags, read in the background (network) after the local list is shown. Opening
+/// the page reuses a list read in the last minute (`fresh` false); reload, push and delete ask
+/// the network again.
+pub fn load_tag_remotes(app: &Shared, browser: &Rc<RefCell<InspectBrowser>>, root: &str, fresh: bool) {
+    browser.borrow_mut().remote_tags = None;
+    let (inner, browser, root) = (app.clone(), browser.clone(), root.to_string());
+    runtime::spawn(async move {
+        let remotes = inner.work_as::<Vec<kapygit_core::git::refs::RemoteTags>>(editing::tag_remote_status(&root, fresh), 0).await.unwrap_or_default();
+        browser.borrow_mut().remote_tags = Some(remotes);
+        inner.render();
+    });
+}
+
+/// The Stash tab: the current repository's stashes as a main page.
+pub async fn open_stash_page(app: &Shared) {
+    let Some(root) = app.current() else { return };
+    open_inspect_page(app, InspectKind::Stash, Some(root), Some(Page::Stash)).await;
+}
+
+/// The Tag tab: the current repository's tags, versions and remotes as a main page.
+pub async fn open_tags_page(app: &Shared) {
+    let Some(root) = app.current() else { return };
+    open_inspect_page(app, InspectKind::Tags, Some(root), Some(Page::Tags)).await;
+}
+
 pub async fn open_inspect(app: &Shared, view: InspectKind, root: Option<String>) {
+    open_inspect_page(app, view, root, None).await;
+}
+
+async fn open_inspect_page(app: &Shared, view: InspectKind, root: Option<String>, main_page: Option<Page>) {
     let root = root.or_else(|| app.graph().map(|g| g.borrow().data.root.to_string_lossy().into_owned())).or_else(|| app.current());
     let Some(root) = root else { return };
     let revision = app.view_revision();
     let parent = app.modal();
+    // The page opens at once with an empty list; the items fill in when Git answers.
+    let empty = InspectData {
+        root: std::path::PathBuf::from(&root),
+        kind: view,
+        items: Vec::new(),
+        read_at: String::new(),
+        branch: String::new(),
+        working: Vec::new(),
+    };
+    let browser = Rc::new(RefCell::new(InspectBrowser::new(empty)));
+    browser.borrow_mut().notice = loading_notice();
+    let parent = if main_page.is_some() { None } else { parent };
+    let page = modal(Modal {
+        title: inspect_title(view).into(),
+        kind: Some(ModalKind::Inspect),
+        parent: parent.clone(),
+        browser: Some(browser.clone()),
+        main_page,
+        ..Modal::default()
+    });
+    {
+        let mut s = app.s.borrow_mut();
+        s.inspect = Some(browser.clone());
+        s.navigation.reset(parent.clone());
+        s.navigation.push(page.clone());
+        s.modal = Some(page);
+    }
+    app.render();
     let flow_app = app.clone();
-    run(
-        app,
-        t!("Đang đọc {0}…", inspect_title(view)),
-        async move {
-            let app = flow_app;
-            let data = app.work_as::<InspectData>(editing::inspect(&root, view), 1).await?;
-            if revision != app.view_revision() {
-                return Ok(());
+    run_read(app, async move {
+        let app = flow_app;
+        let data = app.work_as::<InspectData>(editing::inspect(&root, view), 1);
+        let data = match data.await {
+            Ok(data) => data,
+            Err(error) => {
+                // Back to where the page was opened from, so the error is not shown over an empty list.
+                if revision == app.view_revision() {
+                    app.s.borrow_mut().modal = parent.clone();
+                }
+                return Err(error);
             }
-            let browser = Rc::new(RefCell::new(InspectBrowser::new(data)));
-            let page = modal(Modal {
-                title: inspect_title(view).into(),
-                kind: Some(ModalKind::Inspect),
-                parent: parent.clone(),
-                browser: Some(browser.clone()),
-                ..Modal::default()
-            });
-            let mut s = app.s.borrow_mut();
-            s.inspect = Some(browser);
-            s.navigation.reset(parent);
-            s.navigation.push(page.clone());
-            s.modal = Some(page);
-            Ok(())
-        },
-        None,
-        false,
-    )
+        };
+        if revision != app.view_revision() {
+            return Ok(());
+        }
+        {
+            let mut browser = browser.borrow_mut();
+            browser.replace(data);
+            if browser.notice == loading_notice() {
+                browser.notice.clear();
+            }
+        }
+        if view == InspectKind::Tags {
+            load_tag_remotes(&app, &browser, &root, false);
+        }
+        Ok(())
+    })
     .await;
 }
 
@@ -1023,9 +1396,11 @@ fn operation_name(operation: &GitOperation) -> &'static str {
         StashApply { .. } => "stashApply",
         StashPop { .. } => "stashPop",
         StashDrop { .. } => "stashDrop",
+        StashBranch { .. } => "stashBranch",
         CherryPick { .. } => "cherryPick",
         Revert { .. } => "revert",
         Rebase { .. } => "rebase",
+        Merge { .. } => "merge",
         Squash { .. } => "squash",
         Fixup { .. } => "fixup",
         Continue => "continue",
@@ -1057,31 +1432,21 @@ pub fn operation_verb(operation: &GitOperation) -> String {
         "cherryPick" => "Cherry-pick".into(),
         "revert" => "Revert".into(),
         "rebase" => "Rebase".into(),
+        "merge" => "Merge".into(),
         "squash" => "Squash".into(),
         "fixup" => "Fixup".into(),
         "continue" => t!("Tiếp tục"),
         "abort" => "Abort".into(),
         "skip" => "Skip".into(),
-        "worktreeAdd" => t!("Tạo"),
+        "worktreeAdd" | "stashBranch" => t!("Tạo"),
         "submoduleUpdate" => t!("Cập nhật"),
         _ => "Bisect".into(),
     }
 }
 
 pub async fn preview_operation(app: &Shared, operation: GitOperation, root: String) {
-    let parent = app.modal();
     let revision = app.view_revision();
-    let mut owner = parent.clone();
-    while let Some(current) = owner.clone() {
-        let next = {
-            let c = current.borrow();
-            if c.kind == Some(ModalKind::Menu) { c.parent.clone() } else { None }
-        };
-        match next {
-            Some(next) => owner = Some(next),
-            None => break,
-        }
-    }
+    let owner = owner_page(app);
     let flow_app = app.clone();
     run(
         app,
@@ -1105,20 +1470,7 @@ pub async fn preview_operation(app: &Shared, operation: GitOperation, root: Stri
                     let (root, plan, owner) = (action_root.clone(), plan.clone(), action_owner.clone());
                     async move {
                         app.work(editing::operation_apply(&root, plan, app.protected())).await?;
-                        if let Some(browser) = owner.as_ref().and_then(|o| o.borrow().browser.clone()) {
-                            let kind = browser.borrow().data.kind;
-                            let data = app.work_as::<InspectData>(editing::inspect(&root, kind), 1).await?;
-                            browser.borrow_mut().replace(data);
-                        }
-                        if let Some(graph) = app.graph().filter(|g| g.borrow().data.root.to_string_lossy() == root) {
-                            let (limit, file_path) = {
-                                let d = &graph.borrow().data;
-                                (d.limit, d.file_path.clone())
-                            };
-                            let data = app.work_as::<GraphData>(editing::graph(&root, None, limit, file_path), 1).await?;
-                            graph.borrow_mut().replace(data, true);
-                        }
-                        Ok(())
+                        reload_after_operation(&app, owner.as_ref(), &root).await
                     }
                 }),
                 Some(owner),
@@ -1132,6 +1484,279 @@ pub async fn preview_operation(app: &Shared, operation: GitOperation, root: Stri
         false,
     )
     .await;
+}
+
+/// What to put in a new stash, then its name (suggested from the branch and the files). `staged`
+/// is `None` when the caller does not know (the Stash page): the staged-only choice is offered
+/// and its preview refuses an empty index.
+pub fn stash_save_menu(app: &Shared, root: String, branch: &str, files: &[String], checked: Vec<String>, staged: Option<bool>) {
+    use kapygit_core::git::operations::StashMode;
+    let mut choices: Vec<(String, StashMode)> =
+        vec![(t!("Lưu tất cả thay đổi (kèm file mới)"), StashMode::All), (t!("Lưu tất cả, giữ phần đã stage trong working tree"), StashMode::KeepIndex)];
+    if staged != Some(false) {
+        choices.push((t!("Chỉ lưu phần đã stage"), StashMode::Staged));
+    }
+    if !checked.is_empty() {
+        choices.push((t!("Chỉ lưu {0} file đã chọn", checked.len()), StashMode::Paths(checked.clone())));
+    }
+    let shown: Vec<String> = match choices.iter().find(|(_, mode)| matches!(mode, StashMode::Paths(_))) {
+        Some(_) => checked.clone(),
+        None => files.to_vec(),
+    };
+    let suggestion = stash_name(branch, &shown);
+    let menu = choices
+        .into_iter()
+        .map(|(label, mode)| {
+            let (root, suggestion) = (root.clone(), if matches!(mode, StashMode::Paths(_)) { stash_name(branch, &checked) } else { suggestion.clone() });
+            MenuItem::new(
+                label,
+                act(move |app| {
+                    let (root, mode, suggestion) = (root.clone(), mode.clone(), suggestion.clone());
+                    async move {
+                        ask_value(
+                            &app,
+                            &t!("Tên stash:"),
+                            &suggestion,
+                            accept(move |app, message| {
+                                let (root, mode) = (root.clone(), mode.clone());
+                                async move {
+                                    preview_operation(&app, GitOperation::StashSave { message, mode }, root).await;
+                                    Ok(())
+                                }
+                            }),
+                        );
+                        Ok(())
+                    }
+                }),
+            )
+        })
+        .collect();
+    child_menu(app, &t!("STASH · lưu gì?"), menu);
+}
+
+/// `Z` in Workspace and `s` on the Stash page: every change, new files included, under the name
+/// [`stash_name`] gives, behind the usual preview and confirmation (no menu, no name prompt).
+/// Without `files` the work tree is read first; a clean one says so instead of a dialog.
+pub async fn quick_stash(app: &Shared, root: String, branch: Option<String>, files: Option<Vec<String>>) {
+    let inner = app.clone();
+    run_read(app, async move {
+        let app = inner;
+        let files = match files {
+            Some(files) => files,
+            None => app.work_as::<Vec<String>>(editing::working_paths(&root), 1).await?,
+        };
+        if files.is_empty() {
+            app.notify(&t!("Working tree sạch: không có gì để stash."), NoticeLevel::Info);
+            return Ok(());
+        }
+        let branch = match branch {
+            Some(branch) => branch,
+            None => app.s.borrow().snapshots.get(&root).map(|s| s.branch.clone()).unwrap_or_default(),
+        };
+        let message = stash_name(&branch, &files);
+        preview_operation(&app, GitOperation::StashSave { message, mode: kapygit_core::git::operations::StashMode::All }, root).await;
+        Ok(())
+    })
+    .await;
+}
+
+/// `K` in Workspace: the commit message prompt for the current repository, with what the commit
+/// takes in already read (a clean work tree says so instead).
+pub async fn quick_commit(app: &Shared, root: String) {
+    let inner = app.clone();
+    run_read(app, async move {
+        let app = inner;
+        let context = app.work_as::<CommitContext>(editing::commit_context(&root), 1).await?;
+        if context.files.is_empty() {
+            app.notify(&t!("Working tree sạch: không có gì để commit."), NoticeLevel::Info);
+            return Ok(());
+        }
+        let (branch, staged) = (context.branch.clone(), context.staged);
+        open_commit_prompt(&app, root, &branch, staged, Some(context));
+        Ok(())
+    })
+    .await;
+}
+
+/// `WIP dev: a.rs, b.rs +3`: a stash name that says where and what.
+fn stash_name(branch: &str, files: &[String]) -> String {
+    let names: Vec<&str> = files.iter().take(2).map(|path| path.rsplit(['/', '\\']).next().unwrap_or(path)).collect();
+    let more = if files.len() > 2 { format!(" +{}", files.len() - 2) } else { String::new() };
+    match (branch.is_empty(), names.is_empty()) {
+        (true, true) => "WIP".to_string(),
+        (false, true) => format!("WIP {branch}"),
+        (true, false) => format!("WIP: {}{more}", names.join(", ")),
+        (false, false) => format!("WIP {branch}: {}{more}", names.join(", ")),
+    }
+}
+
+/// `c` in the working tree: the message prompt opens at once, prefilled from the branch name
+/// (`feature/ABC-12` → `ABC-12: `); ↑↓ recall recent subjects once the worker has read them.
+pub fn ask_commit_message(app: &Shared, root: String, branch: &str, staged: bool) {
+    open_commit_prompt(app, root, branch, staged, None);
+}
+
+/// The commit message prompt; `context` when the caller already read it.
+fn open_commit_prompt(app: &Shared, root: String, branch: &str, staged: bool, context: Option<CommitContext>) {
+    let r = root.clone();
+    let accept = accept(move |app, message| {
+        let root = r.clone();
+        async move {
+            commit_menu(&app, root, message, staged);
+            Ok(())
+        }
+    });
+    let start = kapygit_core::git::operations::commit_prefix(branch);
+    let prompt_ref = {
+        app.set_prompt(Some(Prompt { accept: Some(accept), root: Some(root.clone()), ..prompt("commit-message", t!("Message commit:"), start) }));
+        app.prompt()
+    };
+    app.render();
+    let inner = app.clone();
+    runtime::spawn(async move {
+        // What the commit takes in and a suggested subject; ↑ recalls the suggestion first, then
+        // the recent subjects.
+        let context = match context {
+            Some(context) => Ok(context),
+            None => inner.work_as::<CommitContext>(editing::commit_context(&root), 1).await,
+        };
+        if let Ok(context) = context
+            && let Some(prompt_ref) = prompt_ref.filter(|p| inner.prompt().is_some_and(|current| Rc::ptr_eq(&current, p)))
+        {
+            let mut history: Vec<String> = Vec::new();
+            if !context.suggestion.is_empty() {
+                history.push(context.suggestion.clone());
+            }
+            history.extend(context.recent.iter().filter(|subject| **subject != context.suggestion).cloned());
+            let mut p = prompt_ref.borrow_mut();
+            p.history = history;
+            p.commit = Some(context);
+            drop(p);
+            inner.render();
+        }
+    });
+}
+
+/// After the message: commit, commit and push, or amend; with nothing staged the first two
+/// stage everything first (the preview lists what that takes in).
+fn commit_menu(app: &Shared, root: String, message: String, staged: bool) {
+    let commit = |all: bool, amend: bool| GitOperation::Commit { message: message.clone(), all, amend };
+    let entries: Vec<(String, GitOperation, bool)> = if staged {
+        vec![
+            (t!("Commit phần đã stage"), commit(false, false), false),
+            (t!("Commit & Push"), commit(false, false), true),
+            (t!("Sửa commit cuối (amend) bằng message này"), commit(false, true), false),
+        ]
+    } else {
+        vec![
+            (t!("Stage tất cả rồi commit"), commit(true, false), false),
+            (t!("Stage tất cả rồi Commit & Push"), commit(true, false), true),
+            (t!("Chỉ sửa message commit cuối (amend)"), commit(false, true), false),
+        ]
+    };
+    let menu = entries
+        .into_iter()
+        .map(|(label, operation, push)| {
+            let root = root.clone();
+            MenuItem::new(
+                label,
+                act(move |app| {
+                    let (operation, root) = (operation.clone(), root.clone());
+                    async move {
+                        if push {
+                            preview_commit_push(&app, operation, root).await;
+                        } else {
+                            preview_operation(&app, operation, root).await;
+                        }
+                        Ok(())
+                    }
+                }),
+            )
+        })
+        .collect();
+    let parent = app.modal();
+    let title = if staged { t!("COMMIT · đã có nội dung staged") } else { t!("COMMIT · chưa stage gì") };
+    app.set_modal(Some(modal(Modal { title, kind: Some(ModalKind::Menu), parent, menu, ..Modal::default() })));
+}
+
+/// Commit, then push the new HEAD, behind one confirmation that shows both: the commit preview and
+/// the push destination (its upstream, else the only remote or `origin`). After the commit the
+/// push is planned again for the new HEAD and must go to the same remote, branch and URL.
+pub async fn preview_commit_push(app: &Shared, operation: GitOperation, root: String) {
+    let GitOperation::Commit { message, all, .. } = operation else { return };
+    let revision = app.view_revision();
+    let owner = owner_page(app);
+    let flow_app = app.clone();
+    run(
+        app,
+        t!("Đọc Git và lập preview…"),
+        async move {
+            let app = flow_app;
+            let plan = app.work_as::<CommitPushPlan>(editing::commit_push_plan(&root, &message, all, app.protected()), 1).await?;
+            if revision != app.view_revision() {
+                return Ok(());
+            }
+            let done = t!("Đã commit và push {0} → {1}", plan.push.request.branch.name, plan.push.remote);
+            let (lines, action_root, action_owner) = (plan.lines.clone(), root.clone(), owner.clone());
+            confirm_action(
+                &app,
+                &t!("GIT · COMMIT & PUSH"),
+                lines,
+                act(move |app| {
+                    let (root, plan, owner) = (action_root.clone(), plan.clone(), action_owner.clone());
+                    async move {
+                        // A failed push keeps the commit: the pages show it either way.
+                        let result = app.work(editing::commit_push_apply(&root, plan, app.protected())).await;
+                        reload_after_operation(&app, owner.as_ref(), &root).await?;
+                        result.map(|_| ())
+                    }
+                }),
+                Some(owner),
+                Some("Commit & Push".into()),
+                Some(false),
+                Some(done),
+            );
+            Ok(())
+        },
+        None,
+        false,
+    )
+    .await;
+}
+
+/// The page a preview returns to: the first modal under any menus.
+fn owner_page(app: &Shared) -> Option<ModalRef> {
+    let mut owner = app.modal();
+    while let Some(current) = owner.clone() {
+        let next = {
+            let c = current.borrow();
+            if c.kind == Some(ModalKind::Menu) { c.parent.clone() } else { None }
+        };
+        match next {
+            Some(next) => owner = Some(next),
+            None => break,
+        }
+    }
+    // A menu opened over the page itself (K in the Workspace) is not a page: back to the page.
+    owner.filter(|page| page.borrow().kind != Some(ModalKind::Menu))
+}
+
+/// After a write: the inspector it came from and this repo's graph show the new state.
+async fn reload_after_operation(app: &Shared, owner: Option<&ModalRef>, root: &str) -> R {
+    if let Some(browser) = owner.and_then(|o| o.borrow().browser.clone()) {
+        let kind = browser.borrow().data.kind;
+        let data = app.work_as::<InspectData>(editing::inspect(root, kind), 1).await?;
+        browser.borrow_mut().replace(data);
+    }
+    if let Some(graph) = app.graph().filter(|g| g.borrow().data.root.to_string_lossy() == root) {
+        let (limit, file_path) = {
+            let d = &graph.borrow().data;
+            (d.limit, d.file_path.clone())
+        };
+        let data = app.work_as::<GraphData>(editing::graph(root, None, limit, file_path), 1).await?;
+        graph.borrow_mut().replace(data, true);
+    }
+    Ok(())
 }
 
 /// A confirm dialog without an explicit button still names its action.
@@ -1323,6 +1948,37 @@ pub fn help_lines(app: &Shared, context: Option<Context>, notes: &[String]) -> V
     lines
 }
 
+/// Lower case without Vietnamese marks, so "xoa" finds "Xóa" and "dong" finds "Đóng".
+pub fn fold_marks(text: &str) -> String {
+    const GROUPS: [(&str, char); 7] =
+        [("àáảãạăằắẳẵặâầấẩẫậ", 'a'), ("èéẻẽẹêềếểễệ", 'e'), ("ìíỉĩị", 'i'), ("òóỏõọôồốổỗộơờớởỡợ", 'o'), ("ùúủũụưừứửữự", 'u'), ("ỳýỷỹỵ", 'y'), ("đ", 'd')];
+    text.chars().flat_map(char::to_lowercase).map(|c| GROUPS.iter().find(|(marked, _)| marked.contains(c)).map(|(_, plain)| *plain).unwrap_or(c)).collect()
+}
+
+/// The lines of a help list (from [`help_lines`]) that contain `query`, ignoring case and marks.
+/// Keys and notes both match; the notes keep their heading when one of them does.
+pub fn filter_help(lines: &[String], query: &str) -> Vec<String> {
+    let query = fold_marks(query.trim());
+    if query.is_empty() {
+        return lines.to_vec();
+    }
+    let split = lines.iter().position(String::is_empty).unwrap_or(lines.len());
+    let matches = |line: &&String| !line.is_empty() && fold_marks(line).contains(&query);
+    let mut kept: Vec<String> = lines[..split].iter().filter(matches).cloned().collect();
+    let notes: Vec<String> = lines[split..].iter().skip(2).filter(matches).cloned().collect();
+    if !notes.is_empty() {
+        if !kept.is_empty() {
+            kept.push(String::new());
+        }
+        kept.push(t!("GHI CHÚ"));
+        kept.extend(notes);
+    }
+    if kept.is_empty() {
+        kept.push(t!("Không có phím tắt nào khớp."));
+    }
+    kept
+}
+
 pub fn workspace_notes() -> Vec<String> {
     vec![
         t!("Space bật/tắt repo trong batch hoặc nhánh nguồn; v chọn/bỏ tất cả trong cột."),
@@ -1469,7 +2125,7 @@ pub fn advanced_settings(app: &Shared) {
     }
     let theme_items = |app: &Shared| -> Vec<MenuItem> {
         let _ = app;
-        ["dark", "light", "contrast"]
+        kapygit_core::config::THEMES
             .into_iter()
             .map(|theme| {
                 MenuItem::new(
@@ -1580,37 +2236,49 @@ pub fn configure_settings(app: &Shared) {
 }
 
 pub async fn open_settings(app: &Shared) {
+    // The page opens at once; the Git identity fills in when the worker has read it.
+    let root = app.current().map(std::path::PathBuf::from);
+    let browser = match app.settings() {
+        Some(browser) => browser,
+        None => {
+            let data = GitIdentity { root: root.clone(), ..GitIdentity::default() };
+            let browser = Rc::new(RefCell::new(SettingsBrowser::new(data, &AppSettings::default())));
+            app.s.borrow_mut().settings = Some(browser.clone());
+            browser
+        }
+    };
+    if browser.borrow().data.root.as_deref().map(canonical_text) != root.as_deref().map(canonical_text) {
+        browser.borrow_mut().data = GitIdentity { root: root.clone(), ..GitIdentity::default() };
+    }
+    browser.borrow_mut().notice = loading_notice();
+    configure_settings(app);
+    app.set_modal(Some(screen(ModalKind::Settings)));
+    app.render();
     let revision = app.view_revision();
     let flow_app = app.clone();
-    run(
-        app,
-        t!("Worker đang đọc cấu hình Git…"),
-        async move {
-            let app = flow_app;
-            let data = app.work_as::<GitIdentity>(editing::identity(app.current()), 1).await?;
-            if revision != app.view_revision() {
-                return Ok(());
+    run_read(app, async move {
+        let app = flow_app;
+        let data = app.work_as::<GitIdentity>(editing::identity(app.current()), 1).await?;
+        if revision != app.view_revision() {
+            return Ok(());
+        }
+        if let Some(browser) = app.settings() {
+            let mut browser = browser.borrow_mut();
+            browser.notice = data.local_error.clone().unwrap_or_default();
+            if data.local.is_none() {
+                browser.scope = IdentityScope::Global;
             }
-            let existing = app.settings().filter(|b| b.borrow().data.root == data.root);
-            match existing {
-                Some(browser) => {
-                    let mut browser = browser.borrow_mut();
-                    browser.notice = data.local_error.clone().unwrap_or_default();
-                    if data.local.is_none() {
-                        browser.scope = IdentityScope::Global;
-                    }
-                    browser.data = data;
-                }
-                None => app.s.borrow_mut().settings = Some(Rc::new(RefCell::new(SettingsBrowser::new(data, &AppSettings::default())))),
-            }
-            configure_settings(&app);
-            app.set_modal(Some(screen(ModalKind::Settings)));
-            Ok(())
-        },
-        None,
-        false,
-    )
+            browser.data = data;
+        }
+        configure_settings(&app);
+        Ok(())
+    })
     .await;
+}
+
+/// A path as text for comparing roots that may differ only in separators.
+fn canonical_text(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/").trim_end_matches('/').to_string()
 }
 
 pub fn edit_app_setting(app: &Shared, index: Option<usize>) {
@@ -1754,6 +2422,23 @@ pub async fn choose_icons(app: &Shared, next: IconSet) -> R {
     Ok(())
 }
 
+/// Switches the color theme at once and saves it.
+pub async fn choose_theme(app: &Shared, next: &'static str) -> R {
+    // Applied before the save: a key pressed while the disk is slow must cycle on from here.
+    set_rendering(RenderingOptions { theme: next.into(), ..kapygit_tui::render::screen::rendering() });
+    // Cached dialog backgrounds were drawn with the old colors.
+    language_changed(app);
+    if let Some(browser) = app.settings() {
+        browser.borrow_mut().notice = t!("Theme màu: {0}", kapygit_tui::views::settings::theme_label(next));
+    }
+    // Saves run in order; each writes the theme chosen last, so quick presses end on the last one.
+    // Until the last of them is done, a finished save must not put back the theme it wrote.
+    THEME_SAVES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let saved = persist(app, move |current| Ok(Config { theme: Some(kapygit_tui::render::screen::rendering().theme), ..current.clone() })).await;
+    THEME_SAVES.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    saved
+}
+
 pub async fn choose_language(app: &Shared, next: Language) -> R {
     set_language(next);
     language_changed(app);
@@ -1814,17 +2499,23 @@ pub fn edit_identity(app: &Shared, key: Option<IdentityKey>) {
 // ---- Configuration persistence --------------------------------------------------------------
 
 /// Applies `update` to the newest saved configuration, one save at a time.
-pub async fn persist(app: &Shared, update: impl FnOnce(&Config) -> Result<Config, kapygit_core::Error>) -> R {
+pub async fn persist(app: &Shared, update: impl FnOnce(&Config) -> Result<Config, kapygit_core::Error> + Send + 'static) -> R {
     let _guard = app.config_lock.lock().await;
     let (memory, known) = {
         let s = app.s.borrow();
-        (s.config.clone(), s.saved_stamp)
+        (Config::clone(&s.config), s.saved_stamp)
     };
-    let (result, stamp) = update_config_file(&app.file, &memory, known, update).map_err(e)?;
-    // Tests stretch the save to reproduce slow disks (Windows antivirus, network drives).
-    if app.test_save_delay > 0 {
-        sleep(Duration::from_millis(app.test_save_delay)).await;
-    }
+    // Reading, merging and writing the file run off the interface thread: keys keep working on a
+    // slow disk (Windows antivirus, network drives). Saves still run one at a time, in order.
+    let (file, delay) = (app.file.clone(), app.test_save_delay);
+    let (result, stamp) = runtime::off_thread(app.wake.clone(), move || {
+        let saved = update_config_file(&file, &memory, known, update);
+        // Tests stretch the save to reproduce such disks.
+        std::thread::sleep(Duration::from_millis(delay));
+        saved
+    })
+    .await?
+    .map_err(e)?;
     app.s.borrow_mut().saved_stamp = stamp;
     let changed = *app.s.borrow().config != result;
     if changed {
@@ -1835,8 +2526,81 @@ pub async fn persist(app: &Shared, update: impl FnOnce(&Config) -> Result<Config
         };
         app.s.borrow_mut().config = Rc::new(result);
         adopt_saved_repos(app, &before, active);
+        // The save may have taken in what another process wrote meanwhile (see
+        // `reload_saved_config`); this session's own change is applied a second time, harmlessly.
+        apply_saved_settings(app, &before);
     }
     Ok(())
+}
+
+/// Takes in a configuration another process saved since this session last read or wrote the
+/// file: an AI agent (`kapygit ai`, `kapygit mcp`) or another TUI. Repos it added or removed
+/// join or leave this session, and settings with a visible effect apply at once instead of on
+/// the next save or start. While this session is saving, the next tick looks again.
+pub fn reload_saved_config(app: &Shared) {
+    let changed = |app: &Shared| {
+        let stamp = config_stamp(&app.file);
+        (stamp.is_some() && stamp != app.s.borrow().saved_stamp).then_some(stamp)
+    };
+    if changed(app).is_none() {
+        return;
+    }
+    let Some(_guard) = app.config_lock.try_lock() else { return };
+    // Under the lock: a save of this session that just finished has updated the stamp.
+    let Some(stamp) = changed(app) else { return };
+    let loaded = load_config(&app.file);
+    // Recorded either way, so an invalid file is reported once rather than every second.
+    app.s.borrow_mut().saved_stamp = stamp;
+    let next = match loaded {
+        Ok(next) => next,
+        Err(error) => {
+            app.log(
+                &t!("Không nạp được cấu hình do tiến trình khác lưu, giữ cấu hình đang dùng: {0}", error),
+                LogContext::action("config.reload").level(Level::Error),
+            );
+            app.render();
+            return;
+        }
+    };
+    let (before, active) = {
+        let s = app.s.borrow();
+        (s.config.clone(), s.config.repos.get(s.repo_cursor).cloned())
+    };
+    if *before == next {
+        return;
+    }
+    app.s.borrow_mut().config = Rc::new(next);
+    adopt_saved_repos(app, &before, active);
+    apply_saved_settings(app, &before);
+    app.render();
+}
+
+/// Applies the settings that take effect outside the configuration itself, for those that
+/// differ from `before`. A language set on the command line stays until the saved one changes.
+fn apply_saved_settings(app: &Shared, before: &Config) {
+    let config = app.config();
+    if config.workers() != before.workers()
+        && let Err(error) = app.pool.resize(config.workers() as usize)
+    {
+        app.log(&error.to_string(), LogContext::action("config.reload").level(Level::Error));
+    }
+    let language_saved = config.language != before.language;
+    if language_saved && let Some(next) = config.language() {
+        set_language(next);
+    }
+    let looks = (&config.icons, &config.theme, config.side_panel_percent, config.wrap_diff);
+    if language_saved || looks != (&before.icons, &before.theme, before.side_panel_percent, before.wrap_diff) {
+        set_rendering_from(&config);
+        // Cached dialog backgrounds were drawn with the old symbols, colours or language.
+        language_changed(app);
+    }
+    if config.mouse_enabled != before.mouse_enabled {
+        crate::terminal::mouse_mode(app, config.mouse_enabled != Some(false));
+    }
+    if config.recent_commands != before.recent_commands {
+        app.s.borrow_mut().recent_commands = config.recent_commands.clone().unwrap_or_default();
+    }
+    configure_settings(app);
 }
 
 /// Repos another session added or removed in the shared configuration join or leave this one.
@@ -1899,8 +2663,28 @@ pub fn workspace_context(app: &Shared) -> WorkspaceContext {
 }
 
 pub async fn persist_context(app: &Shared) -> R {
+    if context_unchanged(app) {
+        return Ok(());
+    }
     let context = workspace_context(app);
-    persist(app, move |current| update_workspace_context(current, &context)).await
+    let saved = context.clone();
+    persist(app, move |current| update_workspace_context(current, &context)).await?;
+    *app.saved_context.borrow_mut() = Some(saved);
+    Ok(())
+}
+
+/// Whether the context equals the one this session saved last, compared in place: moving the
+/// cursor back and forth or refreshing must not copy and rewrite the whole configuration.
+fn context_unchanged(app: &Shared) -> bool {
+    let saved = app.saved_context.borrow();
+    let Some(saved) = saved.as_ref() else { return false };
+    let s = app.s.borrow();
+    let roots = saved.roots.as_ref().is_some_and(|roots| roots.len() == s.config.repos.len() && s.config.repos.iter().all(|root| roots.contains(root)));
+    roots
+        && saved.checked == s.checked
+        && saved.selected == s.selected
+        && saved.known == s.known
+        && saved.active_repo.as_ref() == s.config.repos.get(s.repo_cursor)
 }
 
 pub fn save_context_soon(app: &Shared) {
@@ -1921,17 +2705,38 @@ pub fn save_context_soon(app: &Shared) {
     });
 }
 
+/// Hands the snapshots that changed since the last call to the cache writer, which serializes
+/// and writes them on its own thread. Nothing is copied when nothing changed.
 pub fn save_cache(app: &Shared) {
-    let (enabled, snapshots, roots) = {
-        let s = app.s.borrow();
-        (s.config.cache_enabled != Some(false), s.snapshots.clone(), s.config.repos.clone())
-    };
-    if !enabled {
+    if let Some(error) = app.cache_writer.take_error() {
+        app.log(&t!("Không ghi được cache: {0}", error_string(&error)), LogContext::action("cache").level(Level::Error));
+    }
+    let s = app.s.borrow();
+    if s.config.cache_enabled == Some(false) {
         return;
     }
-    if let Err(error) = save_status_cache(&app.file, &snapshots, &roots) {
-        app.log(&t!("Không ghi được cache: {0}", error_string(&error.to_string())), LogContext::action("cache").level(Level::Error));
+    let mut sent = app.cache_sent.borrow_mut();
+    let present: Vec<String> = s.config.repos.iter().filter(|root| s.snapshots.contains_key(*root)).cloned().collect();
+    let changed: Vec<(String, Rc<RepoStatus>)> = present
+        .iter()
+        .filter_map(|root| {
+            let snapshot = &s.snapshots[root];
+            (!sent.1.get(root).is_some_and(|last| Rc::ptr_eq(last, snapshot))).then(|| (root.clone(), snapshot.clone()))
+        })
+        .collect();
+    if changed.is_empty() && sent.0 == present {
+        return;
     }
+    sent.1.retain(|root, _| present.contains(root));
+    sent.1.extend(changed.iter().cloned());
+    sent.0 = present.clone();
+    app.cache_writer.update(present, changed.into_iter().map(|(root, snapshot)| (root, RepoStatus::clone(&snapshot))).collect());
+}
+
+/// Waits for the cache writer to finish, off the interface thread; used before exiting.
+pub async fn flush_cache(app: &Shared) {
+    let writer = app.cache_writer.clone();
+    let _ = runtime::off_thread(app.wake.clone(), move || writer.flush(Duration::from_secs(5))).await;
 }
 
 /// Reports every failing repo of a parallel batch at once.
@@ -2014,6 +2819,77 @@ pub async fn refresh_stale(app: &Shared) -> R {
     Ok(())
 }
 
+/// Reads the current repo's graph and stashes in the background while the Workspace shows, so
+/// Branch and Stash open with them already in the core caches (`fingerprint::graph`, the stash
+/// files): low priority. It waits for the cursor to settle, so a quick scroll through the list
+/// reads only the repo it stops on, and a repo read in the last [`PREFETCH_FRESH`] is not read
+/// again (each read runs `status`, `stash list` and `branch --show-current`).
+pub fn prefetch_graph(app: &Shared) {
+    let Some(root) = app.current() else { return };
+    if app.s.borrow().graph_prefetched.as_deref() == Some(root.as_str()) || app.busy() {
+        return;
+    }
+    let fresh = app.s.borrow().graph_prefetched_at.get(&root).is_some_and(|at| at.elapsed() < PREFETCH_FRESH);
+    let generation = {
+        let mut state = app.s.borrow_mut();
+        state.graph_prefetched = Some(root.clone());
+        state.graph_prefetch_generation += 1;
+        state.graph_prefetch_generation
+    };
+    if fresh {
+        return;
+    }
+    let inner = app.clone();
+    runtime::spawn(async move {
+        sleep(PREFETCH_SETTLE).await;
+        // Any move since, even away and back (j then k), starts the wait again.
+        if inner.s.borrow().graph_prefetch_generation != generation {
+            return;
+        }
+        if inner.busy() {
+            // Tried again on a later frame, once the work in hand is done.
+            inner.s.borrow_mut().graph_prefetched = None;
+            return;
+        }
+        inner.s.borrow_mut().graph_prefetched_at.insert(root.clone(), Instant::now());
+        let _ = inner.work_as::<GraphData>(editing::graph(&root, None, 200, None), -1).await;
+        let _ = inner.work_as::<InspectData>(editing::inspect(&root, InspectKind::Stash), -1).await;
+    });
+}
+
+/// How long the Workspace cursor rests on a repo before its graph and stashes are read ahead.
+const PREFETCH_SETTLE: Duration = Duration::from_millis(150);
+/// How long a repo read ahead stays fresh enough not to be read again when the cursor comes back.
+const PREFETCH_FRESH: Duration = Duration::from_secs(30);
+
+/// Reads the commit selected in Branch and its first file diff in the background, so Enter shows
+/// them at once (both are cached by SHA in the core). The latest selection wins.
+pub fn prefetch_commit(app: &Shared, root: &str, sha: &str) {
+    if app.s.borrow().commit_prefetched.as_deref() == Some(sha) {
+        return;
+    }
+    app.s.borrow_mut().commit_prefetched = Some(sha.to_string());
+    let (inner, root, sha) = (app.clone(), root.to_string(), sha.to_string());
+    runtime::spawn(async move {
+        // A quick scroll moves on before this starts: only the last selection is read.
+        sleep(Duration::from_millis(60)).await;
+        if inner.s.borrow().commit_prefetched.as_deref() != Some(sha.as_str()) {
+            return;
+        }
+        if let Ok(data) = inner.work_as::<CommitData>(editing::commit(&root, &sha), -1).await
+            && !data.files.is_empty()
+        {
+            let _ = inner.work_as::<FileDiff>(editing::diff(&root, &sha, 0, false), -1).await;
+        }
+    });
+}
+
+/// The status of `root` read again in the background, for the repo bar next to a graph.
+fn refresh_soon(app: &Shared, root: &str) {
+    let (inner, root) = (app.clone(), root.to_string());
+    runtime::spawn(async move { refresh(&inner, false, Some(vec![root])).await });
+}
+
 pub async fn refresh(app: &Shared, background: bool, only: Option<Vec<String>>) {
     let current = app.current();
     let config = app.config();
@@ -2025,7 +2901,11 @@ pub async fn refresh(app: &Shared, background: bool, only: Option<Vec<String>>) 
             let app = app.clone();
             Box::pin(async move {
                 let epoch = app.pool.change_epoch(&root);
-                app.s.borrow_mut().status_reads += 1;
+                {
+                    let mut s = app.s.borrow_mut();
+                    s.status_reads += 1;
+                    s.status_read_started.insert(root.clone(), std::time::Instant::now());
+                }
                 let read_target = app.target_for(Some(&root));
                 let result = app.work_as::<RepoStatus>(jobs::status(&root, &read_target), if background { -1 } else { 1 }).await;
                 if !app.config().repos.contains(&root) {
@@ -2080,6 +2960,23 @@ pub async fn refresh(app: &Shared, background: bool, only: Option<Vec<String>>) 
 }
 
 /// Runs `action` with the busy indicator; errors become a dialog (or the form's error line).
+/// Like [`run`] for reading what a page shows. It does not hold the busy lock, so keys keep
+/// working while Git answers (each Git process costs 40–80 ms on Windows); a newer navigation
+/// makes the late result a no-op through the revision checks of `action`.
+pub async fn run_read(app: &Shared, action: impl Future<Output = R>) {
+    let revision = app.view_revision();
+    app.activity.set(app.activity.get() + 1);
+    let result = action.await;
+    app.activity.set(app.activity.get() - 1);
+    if let Err(text) = result {
+        app.log(&t!("Lỗi: {0}", text), LogContext::action("operation").level(Level::Error));
+        if revision == app.view_revision() {
+            app.message(&t!("Đã dừng · xem chi tiết"), &text);
+        }
+    }
+    app.render();
+}
+
 pub async fn run(app: &Shared, label: String, action: impl Future<Output = R>, return_to: Option<ReturnTo>, refresh_repos: bool) {
     if app.busy() {
         return;
@@ -2243,7 +3140,92 @@ pub async fn offer_push_merged_targets(app: &Shared, merged: Vec<MergePlan>, rev
     })));
 }
 
-pub async fn prepare(app: &Shared, roots: Vec<String>, merge_all: bool, skipped: Vec<String>) -> R {
+/// Merge all starts here: pick the target branch before anything is synced. The first item
+/// keeps the configured target of each repo; the others are local branches the chosen repos
+/// have (protected ones left out), the repos that have them counted when there are several,
+/// and the last item takes a typed name.
+pub fn choose_target(app: &Shared, roots: Vec<String>, merge_all: bool, skipped: Vec<String>, label: String) -> R {
+    if roots.is_empty() {
+        return Err(t!("Chưa chọn repo. Dùng Space trong cột REPOSITORIES."));
+    }
+    let protected = app.protected();
+    let mut configured: Vec<String> = Vec::new();
+    for root in &roots {
+        let target = app.target_for(Some(root));
+        if !configured.contains(&target) {
+            configured.push(target);
+        }
+    }
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    {
+        let s = app.s.borrow();
+        for root in &roots {
+            if let Some(snapshot) = s.snapshots.get(root) {
+                for branch in &snapshot.branches {
+                    if !is_protected_branch(&branch.name, &protected) {
+                        *counts.entry(branch.name.clone()).or_default() += 1;
+                    }
+                }
+            }
+        }
+    }
+    // The single configured target already has the first item.
+    if configured.len() == 1 {
+        counts.remove(&configured[0]);
+    }
+    let mut names: Vec<(String, usize)> = counts.into_iter().collect();
+    names.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| kapygit_core::text::natural_cmp(&a.0, &b.0)));
+    let total = roots.len();
+    let start = move |target: Option<String>| {
+        let (roots, skipped, label) = (roots.clone(), skipped.clone(), label.clone());
+        act(move |app| {
+            let (roots, skipped, label, target) = (roots.clone(), skipped.clone(), label.clone(), target.clone());
+            async move {
+                let inner = app.clone();
+                run(&app, label, async move { prepare(&inner, roots, merge_all, skipped, target).await }, None, true).await;
+                Ok(())
+            }
+        })
+    };
+    let mut menu = vec![MenuItem::new(t!("Đích theo cấu hình: {0}", configured.join(", ")), start(None))];
+    for (name, count) in names {
+        let text = if total > 1 { t!("{0} · có ở {1}/{2} repo", name, count, total) } else { name.clone() };
+        menu.push(MenuItem::new(text, start(Some(name))));
+    }
+    let typed = start.clone();
+    menu.push(MenuItem::new(
+        t!("Nhập tên nhánh khác…"),
+        act(move |app| {
+            let typed = typed.clone();
+            async move {
+                ask_value(
+                    &app,
+                    &t!("Nhánh đích:"),
+                    "",
+                    accept(move |app, value| {
+                        let typed = typed.clone();
+                        async move {
+                            let name = value.trim().to_string();
+                            if name.is_empty() {
+                                return Err(t!("Nhập tên nhánh đích."));
+                            }
+                            let go = typed(Some(name));
+                            go(app).await
+                        }
+                    }),
+                );
+                Ok(())
+            }
+        }),
+    ));
+    let title = if merge_all { t!("MERGE ALL · CHỌN NHÁNH ĐÍCH") } else { t!("MERGE · CHỌN NHÁNH ĐÍCH") };
+    child_menu(app, &title, menu);
+    Ok(())
+}
+
+/// Syncs the repos, then plans the merge into `target`, or into each repo's configured target
+/// when `target` is `None`.
+pub async fn prepare(app: &Shared, roots: Vec<String>, merge_all: bool, skipped: Vec<String>, target: Option<String>) -> R {
     let revision = app.view_revision();
     if roots.is_empty() {
         return Err(t!("Chưa chọn repo. Dùng Space trong cột REPOSITORIES."));
@@ -2252,13 +3234,20 @@ pub async fn prepare(app: &Shared, roots: Vec<String>, merge_all: bool, skipped:
     let protected = config.protected();
     let mut picks: HashMap<String, Vec<String>> = HashMap::new();
     let mut known: HashMap<String, Vec<String>> = HashMap::new();
+    let target_of = |root: &str| target.clone().unwrap_or_else(|| app.target_for(Some(root)));
     for root in &roots {
-        assert_merge_target(&app.target_for(Some(root)), &protected).map_err(e)?;
+        assert_merge_target(&target_of(root), &protected).map_err(e)?;
         let s = app.s.borrow();
-        picks.insert(
-            root.clone(),
-            s.selected.get(root).map(|set| set.iter().filter(|n| !is_protected_branch(n, &protected)).cloned().collect()).unwrap_or_default(),
-        );
+        let mut chosen: Vec<String> =
+            s.selected.get(root).map(|set| set.iter().filter(|n| !is_protected_branch(n, &protected)).cloned().collect()).unwrap_or_default();
+        // Merging into another branch than the configured target: the configured target is a
+        // source too, since it holds what earlier merges collected. The BRANCHES column never
+        // lists it, so it could not be picked there.
+        let configured = app.target_for(Some(root));
+        if target.as_ref().is_some_and(|t| *t != configured) && !is_protected_branch(&configured, &protected) && !chosen.contains(&configured) {
+            chosen.push(configured);
+        }
+        picks.insert(root.clone(), chosen);
         known.insert(root.clone(), s.known.get(root).map(|set| set.iter().cloned().collect()).unwrap_or_default());
     }
     // Check every repo first so a dirty tree stops the batch before anything is synced.
@@ -2270,8 +3259,8 @@ pub async fn prepare(app: &Shared, roots: Vec<String>, merge_all: bool, skipped:
         .map(|root| {
             let request = jobs::PrepareRequest {
                 roots: vec![root.clone()],
-                target: config.target.clone(),
-                targets: [(root.clone(), app.target_for(Some(root)))].into_iter().collect(),
+                target: target.clone().unwrap_or_else(|| config.target.clone()),
+                targets: [(root.clone(), target_of(root))].into_iter().collect(),
                 protected: protected.clone(),
                 selected: [(root.clone(), picks[root].clone())].into_iter().collect(),
                 known: [(root.clone(), known[root].clone())].into_iter().collect(),
@@ -2283,7 +3272,15 @@ pub async fn prepare(app: &Shared, roots: Vec<String>, merge_all: bool, skipped:
         .collect();
     let results = runtime::join_all(prepares).await;
     failed_repos(app, &t!("Không lập được kế hoạch merge"), &roots, &results)?;
-    let plans: Vec<MergePlan> = results.into_iter().flat_map(|r| r.unwrap_or_default()).collect();
+    let mut plans: Vec<MergePlan> = results.into_iter().flat_map(|r| r.unwrap_or_default()).collect();
+    if target.is_some() {
+        // The configured target added above stays out when the chosen target already has it all.
+        for plan in &mut plans {
+            let configured = app.target_for(Some(&plan.path.to_string_lossy()));
+            plan.sources.retain(|source| source.name != configured || source.commits > 0);
+        }
+        plans.retain(|plan| !plan.sources.is_empty());
+    }
     wait_metadata(app).await;
     refresh_stale(app).await?;
     if revision != app.view_revision() {
@@ -2296,9 +3293,46 @@ pub async fn prepare(app: &Shared, roots: Vec<String>, merge_all: bool, skipped:
         );
         return Ok(());
     }
-    let return_to_branch = config.return_after_merge != Some(false);
     let skipped_names: Vec<String> = skipped.iter().map(|r| app.label(r)).collect();
-    let (title, lines) = merge_preview(&plans, return_to_branch, &skipped_names);
+    let predicted: Vec<String> = plans
+        .iter()
+        .flat_map(|plan| {
+            plan.sources
+                .iter()
+                .filter(|source| !source.conflicts.is_empty())
+                .map(move |source| format!("{} · {}", app.label(&plan.path.to_string_lossy()), source.name))
+        })
+        .collect();
+    if predicted.is_empty() {
+        merge_confirmation(app, plans, merge_all, skipped_names, OnConflict::Stop);
+        return Ok(());
+    }
+    // Git predicts conflicts: choose what a conflict does before the preview.
+    let choice = |on_conflict: OnConflict| {
+        let (plans, skipped_names) = (plans.clone(), skipped_names.clone());
+        act(move |app| {
+            let (plans, skipped_names) = (plans.clone(), skipped_names.clone());
+            async move {
+                merge_confirmation(&app, plans, merge_all, skipped_names, on_conflict);
+                Ok(())
+            }
+        })
+    };
+    let menu = vec![
+        MenuItem::new(t!("Dừng cả lượt ở xung đột đầu tiên"), choice(OnConflict::Stop)),
+        MenuItem::new(t!("Bỏ qua repo bị xung đột, chạy tiếp repo khác"), choice(OnConflict::SkipRepo)),
+    ];
+    // A menu shows only its title and items, so the branches go in the title; the preview lists the files.
+    let title = t!("DỰ BÁO XUNG ĐỘT · {0} NHÁNH: {1}", predicted.len(), predicted.join(", "));
+    app.set_modal(Some(modal(Modal { title, kind: Some(ModalKind::Menu), menu, ..Modal::default() })));
+    Ok(())
+}
+
+/// The merge preview with its confirmation; `y` runs the merge.
+fn merge_confirmation(app: &Shared, plans: Vec<MergePlan>, merge_all: bool, skipped_names: Vec<String>, on_conflict: OnConflict) {
+    let config = app.config();
+    let return_to_branch = config.return_after_merge != Some(false);
+    let (title, lines) = merge_preview(&plans, return_to_branch, &skipped_names, on_conflict);
     app.set_modal(Some(modal(Modal {
         title,
         lines,
@@ -2309,68 +3343,103 @@ pub async fn prepare(app: &Shared, roots: Vec<String>, merge_all: bool, skipped:
             async move {
                 let revision = app.view_revision();
                 let config = app.config();
-                app.work(jobs::merge(plans.clone(), config.protected(), config.return_after_merge != Some(false))).await?;
+                let skipped = app
+                    .work_as::<Vec<SkippedMerge>>(jobs::merge(plans.clone(), config.protected(), config.return_after_merge != Some(false), on_conflict), 0)
+                    .await?;
                 wait_metadata(&app).await;
-                app.log(&t!("Hoàn tất merge {0} repo", plans.len()), LogContext::action("merge.batch").level(Level::Success));
-                if revision == app.view_revision() && merge_all && config.ask_push_after_merge_all == Some(true) {
-                    offer_push_merged_targets(&app, plans, revision).await;
+                let left_out: Vec<String> = skipped.iter().map(|item| item.path.to_string_lossy().into_owned()).collect();
+                let merged: Vec<MergePlan> = plans.iter().filter(|plan| !left_out.contains(&plan.path.to_string_lossy().into_owned())).cloned().collect();
+                app.log(&t!("Hoàn tất merge {0} repo", merged.len()), LogContext::action("merge.batch").level(Level::Success));
+                if revision == app.view_revision() && skipped.is_empty() && merge_all && config.ask_push_after_merge_all == Some(true) {
+                    offer_push_merged_targets(&app, merged, revision).await;
                     return Ok(());
                 }
                 if revision == app.view_revision() {
-                    let summary = plans
-                        .iter()
-                        .map(|p| format!("{} → {}", p.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), p.target))
-                        .collect::<Vec<_>>()
-                        .join("\n");
-                    app.message(
-                        &t!("Merge hoàn tất"),
-                        &t!("Đã merge vào nhánh đích của từng repo.\n{0}\nCác thay đổi hiện ở local. Có thể kiểm tra và push bằng Git khi cần.", summary),
-                    );
+                    let name = |path: &std::path::Path| path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    let summary = merged.iter().map(|p| format!("{} → {}", name(&p.path), p.target)).collect::<Vec<_>>().join("\n");
+                    if skipped.is_empty() {
+                        app.message(
+                            &t!("Merge hoàn tất"),
+                            &t!("Đã merge vào nhánh đích của từng repo.\n{0}\nCác thay đổi hiện ở local. Có thể kiểm tra và push bằng Git khi cần.", summary),
+                        );
+                    } else {
+                        let left = skipped
+                            .iter()
+                            .map(|item| t!("{0}: {1} → {2} xung đột ở {3}", name(&item.path), item.source, item.target, item.files.join(", ")))
+                            .collect::<Vec<_>>()
+                            .join("\n");
+                        app.message(
+                            &t!("Merge xong, bỏ qua {0} repo xung đột", skipped.len()),
+                            &t!("Đã merge:\n{0}\n\nBỏ qua vì xung đột (đã abort, các merge trước đó của repo vẫn giữ):\n{1}\n\nXử lý các nhánh này bằng Git rồi merge lại.", summary, left),
+                        );
+                    }
                 }
                 Ok(())
             }
         })),
         ..Modal::default()
     })));
-    Ok(())
 }
 
 // ---- Worker events and lifecycle -----------------------------------------------------------
 
 /// A worker reported a metadata change for `root` (last sync, connection…).
+///
+/// Changes that arrive while a save runs are saved together by the next one: a connection check of
+/// 40 repos reports 40 changes, and each save reads, merges and writes the whole file.
 pub fn metadata_event(app: &Shared, root: String, patch: Value) {
-    app.s.borrow_mut().metadata_pending += 1;
+    {
+        let mut s = app.s.borrow_mut();
+        s.metadata_pending += 1;
+        s.metadata_queue.push((root, patch));
+    }
     let app = app.clone();
     runtime::spawn(async move {
         let _guard = app.metadata_lock.lock().await;
-        if app.config().repos.contains(&root) {
-            let key = root.clone();
+        let queued = std::mem::take(&mut app.s.borrow_mut().metadata_queue);
+        let repos = app.config().repos.clone();
+        let changes: Vec<(String, Value)> = queued.into_iter().filter(|(root, _)| repos.contains(root)).collect();
+        if !changes.is_empty() {
+            let roots: Vec<String> = changes.iter().map(|(root, _)| root.clone()).collect();
             let result = persist(&app, move |current| {
-                update_repo_info(current, &key, |info| {
-                    let mut value = serde_json::to_value(&*info).unwrap_or(Value::Null);
-                    if let (Some(object), Some(patch)) = (value.as_object_mut(), patch.as_object()) {
-                        for (k, v) in patch {
-                            if v.is_null() {
-                                object.remove(k);
-                            } else {
-                                object.insert(k.clone(), v.clone());
-                            }
-                        }
+                let mut next = current.clone();
+                for (root, patch) in &changes {
+                    // Another process may have removed the repo meanwhile: its change is dropped.
+                    if !next.repos.contains(root) {
+                        continue;
                     }
-                    if let Ok(next) = serde_json::from_value::<RepoInfo>(value) {
-                        *info = next;
-                    }
-                })
+                    next = update_repo_info(&next, root, |info| apply_metadata_patch(info, patch))?;
+                }
+                Ok(next)
             })
             .await;
             if let Err(error) = result {
-                app.log(&t!("Không lưu được thông tin repo: {0}", error_string(&error)), LogContext::action("storage").repo(&root).level(Level::Error));
+                for root in roots.iter().collect::<std::collections::BTreeSet<_>>() {
+                    app.log(&t!("Không lưu được thông tin repo: {0}", error_string(&error)), LogContext::action("storage").repo(root).level(Level::Error));
+                }
             }
             app.render();
         }
         app.s.borrow_mut().metadata_pending -= 1;
         app.render();
     });
+}
+
+/// Sets the fields `patch` names on `info`; a null value removes the field.
+fn apply_metadata_patch(info: &mut RepoInfo, patch: &Value) {
+    let mut value = serde_json::to_value(&*info).unwrap_or(Value::Null);
+    if let (Some(object), Some(patch)) = (value.as_object_mut(), patch.as_object()) {
+        for (k, v) in patch {
+            if v.is_null() {
+                object.remove(k);
+            } else {
+                object.insert(k.clone(), v.clone());
+            }
+        }
+    }
+    if let Ok(next) = serde_json::from_value::<RepoInfo>(value) {
+        *info = next;
+    }
 }
 
 pub fn request_quit(app: &Shared) {
@@ -2402,6 +3471,7 @@ pub async fn shutdown(app: &Shared) {
     app.pool.close();
     wait_metadata(app).await;
     let _ = persist_context(app).await;
+    flush_cache(app).await;
     app.log(&t!("Đã dừng worker trong phiên"), LogContext::action("worker.stop"));
     app.journal.borrow().flush();
     crate::terminal::cleanup(app);
@@ -2503,7 +3573,7 @@ pub async fn startup(app: &Shared, args: crate::args::CliArguments, start_direct
 /// Reads the repositories the file watcher reported, once nothing else is running: the
 /// Workspace rows at once, and the open Git graph or inspector when it shows one of them.
 pub fn read_changed(app: &Shared) {
-    let roots: Vec<String> = {
+    let changed: Vec<(String, std::time::Instant)> = {
         let mut s = app.s.borrow_mut();
         if s.changed_roots.is_empty() || s.exiting || s.shutting_down || !s.busy.is_empty() || s.prompt.is_some() || s.background_reading {
             return;
@@ -2516,11 +3586,25 @@ pub fn read_changed(app: &Shared) {
         Some(ModalKind::Inspect) => view.as_ref().and_then(|m| m.borrow().browser.clone()).map(|b| b.borrow().data.root.to_string_lossy().into_owned()),
         _ => None,
     };
-    if shown.as_ref().is_some_and(|root| roots.contains(root)) {
+    if shown.as_ref().is_some_and(|root| changed.iter().any(|(changed, _)| changed == root)) {
         // The next refresh tick reloads the open view.
         if let Some(long_ago) = std::time::Instant::now().checked_sub(Duration::from_secs(3600)) {
             app.s.borrow_mut().last_refresh = long_ago;
         }
+    }
+    // A Workspace read that started after the latest change already shows it: the app re-reads
+    // a repository as soon as its own operation ends, before the watcher reports the files that
+    // operation wrote. A read that failed is tried again.
+    let roots: Vec<String> = {
+        let s = app.s.borrow();
+        changed
+            .into_iter()
+            .filter(|(root, at)| s.errors.contains_key(root) || s.status_read_started.get(root).is_none_or(|started| started <= at))
+            .map(|(root, _)| root)
+            .collect()
+    };
+    if roots.is_empty() {
+        return;
     }
     app.s.borrow_mut().background_reading = true;
     let app = app.clone();
@@ -2531,12 +3615,21 @@ pub fn read_changed(app: &Shared) {
     });
 }
 
+/// The terminal window gained or lost focus. In the background the periodic refresh and
+/// auto-fetch wait (no Git process every few seconds for a window nobody looks at); back in
+/// front, a refresh that came due meanwhile runs on the next tick. Changes that the Git
+/// directory watcher reports still update the repositories they concern.
+pub fn focus_changed(app: &Shared, focused: bool) {
+    app.s.borrow_mut().focused = focused;
+    app.render();
+}
+
 pub fn refresh_tick(app: &Shared) {
-    let (stop, busy, prompt, reading) = {
+    let (stop, busy, prompt, reading, focused) = {
         let s = app.s.borrow();
-        (s.exiting || s.shutting_down, !s.busy.is_empty(), s.prompt.is_some(), s.background_reading)
+        (s.exiting || s.shutting_down, !s.busy.is_empty(), s.prompt.is_some(), s.background_reading, s.focused)
     };
-    if stop || busy || prompt || reading {
+    if stop || busy || prompt || reading || !focused {
         return;
     }
     let config = app.config();

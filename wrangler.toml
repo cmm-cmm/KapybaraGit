@@ -1,0 +1,5 @@
+# Cấu hình Cloudflare Pages cho website trong site/ (HTML tĩnh, không có bước build).
+# Xem site/README.md, mục Publish.
+name = "kapybara-git"
+pages_build_output_dir = "site"
+compatibility_date = "2026-12-13"

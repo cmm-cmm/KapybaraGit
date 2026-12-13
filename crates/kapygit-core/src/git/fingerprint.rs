@@ -353,8 +353,37 @@ pub fn refs(layout: &Layout, cwd: &Path, key: &str, read: impl FnOnce() -> crate
 
 /// A Git graph read reused while refs, configuration, `HEAD` and worktrees are unchanged.
 pub fn graph<T: Clone + Send + Sync + 'static>(layout: &Layout, cwd: &Path, key: &str, read: impl FnOnce() -> crate::Result<T>) -> crate::Result<T> {
-    let (files, trees) = layout.graph_files();
-    let signature = Signature::capture(&files, &trees);
+    graph_with(layout, cwd, key, &[], read)
+}
+
+/// Like [`graph`], and the files in `extra` must be unchanged too (the stash reflog for the
+/// Stash page: dropping an older stash changes only that file).
+pub fn graph_with<T: Clone + Send + Sync + 'static>(
+    layout: &Layout,
+    cwd: &Path,
+    key: &str,
+    extra: &[PathBuf],
+    read: impl FnOnce() -> crate::Result<T>,
+) -> crate::Result<T> {
+    let (mut files, trees) = layout.graph_files();
+    files.extend_from_slice(extra);
+    stored(cwd, key, &files, &trees, read)
+}
+
+/// A read that depends only on the configuration files (identity), reused while they are
+/// unchanged.
+pub fn config<T: Clone + Send + Sync + 'static>(layout: &Layout, cwd: &Path, key: &str, read: impl FnOnce() -> crate::Result<T>) -> crate::Result<T> {
+    stored(cwd, key, &layout.config_files(), &[], read)
+}
+
+fn stored<T: Clone + Send + Sync + 'static>(
+    cwd: &Path,
+    key: &str,
+    files: &[PathBuf],
+    trees: &[PathBuf],
+    read: impl FnOnce() -> crate::Result<T>,
+) -> crate::Result<T> {
+    let signature = Signature::capture(files, trees);
     let hit = with_entry(cwd, |entry| entry.graphs.get(key).and_then(|cached| cached.get(&signature)));
     if let Some(value) = hit.and_then(|value| value.downcast_ref::<T>().cloned()) {
         return Ok(value);
@@ -383,7 +412,21 @@ mod tests {
 
     fn age(path: &Path) {
         let old = SystemTime::now() - Duration::from_secs(60);
-        std::fs::File::options().write(true).open(path).or_else(|_| std::fs::File::open(path)).unwrap().set_modified(old).unwrap();
+        open_for_times(path).unwrap().set_modified(old).unwrap();
+    }
+
+    /// A handle that may change `path`'s timestamps, for files and directories alike.
+    #[cfg(windows)]
+    fn open_for_times(path: &Path) -> std::io::Result<std::fs::File> {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_WRITE_ATTRIBUTES: u32 = 0x0100;
+        // Windows opens a directory only with backup semantics.
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        std::fs::File::options().access_mode(FILE_WRITE_ATTRIBUTES).custom_flags(FILE_FLAG_BACKUP_SEMANTICS).open(path)
+    }
+    #[cfg(not(windows))]
+    fn open_for_times(path: &Path) -> std::io::Result<std::fs::File> {
+        std::fs::File::options().write(true).open(path).or_else(|_| std::fs::File::open(path))
     }
 
     #[test]
@@ -396,7 +439,9 @@ mod tests {
             "[core]\n\tpath = not-this\n[include]\n\tpath = extra.conf\n[includeIf \"gitdir:~/work/\"]\n\tpath = \"/abs/work.conf\"\n[user]\n\tname = x\n",
         )
         .unwrap();
-        assert_eq!(included_files(&config), vec![dir.join("extra.conf"), PathBuf::from("/abs/work.conf")]);
+        // An absolute value replaces the directory; on Windows it keeps the drive (`C:/abs/work.conf`).
+        let absolute = Path::new("/abs/work.conf");
+        assert_eq!(included_files(&config), vec![dir.join("extra.conf"), dir.join(absolute)]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -32,7 +32,7 @@ def brew_block(target):
 
 formula = '''class Kapygit < Formula
   desc "Terminal dashboard for many Git repositories"
-  homepage "https://github.com/cmm-cmm/kapybara-git"
+  homepage "https://github.com/cmm-cmm/KapybaraGit"
   version "%(version)s"
   license "MIT"
 

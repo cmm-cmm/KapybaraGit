@@ -210,6 +210,10 @@
     "label": "Push"
    },
    {
+    "key": "u",
+    "label": "Pull all"
+   },
+   {
     "key": "m",
     "label": "Merge"
    },
@@ -304,11 +308,15 @@
     "label": "Commit / Stage HEAD"
    },
    {
-    "key": "f",
+    "key": "p",
     "label": "Pull branch"
    },
    {
-    "key": "I",
+    "key": "u",
+    "label": "Pull all"
+   },
+   {
+    "key": "P",
     "label": "Push branch"
    },
    {
@@ -375,7 +383,7 @@
     "label": "Xóa tag local"
    },
    {
-    "key": "p",
+    "key": "K",
     "label": "Push tag"
    },
    {
@@ -383,7 +391,7 @@
     "label": "Chi tiết tag"
    },
    {
-    "key": "u",
+    "key": "m",
     "label": "Đánh dấu ref A"
    },
    {
@@ -446,7 +454,7 @@
     "label": "Xóa tag local"
    },
    {
-    "key": "p",
+    "key": "K",
     "label": "Push tag"
    },
    {
@@ -1867,7 +1875,7 @@
   ],
   "out": [
    " Kapybara Git v1.0.9  /  Branch › api › d393460                                                 ↳ dev  ● LOCAL",
-   " 1 Workspace    2 Branch    3 Logs    4 Workers    5 Settings        4 repo · 3 online · 4 chọn · 1 chạy/0 chờ"
+   " 1 Workspace    2 Branch    3 Stash    4 Tag    5 Logs    6 Settings          4 repo · 3 online · 1 chạy/0 chờ"
   ]
  },
  {
@@ -1895,7 +1903,7 @@
   ],
   "out": [
    " Kapybara Git v1.0.9  /  Branch › api › d393460             ↳ dev  ● LOCAL",
-   " 1 Workspace    2 Branch    3 Logs    4 Workers    5 Settings ",
+   " 1 Workspace    2 Branch    3 Stash    4 Tag    5 Logs    6 Settings ",
    "4 repo · 3 online · 4 chọn · 1 chạy/0 chờ"
   ]
  },
@@ -1924,7 +1932,7 @@
   ],
   "out": [
    " Kapybara Git v1.0.9  /  Branch › api › d393… ↳ dev  ● LOCAL",
-   " 1 Workspace    2 Branch    3 Logs    4 Workers    5 Settings ",
+   " 1 Workspace    2 Branch    3 Stash    4 Tag    5 Logs    6 Settings ",
    "4 repo · 3 online · 4 chọn · 1 chạy/0 chờ"
   ]
  },
@@ -1953,7 +1961,7 @@
   ],
   "out": [
    " Kapybara Git v1.0.9  /  Branch › api › d393460                                                 ↳ dev  ● LOCAL",
-   " 1 Workspace    2 Branch    3 Logs    4 Workers    5 Settings ",
+   " 1 Workspace    2 Branch    3 Stash    4 Tag    5 Logs    6 Settings ",
    "┌─────────────────────────┐ ┌─────────────────────────┐ ┌─────────────────────────┐ ┌────────────────────────┐",
    "│ WORKSPACE               │ │ GIT CONNECTION          │ │ MERGE TARGET            │ │ SESSION WORKERS        │",
    "│ 04 repositories         │ │ 03 / 04 online          │ │ ↳ dev                   │ │ 2 worker hoạt động     │",
@@ -1987,7 +1995,7 @@
   ],
   "out": [
    " Kapybara Git v1.0.9  /  Branch › api › d393460                                                           ↳ dev  ● LOCAL",
-   " 1 Workspace    2 Branch    3 Logs    4 Workers    5 Settings ",
+   " 1 Workspace    2 Branch    3 Stash    4 Tag    5 Logs    6 Settings ",
    "┌────────────────────────────┐ ┌───────────────────────────┐ ┌───────────────────────────┐ ┌───────────────────────────┐",
    "│ WORKSPACE                  │ │ GIT CONNECTION            │ │ MERGE TARGET              │ │ SESSION WORKERS           │",
    "│ 04 repositories            │ │ 03 / 04 online            │ │ ↳ dev                     │ │ 2 worker hoạt động        │",
@@ -2017,8 +2025,7 @@
   ],
   "out": [
    " Kapybara Git v1.0.9  /  GIT WORKSPACE                                      ↳ dev  ● LOCAL",
-   " 1 Workspace    2 Branch    3 Logs    4 Workers    5 Settings ",
-   "4 repo · 3 online · 4 chọn · 1 chạy/0 chờ"
+   " 1 Workspace    2 Branch    3 Stash    4 Tag    5 Logs    6 Settings     4 repo · 3 online"
   ]
  },
  {
@@ -2634,6 +2641,10 @@
     "label": "Push"
    },
    {
+    "key": "u",
+    "label": "Pull all"
+   },
+   {
     "key": "m",
     "label": "Merge"
    },
@@ -2728,11 +2739,15 @@
     "label": "Commit / Stage HEAD"
    },
    {
-    "key": "f",
+    "key": "p",
     "label": "Pull branch"
    },
    {
-    "key": "I",
+    "key": "u",
+    "label": "Pull all"
+   },
+   {
+    "key": "P",
     "label": "Push branch"
    },
    {
@@ -2799,7 +2814,7 @@
     "label": "Delete local tag"
    },
    {
-    "key": "p",
+    "key": "K",
     "label": "Push tag"
    },
    {
@@ -2807,7 +2822,7 @@
     "label": "Tag details"
    },
    {
-    "key": "u",
+    "key": "m",
     "label": "Mark ref A"
    },
    {
@@ -2870,7 +2885,7 @@
     "label": "Delete local tag"
    },
    {
-    "key": "p",
+    "key": "K",
     "label": "Push tag"
    },
    {
@@ -4291,8 +4306,7 @@
   ],
   "out": [
    " Kapybara Git v1.0.9  /  Branch › api › d393460                                                 ↳ dev  ● LOCAL",
-   " 1 Workspace    2 Branch    3 Logs    4 Workers    5 Settings ",
-   "4 repo · 3 online · 4 selected · 1 running/0 queued"
+   " 1 Workspace    2 Branch    3 Stash    4 Tag    5 Logs    6 Settings    4 repo · 3 online · 1 running/0 queued"
   ]
  },
  {
@@ -4320,7 +4334,7 @@
   ],
   "out": [
    " Kapybara Git v1.0.9  /  Branch › api › d393460             ↳ dev  ● LOCAL",
-   " 1 Workspace    2 Branch    3 Logs    4 Workers    5 Settings ",
+   " 1 Workspace    2 Branch    3 Stash    4 Tag    5 Logs    6 Settings ",
    "4 repo · 3 online · 4 selected · 1 running/0 queued"
   ]
  },
@@ -4349,7 +4363,7 @@
   ],
   "out": [
    " Kapybara Git v1.0.9  /  Branch › api › d393… ↳ dev  ● LOCAL",
-   " 1 Workspace    2 Branch    3 Logs    4 Workers    5 Settings ",
+   " 1 Workspace    2 Branch    3 Stash    4 Tag    5 Logs    6 Settings ",
    "4 repo · 3 online · 4 selected · 1 running/0 queued"
   ]
  },
@@ -4378,7 +4392,7 @@
   ],
   "out": [
    " Kapybara Git v1.0.9  /  Branch › api › d393460                                                 ↳ dev  ● LOCAL",
-   " 1 Workspace    2 Branch    3 Logs    4 Workers    5 Settings ",
+   " 1 Workspace    2 Branch    3 Stash    4 Tag    5 Logs    6 Settings ",
    "┌─────────────────────────┐ ┌─────────────────────────┐ ┌─────────────────────────┐ ┌────────────────────────┐",
    "│ WORKSPACE               │ │ GIT CONNECTION          │ │ MERGE TARGET            │ │ SESSION WORKERS        │",
    "│ 04 repositories         │ │ 03 / 04 online          │ │ ↳ dev                   │ │ 2 workers active       │",
@@ -4412,7 +4426,7 @@
   ],
   "out": [
    " Kapybara Git v1.0.9  /  Branch › api › d393460                                                           ↳ dev  ● LOCAL",
-   " 1 Workspace    2 Branch    3 Logs    4 Workers    5 Settings ",
+   " 1 Workspace    2 Branch    3 Stash    4 Tag    5 Logs    6 Settings ",
    "┌────────────────────────────┐ ┌───────────────────────────┐ ┌───────────────────────────┐ ┌───────────────────────────┐",
    "│ WORKSPACE                  │ │ GIT CONNECTION            │ │ MERGE TARGET              │ │ SESSION WORKERS           │",
    "│ 04 repositories            │ │ 03 / 04 online            │ │ ↳ dev                     │ │ 2 workers active          │",
@@ -4442,8 +4456,7 @@
   ],
   "out": [
    " Kapybara Git v1.0.9  /  GIT WORKSPACE                                      ↳ dev  ● LOCAL",
-   " 1 Workspace    2 Branch    3 Logs    4 Workers    5 Settings ",
-   "4 repo · 3 online · 4 selected · 1 running/0 queued"
+   " 1 Workspace    2 Branch    3 Stash    4 Tag    5 Logs    6 Settings     4 repo · 3 online"
   ]
  },
  {

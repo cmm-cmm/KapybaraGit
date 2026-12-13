@@ -136,8 +136,8 @@ impl LogBrowser {
 
 /// `HH:MM:SS DD/MM` in local time.
 fn stamp(timestamp: &str) -> String {
-    use chrono::{Datelike, Local, TimeZone};
-    match parse_iso(timestamp).and_then(|millis| Local.timestamp_millis_opt(millis).single()) {
+    use chrono::Datelike;
+    match parse_iso(timestamp).and_then(crate::render::screen::display_time) {
         Some(time) => format!("{} {:02}/{:02}", time.format("%H:%M:%S"), time.day(), time.month()),
         None => String::new(),
     }
@@ -164,6 +164,12 @@ pub fn render_logs(
     // Room for "✓ SUCCESS" when the set has icons; the 1.x layout otherwise.
     let (time_width, level_width) = (14, if icons.decorated { 9 } else { 7 });
     let (repo_width, action_width) = if size >= 95 { (17, 16) } else { (11, 11) };
+    // With room and icons, one more blank cell after each column so they do not run together.
+    let (time_width, level_width, repo_width, action_width) = if size >= 95 && icons.decorated {
+        (time_width + 1, level_width + 1, repo_width + 1, action_width + 1)
+    } else {
+        (time_width, level_width, repo_width, action_width)
+    };
     let table_head = t!(
         "{0} {1} {2} {3} NỘI DUNG",
         fit(&t!("THỜI GIAN"), time_width),
@@ -191,10 +197,11 @@ pub fn render_logs(
         let agent = entry.from_agent() && !icons.agent.is_empty();
         let row = t!(
             "{0} {1} {2} {3} {4}",
-            fit(&stamp(&entry.timestamp), time_width),
+            // With icons the time steps back, so the level and the message lead the row.
+            if icons.decorated { c::muted(&fit(&stamp(&entry.timestamp), time_width)) } else { fit(&stamp(&entry.timestamp), time_width) },
             severity(&fit(&crate::render::icons::with_icon(if level_width > 7 { level_icon(entry.level) } else { "" }, level_name(entry.level)), level_width)),
             if agent { c::violet(&fit(&format!("{} {repo}", icons.agent), repo_width)) } else { fit(&repo, repo_width) },
-            fit(&safe(&entry.action), action_width),
+            fit(&if icons.decorated { action_label(&entry.action) } else { safe(&entry.action) }, action_width),
             safe(&entry.message)
         );
         rows.push(if index == browser.cursor { c::selected(&fit(&row, size.saturating_sub(4))) } else { row });
@@ -237,4 +244,45 @@ pub fn render_logs(
     ];
     lines.extend(rows);
     panel(&title, &lines, size, height, true)
+}
+
+/// A log's task in words (icon sets only; classic shows the stored name, as in 1.x). Names
+/// without a label, such as a worker's read jobs, show as they are stored.
+pub fn action_label(action: &str) -> String {
+    match action {
+        "app" => t!("chung"),
+        "connection" => t!("kết nối"),
+        "worker.stop" => t!("dừng worker"),
+        "sync" => t!("đồng bộ"),
+        "sync.complete" => t!("đồng bộ xong"),
+        "fetch" => "fetch".to_string(),
+        "fetch.all" => t!("fetch tất cả"),
+        "fetch.auto" => t!("tự fetch"),
+        "fetch.complete" => t!("fetch xong"),
+        "pull.all" => t!("pull tất cả"),
+        "merge" => "merge".to_string(),
+        "merge.batch" => "merge all".to_string(),
+        "merge.complete" => t!("merge xong"),
+        "merge.abort" => t!("hủy merge"),
+        "merge.push" => t!("push sau merge"),
+        "merge.push.preview" => t!("xem trước push"),
+        "ai.merge" => t!("merge (AI)"),
+        "operation" => t!("thao tác"),
+        "refresh" => t!("làm mới"),
+        "config.reload" => t!("nạp lại cấu hình"),
+        "crash" => t!("lỗi dừng app"),
+        "repo.add" => t!("thêm repo"),
+        "repo.edit" => t!("sửa repo"),
+        "repo.remove" => t!("bỏ repo"),
+        "repo.rename" => t!("đổi tên repo"),
+        "repo.group" => t!("nhóm repo"),
+        "repo.openFolder" => t!("mở thư mục"),
+        "storage" => t!("lưu trữ"),
+        "storage.context" => t!("lưu ngữ cảnh"),
+        "identity" => t!("danh tính Git"),
+        "keybindings" => t!("phím tắt"),
+        "target.change" => t!("đổi đích merge"),
+        "git.config" => t!("cấu hình Git"),
+        _ => safe(action),
+    }
 }

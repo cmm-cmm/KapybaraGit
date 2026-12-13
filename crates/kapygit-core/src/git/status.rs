@@ -23,6 +23,25 @@ pub struct Branch {
     pub merged: bool,
 }
 
+/// How the changed paths of a work tree split up, counted from the same `status --porcelain=v2`
+/// read as [`RepoStatus::dirty`]. A path changed in the index and again in the work tree counts
+/// as staged and as unstaged.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeCounts {
+    pub staged: u32,
+    pub unstaged: u32,
+    pub untracked: u32,
+    pub conflicts: u32,
+}
+
+impl ChangeCounts {
+    /// No breakdown: a clean tree, or a status read before the counts existed.
+    pub fn is_empty(&self) -> bool {
+        *self == ChangeCounts::default()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RepoStatus {
@@ -30,6 +49,8 @@ pub struct RepoStatus {
     /// Checked-out branch, `(detached)` without one.
     pub branch: String,
     pub dirty: u32,
+    #[serde(default, skip_serializing_if = "ChangeCounts::is_empty")]
+    pub changes: ChangeCounts,
     /// `MERGE_HEAD`, `rebase-merge`… or empty.
     pub operation: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -73,11 +94,32 @@ pub struct WorkingState {
     /// Empty before the first commit.
     pub head_sha: String,
     pub dirty: u32,
+    pub changes: ChangeCounts,
+    /// Every changed path (staged, unstaged, untracked, conflicted); a rename or copy is listed
+    /// by its new path.
+    pub paths: Vec<String>,
+}
+
+/// The path field of a porcelain v2 record: everything after its `fields` space-separated fields.
+fn record_path(record: &str, fields: usize) -> Option<String> {
+    record.splitn(fields + 1, ' ').nth(fields).map(str::to_string)
 }
 
 /// Parses `status --porcelain=v2 --branch -z`, counting each changed path once.
 pub fn parse_working_state(porcelain: &str) -> Result<WorkingState> {
     let (mut branch, mut head, mut dirty) = (None::<String>, None::<String>, 0u32);
+    let mut changes = ChangeCounts::default();
+    let mut paths = Vec::new();
+    // `1 XY …` and `2 XY …`: X is the index side, Y the work tree side, `.` unchanged.
+    let mut count = |record: &str| {
+        let mut codes = record[2..].chars();
+        if codes.next().is_some_and(|x| x != '.') {
+            changes.staged += 1;
+        }
+        if codes.next().is_some_and(|y| y != '.') {
+            changes.unstaged += 1;
+        }
+    };
     let records: Vec<&str> = porcelain.split('\0').collect();
     let mut index = 0;
     while index < records.len() {
@@ -92,9 +134,21 @@ pub fn parse_working_state(porcelain: &str) -> Result<WorkingState> {
             head = Some(rest.to_string());
         } else if record.starts_with("# ") {
             continue;
-        } else if record.starts_with("1 ") || record.starts_with("u ") || record.starts_with("? ") {
+        } else if record.starts_with("1 ") && record.len() >= 4 {
+            count(record);
+            paths.extend(record_path(record, 8));
             dirty += 1;
-        } else if record.starts_with("2 ") {
+        } else if record.starts_with("u ") {
+            changes.conflicts += 1;
+            paths.extend(record_path(record, 10));
+            dirty += 1;
+        } else if let Some(path) = record.strip_prefix("? ") {
+            changes.untracked += 1;
+            paths.push(path.to_string());
+            dirty += 1;
+        } else if record.starts_with("2 ") && record.len() >= 4 {
+            count(record);
+            paths.extend(record_path(record, 9));
             // Renames and copies carry the original path as the next record.
             if records.get(index).map(|next| next.is_empty()).unwrap_or(true) {
                 return Err(Error::refused(t!("Không đọc đủ đường dẫn rename/copy của Git.")));
@@ -108,18 +162,88 @@ pub fn parse_working_state(porcelain: &str) -> Result<WorkingState> {
     let valid = |sha: &str| sha == "(initial)" || (sha.len() >= 40 && sha.len() <= 64 && sha.bytes().all(|b| b.is_ascii_hexdigit()));
     match (branch, head) {
         (Some(branch), Some(head)) if !branch.is_empty() && valid(&head) => {
-            Ok(WorkingState { branch, head_sha: if head == "(initial)" { String::new() } else { head }, dirty })
+            Ok(WorkingState { branch, head_sha: if head == "(initial)" { String::new() } else { head }, dirty, changes, paths })
         }
         _ => Err(Error::refused(t!("Không đọc được HEAD của Git."))),
     }
 }
 
 /// HEAD and all changed paths in one read, without refreshing or writing the index.
+///
+/// Pages often ask for the same work tree within moments of each other (the Branch page reads it
+/// with the graph while the repo bar refreshes; the Stash page wants the changed paths). A read
+/// that starts while another one for the same work tree is still running waits for that answer
+/// instead of starting a second `git status`, unless a Git command that may write started or
+/// ended in between ([`super::runner::write_generation`]).
 pub fn read_working_state(cwd: &Path) -> Result<WorkingState> {
+    shared::read(cwd, read_working_state_now)
+}
+
+/// [`read_working_state`] without sharing: always starts `git status`.
+pub fn read_working_state_now(cwd: &Path) -> Result<WorkingState> {
     parse_working_state(&git_read_raw(
         cwd,
         &["--no-optional-locks", "status", "--porcelain=v2", "--branch", "--no-ahead-behind", "-z", "--untracked-files=all"],
     )?)
+}
+
+mod shared {
+    use super::WorkingState;
+    use crate::error::Result;
+    use std::collections::HashMap;
+    use std::path::{Path, PathBuf};
+    use std::sync::{Arc, Condvar, Mutex};
+
+    /// One `git status` and its answer: `None` while it runs, `Some(None)` when it failed.
+    struct Flight {
+        generation: u64,
+        answer: Mutex<Option<Option<WorkingState>>>,
+        done: Condvar,
+    }
+
+    static FLIGHTS: Mutex<Option<HashMap<PathBuf, Arc<Flight>>>> = Mutex::new(None);
+
+    pub fn read(cwd: &Path, now: impl FnOnce(&Path) -> Result<WorkingState>) -> Result<WorkingState> {
+        let generation = crate::git::runner::write_generation();
+        let (flight, mine) = {
+            let mut flights = FLIGHTS.lock().unwrap_or_else(|poison| poison.into_inner());
+            let flights = flights.get_or_insert_with(HashMap::new);
+            match flights.get(cwd) {
+                Some(flight) if flight.generation == generation => (flight.clone(), false),
+                _ => {
+                    let flight = Arc::new(Flight { generation, answer: Mutex::new(None), done: Condvar::new() });
+                    flights.insert(cwd.to_path_buf(), flight.clone());
+                    (flight, true)
+                }
+            }
+        };
+        if mine {
+            let result = now(cwd);
+            // Only reads that asked while this one ran share it: a later read may follow a change
+            // made with no Git command (an edited file), so it runs again.
+            {
+                let mut flights = FLIGHTS.lock().unwrap_or_else(|poison| poison.into_inner());
+                if let Some(flights) = flights.as_mut() {
+                    flights.retain(|_, other| !Arc::ptr_eq(other, &flight));
+                }
+            }
+            *flight.answer.lock().unwrap_or_else(|poison| poison.into_inner()) = Some(result.as_ref().ok().cloned());
+            flight.done.notify_all();
+            return result;
+        }
+        let mut answer = flight.answer.lock().unwrap_or_else(|poison| poison.into_inner());
+        while answer.is_none() {
+            answer = flight.done.wait(answer).unwrap_or_else(|poison| poison.into_inner());
+        }
+        match answer.clone().flatten() {
+            Some(state) => Ok(state),
+            // The shared read failed: this caller reads for itself and reports its own error.
+            None => {
+                drop(answer);
+                now(cwd)
+            }
+        }
+    }
 }
 
 use fingerprint::OPERATIONS;
@@ -224,9 +348,9 @@ pub fn remote_urls(cwd: &Path) -> Result<Vec<(String, String)>> {
 pub fn status(cwd: &Path) -> Result<RepoStatus> {
     // Four independent reads; Git does the work, so run them side by side.
     let (state, refs, remotes, operation) = std::thread::scope(|scope| {
-        let refs = scope.spawn(|| read_refs(cwd));
-        let remotes = scope.spawn(|| read_remotes(cwd));
-        let operation = scope.spawn(|| operation_and_common_dir(cwd));
+        let refs = super::runner::spawn(scope, || read_refs(cwd));
+        let remotes = super::runner::spawn(scope, || read_remotes(cwd));
+        let operation = super::runner::spawn(scope, || operation_and_common_dir(cwd));
         let state = read_working_state(cwd);
         (state, refs.join().expect("thread"), remotes.join().expect("thread"), operation.join().expect("thread"))
     });
@@ -294,7 +418,7 @@ pub fn status_for_display(cwd: &Path, target: Option<&str>) -> Result<RepoStatus
         // of them the target contains come from one process.
         let against = target.filter(|t| crate::git::runtime::has_ahead_behind() && fingerprint::branch_exists(&layout, t) == Some(true));
         let (state, refs) = std::thread::scope(|scope| {
-            let refs = scope.spawn(|| match against {
+            let refs = super::runner::spawn(scope, || match against {
                 Some(target) => fingerprint::refs(&layout, cwd, &format!("against:{target}"), || read_refs_against(cwd, target)).map(|refs| {
                     let (plain, merged) = split_against(&refs);
                     (plain, Some(merged))
@@ -348,6 +472,7 @@ fn build_status(cwd: &Path, state: WorkingState, refs: String, remotes: Vec<Stri
         path: cwd.to_string_lossy().to_string(),
         branch: if state.branch.is_empty() { "(detached)".into() } else { state.branch },
         dirty: state.dirty,
+        changes: state.changes,
         operation,
         common_dir,
         branches,
@@ -362,19 +487,39 @@ fn base_name(cwd: &Path) -> String {
 
 /// Refuses an operation in progress, uncommitted or untracked changes, and a detached HEAD.
 pub fn assert_clean(cwd: &Path) -> Result<()> {
+    clean_working_state(cwd).map(|_| ())
+}
+
+/// [`assert_clean`] that also returns what it read: HEAD's branch and SHA come from the same
+/// `git status`, so a caller that compares them needs no `rev-parse` or `branch --show-current`.
+pub fn clean_working_state(cwd: &Path) -> Result<WorkingState> {
     let (state, operation) = std::thread::scope(|scope| {
-        let operation = scope.spawn(|| operation(cwd));
+        let operation = super::runner::spawn(scope, || operation(cwd));
         (read_working_state(cwd), operation.join().expect("thread"))
     });
     let (state, operation) = (state?, operation?);
+    refuse_unclean(cwd, &operation, state.dirty, &state.branch)?;
+    Ok(state)
+}
+
+/// [`status`] refused like [`assert_clean`]: one read where a caller used to check the tree and
+/// then read the branches again.
+pub fn clean_status(cwd: &Path) -> Result<RepoStatus> {
+    let state = status(cwd)?;
+    refuse_unclean(cwd, &state.operation, state.dirty, &state.branch)?;
+    Ok(state)
+}
+
+/// The refusals of [`assert_clean`], in its order, for a state already read.
+pub(crate) fn refuse_unclean(cwd: &Path, operation: &str, dirty: u32, branch: &str) -> Result<()> {
     let name = base_name(cwd);
     if !operation.is_empty() {
         return Err(Error::refused(t!("{0}: Git operation {1} đang diễn ra. Hoàn tất hoặc hủy trước.", name, operation)));
     }
-    if state.dirty > 0 {
+    if dirty > 0 {
         return Err(Error::refused(t!("{0}: working tree có thay đổi/untracked. Commit hoặc stash trước.", name)));
     }
-    if state.branch == "(detached)" {
+    if branch == "(detached)" {
         return Err(Error::refused(t!("{0}: detached HEAD. Chuyển sang một nhánh trước.", name)));
     }
     Ok(())
@@ -434,7 +579,16 @@ mod tests {
         let porcelain = format!(
             "# branch.oid {sha}\0# branch.head dev\01 .M N... 100644 100644 100644 a a file.txt\02 R. N... 100644 100644 100644 a a R100 new.txt\0old.txt\0? untracked.txt\0"
         );
-        assert_eq!(parse_working_state(&porcelain).unwrap(), WorkingState { branch: "dev".into(), head_sha: sha, dirty: 3 });
+        assert_eq!(
+            parse_working_state(&porcelain).unwrap(),
+            WorkingState {
+                branch: "dev".into(),
+                head_sha: sha,
+                dirty: 3,
+                changes: ChangeCounts { staged: 1, unstaged: 1, untracked: 1, conflicts: 0 },
+                paths: vec!["file.txt".into(), "new.txt".into(), "untracked.txt".into()],
+            }
+        );
         let unborn = parse_working_state("# branch.oid (initial)\0# branch.head dev\0").unwrap();
         assert_eq!(unborn.head_sha, "");
         assert!(parse_working_state("# branch.head dev\0").is_err());

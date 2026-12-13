@@ -3,13 +3,13 @@ resolver = "2"
 members = ["crates/kapygit-core", "crates/kapygit-tui", "crates/kapygit"]
 
 [workspace.package]
-version = "2.0.0-alpha.2"
+version = "2.0.0-alpha.4"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/cmm-cmm/KapybaraGit"
 homepage = "https://github.com/cmm-cmm/KapybaraGit"
 authors = ["cmm-cmm"]
-rust-version = "1.85"
+rust-version = "1.89"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }

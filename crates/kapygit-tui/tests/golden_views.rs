@@ -64,13 +64,14 @@ fn job(value: &Value) -> Job {
 #[test]
 fn views_match_the_typescript_output_in_both_languages() {
     screen::init_color(&["--no-color".to_string()]);
+    screen::use_utc_times(true);
     // The recorded output is the 1.x look.
     kapygit_tui::render::icons::set_icon_set(kapygit_tui::render::icons::IconSet::Classic);
     set_app_version("1.0.9");
     let cases: Vec<Value> = serde_json::from_str(include_str!("golden/views.json")).expect("golden json");
     let mut failures = Vec::new();
     // `KAPYGIT_BLESS=<file>` writes the Rust output of differing cases there as `[index, out]`
-    // pairs, for recording an intended change (see docs/improvements.md).
+    // pairs, for recording an intended change (see docs/differences.md).
     let mut blessed: Vec<Value> = Vec::new();
     for (index, case) in cases.iter().enumerate() {
         let (name, args, expected) = (case["fn"].as_str().unwrap(), case["args"].as_array().unwrap(), &case["out"]);

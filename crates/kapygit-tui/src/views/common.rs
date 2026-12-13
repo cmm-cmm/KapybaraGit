@@ -24,8 +24,9 @@ pub fn app_version() -> &'static str {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Workspace,
+    Stash,
+    Tags,
     Logs,
-    Workers,
     Graph,
     Settings,
 }
@@ -33,8 +34,9 @@ impl Page {
     pub fn name(self) -> &'static str {
         match self {
             Page::Workspace => "workspace",
+            Page::Stash => "stash",
+            Page::Tags => "tags",
             Page::Logs => "logs",
-            Page::Workers => "workers",
             Page::Graph => "graph",
             Page::Settings => "settings",
         }
@@ -43,7 +45,9 @@ impl Page {
 
 /// "vừa xong", "5p trước"… for an ISO time, or "chưa chạy".
 pub fn ago(value: Option<&str>) -> String {
-    let Some(millis) = value.and_then(parse_iso) else { return t!("chưa chạy") };
+    // Git writes times with an offset (`2026-11-09T11:49:43+07:00`); the app's own end in `Z`.
+    let parse = |text: &str| parse_iso(text).or_else(|| chrono::DateTime::parse_from_rfc3339(text).ok().map(|time| time.timestamp_millis()));
+    let Some(millis) = value.and_then(parse) else { return t!("chưa chạy") };
     let seconds = ((now_millis() - millis) / 1000).max(0);
     if seconds < 60 {
         t!("vừa xong")
@@ -90,21 +94,26 @@ pub fn buttons(items: &[Button], mouse: Option<&mut dyn Areas>, size: Option<usi
     out
 }
 
-/// Keycaps flowing left to right, wrapping to new rows within `size`.
 /// Keeps the footer to `max_rows` lines: drops the last (least important) actions until it fits.
 /// `?`, `q`, `Ctrl+P` and `Esc` always stay; when something was dropped, `?` says that every key
 /// is listed there (the dropped actions stay reachable through Help and `Ctrl+P`).
 pub fn trim_footer(mut items: Vec<Button>, size: usize, max_rows: usize) -> Vec<Button> {
+    if size == 0 {
+        return items;
+    }
     let essential = |key: &str| matches!(key, "?" | "q" | "Ctrl+P" | "Esc");
+    let mut caps = keycaps(&items, size);
     let mut trimmed = false;
-    while flow_buttons(&items, size, None).len() > max_rows {
+    while row_count(&caps, size, gap_for(&caps, size)) > max_rows {
         let Some(index) = items.iter().rposition(|(key, _)| !essential(key)) else { break };
         items.remove(index);
+        caps.remove(index);
         if !trimmed {
             trimmed = true;
-            for (key, label) in items.iter_mut() {
+            for (index, (key, label)) in items.iter_mut().enumerate() {
                 if key == "?" {
                     *label = t!("tất cả phím");
+                    caps[index] = Keycap::new(key, label, size);
                 }
             }
         }
@@ -112,30 +121,77 @@ pub fn trim_footer(mut items: Vec<Button>, size: usize, max_rows: usize) -> Vec<
     items
 }
 
+/// Keycaps flowing left to right, wrapping to new rows within `size`. With an icon set, three
+/// blank cells part one action from the next when that costs no extra row; two otherwise and in
+/// classic. Each keycap is drawn and measured once, then laid out.
 pub fn flow_buttons(items: &[Button], size: usize, mouse: Option<&mut dyn Areas>) -> Vec<String> {
     if size == 0 || items.is_empty() {
         return Vec::new();
     }
+    let caps = keycaps(items, size);
+    let gap = gap_for(&caps, size);
     let mut rows = vec![String::new()];
     let (mut x, mut y) = (0usize, 0usize);
     let mut mouse = mouse;
-    for (key, label) in items {
-        let raw = keycap(key, label);
-        let text = fit(&raw, size.min(width(&raw)));
-        if x > 0 && x + 2 + width(&text) > size {
+    for cap in &caps {
+        if x > 0 && x + gap + cap.width > size {
             rows.push(String::new());
             y += 1;
             x = 0;
         }
         if x > 0 {
-            rows[y].push_str("  ");
-            x += 2;
+            rows[y].push_str(&" ".repeat(gap));
+            x += gap;
         }
         if let Some(mouse) = mouse.as_deref_mut() {
-            mouse.add_area(x, y, width(&text), 1, Some(Hit::Key(key.clone())), None);
+            mouse.add_area(x, y, cap.width, 1, Some(Hit::Key(cap.key.clone())), None);
         }
-        rows[y].push_str(&text);
-        x += width(&text);
+        rows[y].push_str(&cap.text);
+        x += cap.width;
+    }
+    rows
+}
+
+/// A footer keycap drawn and cut to the footer width, with its width.
+struct Keycap {
+    key: String,
+    text: String,
+    width: usize,
+}
+
+impl Keycap {
+    fn new(key: &str, label: &str, size: usize) -> Keycap {
+        let raw = keycap(key, label);
+        let text = fit(&raw, size.min(width(&raw)));
+        let width = width(&text);
+        Keycap { key: key.to_string(), text, width }
+    }
+}
+
+fn keycaps(items: &[Button], size: usize) -> Vec<Keycap> {
+    items.iter().map(|(key, label)| Keycap::new(key, label, size)).collect()
+}
+
+/// Three cells between actions when the icon set is decorated and it costs no extra row.
+fn gap_for(caps: &[Keycap], size: usize) -> usize {
+    if crate::render::icons::icons().decorated && row_count(caps, size, 3) <= row_count(caps, size, 2) { 3 } else { 2 }
+}
+
+/// How many rows `caps` take within `size` with `gap` cells between them (as `flow_buttons`).
+fn row_count(caps: &[Keycap], size: usize, gap: usize) -> usize {
+    if caps.is_empty() {
+        return 0;
+    }
+    let (mut rows, mut x) = (1, 0usize);
+    for cap in caps {
+        if x > 0 && x + gap + cap.width > size {
+            rows += 1;
+            x = 0;
+        }
+        if x > 0 {
+            x += gap;
+        }
+        x += cap.width;
     }
     rows
 }
@@ -166,8 +222,43 @@ pub fn footer_actions(in_modal: bool, graph: bool, focus: Option<usize>) -> Vec<
 }
 
 pub fn selection_indicator(checked: bool) -> String {
-    let icons = crate::render::icons::icons();
-    surface(&if checked { c::bold(&c::green(icons.checked)) } else { c::muted(icons.unchecked) }, if checked { 22 } else { 238 })
+    selection_box(crate::render::icons::icons(), checked)
+}
+
+/// The selection box of `icons`. Icon sets draw it on the row's own background: a filled mark
+/// in green when picked, a dim empty box otherwise. `classic` keeps the 1.x tinted cell.
+pub fn selection_box(icons: &crate::render::icons::Icons, checked: bool) -> String {
+    let mark = if checked { c::bold(&c::green(icons.checked)) } else { c::muted(icons.unchecked) };
+    if icons.decorated { mark } else { surface(&mark, if checked { 22 } else { 238 }) }
+}
+
+/// The box of a protected branch, which can never be picked.
+fn protected_box(icons: &crate::render::icons::Icons) -> String {
+    let mark = c::yellow(icons.protected);
+    if icons.decorated { mark } else { surface(&mark, 238) }
+}
+
+/// `2 staged · 1 chưa stage · 1 mới` for a dirty tree with icons; `classic` (and a status read
+/// without the breakdown) keeps `N thay đổi`.
+pub fn changes_text(snapshot: &RepoStatus) -> String {
+    let counts = snapshot.changes;
+    if !crate::render::icons::icons().decorated || counts.is_empty() {
+        return t!("{0} thay đổi", snapshot.dirty);
+    }
+    let mut parts = Vec::new();
+    if counts.conflicts > 0 {
+        parts.push(t!("{0} xung đột", counts.conflicts));
+    }
+    if counts.staged > 0 {
+        parts.push(t!("{0} staged", counts.staged));
+    }
+    if counts.unstaged > 0 {
+        parts.push(t!("{0} chưa stage", counts.unstaged));
+    }
+    if counts.untracked > 0 {
+        parts.push(t!("{0} mới", counts.untracked));
+    }
+    parts.join(" · ")
 }
 
 /// The symbol for a repository's state, matching the color [`repository_state`] picks.
@@ -235,7 +326,7 @@ pub fn repository_rows(
         match snapshot {
             Some(s) if !s.operation.is_empty() => s.operation.clone(),
             None => t!("đang đọc trạng thái"),
-            Some(s) if s.dirty > 0 => t!("{0} thay đổi", s.dirty),
+            Some(s) if s.dirty > 0 => changes_text(s),
             Some(s) => s.branch.clone(),
         }
     };
@@ -289,7 +380,7 @@ pub fn plain_tint(text: &str) -> String {
 pub fn branch_row(branch: &Branch, checked: bool, cursor: bool, active: bool, size: usize, protected: &[String], dirty: u32) -> String {
     let protected_branch = is_protected_branch(&branch.name, protected);
     let icons = crate::render::icons::icons();
-    let indicator = if protected_branch { surface(&c::yellow(icons.protected), 238) } else { selection_indicator(checked) };
+    let indicator = if protected_branch { protected_box(icons) } else { selection_indicator(checked) };
     let prefix = format!("{} {indicator} {} ", if cursor { "›" } else { " " }, if branch.current { c::cyan(icons.current) } else { " ".into() });
     let status = if branch.upstream.is_empty() {
         c::dim(&with_icon(icons.local, "local"))
@@ -380,14 +471,16 @@ pub fn header(size: usize, compact: bool, state: &HeaderState, mouse: Option<&mu
     let tabs = [
         (Page::Workspace, "1", with_icon(icons.workspace, "Workspace")),
         (Page::Graph, "2", with_icon(icons.branch, "Branch")),
-        (Page::Logs, "3", with_icon(icons.logs, "Logs")),
-        (Page::Workers, "4", with_icon(icons.workers, "Workers")),
-        (Page::Settings, "5", with_icon(icons.settings, "Settings")),
+        (Page::Stash, "3", with_icon(icons.stash, "Stash")),
+        (Page::Tags, "4", with_icon(icons.tag, "Tag")),
+        (Page::Logs, "5", with_icon(icons.logs, "Logs")),
+        (Page::Settings, "6", with_icon(icons.settings, "Settings")),
     ];
     let mut mouse = mouse;
-    // Inactive tabs shrink to key + icon when the full row would not leave room for the stats.
+    // Tab names come before the optional counts: inactive tabs shrink to key + icon only when the
+    // full row would not leave room for the counts that always stay (repos and online).
     let full_width: usize = tabs.iter().map(|(_, key, text)| width(&format!(" {key} {text} "))).sum::<usize>() + 2 * (tabs.len() - 1);
-    let stats_width = if compact { width(&compact_stats(state)) } else { 0 };
+    let stats_width = if compact { width(&compact_stats_within(state, 0)) } else { 0 };
     let short = icons.decorated && compact && full_width + 2 + stats_width > size;
     let mut tab_x = 0;
     let nav = tabs
@@ -407,11 +500,14 @@ pub fn header(size: usize, compact: bool, state: &HeaderState, mouse: Option<&mu
     if compact {
         // Stats share the tab row when it fits, so compact pages spend two rows on chrome instead of four.
         // Decorated sets drop the least useful counts before giving the stats a row of their own.
-        let stats = if icons.decorated { compact_stats_within(state, size.saturating_sub(width(&nav) + 2)) } else { compact_stats(state) };
+        // Six tabs leave less room: every set drops the least useful counts before giving the stats
+        // a row of their own.
+        let stats = compact_stats_within(state, size.saturating_sub(width(&nav) + 2));
         return if width(&nav) + 2 + width(&stats) <= size {
             vec![line, format!("{nav}{}{stats}", " ".repeat(size - width(&nav) - width(&stats)))]
         } else {
-            vec![line, nav, stats]
+            // A row of their own has room for every count.
+            vec![line, nav, compact_stats(state)]
         };
     }
     let widths: Vec<usize> = (0..4).map(|i| (size.saturating_sub(3)) / 4 + usize::from(i < (size.saturating_sub(3)) % 4)).collect();
@@ -540,7 +636,20 @@ pub fn worker_view(
     let summary_height = if height >= 15 && !workers.is_empty() { 6 } else { 0 };
     let mut out: Vec<String> = Vec::new();
     if summary_height > 0 {
+        out.extend(worker_cards(workers, size, now));
+    }
+    worker_jobs(out, jobs, size, height, summary_height, offset, label, mouse, cursor, now)
+}
+
+/// One card per worker side by side, six rows: state, heartbeat and finished tasks, current job.
+pub fn worker_cards(workers: &[WorkerStatus], size: usize, now: i64) -> Vec<String> {
+    let summary_height = 6;
+    let mut out: Vec<String> = Vec::new();
+    if !workers.is_empty() {
         let available = size.saturating_sub(workers.len() - 1);
+        let age = |w: &WorkerStatus| if w.heartbeat > 0 { format!("{}s", (now - w.heartbeat).max(0) / 1000) } else { "—".into() };
+        let beats: Vec<(String, u64)> = workers.iter().filter(|w| !w.retiring).map(|w| (age(w), w.completed)).collect();
+        let form = heartbeat_form(&beats, (available / workers.len()).saturating_sub(4));
         let cards: Vec<Vec<String>> = workers
             .iter()
             .enumerate()
@@ -551,7 +660,6 @@ pub fn worker_view(
                     WorkerState::Busy => c::yellow,
                     _ => c::green,
                 };
-                let age = if w.heartbeat > 0 { format!("{}s", (now - w.heartbeat).max(0) / 1000) } else { "—".into() };
                 panel(
                     &format!("WORKER {} · T{}", w.number, w.thread_id),
                     &[
@@ -564,7 +672,7 @@ pub fn worker_view(
                             },
                             worker_name(w.status)
                         ))),
-                        c::muted(&if w.retiring { t!("Đang dừng sau job") } else { t!("heartbeat {0} · {1} hoàn tất", age, w.completed) }),
+                        c::muted(&if w.retiring { t!("Đang dừng sau job") } else { heartbeat_line(&age(w), w.completed, form) }),
                         c::muted(&match &w.job {
                             Some(job) => format!("Job {}", job.chars().take(8).collect::<String>()),
                             None => t!("Sẵn sàng nhận tác vụ"),
@@ -578,6 +686,43 @@ pub fn worker_view(
             .collect();
         out.extend(join_columns(&cards, " "));
     }
+    out
+}
+
+/// The heartbeat line of a worker card: the long form, then shorter ones (`form` 0 to 2).
+fn heartbeat_line(age: &str, completed: u64, form: usize) -> String {
+    match form {
+        0 => t!("heartbeat {0} · {1} hoàn tất", age, completed),
+        1 => t!("heartbeat {0} · {1} xong", age, completed),
+        _ => t!("{0} · {1} xong", age, completed),
+    }
+}
+
+/// The longest heartbeat form that fits every card (`lines` are age and finished count, `room`
+/// the narrowest card's inside), so the counts are never cut off and the cards read alike.
+fn heartbeat_form(lines: &[(String, u64)], room: usize) -> usize {
+    (0..2).find(|&form| lines.iter().all(|(age, completed)| width(&heartbeat_line(age, *completed, form)) <= room)).unwrap_or(2)
+}
+
+/// The job table alone, `height` rows, newest first and nothing selected (the Settings page).
+pub fn job_table(jobs: &[Job], size: usize, height: usize, label: &dyn Fn(&str) -> String, now: i64) -> Vec<String> {
+    worker_jobs(Vec::new(), jobs, size, height, 0, 0, label, None, usize::MAX, now)
+}
+
+/// The job table under the cards (`summary_height` rows already used).
+#[allow(clippy::too_many_arguments)]
+fn worker_jobs(
+    mut out: Vec<String>,
+    jobs: &[Job],
+    size: usize,
+    height: usize,
+    summary_height: usize,
+    offset: usize,
+    label: &dyn Fn(&str) -> String,
+    mouse: Option<&mut dyn Areas>,
+    cursor: usize,
+    now: i64,
+) -> Vec<String> {
     let list: Vec<&Job> = jobs.iter().rev().collect();
     let table_height = height - summary_height;
     let count = table_height.saturating_sub(4).max(1);
@@ -634,4 +779,42 @@ pub fn worker_view(
     lines.extend(rows);
     out.extend(panel(&with_icon(crate::render::icons::icons().workers, "JOB QUEUE"), &lines, size, table_height, true));
     out
+}
+
+#[cfg(test)]
+mod footer_tests {
+    use super::*;
+
+    /// The row count used to choose the gap and to trim the footer matches the rows drawn.
+    #[test]
+    fn counted_rows_match_the_drawn_footer() {
+        let items = footer_actions(false, true, None);
+        for size in [0, 12, 30, 48, 80, 110, 160, 240] {
+            let caps = keycaps(&items, size);
+            let drawn = flow_buttons(&items, size, None);
+            let expected = if size == 0 { 0 } else { row_count(&caps, size, gap_for(&caps, size)) };
+            assert_eq!(drawn.len(), expected, "size {size}");
+            let trimmed = trim_footer(items.clone(), size, 2);
+            if size >= 80 {
+                assert!(flow_buttons(&trimmed, size, None).len() <= 2, "size {size}");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod worker_card_tests {
+    use super::*;
+
+    /// The finished counts stay whole on narrow cards, and every card uses the same form.
+    #[test]
+    fn the_heartbeat_line_shortens_for_every_card_before_it_is_cut() {
+        let beats = vec![("0s".to_string(), 4), ("0s".to_string(), 11)];
+        assert_eq!(heartbeat_form(&beats, 40), 0);
+        let form = heartbeat_form(&beats, 24);
+        assert_eq!(form, 1);
+        assert!(beats.iter().all(|(age, n)| width(&heartbeat_line(age, *n, form)) <= 24));
+        assert_eq!(heartbeat_form(&beats, 14), 2);
+        assert_eq!(heartbeat_line("0s", 11, 2), t!("{0} · {1} xong", "0s", 11));
+    }
 }
