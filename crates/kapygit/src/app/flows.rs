@@ -1947,6 +1947,37 @@ pub fn help_lines(app: &Shared, context: Option<Context>, notes: &[String]) -> V
     lines
 }
 
+/// Lower case without Vietnamese marks, so "xoa" finds "Xóa" and "dong" finds "Đóng".
+pub fn fold_marks(text: &str) -> String {
+    const GROUPS: [(&str, char); 7] =
+        [("àáảãạăằắẳẵặâầấẩẫậ", 'a'), ("èéẻẽẹêềếểễệ", 'e'), ("ìíỉĩị", 'i'), ("òóỏõọôồốổỗộơờớởỡợ", 'o'), ("ùúủũụưừứửữự", 'u'), ("ỳýỷỹỵ", 'y'), ("đ", 'd')];
+    text.chars().flat_map(char::to_lowercase).map(|c| GROUPS.iter().find(|(marked, _)| marked.contains(c)).map(|(_, plain)| *plain).unwrap_or(c)).collect()
+}
+
+/// The lines of a help list (from [`help_lines`]) that contain `query`, ignoring case and marks.
+/// Keys and notes both match; the notes keep their heading when one of them does.
+pub fn filter_help(lines: &[String], query: &str) -> Vec<String> {
+    let query = fold_marks(query.trim());
+    if query.is_empty() {
+        return lines.to_vec();
+    }
+    let split = lines.iter().position(String::is_empty).unwrap_or(lines.len());
+    let matches = |line: &&String| !line.is_empty() && fold_marks(line).contains(&query);
+    let mut kept: Vec<String> = lines[..split].iter().filter(matches).cloned().collect();
+    let notes: Vec<String> = lines[split..].iter().skip(2).filter(matches).cloned().collect();
+    if !notes.is_empty() {
+        if !kept.is_empty() {
+            kept.push(String::new());
+        }
+        kept.push(t!("GHI CHÚ"));
+        kept.extend(notes);
+    }
+    if kept.is_empty() {
+        kept.push(t!("Không có phím tắt nào khớp."));
+    }
+    kept
+}
+
 pub fn workspace_notes() -> Vec<String> {
     vec![
         t!("Space bật/tắt repo trong batch hoặc nhánh nguồn; v chọn/bỏ tất cả trong cột."),

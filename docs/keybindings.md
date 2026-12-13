@@ -65,9 +65,9 @@ Cùng một việc dùng cùng một phím ở mọi trang: Pull `p`, Push `P`, 
 | `tools.conflicts` | `f` | Xung đột | working |
 | `tools.editor` | `e` | Mở editor | working, conflicts |
 | `tools.workflow` | `m` | Tiếp tục/hủy | working, conflicts |
-| `tools.stashApply` | `a` | Apply stash | stash |
-| `tools.stashPop` | `p` | Pop stash | stash |
-| `tools.stashDrop` | `d` | Drop stash | stash |
+| `tools.stashApply` | `a` | Áp dụng stash | stash |
+| `tools.stashPop` | `p` | Áp dụng rồi xóa stash | stash |
+| `tools.stashDrop` | `d` | Xóa stash | stash |
 | `tools.stashQuick` | `s` | Stash nhanh | stash |
 | `tools.stashNew` | `n` | Lưu stash | stash |
 | `tools.stashBranch` | `b` | Tạo branch từ stash | stash |

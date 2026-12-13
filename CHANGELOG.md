@@ -42,6 +42,10 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 - **Trang Tag không hỏi lại mạng mỗi lần mở:** tình trạng tag trên remote được giữ 1 phút, các remote được hỏi song song. `r` luôn đọc lại; push hoặc xóa tag trên remote xóa kết quả cũ.
 - **Fetch, sync và pull all nhanh hơn:** cấu hình fetch của mọi remote đọc bằng một lệnh `git config` thay vì một lệnh mỗi repo, và trạng thái, nhánh đang mở ở worktree, nhánh remote được đọc song song. Đo trên 40 repo: fetch 0,98 → 0,85 giây, sync 2,84 → 2,27 giây, pull all 1,82 → 1,34 giây; mỗi lượt bớt 40 lệnh Git.
 - **Tạm dừng làm mới khi cửa sổ terminal ở nền:** với terminal báo focus (chế độ 1004), làm mới định kỳ và auto-fetch dừng khi cửa sổ ở nền; khi quay lại, lần làm mới đã lỡ chạy ngay.
+- **Lọc bảng phím tắt khi gõ:** trong bảng `?` của mọi trang, gõ chữ để chỉ giữ các phím và ghi chú chứa chữ đó; không cần gõ dấu (`xoa` tìm được `Xóa stash`, `them` tìm được `Thêm repo`), Backspace xóa chữ cuối. Bảng trống hiện `Không có phím tắt nào khớp.`. Trước đây bảng Workspace dài 68 dòng và phải cuộn.
+- **Đồ thị Branch tự tải thêm commit:** cuộn tới commit cuối (`↓`, PgDn hoặc End) tải thêm lịch sử như phím `+` (200 → 400 → 800 → tối đa 1.000), con trỏ giữ ở commit đang đứng. Trước đây cuộn dừng ở commit thứ 200 cho tới khi bấm `+`.
+- **Nhãn Stash bằng tiếng Việt:** chân trang và bảng phím tắt ghi **Áp dụng stash**, **Áp dụng rồi xóa stash**, **Xóa stash** thay cho `Apply stash`, `Pop stash`, `Drop stash`, khớp bảng chi tiết. Giao diện tiếng Anh giữ nhãn cũ.
+- **Bảng phím tắt Stash và Tag ghi phím tự đặt:** phím đổi trong Settings → `K` hiện đúng trong bảng `?` của Stash và Tag (trước đây vẫn ghi phím mặc định).
 
 ## 2.0.0-alpha.3 · 2026-11-12
 

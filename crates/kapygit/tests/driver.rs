@@ -263,6 +263,58 @@ fn the_unicode_icon_set_draws_boxes_tabs_and_states() {
 }
 
 #[test]
+fn typing_filters_the_shortcut_list_and_the_graph_loads_more_at_its_end() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-help-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let root = dir.0.join("repo");
+    std::fs::create_dir_all(&root).unwrap();
+    git(&root, &["init", "-q", "--initial-branch=dev"]);
+    // 250 commits, more than the 200 the graph shows first.
+    let mut stream = String::new();
+    for i in 1..=250 {
+        stream
+            .push_str(&format!("commit refs/heads/dev\nmark :{i}\ncommitter Dev <dev@example.com> {} +0000\ndata 10\ncommit {i:03}\n", 1_700_000_000 + i * 60));
+        if i > 1 {
+            stream.push_str(&format!("from :{}\n", i - 1));
+        }
+        stream.push_str(&format!("M 644 inline a.txt\ndata {}\n{i}\n\n", format!("{i}\n").len()));
+    }
+    let mut import = Command::new("git").args(["fast-import", "--quiet"]).current_dir(&root).stdin(Stdio::piped()).spawn().unwrap();
+    import.stdin.take().unwrap().write_all(stream.as_bytes()).unwrap();
+    assert!(import.wait().unwrap().success());
+    git(&root, &["reset", "-q", "--hard", "dev"]);
+    let config = dir.0.join("config.json");
+    let repo = root.to_string_lossy().replace('\\', "/");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
+
+    let mut app = App::start(&config, &dir.0);
+    app.wait("the Workspace", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "repo"));
+    app.send("?");
+    // The list's own row; the key bar under the dialog also names "Merge tất cả".
+    let merge_all = "B        Merge tất cả";
+    app.wait("the shortcut list", |f| shows(f, "PHÍM TẮT") && shows(f, "Gõ để lọc phím tắt") && shows(f, merge_all));
+    // Marks are optional: "them" finds "Thêm repo"; the other keys leave.
+    app.send("them");
+    let frame = app.wait("the filtered list", |f| shows(f, "/ them") && shows(f, "Thêm repo"));
+    assert!(!shows(&frame, merge_all), "{}", lines(&frame).join("\n"));
+    app.send("\x7f\x7f\x7f\x7f");
+    app.wait("the whole list again", |f| shows(f, "Gõ để lọc phím tắt") && shows(f, merge_all));
+    app.send("zzz");
+    app.wait("no match", |f| shows(f, "Không có phím tắt nào khớp."));
+    app.send("\x1b");
+    app.wait("the Workspace again", |f| !shows(f, "PHÍM TẮT"));
+
+    app.send("2");
+    app.wait("the first 200 commits", |f| shows(f, "200 commit"));
+    app.send("\t");
+    app.send("\x1b[F");
+    // The whole history now; the cursor stays on the commit it reached.
+    let frame = app.wait("more history after reaching the end", |f| shows(f, "250 commit"));
+    assert!(!shows(&frame, "+ tải thêm") && shows(&frame, "commit 051"), "{}", lines(&frame).join("\n"));
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
 fn the_common_80_by_24_terminal_gets_the_full_interface() {
     let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-small-{}", std::process::id())));
     let _ = std::fs::remove_dir_all(&dir.0);

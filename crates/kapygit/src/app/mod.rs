@@ -121,6 +121,8 @@ pub struct Modal {
     pub back_to_settings: bool,
     /// The shortcut list of a page (`?`): labelled HELP rather than NOTICE.
     pub help: bool,
+    /// The whole shortcut list of a help dialog; `lines` holds what the typed filter keeps.
+    pub help_all: Vec<String>,
 }
 pub type ModalRef = Rc<RefCell<Modal>>;
 

@@ -49,3 +49,5 @@ Từ khi bản TypeScript được giao cho nhóm khác (11/2026), bản Rust l�
 | Đồ thị Branch (bộ icon có trang trí): mã commit các dòng đang hiện thẳng một cột, kể cả dòng merge | Dễ dò mã commit theo cột | golden graph chạy với `classic` không đổi | — |
 | Trang Tag (bộ icon có trang trí): dòng cuối ghi nghĩa của `A`/`L` | Không phải đoán chữ cái | — | — |
 | Logs (bộ icon có trang trí): cột TÁC VỤ hiện tên dễ đọc thay cho tên nội bộ | Tên nội bộ như `worker.stop` khó hiểu | golden `logs` chạy với `classic` không đổi | — |
+| Bảng phím tắt `?`: dòng đầu là ô lọc (`Gõ để lọc phím tắt`), gõ chữ để lọc | Bảng dài phải cuộn mới tìm được phím | driver `typing_filters_the_shortcut_list_and_the_graph_loads_more_at_its_end` | — |
+| Stash: nhãn tiếng Việt `Áp dụng stash`, `Áp dụng rồi xóa stash`, `Xóa stash` | Khớp bảng chi tiết, không trộn tiếng Anh | — | — |

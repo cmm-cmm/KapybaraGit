@@ -51,7 +51,6 @@
  "(không lọc)": "(no filter)",
  "(toàn ứng dụng)": "(whole application)",
  "(trống)": "(empty)",
- "+: tải thêm lịch sử, từ 200 đến tối đa 1.000 commit. r: tải lại.": "+: load more history, from 200 up to 1,000 commits. r: reload.",
  "--json cần một object JSON.": "--json needs a JSON object.",
  "--lang cần vi hoặc en.": "--lang needs vi or en.",
  "/: tìm branch hoặc tìm commit theo cột đang mở. n/N: kết quả commit tiếp/trước.": "/: find a branch or commit in the focused column. n/N: next/previous commit match.",
@@ -1305,5 +1304,10 @@
  "● Sẵn sàng": "● Ready",
  "⚠ {0}: merge {1} xung đột ({2}); đã abort, bỏ qua phần còn lại của repo này.": "⚠ {0}: merging {1} conflicts ({2}); aborted, skipping the rest of this repository.",
  "✓ {0} · đã có trong {1}": "✓ {0} · already in {1}",
- "✓ đã có trong đích": "✓ already in target"
+ "✓ đã có trong đích": "✓ already in target",
+ "+ hoặc ↓ ở commit cuối: tải thêm lịch sử, từ 200 đến tối đa 1.000 commit. r: tải lại.": "+ or ↓ on the last commit: load more history, from 200 up to 1,000 commits. r: reload.",
+ "Đang tải thêm commit…": "Loading more commits…",
+ "Không có phím tắt nào khớp.": "No shortcut matches.",
+ "Gõ để lọc phím tắt": "Type to filter shortcuts",
+ "Áp dụng rồi xóa stash": "Pop stash"
 }

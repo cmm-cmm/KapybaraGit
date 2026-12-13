@@ -392,7 +392,12 @@ pub fn render_dialog(
             content.push(c::dim(&t!("{0}/{1} mục", if items.is_empty() { 0 } else { selection + 1 }, items.len())));
         }
         DialogKind::Confirm | DialogKind::Message => {
-            content.push(String::new());
+            // A help list filters as one types: the filter takes the blank row above the text.
+            content.push(match &model.query {
+                Some(query) if !query.is_empty() => surface(&fit(&format!(" / {}|", safe(query)), inner), 236),
+                Some(_) => c::muted(&t!("Gõ để lọc phím tắt")),
+                None => String::new(),
+            });
             let lines = cache.wrap(&model.lines, inner);
             visible_rows = model.text_rows.min(max_height.saturating_sub(intro.len() + 7)).max(1);
             offset = model.offset.min(lines.len().saturating_sub(visible_rows));

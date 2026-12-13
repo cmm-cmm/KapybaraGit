@@ -294,7 +294,7 @@ fn dialog_model(app: &Shared) -> DialogModel {
         items: m.menu.iter().map(|item| item.label.clone()).collect(),
         selected: m.offset.max(0) as usize,
         offset,
-        query: if m.command_context.is_some() || m.repo_picker { Some(m.query.clone().unwrap_or_default()) } else { None },
+        query: if m.command_context.is_some() || m.repo_picker || m.help { Some(m.query.clone().unwrap_or_default()) } else { None },
         focus,
         primary: if m.confirm { m.primary.clone().or_else(|| flows::inferred_primary(&m.title)) } else { None },
         danger: m.danger.unwrap_or(danger_title),

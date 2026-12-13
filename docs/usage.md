@@ -51,7 +51,7 @@ The interface is available in **Vietnamese** and **English**. Pick it in Setting
 | `x` | Bỏ repo khỏi cấu hình, giữ nguyên thư mục |
 | `A` | Xác nhận chạy `git merge --abort` cho repo đang chọn |
 | `l`, `L` | Log đã lưu của tất cả repo / repo hiện tại, gồm các phiên trước |
-| `?` | Trợ giúp |
+| `?` | Trợ giúp: gõ chữ để lọc danh sách phím (không cần dấu, `xoa` tìm được `Xóa`), Backspace xóa chữ cuối |
 | `q`, `Ctrl+C` | Thoát; chờ tác vụ Git đang chạy hoàn tất |
 
 Trong preview/log/graph/worker, dùng `↑`/`↓` hoặc `PageUp`/`PageDown` để cuộn. Git graph hỗ trợ `←`/`→` để cuộn ngang; giữ nguyên hình nhánh và hiển thị SHA, refs, tác giả và ngày commit. Trong màn hình log: `r` đổi phạm vi repo, `e` lọc lỗi, `/` tìm theo nội dung.
@@ -352,7 +352,7 @@ Chọn branch rồi Enter để chỉ xem lịch sử nhánh đó. Dùng Tab chu
 | `n`, `N` | Kết quả commit tiếp / trước |
 | `←`/`→`, `h`/`l` | Cuộn ngang |
 | `PageUp`/`PageDown`, `Home`/`End` | Di chuyển nhanh |
-| `+` | Tải thêm lịch sử: ban đầu 200, tối đa 1.000 commit |
+| `+` | Tải thêm lịch sử: ban đầu 200, tối đa 1.000 commit. Cuộn (`↓`, PgDn, End) tới commit cuối cũng tự tải thêm |
 | `r` | Tải lại, giữ commit đang chọn khi còn trong phạm vi |
 | `t` | Xem thông tin các tag gắn với commit đang chọn |
 | `c` | Tạo tag tại commit đang chọn; nhập tên và chú thích tùy chọn |

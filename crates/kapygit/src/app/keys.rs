@@ -571,6 +571,14 @@ fn dialog_key(app: &Shared, text: &Option<String>, key: &Key) -> Handled {
         return Handled::Yes;
     }
     if !prompt && !menu && !confirm && k != "escape" {
+        if let Some(view) = modal.as_ref().filter(|m| m.borrow().help)
+            && (text.as_deref().is_some_and(|t| !t.chars().any(char::is_control)) || k == "backspace")
+            && !key.ctrl
+            && !key.meta
+        {
+            filter_help_dialog(app, view, text.as_deref(), k == "backspace");
+            return Handled::Yes;
+        }
         scroll(app);
         return Handled::Yes;
     }
@@ -581,6 +589,21 @@ fn dialog_key(app: &Shared, text: &Option<String>, key: &Key) -> Handled {
         app.s.borrow_mut().dialog_focus = 0;
     }
     Handled::No
+}
+
+/// Typing in a help dialog filters its shortcut list; Backspace takes the last letter back.
+fn filter_help_dialog(app: &Shared, view: &ModalRef, text: Option<&str>, backspace: bool) {
+    let mut m = view.borrow_mut();
+    let mut query = m.query.clone().unwrap_or_default();
+    if backspace {
+        query.pop();
+    } else if let Some(text) = text {
+        query = kapygit_core::workspace::utf16_prefix(&(query + &safe(text)), 100);
+    }
+    m.lines = flows::filter_help(&m.help_all, &query);
+    m.query = Some(query);
+    drop(m);
+    app.s.borrow_mut().dialog_offset = 0;
 }
 
 fn physical_key(text: &Option<String>, key: &Key) -> Option<String> {
@@ -697,7 +720,14 @@ async fn input_inner(app: &Shared, mut text: Option<String>, key: Key, canonical
             Vec::new()
         };
         let lines = flows::help_lines(app, context, &notes);
-        app.set_modal(Some(modal(Modal { title: t!("PHÍM TẮT · ") + &name.to_uppercase(), parent: view, lines, help: true, ..Modal::default() })));
+        app.set_modal(Some(modal(Modal {
+            title: t!("PHÍM TẮT · ") + &name.to_uppercase(),
+            parent: view,
+            help_all: lines.clone(),
+            lines,
+            help: true,
+            ..Modal::default()
+        })));
         app.render();
         return Ok(());
     }
@@ -2500,6 +2530,23 @@ async fn commit_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: 
 }
 
 /// Keys on the Branch page (branch list and Git graph).
+fn loading_more_notice() -> String {
+    t!("Đang tải thêm commit…")
+}
+
+/// Moving onto the last loaded commit loads more history, as `+` does, so scrolling does not
+/// stop at 200 commits. Once per load: the notice marks a load still running.
+async fn load_more_at_end(app: &Shared, browser: &Rc<RefCell<GraphBrowser>>, root: String, reference: Option<String>, limit: usize, limited: bool) {
+    let at_end = {
+        let b = browser.borrow();
+        b.focus == 1 && b.commit_cursor + 1 >= b.data.commits.len() && !b.data.commits.is_empty() && b.notice != loading_more_notice()
+    };
+    if at_end && limited && limit < 1000 {
+        browser.borrow_mut().notice = loading_more_notice();
+        flows::load_graph(app, root, reference, (limit * 2).min(1000), true, false).await;
+    }
+}
+
 async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &Key) -> R {
     let Some(browser) = app.graph() else { return Ok(()) };
     let t_ = s(text);
@@ -2521,14 +2568,17 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
         browser.borrow_mut().move_by(-1);
     } else if k == "down" || t_ == "j" {
         browser.borrow_mut().move_by(1);
+        load_more_at_end(app, &browser, root, reference, limit, limited).await;
     } else if k == "pageup" {
         browser.borrow_mut().move_by(-8);
     } else if k == "pagedown" {
         browser.borrow_mut().move_by(8);
+        load_more_at_end(app, &browser, root, reference, limit, limited).await;
     } else if k == "home" {
         browser.borrow_mut().jump(false);
     } else if k == "end" {
         browser.borrow_mut().jump(true);
+        load_more_at_end(app, &browser, root, reference, limit, limited).await;
     } else if k == "left" || t_ == "h" {
         let mut b = browser.borrow_mut();
         b.horizontal = b.horizontal.saturating_sub(6);
@@ -2834,6 +2884,7 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
         }
     } else if t_ == "+" || t_ == "=" {
         if limited && limit < 1000 {
+            browser.borrow_mut().notice = loading_more_notice();
             flows::load_graph(app, root, reference, (limit * 2).min(1000), true, false).await;
         } else {
             browser.borrow_mut().notice = if limited {
@@ -2876,7 +2927,7 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
             t!("a: xem tất cả branch. v: đổi loại branch local / remote / tất cả."),
             t!("/: tìm branch hoặc tìm commit theo cột đang mở. n/N: kết quả commit tiếp/trước."),
             t!("←→ hoặc h/l: cuộn ngang. PgUp/PgDn, Home/End: di chuyển nhanh."),
-            t!("+: tải thêm lịch sử, từ 200 đến tối đa 1.000 commit. r: tải lại."),
+            t!("+ hoặc ↓ ở commit cuối: tải thêm lịch sử, từ 200 đến tối đa 1.000 commit. r: tải lại."),
             t!("Duyệt branch/commit không checkout. Tạo/xóa branch chỉ tác động local sau xác nhận."),
             t!("Esc: từ Git Graph về danh sách branch; ở danh sách giữ nguyên màn hình Branch."),
             t!("Chọn 1–5 hoặc click tab để đổi màn hình chính. Chi tiết commit giữ nguyên vị trí khi quay lại."),
@@ -2965,9 +3016,11 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
         return Ok(());
     }
     if t_ == "?" {
-        let lines = kapygit_core::actions::context_actions(inspect_context(kind), "").iter().map(|a| format!("{:<8} {}", a.key, a.label())).collect();
+        let lines: Vec<String> =
+            kapygit_core::actions::context_actions(inspect_context(kind), "").iter().map(|a| format!("{:<8} {}", app.effective_key(a), a.label())).collect();
         app.set_modal(Some(modal(Modal {
             title: t!("PHÍM TẮT · ") + &kind.as_str().to_uppercase(),
+            help_all: lines.clone(),
             lines,
             parent: app.modal(),
             help: true,
