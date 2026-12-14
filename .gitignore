@@ -19,3 +19,6 @@ npm-out/
 
 # cf CLI local cache
 .cloudflare/
+
+# Python bytecode
+__pycache__/

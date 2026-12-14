@@ -2,7 +2,7 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
-## Chưa phát hành
+## 2.4.0 · 2026-12-14
 
 - **Website bố cục mới:** phần đầu chia đôi với khung terminal, lưới tính năng, Merge all theo 3 bước, các màn hình chuyển bằng thẻ (không cần JavaScript), thẻ cách cài đặt, Hỏi đáp gọn hơn và dải kêu gọi cài đặt trước chân trang. Mô tả màn hình Tag và Logs khớp phím 2.3.0.
 - **Tên hiển thị của repo dùng ở mọi nơi:** thông báo merge, sync, pull, các lý do từ chối và bảng preview merge dùng tên đã đặt trong chương trình thay cho tên thư mục, kể cả khi đổi tên lúc ứng dụng đang chạy.
