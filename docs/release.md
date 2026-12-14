@@ -16,10 +16,10 @@ Giống Guinea Note: merge vào `main` một phiên bản chưa có tag là phá
 
 | Job | Việc làm |
 | --- | --- |
-| `plan` | Đọc phiên bản trong `Cargo.toml` (`scripts/release/release.py version`), kiểm tra mục CHANGELOG, hỏi GitHub tag `v<phiên bản>` đã có chưa. Có rồi thì dừng, không build gì. |
+| `plan` | Đọc phiên bản trong `Cargo.toml` (`scripts/release/release.py version`), kiểm tra mục CHANGELOG, hỏi GitHub tag `v<phiên bản>` đã có chưa. Có rồi thì dừng, không build gì, trừ khi `NPM_PUBLISH` bật mà npm chưa có phiên bản đó (xem dưới). |
 | `check` | Gọi workflow **Check**: fmt, Clippy, test trên Linux và Windows, test với Git tối thiểu 2.38.2. |
 | `build` | Test và build bản release cho Linux x86_64/ARM64 và Windows x86_64, kiểm tra `kapygit --version`, đóng gói `kapygit-<phiên bản>-<target>.tar.gz|zip`. |
-| `release` | Tính `SHA256SUMS.txt`, tạo `kapygit.rb` (Homebrew, chỉ Linux) và `kapygit.json` (Scoop), **tự tạo tag có chú thích** `v<phiên bản>` qua GitHub API, rồi publish release (không phải bản nháp) với ghi chú lấy từ CHANGELOG. Bản có `-` (alpha, beta, rc) là prerelease, bản ổn định là latest. Cuối cùng tải lại `SHA256SUMS.txt` ẩn danh để kiểm tra. |
+| `release` | Tính `SHA256SUMS.txt`, tạo `kapygit.rb` (Homebrew, chỉ Linux) và `kapygit.json` (Scoop), **tự tạo tag có chú thích** `v<phiên bản>` qua GitHub API, rồi publish release (không phải bản nháp) với ghi chú lấy từ CHANGELOG. Bản có `-` (alpha, beta, rc) là prerelease, bản ổn định là latest. Cuối cùng tải lại ẩn danh `SHA256SUMS.txt` và mọi file nó liệt kê để kiểm tra. |
 | `npm` | Tạo 4 gói npm (artifact `npm-packages`); publish khi biến `NPM_PUBLISH` là `true` (phần 3). Gói đã có trên npm thì bỏ qua. |
 | `site` | Deploy `site/` lên Cloudflare Pages khi biến `SITE_DEPLOY` là `true` (phần 4). |
 
@@ -29,6 +29,7 @@ Các trường hợp khác:
 - **Push tag bằng tay** (`git tag -a v2.2.0 …; git push origin v2.2.0`) vẫn chạy được: tag phải khớp `Cargo.toml`, và lần merge sau thấy tag đã có nên không phát hành lại.
 - **Chạy thử:** Actions → Release → Run workflow, để `dry_run` bật (mặc định). Build và kiểm tra trên nhánh bất kỳ, giữ archive làm artifact, không tạo tag hay release, không publish, không deploy.
 - **Chạy lại lượt lỗi** an toàn: tag và release chỉ được tạo khi chưa có, gói npm đã có thì bỏ qua.
+- **Lượt phát hành dừng sau khi đã có tag** (job `npm` không chạy): lần push lên `main` sau, `plan` thấy tag đã có nhưng npm chưa có `kapygit@<phiên bản>` khi `NPM_PUBLISH` bật, nên build lại cùng phiên bản, giữ tag và GitHub release, rồi publish npm. Chạy lại lượt cũ không đủ vì nó dùng workflow của commit cũ.
 
 Tag do workflow tạo bằng `GITHUB_TOKEN` không kích hoạt workflow lần nữa, nên mỗi phiên bản chỉ build một lần.
 
