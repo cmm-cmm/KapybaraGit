@@ -218,16 +218,16 @@
 
 <header class="site-header">
   <div class="wrap">
-    <a class="brand" href="./"><img src="../assets/img/icon-256.png" alt="" width="28" height="28">Kapybara <span class="git">Git</span></a>
+    <a class="brand" href="./"><img src="../assets/img/icon-256.png" alt="" width="30" height="30">Kapybara <span class="git">Git</span> <span class="ver">2.3.0</span></a>
     <nav class="nav" aria-label="Site">
       <a class="opt" href="#features">Features</a>
       <a class="opt" href="#merge-all">Merge all</a>
-      <a class="opt" href="#performance">Performance</a>
-      <a class="opt" href="#compare">vs lazygit</a>
+      <a class="opt" href="#screens">Screens</a>
+      <a class="opt" href="#ai">AI agents</a>
       <a class="opt" href="#faq">FAQ</a>
       <a href="#install">Install</a>
-      <a href="https://github.com/cmm-cmm/KapybaraGit">GitHub</a>
-      <a class="lang" href="../" hreflang="vi" lang="vi">Tiếng Việt</a>
+      <a class="gh" href="https://github.com/cmm-cmm/KapybaraGit">GitHub</a>
+      <a class="lang" href="../" hreflang="vi" lang="vi">VI</a>
     </nav>
   </div>
 </header>
@@ -235,54 +235,48 @@
 <main id="main">
   <section class="hero">
     <div class="wrap">
-      <img class="hero-logo" src="../assets/img/logo-dark.webp" alt="Kapybara Git" width="640" height="479">
-      <p class="tagline">&gt;_ MULTI-REPO • SYNC • MERGE • GRAPH</p>
-      <h1>Manage many Git repositories at once, without leaving the terminal</h1>
-      <p class="lead">Kapybara Git synchronizes every remote, previews and merges branches into <code>dev</code> or a target you pick when you merge, and lets you browse branches, history and diffs in one terminal UI. Version 2.x is written in Rust: a single executable, no runtime to install.</p>
-      <p class="status">2.3.0 · Linux and Windows · <code>npm install -g kapygit</code></p>
-      <div class="actions">
-        <a class="btn primary" href="#install">Install</a>
-        <a class="btn" href="https://github.com/cmm-cmm/KapybaraGit">Source on GitHub</a>
+      <div class="hero-grid">
+        <div>
+          <p class="badge">2.3.0 · Linux and Windows · MIT</p>
+          <h1>Manage <em>many Git repositories</em> at once, without leaving the terminal</h1>
+          <p class="lead">Kapybara Git synchronizes every remote, previews and merges branches into <code>dev</code> or a target you pick when you merge, and lets you browse branches, history and diffs in one terminal UI. Written in Rust: a single executable, no runtime to install.</p>
+          <p class="cmd"><span class="p">$</span> npm install -g kapygit</p>
+          <div class="actions">
+            <a class="btn primary" href="#install">Install</a>
+            <a class="btn" href="https://github.com/cmm-cmm/KapybaraGit">Source on GitHub</a>
+          </div>
+          <ul class="chips" aria-label="Highlights">
+            <li>Previewed sync and Merge all</li>
+            <li>Git graph</li>
+            <li>MCP for AI agents</li>
+            <li>English · Tiếng Việt</li>
+          </ul>
+        </div>
+        <div class="hero-art">
+          <img src="../assets/img/logo-dark.webp" alt="Kapybara Git" width="640" height="479">
+        </div>
       </div>
-      <figure class="shot">
-        <img src="../assets/img/workspace-en.webp" alt="Kapybara Git Workspace in English: four repositories on the left, repository overview and source branches on the right, activity log below" width="1600" height="1015">
-        <figcaption>Workspace: each repository's state, which branches have new commits, and check boxes for batch merges.</figcaption>
-      </figure>
-    </div>
-  </section>
-
-  <section id="at-a-glance" class="facts-sec">
-    <div class="wrap">
-      <p class="eyebrow">At a glance</p>
-      <h2>Kapybara Git in one minute</h2>
-      <dl class="facts">
-        <div><dt>What it is</dt><dd>A terminal app (TUI) for managing many Git repositories at once: sync remotes, previewed merges, branches, Git graph and diffs.</dd></div>
-        <div><dt>Written in</dt><dd>Rust (edition 2024). One executable, no runtime to install.</dd></div>
-        <div><dt>Version</dt><dd>2.3.0, the latest official release. Install it with npm or download a binary from GitHub Releases.</dd></div>
-        <div><dt>Platforms</dt><dd>Linux (x86_64, ARM64) and Windows x86_64.</dd></div>
-        <div><dt>Requires</dt><dd>Git ≥ 2.38.2, a terminal of at least 74 × 24 characters; Node.js ≥ 18 for npm, or Rust ≥ 1.89 to build.</dd></div>
-        <div><dt>Commands</dt><dd><code>kapygit</code> (the interface), <code>kapygit ai</code> (JSON for AI agents), <code>kapygit mcp</code> (an MCP server).</dd></div>
-        <div><dt>Languages</dt><dd>Vietnamese and English interface, switchable in Settings.</dd></div>
-        <div><dt>License</dt><dd>MIT, open source.</dd></div>
-      </dl>
+      <div class="hero-shot">
+        <figure class="window" data-title="kapygit · Workspace">
+          <img src="../assets/img/workspace-en.webp" alt="Kapybara Git Workspace in English: four repositories on the left, repository overview and source branches on the right, activity log below" width="1600" height="1015">
+        </figure>
+      </div>
     </div>
   </section>
 
   <section id="features">
     <div class="wrap">
-      <p class="eyebrow">Features</p>
-      <h2>Everyday Git work, for many repositories at a time</h2>
-      <p class="intro">Six screens, one number key each: <kbd>1</kbd> Workspace, <kbd>2</kbd> Branch, <kbd>3</kbd> Stash, <kbd>4</kbd> Tag, <kbd>5</kbd> Logs, <kbd>6</kbd> Settings. Start <code>kapygit</code> inside a Git folder and it opens that repository's Branch screen.</p>
-      <div class="grid">
-        <article class="card">
-          <span class="ico" aria-hidden="true">⌂</span>
-          <h3>Multi-repository workspace</h3>
-          <p>Add repositories by path or with <code>--scan &lt;dir&gt;</code>. Each one has its own display name, notes, group and target branch; live search and filters by state or group.</p>
-        </article>
-        <article class="card hl">
+      <div class="head">
+        <p class="eyebrow">Features</p>
+        <h2>Everyday Git work, for many repositories at a time</h2>
+        <p class="intro">Six screens, one number key each: <kbd>1</kbd> Workspace, <kbd>2</kbd> Branch, <kbd>3</kbd> Stash, <kbd>4</kbd> Tag, <kbd>5</kbd> Logs, <kbd>6</kbd> Settings. Start <code>kapygit</code> inside a Git folder and it opens that repository's Branch screen.</p>
+      </div>
+      <div class="bento">
+        <article class="card hl wide">
           <span class="ico" aria-hidden="true">⇢</span>
           <h3>Merge all, with a target branch</h3>
           <p>Merge one repository, the checked ones, or all of them. Pick the target when you merge, preview every source branch, and see predicted conflicts before anything is written.</p>
+          <ul class="keys"><li><kbd>m</kbd> this repository</li><li><kbd>b</kbd> checked ones</li><li><kbd>B</kbd> all</li></ul>
         </article>
         <article class="card">
           <span class="ico" aria-hidden="true">⟳</span>
@@ -290,9 +284,14 @@
           <p>Fetches every remote with <code>--prune</code>, then fast-forwards local branches in one <code>update-ref</code> transaction. It never resets, rebases or force-pushes.</p>
         </article>
         <article class="card">
+          <span class="ico" aria-hidden="true">⌂</span>
+          <h3>Multi-repository workspace</h3>
+          <p>Add repositories by path or with <code>--scan &lt;dir&gt;</code>. Each one has its own display name, notes, group and target branch; search and filter by state or group.</p>
+        </article>
+        <article class="card">
           <span class="ico" aria-hidden="true">⎇</span>
           <h3>Branches and Git graph</h3>
-          <p>Local and remote branches, a colored lane graph, commit details and per-file diffs. The graph loads more history as you scroll, up to 1,000 commits.</p>
+          <p>Local and remote branches, a colored lane graph, commit details and per-file diffs. The graph loads more as you scroll, up to 1,000 commits.</p>
         </article>
         <article class="card">
           <span class="ico" aria-hidden="true">▣</span>
@@ -307,17 +306,20 @@
         <article class="card">
           <span class="ico" aria-hidden="true">☼</span>
           <h3>Themes and icon sets</h3>
-          <p>Five color themes, <code>dark</code>, <code>light</code>, <code>contrast</code>, <code>soft</code> and <code>warm</code>, switched live in Settings. Icon sets <code>unicode</code>, <code>nerd</code>, <code>ascii</code> or <code>classic</code>.</p>
+          <p>Five color themes, switched live in Settings. Icon sets <code>unicode</code>, <code>nerd</code>, <code>ascii</code> or <code>classic</code>.</p>
         </article>
         <article class="card">
           <span class="ico" aria-hidden="true">?</span>
           <h3>Key list and command palette</h3>
           <p>The <kbd>?</kbd> key list filters as you type. Command palette on <kbd>Ctrl+P</kbd> or <kbd>.</kbd>, mouse support and remappable keys.</p>
         </article>
-        <article class="card">
+        <article class="card full">
           <span class="ico" aria-hidden="true">✦</span>
-          <h3>Ready for AI agents</h3>
-          <p><code>kapygit ai</code> prints JSON and <code>kapygit mcp</code> is an MCP server. Writes still need a preview and a confirmation, as in the UI.</p>
+          <div>
+            <h3>Ready for AI agents</h3>
+            <p><code>kapygit ai</code> prints JSON and <code>kapygit mcp</code> is an MCP server. Writes still need a preview and a confirmation, as in the UI.</p>
+          </div>
+          <a class="more" href="#ai">How it works →</a>
         </article>
       </div>
     </div>
@@ -325,34 +327,31 @@
 
   <section id="merge-all" class="alt">
     <div class="wrap">
-      <div class="feature">
-        <div class="text">
-          <p class="eyebrow">Merge all</p>
-          <h2>Pick the target branch when you merge</h2>
-          <p>Press <kbd>m</kbd> for the current repository, <kbd>b</kbd> for the checked ones, <kbd>B</kbd> for the whole list. The first dialog asks for the target:</p>
-          <ul>
-            <li>The first row is the configured target; <kbd>Enter</kbd> works as before.</li>
-            <li>Next come the unprotected local branches of the repositories being merged, with how many repositories have each one.</li>
-            <li>The last row lets you type another branch name. Your choice applies to that merge only.</li>
-          </ul>
-        </div>
-        <figure class="shot">
+      <div class="head">
+        <p class="eyebrow">Merge all</p>
+        <h2>Pick the target when you merge, preview, then write</h2>
+        <p class="intro">Press <kbd>m</kbd> for the current repository, <kbd>b</kbd> for the checked ones, <kbd>B</kbd> for the whole list. Nothing is pushed for you.</p>
+      </div>
+      <ol class="steps">
+        <li>
+          <h3>Pick the target branch</h3>
+          <p>The first row is the configured target; <kbd>Enter</kbd> works as before. Next come the unprotected local branches of the repositories being merged, with how many have each one, and a row to type another name. Your choice applies to that merge only.</p>
+        </li>
+        <li>
+          <h3>Preview and predict conflicts</h3>
+          <p>The preview lists each repository, its source branches and how many commits each brings. <code>git merge-tree</code> predicts conflicting files without touching the working tree; you choose to stop the run or skip the conflicting repository.</p>
+        </li>
+        <li>
+          <h3>Check again, then write</h3>
+          <p>SHAs, a clean tree and protected branches are checked again right before writing. Afterwards each repository returns to the branch you were on.</p>
+        </li>
+      </ol>
+      <div class="pair">
+        <figure class="window" data-title="Merge · target branch">
           <img src="../assets/img/merge-target.webp" alt="Merge target picker: configured target dev, branches feature/login, feature/payments, fix/timeout, release/2.0 and a row to type another branch" width="1104" height="708" loading="lazy">
           <figcaption>The target picker opens before the sync.</figcaption>
         </figure>
-      </div>
-      <div class="feature flip">
-        <div class="text">
-          <h3>Preview, predict conflicts, then write</h3>
-          <ul>
-            <li>The preview lists each repository, its source branches and how many commits each brings.</li>
-            <li><code>git merge-tree</code> predicts which files will conflict under each source branch, without touching the working tree.</li>
-            <li>When a conflict is predicted, you choose to stop the whole run at the first conflict or to skip that repository and carry on with the others.</li>
-            <li>SHAs, a clean tree and protected branches are checked again right before writing. Nothing is pushed for you.</li>
-            <li>Afterwards each repository returns to the branch you were on.</li>
-          </ul>
-        </div>
-        <figure class="shot">
+        <figure class="window" data-title="Merge · preview">
           <img src="../assets/img/merge-preview.webp" alt="Merge confirmation for one repository into dev, listing feature/login and feature/payments with their commit counts, with y Merge and Esc Cancel buttons" width="1400" height="888" loading="lazy">
           <figcaption>The main button names the action, <code>y · Merge</code>; Cancel is the default.</figcaption>
         </figure>
@@ -362,62 +361,60 @@
 
   <section id="screens">
     <div class="wrap">
-      <p class="eyebrow">Screens</p>
-      <h2>A look at each screen</h2>
-      <p class="intro">Captured from the app itself on sample repositories. These show the Vietnamese interface; switch to English in Settings or start with <code>--lang en</code>.</p>
-      <div class="feature">
-        <div class="text">
-          <h3>Branches and Git graph</h3>
-          <p>Branches on the left, a colored lane graph on the right, the commit preview below. Browsing is read-only; a fast-forward pull runs at once, while pushing a branch or committing goes through a preview.</p>
-        </div>
-        <figure class="shot">
-          <img src="../assets/img/graph.webp" alt="Branch screen with the branch list and a colored lane Git graph" width="1400" height="917" loading="lazy">
-        </figure>
+      <div class="head">
+        <p class="eyebrow">Screens</p>
+        <h2>A look at each screen</h2>
+        <p class="intro">Captured from the app itself on sample repositories. These show the Vietnamese interface; switch to English in Settings or start with <code>--lang en</code>.</p>
       </div>
-      <div class="feature flip">
-        <div class="text">
-          <h3>Five color themes</h3>
-          <p>Dark, light, high contrast, soft and warm. Change it on the color theme row in Settings with <kbd>←</kbd>/<kbd>→</kbd>; it applies at once and saves itself.</p>
+      <div class="tabs">
+        <input type="radio" name="screen" id="t1" checked><label for="t1">Branch · graph</label>
+        <input type="radio" name="screen" id="t2"><label for="t2">Themes</label>
+        <input type="radio" name="screen" id="t3"><label for="t3">Key list</label>
+        <input type="radio" name="screen" id="t4"><label for="t4">Stash</label>
+        <input type="radio" name="screen" id="t5"><label for="t5">Tag</label>
+        <input type="radio" name="screen" id="t6"><label for="t6">Logs</label>
+        <input type="radio" name="screen" id="t7"><label for="t7">Settings</label>
+        <div class="panes">
+          <div class="pane" id="p1">
+            <div class="text"><h3>Branches and Git graph</h3><p>Branches on the left, a colored lane graph on the right, the commit preview below.</p><p>Browsing is read-only; a fast-forward pull runs at once, while pushing a branch or committing goes through a preview.</p></div>
+            <figure class="window" data-title="kapygit · Branch"><img src="../assets/img/graph.webp" alt="Branch screen with the branch list and a colored lane Git graph" width="1400" height="917" loading="lazy"></figure>
+          </div>
+          <div class="pane" id="p2">
+            <div class="text"><h3>Five color themes</h3><p>Dark, light, high contrast, soft and warm.</p><p>Change it on the color theme row in Settings with <kbd>←</kbd>/<kbd>→</kbd>; it applies at once and saves itself.</p></div>
+            <figure class="window" data-title="kapygit · 5 themes"><img src="../assets/img/themes.webp" alt="The same Branch screen in five themes: dark, light, contrast, soft and warm" width="1600" height="1617" loading="lazy"></figure>
+          </div>
+          <div class="pane" id="p3">
+            <div class="text"><h3>A key list that filters as you type</h3><p>In the <kbd>?</kbd> list of any screen, type to keep only the matching keys.</p><p>Vietnamese labels match without diacritics.</p></div>
+            <figure class="window" data-title="kapygit · Stash · ?"><img src="../assets/img/help-filter.webp" alt="Stash key list filtered by typing, leaving two delete keys" width="1284" height="708" loading="lazy"></figure>
+          </div>
+          <div class="pane" id="p4">
+            <div class="text"><h3>Stash</h3><p>The stash list with each stash's files and source branch.</p><p>Apply with a conflict check, or create a branch from a stash.</p></div>
+            <figure class="window" data-title="kapygit · Stash"><img src="../assets/img/stash.webp" alt="Stash screen: stash list and file details" width="1400" height="888" loading="lazy"></figure>
+          </div>
+          <div class="pane" id="p5">
+            <div class="text"><h3>Tag</h3><p>Tags by version and their state on the remotes.</p><p>Push a tag with <kbd>p</kbd>, after a preview.</p></div>
+            <figure class="window" data-title="kapygit · Tag"><img src="../assets/img/tags.webp" alt="Tag screen: tags by version and their state on the remotes" width="1400" height="888" loading="lazy"></figure>
+          </div>
+          <div class="pane" id="p6">
+            <div class="text"><h3>Logs</h3><p>Task history, filtered by repository, level and session; <kbd>/</kbd> searches the text.</p></div>
+            <figure class="window" data-title="kapygit · Logs"><img src="../assets/img/logs.webp" alt="Logs screen: task history with filters" width="1400" height="888" loading="lazy"></figure>
+          </div>
+          <div class="pane" id="p7">
+            <div class="text"><h3>Settings</h3><p>Application settings, language, theme and workers; changes apply at once and save themselves.</p></div>
+            <figure class="window" data-title="kapygit · Settings"><img src="../assets/img/settings.webp" alt="Settings screen: application settings, language and workers" width="1400" height="888" loading="lazy"></figure>
+          </div>
         </div>
-        <figure class="shot">
-          <img src="../assets/img/themes.webp" alt="The same Branch screen in five themes: dark, light, contrast, soft and warm" width="1600" height="1617" loading="lazy">
-        </figure>
-      </div>
-      <div class="feature">
-        <div class="text">
-          <h3>A key list that filters as you type</h3>
-          <p>In the <kbd>?</kbd> list of any screen, type to keep only the matching keys. Vietnamese labels match without diacritics.</p>
-        </div>
-        <figure class="shot">
-          <img src="../assets/img/help-filter.webp" alt="Stash key list filtered by typing, leaving two delete keys" width="1284" height="708" loading="lazy">
-        </figure>
-      </div>
-      <div class="gallery">
-        <figure class="shot">
-          <img src="../assets/img/stash.webp" alt="Stash screen: stash list and file details" width="1400" height="888" loading="lazy">
-          <figcaption>Stash</figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="../assets/img/tags.webp" alt="Tag screen: tags by version and their state on the remotes" width="1400" height="888" loading="lazy">
-          <figcaption>Tag</figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="../assets/img/logs.webp" alt="Logs screen: task history with filters" width="1400" height="888" loading="lazy">
-          <figcaption>Logs</figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="../assets/img/settings.webp" alt="Settings screen: application settings, language and workers" width="1400" height="888" loading="lazy">
-          <figcaption>Settings</figcaption>
-        </figure>
       </div>
     </div>
   </section>
 
   <section id="performance" class="alt">
     <div class="wrap">
-      <p class="eyebrow">Performance</p>
-      <h2>Every key answers within 150 ms</h2>
-      <p class="intro">That is the project's goal, with a regression test that times each key from press to the target frame. Work that waits on the network, such as fetch or pull, shows progress at once and fills in when Git answers.</p>
+      <div class="head">
+        <p class="eyebrow">Performance</p>
+        <h2>Every key answers within 150 ms</h2>
+        <p class="intro">That is the project's goal, with a regression test that times each key from press to the target frame. Work that waits on the network, such as fetch or pull, shows progress at once and fills in when Git answers.</p>
+      </div>
       <div class="stats">
         <div class="stat">
           <span class="num"><s>~880</s> → ~4</span>
@@ -441,8 +438,8 @@
   </section>
 
   <section id="safety">
-    <div class="wrap cols">
-      <div>
+    <div class="wrap split">
+      <div class="head">
         <p class="eyebrow">Safety model</p>
         <h2>No write runs behind your back</h2>
         <p class="intro">Kapybara Git works on your real repositories, so everything that changes data goes through a preview and a confirmation.</p>
@@ -458,12 +455,12 @@
   </section>
 
   <section id="ai" class="alt">
-    <div class="wrap cols">
-      <div>
+    <div class="wrap split">
+      <div class="head">
         <p class="eyebrow">AI agents and MCP</p>
         <h2>Every feature available to AI agents</h2>
-        <p><code>kapygit ai &lt;command&gt;</code> runs without a terminal and prints JSON: workspace, sync, merge, branches, graph, commits, diffs, tags, working tree, stash, rebase, bisect, worktrees, single-branch pull/push, settings. <code>kapygit mcp</code> serves the same commands as MCP tools.</p>
-        <p>Writes still need a preview and an explicit confirmation, and a running TUI marks what the agent did with <code>✦</code>.</p>
+        <p class="intro"><code>kapygit ai &lt;command&gt;</code> runs without a terminal and prints JSON: workspace, sync, merge, branches, graph, commits, diffs, tags, working tree, stash, rebase, bisect, worktrees, single-branch pull/push, settings. <code>kapygit mcp</code> serves the same commands as MCP tools.</p>
+        <p class="note">Writes still need a preview and an explicit confirmation, and a running TUI marks what the agent did with <code>✦</code>. Details in <a href="https://github.com/cmm-cmm/KapybaraGit/blob/main/docs/ai.md">docs/ai.md</a> (Vietnamese); <code>kapygit ai help</code> describes every command in English.</p>
       </div>
       <div>
         <pre><code><span class="c"># register the MCP server with a client</span>
@@ -475,34 +472,39 @@
         <ul class="clients">
           <li>Codex</li><li>opencode</li><li>Claude Code</li><li>Claude Desktop</li><li>Antigravity</li><li>Cursor</li><li>VS Code</li><li>Gemini CLI</li><li>Windsurf</li>
         </ul>
-        <p class="note">Details in <a href="https://github.com/cmm-cmm/KapybaraGit/blob/main/docs/ai.md">docs/ai.md</a> (Vietnamese); <code>kapygit ai help</code> describes every command in English.</p>
       </div>
     </div>
   </section>
 
   <section id="install">
     <div class="wrap">
-      <p class="eyebrow">Install</p>
-      <h2>Install and run</h2>
-      <div class="cols">
-        <div>
-          <h3>You need</h3>
-          <ul class="req">
-            <li><strong>Git ≥ 2.38.2</strong></li>
-            <li>An ANSI/UTF-8 terminal of at least 74 × 24 characters (110 × 36 or larger recommended)</li>
-            <li>With npm: <strong>Node.js ≥ 18</strong>; to build from source: <strong>Rust ≥ 1.89</strong> (edition 2024)</li>
-          </ul>
+      <div class="head">
+        <p class="eyebrow">Install</p>
+        <h2>Install and run</h2>
+        <p class="intro">You need <strong>Git ≥ 2.38.2</strong> and an ANSI/UTF-8 terminal of at least 74 × 24 characters (110 × 36 or larger recommended).</p>
+      </div>
+      <div class="options">
+        <div class="option rec">
+          <span class="tag">Recommended</span>
           <h3>Install with npm</h3>
+          <p>Needs Node.js ≥ 18. npm picks the binary for Linux or Windows.</p>
           <pre><code><span class="p">$ </span>npm install --global kapygit
-<span class="p">$ </span>npx kapygit                <span class="c"># or run it without installing</span></code></pre>
-          <h3>Or build from source</h3>
-          <pre><code><span class="p">$ </span>git clone https://github.com/cmm-cmm/KapybaraGit
-<span class="p">$ </span>cd KapybaraGit
-<span class="p">$ </span>cargo build --release
-<span class="p">$ </span>./target/release/kapygit --version</code></pre>
-          <h3>Or install with Cargo</h3>
-          <pre><code><span class="p">$ </span>cargo install --locked --git https://github.com/cmm-cmm/KapybaraGit kapygit</code></pre>
+<span class="p">$ </span>npx kapygit   <span class="c"># run without installing</span></code></pre>
         </div>
+        <div class="option">
+          <span class="tag muted">Ready-made binaries</span>
+          <h3>GitHub Releases</h3>
+          <p>Linux (x86_64, ARM64) and Windows x86_64 on <a href="https://github.com/cmm-cmm/KapybaraGit/releases">GitHub Releases</a>, with <code>SHA256SUMS.txt</code> to check them.</p>
+        </div>
+        <div class="option">
+          <span class="tag muted">From source</span>
+          <h3>Cargo</h3>
+          <p>Needs Rust ≥ 1.89 (edition 2024).</p>
+          <pre><code><span class="p">$ </span>cargo install --locked \
+    --git https://github.com/cmm-cmm/KapybaraGit kapygit</code></pre>
+        </div>
+      </div>
+      <div class="run">
         <div>
           <h3>Run</h3>
           <pre><code><span class="p">$ </span>kapygit                                <span class="c"># Workspace, or Branch inside a repository</span>
@@ -510,10 +512,13 @@
 <span class="p">$ </span>kapygit --scan ~/projects              <span class="c"># find repositories in a folder</span>
 <span class="p">$ </span>kapygit --lang en                      <span class="c"># English interface</span>
 <span class="p">$ </span>kapygit --help</code></pre>
+        </div>
+        <div>
+          <h3>Build from the repository</h3>
+          <pre><code><span class="p">$ </span>git clone https://github.com/cmm-cmm/KapybaraGit
+<span class="p">$ </span>cd KapybaraGit
+<span class="p">$ </span>cargo build --release</code></pre>
           <p class="note">The configuration lives in <code>~/.config/kapybara-git/config.json</code> (or <code>$XDG_CONFIG_HOME/kapybara-git/config.json</code>); override it with <code>--config</code> or <code>KAPYBARA_GIT_CONFIG</code>.</p>
-          <div class="callout">
-            <p><strong>Ready-made binaries.</strong> Every release has binaries for Linux (x86_64, ARM64) and Windows x86_64 on <a href="https://github.com/cmm-cmm/KapybaraGit/releases">GitHub Releases</a>, with <code>SHA256SUMS.txt</code> to check them.</p>
-          </div>
         </div>
       </div>
     </div>
@@ -521,9 +526,11 @@
 
   <section id="compare" class="alt">
     <div class="wrap">
-      <p class="eyebrow">Comparison</p>
-      <h2>Kapybara Git and lazygit</h2>
-      <p class="intro"><a href="https://github.com/jesseduffield/lazygit">lazygit</a> is a very popular open source Git TUI written in Go, strongest when you work deep inside one repository. Kapybara Git is a Git TUI too, but it starts from a list of many repositories: sync, pull and merge them in batches, with a preview. If you are looking for a lazygit alternative for multi-repo work, these are the main differences.</p>
+      <div class="head">
+        <p class="eyebrow">Comparison</p>
+        <h2>Kapybara Git and lazygit</h2>
+        <p class="intro"><a href="https://github.com/jesseduffield/lazygit">lazygit</a> is a very popular open source Git TUI written in Go, strongest when you work deep inside one repository. Kapybara Git is a Git TUI too, but it starts from a list of many repositories: sync, pull and merge them in batches, with a preview. If you are looking for a lazygit alternative for multi-repo work, these are the main differences.</p>
+      </div>
       <div class="table-wrap">
         <table class="compare">
           <caption>Kapybara Git compared with lazygit</caption>
@@ -539,10 +546,10 @@
           </tbody>
         </table>
       </div>
-      <div class="cols">
+      <div class="two">
         <div>
           <h3>Pick Kapybara Git when</h3>
-          <ul class="checks">
+          <ul class="checks plain">
             <li>You work with many repositories at once: microservices, several client projects, split repositories.</li>
             <li>You sync and merge in batches into <code>dev</code> or a release branch and still want a preview at every step.</li>
             <li>You want AI agents to drive Git over MCP with the same confirmations.</li>
@@ -550,7 +557,7 @@
         </div>
         <div>
           <h3>Pick lazygit when</h3>
-          <ul class="checks">
+          <ul class="checks plain">
             <li>You work deep inside one repository and need full interactive rebase, including history with merge commits.</li>
             <li>You want to extend it with custom commands.</li>
           </ul>
@@ -559,29 +566,68 @@
       </div>
     </div>
   </section>
+
+  <section id="at-a-glance">
+    <div class="wrap">
+      <div class="head">
+        <p class="eyebrow">At a glance</p>
+        <h2>Kapybara Git in one minute</h2>
+      </div>
+      <dl class="facts">
+        <div><dt>What it is</dt><dd>A terminal app (TUI) for managing many Git repositories at once: sync remotes, previewed merges, branches, Git graph and diffs.</dd></div>
+        <div><dt>Written in</dt><dd>Rust (edition 2024). One executable, no runtime to install.</dd></div>
+        <div><dt>Version</dt><dd>2.3.0, the latest official release. Install it with npm or download a binary from GitHub Releases.</dd></div>
+        <div><dt>Platforms</dt><dd>Linux (x86_64, ARM64) and Windows x86_64.</dd></div>
+        <div><dt>Requires</dt><dd>Git ≥ 2.38.2, a terminal of at least 74 × 24 characters; Node.js ≥ 18 for npm, or Rust ≥ 1.89 to build.</dd></div>
+        <div><dt>Commands</dt><dd><code>kapygit</code> (the interface), <code>kapygit ai</code> (JSON for AI agents), <code>kapygit mcp</code> (an MCP server).</dd></div>
+        <div><dt>Languages</dt><dd>Vietnamese and English interface, switchable in Settings.</dd></div>
+        <div><dt>License</dt><dd>MIT, open source.</dd></div>
+      </dl>
+    </div>
+  </section>
+
   <section id="faq">
     <div class="wrap">
-      <p class="eyebrow">FAQ</p>
-      <h2>Frequently asked questions</h2>
+      <div class="head">
+        <p class="eyebrow">FAQ</p>
+        <h2>Frequently asked questions</h2>
+      </div>
       <div class="faq">
-        <div class="qa"><h3>What is Kapybara Git for?</h3><p>Working with many Git repositories at once from the terminal: fetch every remote, fast-forward local branches, merge branches into <code>dev</code> or a target branch you pick after a preview, and browse branches, history, diffs, stashes and tags without switching tools.</p></div>
-        <div class="qa"><h3>Is there a ready-made installer?</h3><p>Yes. Since 2.1.0, install it with <code>npm install -g kapygit</code> (or run <code>npx kapygit</code>), or download a binary for Linux or Windows from GitHub Releases. No Rust needed, only Git.</p></div>
-        <div class="qa"><h3>Does Kapybara Git ever reset, rebase or force-push on its own?</h3><p>No. Sync only fetches and fast-forwards. Every write, such as a merge, push, commit or stash, has a preview screen and needs your confirmation; <code>main</code>, <code>master</code> and protected branches are never a merge source or target.</p></div>
-        <div class="qa"><h3>Can AI agents use it?</h3><p>Yes. <code>kapygit ai &lt;command&gt;</code> runs without a terminal and prints JSON; <code>kapygit mcp</code> offers the same commands as MCP tools. Install it for Claude Code, Codex, Cursor, VS Code, Gemini CLI and other clients with <code>kapygit mcp install &lt;client&gt;</code>. Writes still need a preview and confirmation.</p></div>
-        <div class="qa"><h3>Is Kapybara Git a lazygit alternative?</h3><p>Yes, when you work with many repositories. lazygit works inside one repository at a time; Kapybara Git manages the whole list: it syncs every remote and runs Pull all and Merge all with a preview. Inside one repository lazygit has a more complete interactive rebase, so many people use both.</p></div>
-        <div class="qa"><h3>Can I use Kapybara Git together with lazygit?</h3><p>Yes. Both only run Git on your repositories. Kapybara Git keeps no data of its own inside a repository and reloads its state when the <code>.git</code> folder changes.</p></div>
-        <div class="qa"><h3>Which operating systems does Kapybara Git run on?</h3><p>Linux (x86_64, ARM64) and Windows x86_64 have prebuilt binaries tested by CI. Kapybara Git supports these two operating systems.</p></div>
-        <div class="qa"><h3>Is Kapybara Git free?</h3><p>Yes. Kapybara Git is open source under the MIT license.</p></div>
+        <div class="qa"><details open><summary><h3>What is Kapybara Git for?</h3></summary><p>Working with many Git repositories at once from the terminal: fetch every remote, fast-forward local branches, merge branches into <code>dev</code> or a target branch you pick after a preview, and browse branches, history, diffs, stashes and tags without switching tools.</p></details></div>
+        <div class="qa"><details><summary><h3>Is there a ready-made installer?</h3></summary><p>Yes. Since 2.1.0, install it with <code>npm install -g kapygit</code> (or run <code>npx kapygit</code>), or download a binary for Linux or Windows from GitHub Releases. No Rust needed, only Git.</p></details></div>
+        <div class="qa"><details><summary><h3>Does Kapybara Git ever reset, rebase or force-push on its own?</h3></summary><p>No. Sync only fetches and fast-forwards. Every write, such as a merge, push, commit or stash, has a preview screen and needs your confirmation; <code>main</code>, <code>master</code> and protected branches are never a merge source or target.</p></details></div>
+        <div class="qa"><details><summary><h3>Can AI agents use it?</h3></summary><p>Yes. <code>kapygit ai &lt;command&gt;</code> runs without a terminal and prints JSON; <code>kapygit mcp</code> offers the same commands as MCP tools. Install it for Claude Code, Codex, Cursor, VS Code, Gemini CLI and other clients with <code>kapygit mcp install &lt;client&gt;</code>. Writes still need a preview and confirmation.</p></details></div>
+        <div class="qa"><details><summary><h3>Is Kapybara Git a lazygit alternative?</h3></summary><p>Yes, when you work with many repositories. lazygit works inside one repository at a time; Kapybara Git manages the whole list: it syncs every remote and runs Pull all and Merge all with a preview. Inside one repository lazygit has a more complete interactive rebase, so many people use both.</p></details></div>
+        <div class="qa"><details><summary><h3>Can I use Kapybara Git together with lazygit?</h3></summary><p>Yes. Both only run Git on your repositories. Kapybara Git keeps no data of its own inside a repository and reloads its state when the <code>.git</code> folder changes.</p></details></div>
+        <div class="qa"><details><summary><h3>Which operating systems does Kapybara Git run on?</h3></summary><p>Linux (x86_64, ARM64) and Windows x86_64 have prebuilt binaries tested by CI. Kapybara Git supports these two operating systems.</p></details></div>
+        <div class="qa"><details><summary><h3>Is Kapybara Git free?</h3></summary><p>Yes. Kapybara Git is open source under the MIT license.</p></details></div>
       </div>
     </div>
   </section>
+
+  <div class="cta">
+    <div class="wrap">
+      <div class="cta-box">
+        <img src="../assets/img/icon-256.png" alt="" width="88" height="88" loading="lazy">
+        <div>
+          <h2>Try it on your own repositories</h2>
+          <p>One command to install, no runtime. Every write shows a preview first.</p>
+          <p class="cmd"><span class="p">$</span> npx kapygit</p>
+        </div>
+        <div class="actions">
+          <a class="btn primary" href="#install">Install</a>
+          <a class="btn" href="https://github.com/cmm-cmm/KapybaraGit/releases">Releases</a>
+        </div>
+      </div>
+    </div>
+  </div>
 </main>
 
 <footer>
   <div class="wrap">
     <div>
-      <p><strong>Kapybara Git</strong> · <a href="https://github.com/cmm-cmm/KapybaraGit/blob/main/LICENSE">MIT</a> © 2026 cmm-cmm</p>
-      <p>A product of <a href="https://konexforge.com/">Konex Forge</a></p>
+      <a class="brand" href="./"><img src="../assets/img/icon-256.png" alt="" width="30" height="30" loading="lazy">Kapybara <span class="git">Git</span></a>
+      <p><a href="https://github.com/cmm-cmm/KapybaraGit/blob/main/LICENSE">MIT</a> © 2026 cmm-cmm · A product of <a href="https://konexforge.com/">Konex Forge</a></p>
       <p>TypeScript version 1.x: <a href="https://github.com/cmm-cmm/Kapybara-Git-Type-Stript">cmm-cmm/Kapybara-Git-Type-Stript</a></p>
     </div>
     <nav aria-label="Documentation">

@@ -4,6 +4,7 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 
 ## Chưa phát hành
 
+- **Website bố cục mới:** phần đầu chia đôi với khung terminal, lưới tính năng, Merge all theo 3 bước, các màn hình chuyển bằng thẻ (không cần JavaScript), thẻ cách cài đặt, Hỏi đáp gọn hơn và dải kêu gọi cài đặt trước chân trang. Mô tả màn hình Tag và Logs khớp phím 2.3.0.
 - **Tên hiển thị của repo dùng ở mọi nơi:** thông báo merge, sync, pull, các lý do từ chối và bảng preview merge dùng tên đã đặt trong chương trình thay cho tên thư mục, kể cả khi đổi tên lúc ứng dụng đang chạy.
 - **Bỏ chọn repo là loại khỏi Merge all:** bỏ chọn một repo (Space, `v`) giờ được lưu lại và `B` không còn merge repo đó.
 - **Merge all nhanh hơn nhiều:** dự báo xung đột chạy một tiến trình `git merge-tree --stdin` cho cả repo và tính merge base từ một lần `rev-list` (Git ≥ 2.45; bản cũ hơn dùng cách cũ). Trên repo thử 700 nhánh nguồn: chuẩn bị Merge all từ 136 s còn 4,4 s, `merge_plan` từ 89 s còn 2,1 s. Lúc merge bỏ các lệnh kiểm tra lặp lại cho từng nhánh (172 s còn 100 s cho 700 nhánh), và các repo không chung kho Git được merge song song (tối đa 4) khi đã dự báo không xung đột hoặc chọn bỏ qua repo xung đột.
