@@ -2,6 +2,10 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
+## Chưa phát hành
+
+- **Workflow Release:** bước kiểm tra cuối tải cả các archive trong `SHA256SUMS.txt` (trước chỉ tải file checksum nên báo lỗi dù release đúng, và job `npm` bị bỏ qua ở 2.3.0); push lên `main` khi tag đã có mà npm còn thiếu phiên bản đó thì hoàn tất phần npm.
+
 ## 2.3.0 · 2026-12-14
 
 - **Menu có icon:** mỗi dòng của menu lệnh (`Ctrl+P`), menu repo (`o`), menu branch/commit (`M`), menu stash, tag, pull, settings… có icon theo việc nó làm (`⋎` merge, `⇣` pull, `⇡` push, `⇅` fetch, `+` thêm, `⨯` xóa…); thao tác xóa hoặc hoàn tác có icon màu đỏ. Phím tắt canh phải, đậm; lệnh đang bị khóa mờ đi và ghi lý do màu vàng; lệnh dùng gần đây ghi `gần đây`. Ô tìm có biểu tượng kính lúp và chữ mờ `gõ để lọc`. Bộ `classic` giữ dạng chữ của 1.x.
