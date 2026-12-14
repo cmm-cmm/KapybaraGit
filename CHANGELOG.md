@@ -2,7 +2,7 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
-## Chưa phát hành
+## 2.3.0 · 2026-12-14
 
 - **Menu có icon:** mỗi dòng của menu lệnh (`Ctrl+P`), menu repo (`o`), menu branch/commit (`M`), menu stash, tag, pull, settings… có icon theo việc nó làm (`⋎` merge, `⇣` pull, `⇡` push, `⇅` fetch, `+` thêm, `⨯` xóa…); thao tác xóa hoặc hoàn tác có icon màu đỏ. Phím tắt canh phải, đậm; lệnh đang bị khóa mờ đi và ghi lý do màu vàng; lệnh dùng gần đây ghi `gần đây`. Ô tìm có biểu tượng kính lúp và chữ mờ `gõ để lọc`. Bộ `classic` giữ dạng chữ của 1.x.
 - **Tự chuyển sang bộ icon `ascii`** khi chưa chọn bộ nào (trong cấu hình hoặc `KAPYGIT_ICONS`) và terminal không dùng UTF-8 (`LANG=C`, locale Latin-1…) hoặc là console Linux (`TERM=linux`), để không hiện ô vuông thay cho icon.

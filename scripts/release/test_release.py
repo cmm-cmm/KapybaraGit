@@ -54,7 +54,9 @@ class Repository(unittest.TestCase):
                 release.version(root)
 
     def test_this_repository_has_notes_for_its_version(self):
-        self.assertIn("lazygit", release.notes(release.version()))
+        notes = release.notes(release.version())
+        self.assertTrue(notes.startswith("- "), notes[:80])
+        self.assertIn("npm install -g kapygit", notes)
 
 
 if __name__ == "__main__":
