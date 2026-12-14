@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kapybara Git · Multi-repo Git TUI, a lazygit alternative</title>
   <meta name="description" content="Kapybara Git is a Rust Git TUI for many repositories at once: sync every remote, previewed Merge all, Git graph, MCP. A lazygit alternative for multi-repo work.">
+  <meta name="author" content="Konex Forge">
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
   <meta name="theme-color" content="#0a1020">
   <link rel="icon" type="image/png" sizes="32x32" href="../assets/img/favicon-32.png">
@@ -35,6 +36,12 @@
  "@context": "https://schema.org",
  "@graph": [
   {
+   "@type": "Organization",
+   "@id": "https://konexforge.com/#organization",
+   "name": "Konex Forge",
+   "url": "https://konexforge.com/"
+  },
+  {
    "@type": "WebSite",
    "@id": "https://kapybara.konexforge.com/#website",
    "url": "https://kapybara.konexforge.com/",
@@ -42,7 +49,10 @@
    "inLanguage": [
     "vi",
     "en"
-   ]
+   ],
+   "publisher": {
+    "@id": "https://konexforge.com/#organization"
+   }
   },
   {
    "@type": "WebPage",
@@ -58,7 +68,7 @@
     "@id": "https://kapybara.konexforge.com/#app"
    },
    "primaryImageOfPage": "https://kapybara.konexforge.com/assets/img/og-image.jpg",
-   "dateModified": "2026-12-13",
+   "dateModified": "2026-12-14",
    "mentions": {
     "@type": "SoftwareApplication",
     "name": "lazygit",
@@ -86,9 +96,10 @@
    "image": "https://kapybara.konexforge.com/assets/img/icon-512.png",
    "screenshot": "https://kapybara.konexforge.com/assets/img/workspace-en.webp",
    "author": {
-    "@type": "Organization",
-    "name": "cmm-cmm",
-    "url": "https://github.com/cmm-cmm"
+    "@id": "https://konexforge.com/#organization"
+   },
+   "publisher": {
+    "@id": "https://konexforge.com/#organization"
    },
    "offers": {
     "@type": "Offer",
@@ -570,6 +581,7 @@
   <div class="wrap">
     <div>
       <p><strong>Kapybara Git</strong> · <a href="https://github.com/cmm-cmm/KapybaraGit/blob/main/LICENSE">MIT</a> © 2026 cmm-cmm</p>
+      <p>A product of <a href="https://konexforge.com/">Konex Forge</a></p>
       <p>TypeScript version 1.x: <a href="https://github.com/cmm-cmm/Kapybara-Git-Type-Stript">cmm-cmm/Kapybara-Git-Type-Stript</a></p>
     </div>
     <nav aria-label="Documentation">

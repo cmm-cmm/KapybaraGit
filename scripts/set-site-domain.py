@@ -22,6 +22,7 @@ VERSION = "2.2.0"
 HOST_RE = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 NPM = "https://www.npmjs.com/package/kapygit"
 LAZYGIT = "https://github.com/jesseduffield/lazygit"
+KONEX = "https://konexforge.com/"
 FEATURES = {
     "vi": ["Workspace nhiều Git repo: nhóm, ghi chú, bộ lọc, quét thư mục",
            "Sync, Pull all và Merge all cho nhiều repo, có xem trước và dự báo xung đột",
@@ -64,9 +65,11 @@ def jsonld(page: dict, page_html: str, base: str) -> str:
     title = text(re.search(r"<title>(.*?)</title>", page_html, re.S).group(1))
     desc = meta(page_html, "name", "description")
     app_id, site_id = base + "/#app", base + "/#website"
+    maker = {"@id": KONEX + "#organization"}
     graph = [
+        {"@type": "Organization", "@id": KONEX + "#organization", "name": "Konex Forge", "url": KONEX},
         {"@type": "WebSite", "@id": site_id, "url": base + "/", "name": "Kapybara Git",
-         "inLanguage": ["vi", "en"]},
+         "inLanguage": ["vi", "en"], "publisher": maker},
         {"@type": "WebPage", "@id": url + "#page", "url": url, "name": title, "description": desc,
          "inLanguage": page["lang"], "isPartOf": {"@id": site_id}, "about": {"@id": app_id},
          "primaryImageOfPage": base + "/assets/img/og-image.jpg", "dateModified": date.today().isoformat(),
@@ -80,7 +83,7 @@ def jsonld(page: dict, page_html: str, base: str) -> str:
          "license": "https://opensource.org/licenses/MIT", "inLanguage": ["vi", "en"],
          "image": base + "/assets/img/icon-512.png",
          "screenshot": base + "/assets/img/workspace-" + page["lang"] + ".webp",
-         "author": {"@type": "Organization", "name": "cmm-cmm", "url": "https://github.com/cmm-cmm"},
+         "author": maker, "publisher": maker,
          "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "isAccessibleForFree": True,
          "downloadUrl": REPO + "/releases/latest", "installUrl": NPM,
          "releaseNotes": REPO + "/blob/main/CHANGELOG.md", "featureList": FEATURES[page["lang"]],
@@ -162,7 +165,7 @@ def write_files(base: str) -> None:
         f"User-agent: *\nAllow: /\n\nSitemap: {base}/sitemap.xml\n", encoding="utf-8")
     (SITE / "llms.txt").write_text(f"""# Kapybara Git
 
-> Kapybara Git is a terminal app (Git TUI) written in Rust for managing many Git repositories at once: it syncs every remote, previews and then merges branches into `dev` or a target branch you pick, and shows branches, a Git graph, history, diffs, stashes and tags without leaving the terminal. It is a lazygit alternative for multi-repo work. Version {VERSION}, MIT licensed.
+> Kapybara Git is a terminal app (Git TUI) written in Rust for managing many Git repositories at once: it syncs every remote, previews and then merges branches into `dev` or a target branch you pick, and shows branches, a Git graph, history, diffs, stashes and tags without leaving the terminal. It is a lazygit alternative for multi-repo work. Version {VERSION}, MIT licensed. Made by Konex Forge.
 
 Key facts:
 
@@ -188,6 +191,7 @@ Key facts:
 
 - [Kapybara Git (English)]({base}/en/): features, Merge all, screenshots, performance figures, safety model, AI agent commands, comparison with lazygit, install steps and FAQ.
 - [Kapybara Git (Tiếng Việt)]({base}/): the same page in Vietnamese.
+- [Konex Forge]({KONEX}): the maker of Kapybara Git.
 
 ## Documentation
 

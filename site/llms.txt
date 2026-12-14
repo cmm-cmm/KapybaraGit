@@ -1,6 +1,6 @@
 # Kapybara Git
 
-> Kapybara Git is a terminal app (Git TUI) written in Rust for managing many Git repositories at once: it syncs every remote, previews and then merges branches into `dev` or a target branch you pick, and shows branches, a Git graph, history, diffs, stashes and tags without leaving the terminal. It is a lazygit alternative for multi-repo work. Version 2.2.0, MIT licensed.
+> Kapybara Git is a terminal app (Git TUI) written in Rust for managing many Git repositories at once: it syncs every remote, previews and then merges branches into `dev` or a target branch you pick, and shows branches, a Git graph, history, diffs, stashes and tags without leaving the terminal. It is a lazygit alternative for multi-repo work. Version 2.2.0, MIT licensed. Made by Konex Forge.
 
 Key facts:
 
@@ -26,6 +26,7 @@ Key facts:
 
 - [Kapybara Git (English)](https://kapybara.konexforge.com/en/): features, Merge all, screenshots, performance figures, safety model, AI agent commands, comparison with lazygit, install steps and FAQ.
 - [Kapybara Git (Tiếng Việt)](https://kapybara.konexforge.com/): the same page in Vietnamese.
+- [Konex Forge](https://konexforge.com/): the maker of Kapybara Git.
 
 ## Documentation
 
