@@ -268,6 +268,281 @@ pub static CLASSIC: Icons = Icons {
     spinner: &["◐", "◓", "◑", "◒"],
 };
 
+/// What a menu entry does, drawn as a one-cell symbol in front of it (command menu, repo menu,
+/// pickers). Each set has its own symbol; `classic` has none, so 1.x menus stay as they were.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Glyph {
+    Go,
+    Back,
+    Add,
+    Remove,
+    Edit,
+    Info,
+    Pull,
+    Push,
+    Fetch,
+    Merge,
+    Rebase,
+    Checkout,
+    Commit,
+    Stash,
+    Tag,
+    Branch,
+    Stage,
+    Unstage,
+    Undo,
+    Ignore,
+    Search,
+    Filter,
+    Diff,
+    History,
+    Copy,
+    Toggle,
+    Lines,
+    Settings,
+    Keys,
+    Identity,
+    Logs,
+    Workers,
+    Repo,
+    Warning,
+    Help,
+    Quit,
+    Next,
+    Previous,
+    Select,
+    Reload,
+    Export,
+    Import,
+    Terminal,
+    Mark,
+    Apply,
+    Bisect,
+    Open,
+    Remote,
+    Stop,
+    Skip,
+    Connection,
+}
+
+impl Glyph {
+    pub const ALL: [Glyph; 51] = [
+        Glyph::Go,
+        Glyph::Back,
+        Glyph::Add,
+        Glyph::Remove,
+        Glyph::Edit,
+        Glyph::Info,
+        Glyph::Pull,
+        Glyph::Push,
+        Glyph::Fetch,
+        Glyph::Merge,
+        Glyph::Rebase,
+        Glyph::Checkout,
+        Glyph::Commit,
+        Glyph::Stash,
+        Glyph::Tag,
+        Glyph::Branch,
+        Glyph::Stage,
+        Glyph::Unstage,
+        Glyph::Undo,
+        Glyph::Ignore,
+        Glyph::Search,
+        Glyph::Filter,
+        Glyph::Diff,
+        Glyph::History,
+        Glyph::Copy,
+        Glyph::Toggle,
+        Glyph::Lines,
+        Glyph::Settings,
+        Glyph::Keys,
+        Glyph::Identity,
+        Glyph::Logs,
+        Glyph::Workers,
+        Glyph::Repo,
+        Glyph::Warning,
+        Glyph::Help,
+        Glyph::Quit,
+        Glyph::Next,
+        Glyph::Previous,
+        Glyph::Select,
+        Glyph::Reload,
+        Glyph::Export,
+        Glyph::Import,
+        Glyph::Terminal,
+        Glyph::Mark,
+        Glyph::Apply,
+        Glyph::Bisect,
+        Glyph::Open,
+        Glyph::Remote,
+        Glyph::Stop,
+        Glyph::Skip,
+        Glyph::Connection,
+    ];
+
+    /// The symbol of this glyph in `set`. Every symbol takes one cell; `ascii` stays ASCII.
+    pub fn symbol_in(self, set: IconSet) -> &'static str {
+        // The page symbols come from the set itself, so a menu entry that opens a page shows the
+        // same symbol as its tab.
+        let icons = set_icons(set);
+        match set {
+            IconSet::Classic => "",
+            IconSet::Unicode => match self {
+                Glyph::Go => "→",
+                Glyph::Back => "←",
+                Glyph::Add | Glyph::Stage => "+",
+                Glyph::Remove => "⨯",
+                Glyph::Edit => "✎",
+                Glyph::Info => "◈",
+                Glyph::Pull => "⇣",
+                Glyph::Push => "⇡",
+                Glyph::Fetch => "⇅",
+                Glyph::Merge => "⋎",
+                Glyph::Rebase => "↱",
+                Glyph::Checkout => "◉",
+                Glyph::Unstage => "−",
+                Glyph::Undo => "↶",
+                Glyph::Ignore => "∅",
+                Glyph::Search => "⌕",
+                Glyph::Filter => "≡",
+                Glyph::Diff => "±",
+                Glyph::History => "◷",
+                Glyph::Copy => "❐",
+                Glyph::Toggle => "◑",
+                Glyph::Lines => "▤",
+                Glyph::Keys => "⌘",
+                Glyph::Identity => "◎",
+                Glyph::Warning => "⚑",
+                Glyph::Help => "?",
+                Glyph::Quit => "⎋",
+                Glyph::Next | Glyph::Skip => "▸",
+                Glyph::Previous => "◂",
+                Glyph::Select | Glyph::Stop => "■",
+                Glyph::Reload => "↻",
+                Glyph::Export => "⇥",
+                Glyph::Import => "⇤",
+                Glyph::Terminal => "›",
+                Glyph::Mark => "◊",
+                Glyph::Apply => "⏎",
+                Glyph::Bisect => "½",
+                Glyph::Open => "↳",
+                Glyph::Remote | Glyph::Connection => "●",
+                page => page_symbol(icons, page),
+            },
+            IconSet::Nerd => match self {
+                Glyph::Go => "\u{f061}",
+                Glyph::Back => "\u{f060}",
+                Glyph::Add => "\u{f067}",
+                Glyph::Remove => "\u{f1f8}",
+                Glyph::Edit => "\u{f044}",
+                Glyph::Info => "\u{f05a}",
+                Glyph::Pull => "\u{f019}",
+                Glyph::Push => "\u{f093}",
+                Glyph::Fetch => "\u{f0ed}",
+                Glyph::Merge => "\u{e727}",
+                Glyph::Rebase => "\u{f126}",
+                Glyph::Checkout => "\u{f192}",
+                Glyph::Stage => "\u{f055}",
+                Glyph::Unstage => "\u{f056}",
+                Glyph::Undo => "\u{f0e2}",
+                Glyph::Ignore => "\u{f05e}",
+                Glyph::Search => "\u{f002}",
+                Glyph::Filter => "\u{f0b0}",
+                Glyph::Diff => "\u{e728}",
+                Glyph::History => "\u{f1da}",
+                Glyph::Copy => "\u{f0c5}",
+                Glyph::Toggle => "\u{f042}",
+                Glyph::Lines => "\u{f0c9}",
+                Glyph::Keys => "\u{f11c}",
+                Glyph::Identity => "\u{f007}",
+                Glyph::Warning => "\u{f071}",
+                Glyph::Help => "\u{f128}",
+                Glyph::Quit => "\u{f011}",
+                Glyph::Next => "\u{f054}",
+                Glyph::Previous => "\u{f053}",
+                Glyph::Select => "\u{f046}",
+                Glyph::Reload => "\u{f021}",
+                Glyph::Export => "\u{f08e}",
+                Glyph::Import => "\u{f115}",
+                Glyph::Terminal => "\u{f120}",
+                Glyph::Mark => "\u{f08d}",
+                Glyph::Apply => "\u{f04b}",
+                Glyph::Bisect => "\u{f0e7}",
+                Glyph::Open => "\u{f08e}",
+                Glyph::Remote => "\u{f0c2}",
+                Glyph::Stop => "\u{f04d}",
+                Glyph::Skip => "\u{f051}",
+                Glyph::Connection => "\u{f1e6}",
+                page => page_symbol(icons, page),
+            },
+            IconSet::Ascii => match self {
+                Glyph::Go | Glyph::Next | Glyph::Skip | Glyph::Open | Glyph::Export => ">",
+                Glyph::Back | Glyph::Previous | Glyph::Import => "<",
+                Glyph::Add | Glyph::Stage => "+",
+                Glyph::Remove | Glyph::Select => "x",
+                Glyph::Edit => "~",
+                Glyph::Info => "i",
+                Glyph::Pull => "v",
+                Glyph::Push => "^",
+                Glyph::Fetch => "%",
+                Glyph::Merge => "&",
+                Glyph::Rebase | Glyph::Search => "/",
+                Glyph::Checkout => "*",
+                Glyph::Unstage => "-",
+                Glyph::Undo => "(",
+                Glyph::Ignore => "0",
+                Glyph::Filter => ":",
+                Glyph::Diff => "d",
+                Glyph::History => "h",
+                Glyph::Copy => "c",
+                Glyph::Toggle => "|",
+                Glyph::Lines => "_",
+                Glyph::Keys => "k",
+                Glyph::Identity => "@",
+                Glyph::Warning | Glyph::Stop => "!",
+                Glyph::Help => "?",
+                Glyph::Quit => "q",
+                Glyph::Reload => "r",
+                Glyph::Terminal => "$",
+                Glyph::Mark => "'",
+                Glyph::Apply => ")",
+                Glyph::Bisect => "b",
+                Glyph::Remote | Glyph::Connection => ".",
+                page => page_symbol(icons, page),
+            },
+        }
+    }
+
+    /// The symbol in the current set ("" for `classic`).
+    pub fn symbol(self) -> &'static str {
+        self.symbol_in(icon_set())
+    }
+}
+
+/// Glyphs that are also page tabs use the tab's own symbol.
+fn page_symbol(icons: &'static Icons, glyph: Glyph) -> &'static str {
+    match glyph {
+        Glyph::Commit => icons.commit,
+        Glyph::Stash => icons.stash,
+        Glyph::Tag => icons.tag,
+        Glyph::Branch => icons.branch,
+        Glyph::Settings => icons.settings,
+        Glyph::Logs => icons.logs,
+        Glyph::Workers => icons.workers,
+        Glyph::Repo => icons.workspace,
+        _ => icons.info,
+    }
+}
+
+fn set_icons(set: IconSet) -> &'static Icons {
+    match set {
+        IconSet::Unicode => &UNICODE,
+        IconSet::Nerd => &NERD,
+        IconSet::Ascii => &ASCII,
+        IconSet::Classic => &CLASSIC,
+    }
+}
+
 static CURRENT: AtomicU8 = AtomicU8::new(0);
 
 pub fn set_icon_set(set: IconSet) {
@@ -278,12 +553,7 @@ pub fn icon_set() -> IconSet {
 }
 /// The symbols of the current set.
 pub fn icons() -> &'static Icons {
-    match icon_set() {
-        IconSet::Unicode => &UNICODE,
-        IconSet::Nerd => &NERD,
-        IconSet::Ascii => &ASCII,
-        IconSet::Classic => &CLASSIC,
-    }
+    set_icons(icon_set())
 }
 /// `"<icon> <text>"`, or just `text` when the set has no icon for it (classic).
 pub fn with_icon(icon: &str, text: &str) -> String {
@@ -381,5 +651,24 @@ mod tests {
         assert_eq!(IconSet::Classic.next(), IconSet::Unicode);
         assert_eq!(with_icon("", "LOGS"), "LOGS");
         assert_eq!(with_icon("≣", "LOGS"), "≣ LOGS");
+    }
+
+    #[test]
+    fn every_menu_glyph_takes_one_cell_in_every_set() {
+        for set in IconSet::ALL {
+            for glyph in Glyph::ALL {
+                let symbol = glyph.symbol_in(set);
+                if set == IconSet::Classic {
+                    assert_eq!(symbol, "", "{glyph:?}");
+                    continue;
+                }
+                assert_eq!(symbol.chars().count(), 1, "{set:?} {glyph:?}: {symbol:?}");
+                assert!(symbol.chars().all(|ch| char_width(ch) == 1), "{set:?} {glyph:?}: {symbol:?} takes one cell");
+                assert!(!symbol.chars().any(emoji_capable), "{set:?} {glyph:?}: {symbol:?} has the Emoji property");
+                if set == IconSet::Ascii {
+                    assert!(symbol.is_ascii(), "{glyph:?}: {symbol:?}");
+                }
+            }
+        }
     }
 }

@@ -292,6 +292,7 @@ fn dialog_model(app: &Shared) -> DialogModel {
         subtitle,
         lines: m.lines.clone(),
         items: m.menu.iter().map(|item| item.label.clone()).collect(),
+        entries: m.menu.iter().map(|item| item.entry.clone()).collect(),
         selected: m.offset.max(0) as usize,
         offset,
         query: if m.command_context.is_some() || m.repo_picker || m.help { Some(m.query.clone().unwrap_or_default()) } else { None },
@@ -393,7 +394,15 @@ fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_he
         repo_lines.extend(std::iter::repeat_n(String::new(), content_height.saturating_sub(6)));
     }
     let checked_count = app.s.borrow().checked.len();
-    repo_lines.push(c::muted(&t!(" {0}/{1} repo đã chọn · Space · V lọc", checked_count, config.repos.len())));
+    repo_lines.push(if kapygit_tui::render::icons::icons().decorated {
+        kapygit_tui::views::common::status_and_keys(
+            &c::muted(&t!(" {0}/{1} repo đã chọn", checked_count, config.repos.len())),
+            &[("Space", t!("chọn")), ("V", t!("lọc"))],
+            left_size.saturating_sub(4),
+        )
+    } else {
+        c::muted(&t!(" {0}/{1} repo đã chọn · Space · V lọc", checked_count, config.repos.len()))
+    });
     let snapshot = current.as_ref().and_then(|r| app.s.borrow().snapshots.get(r).cloned());
     let protected = config.protected();
     let target = app.target_for(None);
@@ -474,7 +483,15 @@ fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_he
     } else {
         t!("{0}/{1} nhánh được chọn · {2} có commit mới", selected_count, list.len(), pending)
     };
-    branch_lines.push(t!("{0}   {1}  {2}", c::violet(&format!("↳ {}", safe(&target))), c::muted(&counts), c::cyan("m merge")));
+    branch_lines.push(if kapygit_tui::render::icons::icons().decorated {
+        kapygit_tui::views::common::status_and_keys(
+            &format!("{}   {}", c::violet(&format!("↳ {}", safe(&target))), c::muted(&counts)),
+            &[("m", "merge".to_string())],
+            right_size.saturating_sub(4),
+        )
+    } else {
+        t!("{0}   {1}  {2}", c::violet(&format!("↳ {}", safe(&target))), c::muted(&counts), c::cyan("m merge"))
+    });
     if current.is_none() {
         branch_lines = vec![
             c::cyan(&c::bold(&t!("  Git gọn gàng. Tất cả ở một nơi."))),
@@ -827,7 +844,10 @@ pub fn render_now(app: &Shared) {
                 agent_minutes: agent_minutes(app),
             };
             let head = header(size, compact, &state, Some(&mut map));
-            let content_height = rows.saturating_sub(activity_height + head.len() + menu_height + 2);
+            // Icon sets draw a rule between the status line and the key rows, so the keys never read
+            // as part of the status; `classic` keeps the 1.x rows.
+            let separator = usize::from(kapygit_tui::render::icons::icons().decorated);
+            let content_height = rows.saturating_sub(activity_height + head.len() + menu_height + 2 + separator);
             let mut body_mouse = Body { map: &mut map, y: head.len() };
             let label = |root: &str| app.label(root);
             let body: Vec<String> = match kind_of(&view) {
@@ -1014,7 +1034,7 @@ pub fn render_now(app: &Shared) {
             map.add(0, head.len() + body.len(), size, activity_rows.len(), Some(Hit::Key("3".into())), None);
             let footer_y = head.len() + body.len() + activity_rows.len();
             let status = status_line(app, &view, activity_rows.len(), &mut map, footer_y, size);
-            let mut footer_mouse = Body { map: &mut map, y: footer_y + 1 };
+            let mut footer_mouse = Body { map: &mut map, y: footer_y + 1 + separator };
             let mut buttons = flow_buttons(&actions, size, Some(&mut footer_mouse));
             while buttons.len() < menu_height {
                 buttons.push(String::new());
@@ -1023,6 +1043,9 @@ pub fn render_now(app: &Shared) {
             output.extend(body);
             output.extend(activity_rows);
             output.push(surface(&fit(&format!(" {status}"), size), 236));
+            if separator > 0 {
+                output.push(c::edge(&"─".repeat(size)));
+            }
             output.extend(buttons);
             // Keep the dimmed page still while editing; closing/resize/busy changes rebuild it.
             app.s.borrow_mut().dialog_backdrop = owner.clone().map(|owner| (owner, backdrop_key.clone(), output.clone()));

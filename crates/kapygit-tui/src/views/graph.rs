@@ -657,7 +657,13 @@ pub fn render_graph(
             Some(commit) => {
                 let tags = tag_names(commit, decorations);
                 let date: String = commit.date.chars().take(19).collect::<String>().replacen('T', " ", 1);
-                let third = if !tags.is_empty() {
+                let third = if !tags.is_empty() && icons.decorated {
+                    crate::views::common::status_and_keys(
+                        &c::yellow(&t!("Tags: {0}", tags.iter().map(|tag| safe(tag)).collect::<Vec<_>>().join(" · "))),
+                        &[("t", t!("chi tiết tag"))],
+                        right_size.saturating_sub(4),
+                    )
+                } else if !tags.is_empty() {
                     c::yellow(&t!("Tags: {0} · t chi tiết", tags.iter().map(|tag| safe(tag)).collect::<Vec<_>>().join(" · ")))
                 } else {
                     let parents = format!("· {} parent{}", commit.parents.len(), if commit.parents.len() > 1 { "s · merge" } else { "" });

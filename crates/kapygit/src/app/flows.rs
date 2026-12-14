@@ -25,10 +25,11 @@ use kapygit_core::jobs::{self, Task, editing};
 use kapygit_core::journal::Level;
 use kapygit_core::time::{now_iso, parse_iso};
 use kapygit_core::workspace::{display_name, filter_cycle, merge_preview};
-use kapygit_tui::render::icons::{IconSet, icon_set, set_icon_set};
+use kapygit_tui::render::icons::{Glyph, IconSet, icon_set, set_icon_set};
 use kapygit_tui::render::screen::{RenderingOptions, set_rendering, short_path};
 use kapygit_tui::views::common::Page;
 use kapygit_tui::views::inspect::inspect_title;
+use kapygit_tui::views::menu::{self, MenuEntry};
 use kapygit_tui::views::settings::{AppSettings, SettingsBrowser, Toggle};
 use serde_json::Value;
 use std::path::Path;
@@ -51,7 +52,7 @@ pub fn stamp(value: Option<&str>) -> String {
     }
 }
 
-/// The symbol set when the configuration names none: `KAPYGIT_ICONS`, else `unicode` (the test
+/// The symbol set when the configuration names none: `KAPYGIT_ICONS`, else [`terminal_icons`] (the test
 /// driver uses `classic` so frames stay comparable with the 1.x expectations).
 pub static DEFAULT_ICONS: std::sync::OnceLock<IconSet> = std::sync::OnceLock::new();
 
@@ -64,7 +65,7 @@ pub fn set_rendering_from(config: &Config) {
         .as_deref()
         .and_then(IconSet::parse)
         .or_else(|| std::env::var("KAPYGIT_ICONS").ok().as_deref().and_then(IconSet::parse))
-        .unwrap_or_else(|| *DEFAULT_ICONS.get().unwrap_or(&IconSet::Unicode));
+        .unwrap_or_else(|| DEFAULT_ICONS.get().copied().unwrap_or_else(|| terminal_icons(|name| std::env::var(name).ok())));
     set_icon_set(icons);
     set_rendering(RenderingOptions {
         theme: if THEME_SAVES.load(std::sync::atomic::Ordering::SeqCst) > 0 {
@@ -75,6 +76,20 @@ pub fn set_rendering_from(config: &Config) {
         side_panel_percent: config.side_panel_percent,
         wrap_diff: config.wrap_diff == Some(true),
     });
+}
+
+/// The icon set when neither the configuration nor KAPYGIT_ICONS names one: `ascii` on the Linux
+/// console and when the locale says the terminal is not UTF-8 (LANG=C, a Latin-1 locale...), so the
+/// menus never show boxes; `unicode` otherwise, including when no locale variable is set.
+pub fn terminal_icons(var: impl Fn(&str) -> Option<String>) -> IconSet {
+    if var("TERM").as_deref() == Some("linux") {
+        return IconSet::Ascii;
+    }
+    let locale = ["LC_ALL", "LC_CTYPE", "LANG"].into_iter().find_map(|name| var(name).filter(|value| !value.is_empty()));
+    match locale {
+        Some(locale) if !locale.to_ascii_lowercase().replace('-', "").contains("utf8") => IconSet::Ascii,
+        _ => IconSet::Unicode,
+    }
 }
 
 pub fn expanded(input: &str) -> String {
@@ -527,6 +542,7 @@ pub fn repo_picker_items(app: &Shared, query: &str, parent: &ModalRef) -> Vec<Me
                 }
             }),
         )
+        .glyph(Glyph::Logs)
     };
     let mut items = Vec::new();
     if all && matcher.matches(&t!("Tất cả repo")) {
@@ -741,6 +757,7 @@ pub fn delete_graph_branch(app: &Shared) {
                     async { Ok(()) }
                 }),
             )
+            .glyph(Glyph::Branch)
         })
         .collect();
     app.set_modal(Some(modal(Modal {
@@ -825,6 +842,7 @@ pub async fn transfer_branch(
                     }
                 }),
             )
+            .glyph(Glyph::Remote)
         })
         .collect();
     app.set_modal(Some(modal(Modal { title: t!("PUSH {0} · chọn remote", branch.name), kind: Some(ModalKind::Menu), parent, menu, ..Modal::default() })));
@@ -880,31 +898,38 @@ fn diverged_pull_menu(app: &Shared, root: String, plan: BranchTransferPlan, pare
             (t!("Merge {0} vào {1}", upstream, branch), GitOperation::Merge { sha, from: upstream.clone() }),
         ] {
             let root = root.clone();
-            menu.push(MenuItem::new(
-                label,
-                act(move |app| {
-                    let (operation, root) = (operation.clone(), root.clone());
-                    async move {
-                        preview_operation(&app, operation, root).await;
-                        Ok(())
-                    }
-                }),
-            ));
+            let glyph = menu::operation_glyph(&operation);
+            menu.push(
+                MenuItem::new(
+                    label,
+                    act(move |app| {
+                        let (operation, root) = (operation.clone(), root.clone());
+                        async move {
+                            preview_operation(&app, operation, root).await;
+                            Ok(())
+                        }
+                    }),
+                )
+                .glyph(glyph),
+            );
         }
     } else {
         lines.push(t!("Rebase hoặc merge cần checkout {0}. Checkout branch này rồi pull lại.", branch));
     }
     let back = parent.clone();
-    menu.push(MenuItem::new(
-        t!("Hủy"),
-        act(move |app| {
-            let back = back.clone();
-            async move {
-                app.set_modal(back);
-                Ok(())
-            }
-        }),
-    ));
+    menu.push(
+        MenuItem::new(
+            t!("Hủy"),
+            act(move |app| {
+                let back = back.clone();
+                async move {
+                    app.set_modal(back);
+                    Ok(())
+                }
+            }),
+        )
+        .glyph(Glyph::Back),
+    );
     app.set_modal(Some(modal(Modal { title: t!("PULL {0} · PHÂN KỲ", branch), kind: Some(ModalKind::Menu), parent, lines, menu, ..Modal::default() })));
 }
 
@@ -1052,6 +1077,7 @@ pub fn choose_graph_tag(app: &Shared, delete: bool) {
                     async move { select_graph_tag(&app, root, tag, delete).await }
                 }),
             )
+            .glyph(Glyph::Tag)
         })
         .collect();
     let title = t!("{0} · chọn tag", if delete { t!("XÓA TAG LOCAL") } else { "PUSH TAG".into() });
@@ -1139,6 +1165,7 @@ async fn select_graph_tag(app: &Shared, root: String, tag: GraphTag, delete: boo
                             async { Ok(()) }
                         }),
                     )
+                    .glyph(Glyph::Remote)
                 })
                 .collect();
             app.set_modal(Some(modal(Modal {
@@ -1547,6 +1574,7 @@ pub fn stash_save_menu(app: &Shared, root: String, branch: &str, files: &[String
                     }
                 }),
             )
+            .glyph(Glyph::Stash)
         })
         .collect();
     child_menu(app, &t!("STASH · lưu gì?"), menu);
@@ -1676,6 +1704,7 @@ fn commit_menu(app: &Shared, root: String, message: String, staged: bool) {
         .into_iter()
         .map(|(label, operation, push)| {
             let root = root.clone();
+            let glyph = menu::operation_glyph(&operation);
             MenuItem::new(
                 label,
                 act(move |app| {
@@ -1690,6 +1719,7 @@ fn commit_menu(app: &Shared, root: String, message: String, staged: bool) {
                     }
                 }),
             )
+            .glyph(glyph)
         })
         .collect();
     let parent = app.modal();
@@ -1825,16 +1855,25 @@ pub fn action_items(
         .map(|action| {
             let action: &'static Action = action;
             let reason = disabled_reason(action, &state);
+            let key = app.effective_key(action);
             let label = format!(
                 "{}{:<8} {}{}",
                 if recent.contains(action.id) { "↺ " } else { "" },
-                app.effective_key(action),
+                key,
                 action.label(),
                 if reason.is_empty() { String::new() } else { format!(" · {reason}") }
             );
+            let entry = MenuEntry {
+                glyph: menu::action_glyph(action.id),
+                label: action.label().to_string(),
+                shortcut: Some(key),
+                note: (!reason.is_empty()).then(|| reason.clone()),
+                recent: recent.contains(action.id),
+            };
             let parent = parent.clone();
-            MenuItem::new(
+            MenuItem::command(
                 label,
+                entry,
                 act(move |app| {
                     let parent = parent.clone();
                     async move {
@@ -1916,9 +1955,16 @@ pub fn repo_items(app: &Shared, query: &str, context: Context, parent: Option<Mo
         .map(|index| {
             let root = repos[index].clone();
             let label = format!("{:<8} {} · {}", "repo", app.label(&root), short_path(&root, 60, &home()));
+            let entry = MenuEntry {
+                glyph: Some(Glyph::Repo),
+                label: format!("{} · {}", app.label(&root), short_path(&root, 60, &home())),
+                shortcut: Some("repo".into()),
+                ..Default::default()
+            };
             let parent = parent.clone();
-            MenuItem::new(
+            MenuItem::command(
                 label,
+                entry,
                 act(move |app| {
                     let (root, parent) = (root.clone(), parent.clone());
                     async move {
@@ -2106,40 +2152,43 @@ pub fn advanced_settings(app: &Shared) {
         let current = if name == "refreshSeconds" { config.refresh_seconds } else { config.auto_fetch_seconds }.unwrap_or(fallback);
         let label_text = t!("{0}: {1}s (0 = tắt)", label, current);
         let prompt_label = t!("{0} · số giây:", label);
-        items.push(MenuItem::new(
-            label_text,
-            act(move |app| {
-                let prompt_label = prompt_label.clone();
-                async move {
-                    ask_value(
-                        &app,
-                        &prompt_label,
-                        &current.to_string(),
-                        accept(move |app, value| async move {
-                            let inner = app.clone();
-                            run(
-                                &app,
-                                t!("Lưu thiết lập…"),
-                                async move {
-                                    let number: f64 = value.trim().parse().unwrap_or(f64::NAN);
-                                    persist(&inner, move |current| {
-                                        let mut data = Value::Object(kapygit_core::config::to_value(current));
-                                        data[name] = serde_json::Number::from_f64(number).map(Value::Number).unwrap_or(Value::Null);
-                                        parse_config(&data)
-                                    })
-                                    .await
-                                },
-                                Some(ReturnTo::Settings),
-                                false,
-                            )
-                            .await;
-                            Ok(())
-                        }),
-                    );
-                    Ok(())
-                }
-            }),
-        ));
+        items.push(
+            MenuItem::new(
+                label_text,
+                act(move |app| {
+                    let prompt_label = prompt_label.clone();
+                    async move {
+                        ask_value(
+                            &app,
+                            &prompt_label,
+                            &current.to_string(),
+                            accept(move |app, value| async move {
+                                let inner = app.clone();
+                                run(
+                                    &app,
+                                    t!("Lưu thiết lập…"),
+                                    async move {
+                                        let number: f64 = value.trim().parse().unwrap_or(f64::NAN);
+                                        persist(&inner, move |current| {
+                                            let mut data = Value::Object(kapygit_core::config::to_value(current));
+                                            data[name] = serde_json::Number::from_f64(number).map(Value::Number).unwrap_or(Value::Null);
+                                            parse_config(&data)
+                                        })
+                                        .await
+                                    },
+                                    Some(ReturnTo::Settings),
+                                    false,
+                                )
+                                .await;
+                                Ok(())
+                            }),
+                        );
+                        Ok(())
+                    }
+                }),
+            )
+            .glyph(Glyph::History),
+        );
     }
     let theme_items = |app: &Shared| -> Vec<MenuItem> {
         let _ = app;
@@ -2154,6 +2203,7 @@ pub fn advanced_settings(app: &Shared) {
                         Ok(())
                     }),
                 )
+                .glyph(Glyph::Toggle)
             })
             .collect()
     };
@@ -2168,68 +2218,81 @@ pub fn advanced_settings(app: &Shared) {
                     Ok(())
                 }),
             )
+            .glyph(Glyph::Mark)
         })
         .collect();
-    items.push(MenuItem::new(
-        t!("Icon: {0}", icon_set().name()),
-        act(move |app| {
-            let icon_items = icon_items.clone();
-            async move {
-                child_menu(&app, "ICONS", icon_items);
-                Ok(())
-            }
-        }),
-    ));
+    items.push(
+        MenuItem::new(
+            t!("Icon: {0}", icon_set().name()),
+            act(move |app| {
+                let icon_items = icon_items.clone();
+                async move {
+                    child_menu(&app, "ICONS", icon_items);
+                    Ok(())
+                }
+            }),
+        )
+        .glyph(Glyph::Mark),
+    );
     let themes = theme_items(app);
-    items.push(MenuItem::new(
-        format!("Theme: {}", config.theme.clone().unwrap_or_else(|| "dark".into())),
-        act(move |app| {
-            let themes = themes.clone();
-            async move {
-                child_menu(&app, "THEME", themes);
-                Ok(())
-            }
-        }),
-    ));
+    items.push(
+        MenuItem::new(
+            format!("Theme: {}", config.theme.clone().unwrap_or_else(|| "dark".into())),
+            act(move |app| {
+                let themes = themes.clone();
+                async move {
+                    child_menu(&app, "THEME", themes);
+                    Ok(())
+                }
+            }),
+        )
+        .glyph(Glyph::Toggle),
+    );
     let side = config.side_panel_percent.map(|p| format!("{p}%")).unwrap_or_else(|| t!("mặc định từng màn hình"));
     let side_value = config.side_panel_percent.map(|p| p.to_string()).unwrap_or_default();
-    items.push(MenuItem::new(
-        t!("Độ rộng cột trái: {0}", side),
-        act(move |app| {
-            let side_value = side_value.clone();
-            async move {
-                ask_value(
-                    &app,
-                    &t!("Cột trái 20–45%, trống = mặc định:"),
-                    &side_value,
-                    accept(|app, value| async move {
-                        persist(&app, move |current| {
-                            let mut data = Value::Object(kapygit_core::config::to_value(current));
-                            if value.trim().is_empty() {
-                                data.as_object_mut().map(|o| o.remove("sidePanelPercent"));
-                            } else {
-                                data["sidePanelPercent"] =
-                                    value.trim().parse::<f64>().ok().and_then(serde_json::Number::from_f64).map(Value::Number).unwrap_or(Value::Null);
-                            }
-                            parse_config(&data)
-                        })
-                        .await?;
-                        set_rendering_from(&app.config());
-                        Ok(())
-                    }),
-                );
+    items.push(
+        MenuItem::new(
+            t!("Độ rộng cột trái: {0}", side),
+            act(move |app| {
+                let side_value = side_value.clone();
+                async move {
+                    ask_value(
+                        &app,
+                        &t!("Cột trái 20–45%, trống = mặc định:"),
+                        &side_value,
+                        accept(|app, value| async move {
+                            persist(&app, move |current| {
+                                let mut data = Value::Object(kapygit_core::config::to_value(current));
+                                if value.trim().is_empty() {
+                                    data.as_object_mut().map(|o| o.remove("sidePanelPercent"));
+                                } else {
+                                    data["sidePanelPercent"] =
+                                        value.trim().parse::<f64>().ok().and_then(serde_json::Number::from_f64).map(Value::Number).unwrap_or(Value::Null);
+                                }
+                                parse_config(&data)
+                            })
+                            .await?;
+                            set_rendering_from(&app.config());
+                            Ok(())
+                        }),
+                    );
+                    Ok(())
+                }
+            }),
+        )
+        .glyph(Glyph::Lines),
+    );
+    items.push(
+        MenuItem::new(
+            t!("Wrap diff: {0}", if config.wrap_diff == Some(true) { t!("BẬT") } else { t!("TẮT") }),
+            act(|app| async move {
+                persist(&app, |current| Ok(Config { wrap_diff: Some(current.wrap_diff != Some(true)), ..current.clone() })).await?;
+                set_rendering_from(&app.config());
                 Ok(())
-            }
-        }),
-    ));
-    items.push(MenuItem::new(
-        t!("Wrap diff: {0}", if config.wrap_diff == Some(true) { t!("BẬT") } else { t!("TẮT") }),
-        act(|app| async move {
-            persist(&app, |current| Ok(Config { wrap_diff: Some(current.wrap_diff != Some(true)), ..current.clone() })).await?;
-            set_rendering_from(&app.config());
-            Ok(())
-        }),
-    ));
+            }),
+        )
+        .glyph(Glyph::Diff),
+    );
     child_menu(app, &t!("SETTINGS · giao diện / làm mới nền"), items);
 }
 
@@ -3205,37 +3268,40 @@ pub fn choose_target(app: &Shared, roots: Vec<String>, merge_all: bool, skipped:
             }
         })
     };
-    let mut menu = vec![MenuItem::new(t!("Đích theo cấu hình: {0}", configured.join(", ")), start(None))];
+    let mut menu = vec![MenuItem::new(t!("Đích theo cấu hình: {0}", configured.join(", ")), start(None)).glyph(Glyph::Merge)];
     for (name, count) in names {
         let text = if total > 1 { t!("{0} · có ở {1}/{2} repo", name, count, total) } else { name.clone() };
-        menu.push(MenuItem::new(text, start(Some(name))));
+        menu.push(MenuItem::new(text, start(Some(name))).glyph(Glyph::Branch));
     }
     let typed = start.clone();
-    menu.push(MenuItem::new(
-        t!("Nhập tên nhánh khác…"),
-        act(move |app| {
-            let typed = typed.clone();
-            async move {
-                ask_value(
-                    &app,
-                    &t!("Nhánh đích:"),
-                    "",
-                    accept(move |app, value| {
-                        let typed = typed.clone();
-                        async move {
-                            let name = value.trim().to_string();
-                            if name.is_empty() {
-                                return Err(t!("Nhập tên nhánh đích."));
+    menu.push(
+        MenuItem::new(
+            t!("Nhập tên nhánh khác…"),
+            act(move |app| {
+                let typed = typed.clone();
+                async move {
+                    ask_value(
+                        &app,
+                        &t!("Nhánh đích:"),
+                        "",
+                        accept(move |app, value| {
+                            let typed = typed.clone();
+                            async move {
+                                let name = value.trim().to_string();
+                                if name.is_empty() {
+                                    return Err(t!("Nhập tên nhánh đích."));
+                                }
+                                let go = typed(Some(name));
+                                go(app).await
                             }
-                            let go = typed(Some(name));
-                            go(app).await
-                        }
-                    }),
-                );
-                Ok(())
-            }
-        }),
-    ));
+                        }),
+                    );
+                    Ok(())
+                }
+            }),
+        )
+        .glyph(Glyph::Edit),
+    );
     let title = if merge_all { t!("MERGE ALL · CHỌN NHÁNH ĐÍCH") } else { t!("MERGE · CHỌN NHÁNH ĐÍCH") };
     child_menu(app, &title, menu);
     Ok(())
@@ -3337,8 +3403,8 @@ pub async fn prepare(app: &Shared, roots: Vec<String>, merge_all: bool, skipped:
         })
     };
     let menu = vec![
-        MenuItem::new(t!("Dừng cả lượt ở xung đột đầu tiên"), choice(OnConflict::Stop)),
-        MenuItem::new(t!("Bỏ qua repo bị xung đột, chạy tiếp repo khác"), choice(OnConflict::SkipRepo)),
+        MenuItem::new(t!("Dừng cả lượt ở xung đột đầu tiên"), choice(OnConflict::Stop)).glyph(Glyph::Stop),
+        MenuItem::new(t!("Bỏ qua repo bị xung đột, chạy tiếp repo khác"), choice(OnConflict::SkipRepo)).glyph(Glyph::Skip),
     ];
     // A menu shows only its title and items, so the branches go in the title; the preview lists the files.
     let title = t!("DỰ BÁO XUNG ĐỘT · {0} NHÁNH: {1}", predicted.len(), predicted.join(", "));
@@ -3743,4 +3809,23 @@ pub fn preset(file: &Path, name: &str, config: &Config) -> R {
 }
 pub fn rename_display(root: &str, value: &str) -> String {
     display_name(root, value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn env(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Option<String> {
+        move |name| pairs.iter().find(|(key, _)| *key == name).map(|(_, value)| value.to_string())
+    }
+
+    #[test]
+    fn terminal_icons_fall_back_to_ascii_only_where_unicode_would_break() {
+        assert_eq!(terminal_icons(env(&[])), IconSet::Unicode);
+        assert_eq!(terminal_icons(env(&[("LANG", "vi_VN.UTF-8")])), IconSet::Unicode);
+        assert_eq!(terminal_icons(env(&[("LC_ALL", "en_US.utf8"), ("LANG", "C")])), IconSet::Unicode);
+        assert_eq!(terminal_icons(env(&[("LANG", "C")])), IconSet::Ascii);
+        assert_eq!(terminal_icons(env(&[("LC_CTYPE", "en_US.ISO-8859-1")])), IconSet::Ascii);
+        assert_eq!(terminal_icons(env(&[("TERM", "linux"), ("LANG", "en_US.UTF-8")])), IconSet::Ascii);
+    }
 }

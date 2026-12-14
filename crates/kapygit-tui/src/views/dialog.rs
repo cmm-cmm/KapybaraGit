@@ -35,6 +35,9 @@ pub struct DialogModel {
     pub error: Option<String>,
     pub query: Option<String>,
     pub items: Vec<String>,
+    /// The same rows with their symbol, key and state, drawn instead of `items` when the icon set
+    /// is decorated and there is one entry per item.
+    pub entries: Vec<crate::views::menu::MenuEntry>,
     pub selected: usize,
     pub offset: usize,
     /// 0: field or list, 1: primary action, 2: cancel.
@@ -81,6 +84,7 @@ impl DialogModel {
             error: None,
             query: None,
             items: Vec::new(),
+            entries: Vec::new(),
             selected: 0,
             offset: 0,
             focus: 0,
@@ -302,6 +306,57 @@ pub fn commit_card(context: &kapygit_core::git::commit_context::CommitContext, i
     out
 }
 
+/// The filter field of a searchable menu: a search symbol, the typed text and a cursor, or a hint
+/// while nothing is typed.
+fn search_field(query: &str, inner: usize) -> String {
+    let symbol = crate::render::icons::Glyph::Search.symbol();
+    let text = if query.is_empty() { format!("{}{}", c::cyan("|"), c::muted(&t!("gõ để lọc"))) } else { format!("{}{}", safe(query), c::cyan("|")) };
+    surface(&fit(&format!(" {} {text}", c::cyan(symbol)), inner), 236)
+}
+
+/// One menu row with an icon set: marker, symbol, label and why it is unavailable on the left;
+/// "recent" and the command's own key on the right. `glyphs` keeps the symbol column when any
+/// row of the menu has one.
+fn menu_row(entry: &crate::views::menu::MenuEntry, selected: bool, glyphs: bool, inner: usize) -> String {
+    let disabled = entry.note.is_some();
+    let marker = if selected { c::cyan("›") } else { " ".to_string() };
+    let symbol = match entry.glyph {
+        Some(glyph) => {
+            let paint: c::Paint = if disabled {
+                c::muted
+            } else if crate::views::menu::destructive(glyph) {
+                c::red
+            } else {
+                c::cyan
+            };
+            format!("{} ", paint(glyph.symbol()))
+        }
+        None if glyphs => "  ".to_string(),
+        None => String::new(),
+    };
+    let label = safe(&entry.label);
+    let label = if disabled {
+        c::muted(&label)
+    } else if selected {
+        c::bold(&label)
+    } else {
+        label
+    };
+    let note = entry.note.as_deref().map(|note| c::yellow(&format!(" · {}", safe(note)))).unwrap_or_default();
+    let mut right = String::new();
+    if entry.recent {
+        right.push_str(&c::dim(&t!("gần đây")));
+        right.push_str("  ");
+    }
+    if let Some(key) = entry.shortcut.as_deref().filter(|key| !key.is_empty()) {
+        // Text, not a keycap: a keycap's own background would end the selected row's band.
+        right.push_str(&if disabled { c::muted(key) } else { c::bold(&c::cyan(key)) });
+        right.push(' ');
+    }
+    let line = crate::render::screen::align(&format!(" {marker} {symbol}{label}{note}"), &right, inner);
+    if selected { surface(&line, 24) } else { line }
+}
+
 /// Renders `model` over a dimmed `background`; registers its controls on `mouse`.
 pub fn render_dialog(
     background: &[String],
@@ -367,7 +422,9 @@ pub fn render_dialog(
             }
         }
         DialogKind::Menu => {
+            let rich = icons.decorated && !model.entries.is_empty() && model.entries.len() == model.items.len();
             match &model.query {
+                Some(query) if rich => content.push(search_field(query, inner)),
                 Some(query) => content.push(surface(&fit(&format!(" / {}|", safe(query)), inner), 236)),
                 None => content.push(c::muted(&t!("↑↓ chọn · Enter thực hiện"))),
             }
@@ -376,7 +433,12 @@ pub fn render_dialog(
             let items = &model.items;
             let selection = model.selected.min(items.len().saturating_sub(1));
             list_start = cache.menu_start(items, &model.query, selection, visible_rows);
+            let glyphs = model.entries.iter().any(|entry| entry.glyph.is_some());
             for (index, item) in items.iter().enumerate().skip(list_start).take(visible_rows) {
+                if rich {
+                    content.push(menu_row(&model.entries[index], index == selection, glyphs, inner));
+                    continue;
+                }
                 content.push(if index == selection {
                     surface(&fit(&format!(" › {}", safe(item)), inner), 24)
                 } else {

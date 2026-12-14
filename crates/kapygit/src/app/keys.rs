@@ -1092,6 +1092,7 @@ fn custom_command(app: &Shared) {
                     }
                 }),
             )
+            .glyph(kapygit_tui::render::icons::Glyph::Terminal)
         })
         .collect();
     flows::child_menu(app, &t!("CUSTOM COMMAND · chỉ đọc"), items);
@@ -2195,6 +2196,7 @@ async fn settings_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
                             async move { flows::use_workspace(&app, value).await }
                         }),
                     )
+                    .glyph(kapygit_tui::render::icons::Glyph::Keys)
                 })
                 .collect();
             flows::child_menu(app, &t!("PRESETS · chọn bộ cấu hình"), items);
@@ -2236,6 +2238,7 @@ async fn settings_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
                             }
                         }),
                     )
+                    .glyph(kapygit_tui::render::icons::Glyph::Keys)
                 })
                 .collect();
             flows::child_menu(app, &t!("KEYBINDINGS · chọn action"), items);
@@ -2794,6 +2797,7 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
         } else {
             let mut items: Vec<MenuItem> = Vec::new();
             let preview = |label: String, operation: GitOperation, root: String| {
+                let glyph = kapygit_tui::views::menu::operation_glyph(&operation);
                 MenuItem::new(
                     label,
                     act(move |app| {
@@ -2804,6 +2808,7 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
                         }
                     }),
                 )
+                .glyph(glyph)
             };
             if let Some(branch) = branch.clone().filter(|x| !x.current) {
                 let name = branch.name.clone();
@@ -2818,49 +2823,57 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
             if let Some(branch) = branch.filter(|x| x.kind == kapygit_core::git::graph::BranchKind::Local) {
                 let (r, local, current) = (root.clone(), branch.name.clone(), branch.upstream.clone());
                 let choices = remotes.clone();
-                items.push(MenuItem::new(
-                    t!("Đặt upstream cho {0}", local),
-                    act(move |app| {
-                        let (r, local, current, choices) = (r.clone(), local.clone(), current.clone(), choices.clone());
-                        async move {
-                            let mut menu: Vec<MenuItem> = choices
-                                .into_iter()
-                                .map(|upstream| {
-                                    let (r, local) = (r.clone(), local.clone());
-                                    MenuItem::new(
-                                        upstream.clone(),
-                                        act(move |app| {
-                                            let operation = GitOperation::SetUpstream { branch: local.clone(), upstream: upstream.clone() };
-                                            let r = r.clone();
-                                            async move {
-                                                flows::preview_operation(&app, operation, r).await;
-                                                Ok(())
-                                            }
-                                        }),
-                                    )
-                                })
-                                .collect();
-                            if !current.is_empty() {
-                                let operation = GitOperation::SetUpstream { branch: local.clone(), upstream: String::new() };
-                                menu.push(MenuItem::new(
-                                    operation.label(),
-                                    act(move |app| {
-                                        let (operation, r) = (operation.clone(), r.clone());
-                                        async move {
-                                            flows::preview_operation(&app, operation, r).await;
-                                            Ok(())
-                                        }
-                                    }),
-                                ));
+                items.push(
+                    MenuItem::new(
+                        t!("Đặt upstream cho {0}", local),
+                        act(move |app| {
+                            let (r, local, current, choices) = (r.clone(), local.clone(), current.clone(), choices.clone());
+                            async move {
+                                let mut menu: Vec<MenuItem> = choices
+                                    .into_iter()
+                                    .map(|upstream| {
+                                        let (r, local) = (r.clone(), local.clone());
+                                        MenuItem::new(
+                                            upstream.clone(),
+                                            act(move |app| {
+                                                let operation = GitOperation::SetUpstream { branch: local.clone(), upstream: upstream.clone() };
+                                                let r = r.clone();
+                                                async move {
+                                                    flows::preview_operation(&app, operation, r).await;
+                                                    Ok(())
+                                                }
+                                            }),
+                                        )
+                                        .glyph(kapygit_tui::render::icons::Glyph::Remote)
+                                    })
+                                    .collect();
+                                if !current.is_empty() {
+                                    let operation = GitOperation::SetUpstream { branch: local.clone(), upstream: String::new() };
+                                    let glyph = kapygit_tui::views::menu::operation_glyph(&operation);
+                                    menu.push(
+                                        MenuItem::new(
+                                            operation.label(),
+                                            act(move |app| {
+                                                let (operation, r) = (operation.clone(), r.clone());
+                                                async move {
+                                                    flows::preview_operation(&app, operation, r).await;
+                                                    Ok(())
+                                                }
+                                            }),
+                                        )
+                                        .glyph(glyph),
+                                    );
+                                }
+                                if menu.is_empty() {
+                                    return Err(t!("Chưa có nhánh remote nào. Fetch trước."));
+                                }
+                                flows::child_menu(&app, &t!("UPSTREAM CHO {0}", local), menu);
+                                Ok(())
                             }
-                            if menu.is_empty() {
-                                return Err(t!("Chưa có nhánh remote nào. Fetch trước."));
-                            }
-                            flows::child_menu(&app, &t!("UPSTREAM CHO {0}", local), menu);
-                            Ok(())
-                        }
-                    }),
-                ));
+                        }),
+                    )
+                    .glyph(kapygit_tui::render::icons::Glyph::Remote),
+                );
             }
             if let Some(commit) = commit {
                 let sha = commit.sha.clone();
@@ -2880,40 +2893,46 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
                     items.push(preview(label, operation, root.clone()));
                 }
                 let (reword_root, reword_sha, subject) = (root.clone(), sha.clone(), commit.subject.clone());
-                items.push(MenuItem::new(
-                    format!("{} · {}", t!("Sửa message commit (reword)"), &sha[..8]),
-                    act(move |app| {
-                        let (root, sha, subject) = (reword_root.clone(), reword_sha.clone(), subject.clone());
-                        async move {
-                            flows::ask_value(
-                                &app,
-                                &t!("Tiêu đề mới (giữ phần thân message):"),
-                                &subject,
-                                accept(move |app, message| {
-                                    let (root, sha) = (root.clone(), sha.clone());
-                                    async move {
-                                        flows::preview_operation(&app, GitOperation::Reword { sha, message, keep_body: true }, root).await;
-                                        Ok(())
-                                    }
-                                }),
-                            );
-                            Ok(())
-                        }
-                    }),
-                ));
+                items.push(
+                    MenuItem::new(
+                        format!("{} · {}", t!("Sửa message commit (reword)"), &sha[..8]),
+                        act(move |app| {
+                            let (root, sha, subject) = (reword_root.clone(), reword_sha.clone(), subject.clone());
+                            async move {
+                                flows::ask_value(
+                                    &app,
+                                    &t!("Tiêu đề mới (giữ phần thân message):"),
+                                    &subject,
+                                    accept(move |app, message| {
+                                        let (root, sha) = (root.clone(), sha.clone());
+                                        async move {
+                                            flows::preview_operation(&app, GitOperation::Reword { sha, message, keep_body: true }, root).await;
+                                            Ok(())
+                                        }
+                                    }),
+                                );
+                                Ok(())
+                            }
+                        }),
+                    )
+                    .glyph(kapygit_tui::render::icons::Glyph::Edit),
+                );
                 let (bisect_root, bisect_sha) = (root.clone(), sha.clone());
-                items.push(MenuItem::new(
-                    t!("Bisect · mốc A là good, commit đang chọn là bad"),
-                    act(move |app| {
-                        let (root, sha) = (bisect_root.clone(), bisect_sha.clone());
-                        async move {
-                            let marked = app.s.borrow().marked_ref.clone().filter(|m| m.0 == root);
-                            let Some(marked) = marked else { return Err(t!("Đánh dấu commit good bằng u trước.")) };
-                            flows::preview_operation(&app, GitOperation::BisectStart { good: marked.1, bad: sha }, root).await;
-                            Ok(())
-                        }
-                    }),
-                ));
+                items.push(
+                    MenuItem::new(
+                        t!("Bisect · mốc A là good, commit đang chọn là bad"),
+                        act(move |app| {
+                            let (root, sha) = (bisect_root.clone(), bisect_sha.clone());
+                            async move {
+                                let marked = app.s.borrow().marked_ref.clone().filter(|m| m.0 == root);
+                                let Some(marked) = marked else { return Err(t!("Đánh dấu commit good bằng u trước.")) };
+                                flows::preview_operation(&app, GitOperation::BisectStart { good: marked.1, bad: sha }, root).await;
+                                Ok(())
+                            }
+                        }),
+                    )
+                    .glyph(kapygit_tui::render::icons::Glyph::Bisect),
+                );
             }
             for operation in [
                 GitOperation::Continue,
@@ -2925,16 +2944,20 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
                 GitOperation::BisectReset,
             ] {
                 let root = root.clone();
-                items.push(MenuItem::new(
-                    operation.label(),
-                    act(move |app| {
-                        let (operation, root) = (operation.clone(), root.clone());
-                        async move {
-                            flows::preview_operation(&app, operation, root).await;
-                            Ok(())
-                        }
-                    }),
-                ));
+                let glyph = kapygit_tui::views::menu::operation_glyph(&operation);
+                items.push(
+                    MenuItem::new(
+                        operation.label(),
+                        act(move |app| {
+                            let (operation, root) = (operation.clone(), root.clone());
+                            async move {
+                                flows::preview_operation(&app, operation, root).await;
+                                Ok(())
+                            }
+                        }),
+                    )
+                    .glyph(glyph),
+                );
             }
             flows::child_menu(app, &t!("GIT WORKFLOW · local, có preview"), items);
         }
@@ -3287,6 +3310,7 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
                         }
                     }),
                 )
+                .glyph(kapygit_tui::render::icons::Glyph::Remote)
             })
             .collect();
         flows::child_menu(app, &t!("XÓA TAG {0} · chọn remote", tag.name), menu);
@@ -3359,6 +3383,7 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
                 .into_iter()
                 .map(|operation| {
                     let root = root.clone();
+                    let glyph = kapygit_tui::views::menu::operation_glyph(&operation);
                     MenuItem::new(
                         operation.label(),
                         act(move |app| {
@@ -3369,6 +3394,7 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
                             }
                         }),
                     )
+                    .glyph(glyph)
                 })
                 .collect();
                 flows::child_menu(app, &t!("WORKFLOW · tiếp tục / hủy"), items);
@@ -3380,6 +3406,7 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
                     .into_iter()
                     .map(|operation| {
                         let root = root.clone();
+                        let glyph = kapygit_tui::views::menu::operation_glyph(&operation);
                         MenuItem::new(
                             operation.label(),
                             act(move |app| {
@@ -3390,6 +3417,7 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
                                 }
                             }),
                         )
+                        .glyph(glyph)
                     })
                     .collect();
                 flows::child_menu(app, &t!("IGNORE {0}", path), items);
@@ -3570,6 +3598,7 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
                                     }
                                 }),
                             )
+                            .glyph(kapygit_tui::render::icons::Glyph::Remote)
                         })
                         .collect();
                     flows::child_menu(&inner, &t!("PUSH TAG · chọn remote"), items);
@@ -3646,7 +3675,8 @@ async fn hunk_menu(app: &Shared, browser: &Rc<RefCell<InspectBrowser>>, root: St
                                         })));
                                         async { Ok(()) }
                                     }),
-                                ),
+                                )
+                                .glyph(kapygit_tui::render::icons::Glyph::Diff),
                                 MenuItem::new(
                                     t!("Stage toàn bộ hunk"),
                                     act(move |app| {
@@ -3656,7 +3686,8 @@ async fn hunk_menu(app: &Shared, browser: &Rc<RefCell<InspectBrowser>>, root: St
                                             Ok(())
                                         }
                                     }),
-                                ),
+                                )
+                                .glyph(kapygit_tui::render::icons::Glyph::Stage),
                                 MenuItem::new(
                                     t!("Stage dải dòng thay đổi (số dòng trong hunk, header là 0)"),
                                     act(move |app| {
@@ -3687,13 +3718,15 @@ async fn hunk_menu(app: &Shared, browser: &Rc<RefCell<InspectBrowser>>, root: St
                                             Ok(())
                                         }
                                     }),
-                                ),
+                                )
+                                .glyph(kapygit_tui::render::icons::Glyph::Lines),
                             ],
                         );
                         Ok(())
                     }
                 }),
             )
+            .glyph(kapygit_tui::render::icons::Glyph::Lines)
         })
         .collect();
     flows::child_menu(app, &format!("HUNKS · {name}"), items);

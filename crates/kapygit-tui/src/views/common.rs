@@ -62,6 +62,17 @@ pub fn ago(value: Option<&str>) -> String {
 
 /// A button: key and label.
 pub type Button = (String, String);
+/// Key hints for a panel's bottom row: each key bold in cyan, then what it does, muted.
+pub fn hint_keys(keys: &[(&str, String)]) -> String {
+    keys.iter().map(|(key, label)| format!("{} {}", c::bold(&c::cyan(key)), c::muted(label))).collect::<Vec<_>>().join("   ")
+}
+
+/// A panel's bottom row: what the panel shows on the left, the keys for it on the right, so the
+/// keys never read as part of the status text.
+pub fn status_and_keys(status: &str, keys: &[(&str, String)], inner: usize) -> String {
+    align(status, &hint_keys(keys), inner)
+}
+
 pub fn button(key: &str, label: &str) -> Button {
     (key.to_string(), label.to_string())
 }

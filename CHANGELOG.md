@@ -2,6 +2,12 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
+## Chưa phát hành
+
+- **Menu có icon:** mỗi dòng của menu lệnh (`Ctrl+P`), menu repo (`o`), menu branch/commit (`M`), menu stash, tag, pull, settings… có icon theo việc nó làm (`⋎` merge, `⇣` pull, `⇡` push, `⇅` fetch, `+` thêm, `⨯` xóa…); thao tác xóa hoặc hoàn tác có icon màu đỏ. Phím tắt canh phải, đậm; lệnh đang bị khóa mờ đi và ghi lý do màu vàng; lệnh dùng gần đây ghi `gần đây`. Ô tìm có biểu tượng kính lúp và chữ mờ `gõ để lọc`. Bộ `classic` giữ dạng chữ của 1.x.
+- **Tự chuyển sang bộ icon `ascii`** khi chưa chọn bộ nào (trong cấu hình hoặc `KAPYGIT_ICONS`) và terminal không dùng UTF-8 (`LANG=C`, locale Latin-1…) hoặc là console Linux (`TERM=linux`), để không hiện ô vuông thay cho icon.
+- **Phím tắt tách khỏi dòng trạng thái:** một đường kẻ ngăn dòng trạng thái với các dòng phím ở cuối màn hình; dòng cuối của panel REPOSITORIES, BRANCHES và COMMIT PREVIEW để trạng thái bên trái, phím bên phải (`Space chọn`, `V lọc`, `m merge`, `t chi tiết tag`), màn hình hẹp vẫn giữ đủ phím.
+
 ## 2.2.0 · 2026-12-14
 
 - **Các chức năng trong một repo mà lazygit có, Kapybara Git chưa có** (bảng so sánh ở `docs/lazygit.md`). Mọi thao tác có preview, xác nhận, kiểm tra lại trạng thái Git trước khi ghi và lệnh AI qua `operation_plan`/`operation_apply`:
