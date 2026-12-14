@@ -4,6 +4,13 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 
 ## Chưa phát hành
 
+- **Tên hiển thị của repo dùng ở mọi nơi:** thông báo merge, sync, pull, các lý do từ chối và bảng preview merge dùng tên đã đặt trong chương trình thay cho tên thư mục, kể cả khi đổi tên lúc ứng dụng đang chạy.
+- **Bỏ chọn repo là loại khỏi Merge all:** bỏ chọn một repo (Space, `v`) giờ được lưu lại và `B` không còn merge repo đó.
+- **Merge all nhanh hơn nhiều:** dự báo xung đột chạy một tiến trình `git merge-tree --stdin` cho cả repo và tính merge base từ một lần `rev-list` (Git ≥ 2.45; bản cũ hơn dùng cách cũ). Trên repo thử 700 nhánh nguồn: chuẩn bị Merge all từ 136 s còn 4,4 s, `merge_plan` từ 89 s còn 2,1 s. Lúc merge bỏ các lệnh kiểm tra lặp lại cho từng nhánh (172 s còn 100 s cho 700 nhánh), và các repo không chung kho Git được merge song song (tối đa 4) khi đã dự báo không xung đột hoặc chọn bỏ qua repo xung đột.
+- **Merge trong thẻ Branch dễ tìm:** nút **Merge / rebase / checkout** (`M`) có ở dòng phím của cột BRANCHES; menu ghi rõ `Merge A vào B (branch hiện tại)`.
+- **Graph Branch luôn là graph chung của repo:** Enter ở một branch nhảy tới commit mới nhất của nhánh đó thay vì lọc graph chỉ còn nhánh đó; muốn xem riêng một nhánh thì `M` › `Chỉ xem lịch sử của …`.
+- **Enter đồng ý ở mọi hộp xác nhận:** nút chính được chọn sẵn, Enter hoặc `y` đồng ý, Esc hoặc `n` hủy. Enter bị bỏ qua trong 300 ms đầu để bấm đúp không vô tình đồng ý.
+- Trợ giúp `?` của Branch ghi đúng phím mới (`p` pull, `P` push branch, `K` push tag).
 - **Website tự deploy khi merge vào `main`, giống Guinea Note:** site chuyển từ Cloudflare Pages sang Cloudflare Worker với static assets (`wrangler.toml`), deploy bằng Cloudflare Workers Builds nối với repo, không cần token Cloudflare trong GitHub. Bỏ job `site` và biến `SITE_DEPLOY` của workflow Release. Cách thiết lập ở `docs/release.md`, phần 4.
 - **Workflow Release:** bước kiểm tra cuối tải cả các archive trong `SHA256SUMS.txt` (trước chỉ tải file checksum nên báo lỗi dù release đúng, và job `npm` bị bỏ qua ở 2.3.0); push lên `main` khi tag đã có mà npm còn thiếu phiên bản đó thì hoàn tất phần npm.
 

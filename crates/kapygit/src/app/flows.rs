@@ -3439,7 +3439,7 @@ fn merge_confirmation(app: &Shared, plans: Vec<MergePlan>, merge_all: bool, skip
                     return Ok(());
                 }
                 if revision == app.view_revision() {
-                    let name = |path: &std::path::Path| path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    let name = kapygit_core::config::repo_label;
                     let summary = merged.iter().map(|p| format!("{} → {}", name(&p.path), p.target)).collect::<Vec<_>>().join("\n");
                     if skipped.is_empty() {
                         app.message(

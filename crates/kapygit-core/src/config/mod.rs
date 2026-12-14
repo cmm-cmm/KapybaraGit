@@ -328,7 +328,9 @@ pub fn load_config(file: &Path) -> Result<Config> {
         Err(error) => return Err(invalid(t!("Không đọc được {0}: {1}", file.display(), error))),
     };
     let data: Value = serde_json::from_str(&text).map_err(|error| invalid(t!("Không đọc được {0}: {1}", file.display(), error)))?;
-    parse_config(&data).map_err(|error| invalid(t!("Không đọc được {0}: {1}", file.display(), error)))
+    let config = parse_config(&data).map_err(|error| invalid(t!("Không đọc được {0}: {1}", file.display(), error)))?;
+    publish_names(&config);
+    Ok(config)
 }
 
 /// Writes the whole file through a temporary file and a rename, readable by the owner only.
@@ -428,11 +430,33 @@ pub fn update_config_file(
         _ => memory.clone(),
     };
     let next = update(&base)?;
+    publish_names(&next);
     if next == base {
         return Ok((base, current));
     }
     save_config(&next, file)?;
     Ok((next, config_stamp(file)))
+}
+
+/// Display names of the repos in the configuration this process read or saved last, for the
+/// messages of Git operations that only know the repo's path (merge, sync, refusals).
+static NAMES: std::sync::RwLock<BTreeMap<String, String>> = std::sync::RwLock::new(BTreeMap::new());
+
+/// Makes the display names of `config` the ones [`repo_label`] gives.
+pub fn publish_names(config: &Config) {
+    let names = config.metadata.iter().flatten().map(|(root, info)| (root.clone(), info.name.clone())).collect();
+    *NAMES.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = names;
+}
+
+/// The display name of the repo at `path` as the user named it, or else its folder name.
+pub fn repo_label(path: &Path) -> String {
+    let root = path.to_string_lossy();
+    let trimmed = root.trim_end_matches(['/', '\\']);
+    let names = NAMES.read().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(name) = names.get(root.as_ref()).or_else(|| names.get(trimmed)).filter(|name| !name.trim().is_empty()) {
+        return name.clone();
+    }
+    path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| root.into_owned())
 }
 
 /// Workers when the configuration sets none: one per CPU core, between 2 and 4 (the limit the

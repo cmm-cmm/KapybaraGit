@@ -14,7 +14,9 @@ fn dialogs_match_the_typescript_output() {
     let golden: Value = serde_json::from_str(include_str!("golden/dialog.json")).unwrap();
     let background: Vec<String> = golden["background"].as_array().unwrap().iter().map(|l| l.as_str().unwrap().to_string()).collect();
     let mut failures = Vec::new();
-    for case in golden["cases"].as_array().unwrap() {
+    // `KAPYGIT_BLESS=<file>` writes `[index, out]` for differing cases (see golden_views.rs).
+    let mut blessed: Vec<Value> = Vec::new();
+    for (index, case) in golden["cases"].as_array().unwrap().iter().enumerate() {
         let args = case["args"].as_array().unwrap();
         set_language(Language::parse(args[0].as_str().unwrap()).unwrap());
         let m = &args[3];
@@ -45,6 +47,7 @@ fn dialogs_match_the_typescript_output() {
             render_dialog(&background, args[1].as_u64().unwrap() as usize, args[2].as_u64().unwrap() as usize, &model, None, &mut DialogCache::default());
         let actual = json!({"lines": layout.lines, "x": layout.x, "y": layout.y, "width": layout.width, "height": layout.height, "visibleRows": layout.visible_rows, "offset": layout.offset});
         if actual != case["out"] {
+            blessed.push(json!([index, actual]));
             let expected = &case["out"];
             let diff: Vec<String> = layout
                 .lines
@@ -67,6 +70,10 @@ fn dialogs_match_the_typescript_output() {
         }
     }
     set_language(Language::Vi);
+    if let Ok(file) = std::env::var("KAPYGIT_BLESS") {
+        std::fs::write(file, serde_json::to_string(&blessed).unwrap()).unwrap();
+        return;
+    }
     assert!(failures.is_empty(), "{} dialog cases differ:\n{}", failures.len(), failures.join("\n"));
 }
 

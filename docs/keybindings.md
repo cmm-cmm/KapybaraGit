@@ -29,7 +29,7 @@ Cùng một việc dùng cùng một phím ở mọi trang: Pull `p`, Push `P`, 
 | `compare.mark` | `m` | Đánh dấu ref A | graph |
 | `compare.open` | `o` | So sánh A → B | graph |
 | `history.path` | `F` | Lịch sử theo file | graph |
-| `history.workflow` | `M` | Git workflow (local) | graph |
+| `history.workflow` | `M` | Merge / rebase / checkout | graph |
 | `history.copy` | `y` | Sao chép SHA/tên branch | graph |
 | `history.pr` | `B` | Mở trang Pull Request | graph |
 | `diff.word` | `v` | Word diff / unified diff | commit |

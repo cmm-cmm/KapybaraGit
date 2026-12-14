@@ -471,7 +471,8 @@ pub fn render_dialog(
             }
         }
     }
-    let primary_key = if model.kind == DialogKind::Confirm { "y" } else { "Enter" };
+    // Every dialog: Enter does what the main button says; a confirmation also takes y.
+    let primary_key = if model.kind == DialogKind::Confirm { "Enter / y" } else { "Enter" };
     let primary_label = model.primary.clone().unwrap_or_else(|| match model.kind {
         DialogKind::Input => t!("Tiếp tục"),
         DialogKind::Confirm => t!("Xác nhận"),
@@ -492,7 +493,7 @@ pub fn render_dialog(
     let hint = match model.kind {
         DialogKind::Input if model.folders.is_some() => t!("↑↓ chọn thư mục · Tab / → mở · Enter chọn · Esc / chuột phải hủy"),
         DialogKind::Input => t!("Tab đổi mục · Enter tiếp tục · Esc / chuột phải hủy"),
-        DialogKind::Confirm => t!("y xác nhận · Tab / ←→ chọn nút · Esc / chuột phải hủy"),
+        DialogKind::Confirm => t!("Enter / y đồng ý · Esc / n hủy · Tab / ←→ chọn nút"),
         _ => t!("Esc / chuột phải quay lại"),
     };
     // A menu's Choose/Cancel buttons already say how to leave; other dialogs keep the hint.

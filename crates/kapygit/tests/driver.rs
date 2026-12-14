@@ -674,7 +674,8 @@ impl Remote {
         git(&seed, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
         git(&seed, &["remote", "add", "origin", remote.to_str().unwrap()]);
         git(&seed, &["push", "-q", "-u", "origin", "dev"]);
-        git(&dir.0, &["clone", "-q", remote.to_str().unwrap(), root.to_str().unwrap()]);
+        // A global core.autocrlf would check files out with CRLF and change what the tests read back.
+        git(&dir.0, &["clone", "-q", "-c", "core.autocrlf=false", remote.to_str().unwrap(), root.to_str().unwrap()]);
         // The app commits in this clone itself: CI runners have no global identity to fall back on.
         git(&root, &["config", "user.name", "Driver"]);
         git(&root, &["config", "user.email", "driver@example.test"]);
@@ -1253,5 +1254,46 @@ fn space_checks_out_a_branch_and_d_discards_into_a_stash() {
     assert_eq!(std::fs::read_to_string(root.join("a.txt")).unwrap(), "base\n");
     assert_eq!(git(root, &["stash", "list", "--format=%gs"]), "On topic: Kapybara Git: discarded changes");
     app.send("1");
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn enter_on_a_branch_keeps_the_whole_graph_and_m_merges_it_behind_an_enter_confirmation() {
+    let fixture = Remote::new("branch-merge");
+    let root = &fixture.root;
+    let commit = |message: &str| {
+        std::fs::write(root.join(format!("{message}.txt")), message).unwrap();
+        git(root, &["add", "."]);
+        git(root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", message]);
+    };
+    git(root, &["checkout", "-q", "-b", "feature-x"]);
+    commit("alpha");
+    git(root, &["checkout", "-q", "dev"]);
+    commit("beta");
+    let mut app = fixture.start();
+    app.send("2");
+    app.wait("the Branch page", |f| f["view"] == "graph" && !f["busy"].as_bool().unwrap_or(true) && shows(f, "L feature-x"));
+    app.send("\x1b[B");
+    app.wait("the dev row", |f| row(f, "L dev").contains('›'));
+    app.send("\x1b[B");
+    app.wait("the feature-x row", |f| row(f, "L feature-x").contains('›'));
+    // Enter goes to the branch tip; the commits of other branches stay in the graph.
+    app.send("\r");
+    let frame = app.wait("the tip of feature-x", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "feature-x: commit mới nhất"));
+    assert!(shows(&frame, "beta") && shows(&frame, "alpha"), "the whole graph stays: {}", lines(&frame).join("\n"));
+    // M from the branch column offers the merge into the current branch.
+    app.send("\t");
+    app.send("M");
+    app.wait("the workflow menu", |f| shows(f, "Merge feature-x vào dev (branch hiện tại)"));
+    app.send("\r");
+    let frame = app.wait("the merge preview", |f| f["confirm"] == true && shows(f, "Enter / y"));
+    // An Enter at once (a double press) does not agree; a later one does.
+    app.send("\r");
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    assert!(!git(root, &["log", "--format=%s", "dev"]).contains("alpha"), "nothing is merged before the confirmation: {}", lines(&frame).join("\n"));
+    app.send("\r");
+    app.wait("the merge result", |f| f["confirm"] != true && !f["busy"].as_bool().unwrap_or(true) && shows(f, "Hoàn tất"));
+    assert!(git(root, &["log", "--format=%s", "dev"]).contains("alpha"));
+    assert_eq!(git(root, &["branch", "--show-current"]), "dev");
     assert_eq!(app.quit(), 0);
 }

@@ -325,6 +325,8 @@ pub struct State {
     pub shutting_down: bool,
     pub dialog_owner: Option<Owner>,
     pub dialog_focus: usize,
+    /// When the current dialog opened: a new confirmation ignores Enter for a moment.
+    pub dialog_opened: std::time::Instant,
     pub dialog_offset: usize,
     pub dialog_cache: DialogCache,
     pub dialog_backdrop: Option<(Owner, String, Vec<String>)>,

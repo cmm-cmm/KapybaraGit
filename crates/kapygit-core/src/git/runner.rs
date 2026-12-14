@@ -227,6 +227,100 @@ fn run_once(cwd: &Path, args: &[&str], options: &GitOptions) -> Result<String> {
     Ok(if options.raw { out } else { out.trim_end().to_string() })
 }
 
+/// A `git` process kept open to answer many requests written to its stdin, such as
+/// `merge-tree --stdin`: one process start for a whole batch instead of one per request (40–80 ms
+/// each on Windows). Its output is read as NUL-separated fields.
+pub struct Session {
+    child: std::process::Child,
+    stdin: Option<std::process::ChildStdin>,
+    fields: mpsc::Receiver<Vec<u8>>,
+    timeout: Duration,
+    started: Instant,
+}
+
+impl Session {
+    pub fn start(cwd: &Path, args: &[&str], timeout: Duration) -> Result<Session> {
+        COUNT.fetch_add(1, Ordering::Relaxed);
+        let mut command = Command::new("git");
+        command
+            .args(args)
+            .current_dir(cwd)
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("GIT_EDITOR", "true")
+            .env("LC_ALL", "C")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(CREATE_NO_WINDOW);
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            command.process_group(0);
+        }
+        let mut child = command.spawn().map_err(|error| Error::Io(t!("Không chạy được git: {0}", error)))?;
+        let stdin = child.stdin.take();
+        let mut stdout = child.stdout.take().expect("stdout is piped");
+        let (sender, fields) = mpsc::channel();
+        thread::spawn(move || {
+            let mut field = Vec::new();
+            let mut buffer = [0u8; 64 * 1024];
+            while let Ok(read) = stdout.read(&mut buffer) {
+                if read == 0 {
+                    break;
+                }
+                for &byte in &buffer[..read] {
+                    if byte == 0 {
+                        if sender.send(std::mem::take(&mut field)).is_err() {
+                            return;
+                        }
+                    } else {
+                        field.push(byte);
+                    }
+                }
+            }
+        });
+        Ok(Session { child, stdin, fields, timeout, started: Instant::now() })
+    }
+
+    /// Writes one request line.
+    pub fn send(&mut self, line: &str) -> Result<()> {
+        let stdin = self.stdin.as_mut().ok_or_else(|| Error::Io("git stdin closed".into()))?;
+        stdin.write_all(line.as_bytes()).and_then(|_| stdin.write_all(b"\n")).and_then(|_| stdin.flush()).map_err(|error| Error::Io(error.to_string()))
+    }
+
+    /// The next NUL-terminated field; `None` once Git ended or stopped answering in time.
+    pub fn field(&mut self) -> Option<String> {
+        self.fields.recv_timeout(self.timeout).ok().map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        // Closing stdin ends Git's input; one that does not finish promptly is stopped.
+        self.stdin.take();
+        let until = Instant::now() + STOP_GRACE;
+        while Instant::now() < until {
+            if matches!(self.child.try_wait(), Ok(Some(_))) {
+                break;
+            }
+            thread::sleep(Duration::from_millis(2));
+        }
+        if !matches!(self.child.try_wait(), Ok(Some(_))) {
+            stop_tree(&mut self.child);
+        }
+        let micros = self.started.elapsed().as_micros() as u64;
+        TOTAL_MICROS.fetch_add(micros, Ordering::Relaxed);
+        LOCAL.with(|local| {
+            let (count, failed, total) = local.get();
+            local.set((count + 1, failed, total + micros));
+        });
+    }
+}
+
 /// How long to wait for the output of a stopped Git before giving up on it.
 const STOP_GRACE: Duration = Duration::from_millis(250);
 

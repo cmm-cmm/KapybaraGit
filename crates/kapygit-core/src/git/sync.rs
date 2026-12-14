@@ -14,7 +14,7 @@ use std::time::Duration;
 pub type Log<'a> = &'a dyn Fn(&str);
 
 fn name(cwd: &Path) -> String {
-    cwd.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+    crate::config::repo_label(cwd)
 }
 fn long(args: &[&str], cwd: &Path) -> Result<String> {
     run(cwd, args, &GitOptions { timeout: Duration::from_secs(300), ..GitOptions::default() })

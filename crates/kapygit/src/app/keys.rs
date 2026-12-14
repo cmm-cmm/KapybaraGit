@@ -480,13 +480,13 @@ pub fn sync_dialog(app: &Shared) {
             let m = s.modal.as_ref().map(|m| (m.borrow().kind, m.borrow().confirm));
             if s.prompt.is_some() || m.is_some_and(|(k, _)| k == Some(ModalKind::Menu)) {
                 0
-            } else if m.is_some_and(|(_, confirm)| confirm) {
-                2
             } else {
+                // A confirmation starts on its main button too: Enter agrees everywhere.
                 1
             }
         };
         let mut s = app.s.borrow_mut();
+        s.dialog_opened = std::time::Instant::now();
         s.dialog_owner = owner;
         s.dialog_offset = 0;
         s.dialog_cache = Default::default();
@@ -514,6 +514,9 @@ fn activate_dialog(app: &Shared, primary: bool) -> Fut {
         }
     })
 }
+
+/// How long a new confirmation ignores Enter.
+const CONFIRM_GUARD: std::time::Duration = std::time::Duration::from_millis(300);
 
 enum Handled {
     No,
@@ -550,6 +553,10 @@ fn dialog_key(app: &Shared, text: &Option<String>, key: &Key) -> Handled {
         return Handled::Yes;
     }
     let focus = app.s.borrow().dialog_focus;
+    // An Enter pressed twice, or held, must not agree to a confirmation the first press opened.
+    if confirm && k == "return" && focus == 1 && app.s.borrow().dialog_opened.elapsed() < CONFIRM_GUARD {
+        return Handled::Yes;
+    }
     if k == "return" || (k == "space" && focus != 0) {
         return Handled::Async(activate_dialog(app, focus != 2));
     }
@@ -1305,26 +1312,8 @@ async fn workspace_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
     } else if k == "space" && root.is_some() {
         let root = root.clone().unwrap();
         if pane == 0 {
-            let was = app.s.borrow().checked.contains(&root);
-            if was {
-                app.s.borrow_mut().checked.remove(&root);
-            } else {
-                app.s.borrow_mut().checked.insert(root.clone());
-                let skipped = app.config().metadata.as_ref().and_then(|m| m.get(&root)).and_then(|i| i.merge_all) == Some(false);
-                if skipped {
-                    let app2 = app.clone();
-                    runtime::spawn(async move {
-                        let key = root.clone();
-                        let result = flows::persist(&app2, move |current| {
-                            if current.repos.contains(&key) { update_repo_info(current, &key, |info| info.merge_all = None) } else { Ok(current.clone()) }
-                        })
-                        .await;
-                        if let Err(error) = result {
-                            app2.log(&error_string(&error), LogContext::action("storage").level(Level::Error));
-                        }
-                    });
-                }
-            }
+            let check = !app.s.borrow().checked.contains(&root);
+            set_checked(app, vec![root], check);
         } else if pane == 1 {
             let name = app.branches().get(app.s.borrow().branch_cursor).map(|b| b.name.clone());
             let protected = app.protected();
@@ -1339,12 +1328,8 @@ async fn workspace_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
     } else if t_ == "v" {
         if pane == 0 {
             let repos = app.config().repos.clone();
-            let mut s = app.s.borrow_mut();
-            if s.checked.len() == repos.len() {
-                s.checked.clear();
-            } else {
-                s.checked.extend(repos);
-            }
+            let check = app.s.borrow().checked.len() != repos.len();
+            set_checked(app, repos, check);
         } else if pane == 1
             && let Some(root) = root.clone()
         {
@@ -1433,9 +1418,15 @@ async fn workspace_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
         merge_with_target(app, roots, false, Vec::new(), t!("Đồng bộ batch + lập kế hoạch…"));
     } else if t_ == "B" {
         // Repos added by starting inside their folder stay out of Merge all until checked once.
+        // An unchecked repo stays out too, whether or not its mark was saved yet.
         let config = app.config();
-        let skipped: Vec<String> =
-            config.repos.iter().filter(|r| config.metadata.as_ref().and_then(|m| m.get(*r)).and_then(|i| i.merge_all) == Some(false)).cloned().collect();
+        let checked = app.s.borrow().checked.clone();
+        let skipped: Vec<String> = config
+            .repos
+            .iter()
+            .filter(|r| !checked.contains(*r) || config.metadata.as_ref().and_then(|m| m.get(*r)).and_then(|i| i.merge_all) == Some(false))
+            .cloned()
+            .collect();
         let roots: Vec<String> = config.repos.iter().filter(|r| !skipped.contains(r)).cloned().collect();
         merge_with_target(app, roots, true, skipped, t!("Đồng bộ toàn bộ danh sách + lập kế hoạch…"));
     } else if t_ == "x" && root.is_some() {
@@ -2537,6 +2528,31 @@ fn loading_more_notice() -> String {
     t!("Đang tải thêm commit…")
 }
 
+/// Selects the tip of `branch` in the whole-repository graph, loading up to 1,000 commits to
+/// reach it. A tip older than that is reported; `M` can still show that branch's history alone.
+async fn show_branch_tip(app: &Shared, browser: &Rc<RefCell<GraphBrowser>>, root: String, branch: &str, sha: &str) {
+    let find = |browser: &Rc<RefCell<GraphBrowser>>| browser.borrow().data.commits.iter().position(|commit| commit.sha == sha);
+    let mut found = find(browser);
+    let (limit, limited) = {
+        let d = &browser.borrow().data;
+        (d.limit, d.limited)
+    };
+    if found.is_none() && limited && limit < 1000 {
+        browser.borrow_mut().notice = loading_more_notice();
+        flows::load_graph(app, root, None, 1000, true, false).await;
+        found = find(browser);
+    }
+    let mut b = browser.borrow_mut();
+    b.focus = 1;
+    match found {
+        Some(index) => {
+            b.commit_cursor = index;
+            b.notice = t!("{0}: commit mới nhất của nhánh trong graph chung.", branch);
+        }
+        None => b.notice = t!("{0}: commit mới nhất nằm ngoài {1} commit đã tải. M › Chỉ xem lịch sử nhánh này.", branch, b.data.commits.len()),
+    }
+}
+
 /// Moving onto the last loaded commit loads more history, as `+` does, so scrolling does not
 /// stop at 200 commits. Once per load: the notice marks a load still running.
 async fn load_more_at_end(app: &Shared, browser: &Rc<RefCell<GraphBrowser>>, root: String, reference: Option<String>, limit: usize, limited: bool) {
@@ -2812,13 +2828,30 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
             };
             if let Some(branch) = branch.clone().filter(|x| !x.current) {
                 let name = branch.name.clone();
-                items.push(preview(t!("Checkout {0}", name), GitOperation::Checkout { branch: name.clone() }, root.clone()));
+                let current = browser.borrow().data.branches.iter().find(|x| x.current).map(|x| x.name.clone()).unwrap_or_else(|| "HEAD".into());
                 items.push(preview(
-                    t!("Merge {0} vào branch hiện tại", name),
+                    t!("Merge {0} vào {1} (branch hiện tại)", name, current),
                     GitOperation::Merge { sha: branch.sha.clone(), from: name.clone() },
                     root.clone(),
                 ));
-                items.push(preview(t!("Rebase branch hiện tại lên {0}", name), GitOperation::Rebase { sha: branch.sha.clone() }, root.clone()));
+                items.push(preview(t!("Rebase {0} lên {1}", current, name), GitOperation::Rebase { sha: branch.sha.clone() }, root.clone()));
+                items.push(preview(t!("Checkout {0}", name), GitOperation::Checkout { branch: name.clone() }, root.clone()));
+            }
+            if let Some(branch) = branch.clone() {
+                let (r, reference, limit) = (root.clone(), branch.reference.clone(), limit);
+                items.push(
+                    MenuItem::new(
+                        t!("Chỉ xem lịch sử của {0}", branch.name),
+                        act(move |app| {
+                            let (r, reference) = (r.clone(), reference.clone());
+                            async move {
+                                flows::load_graph(&app, r, Some(reference), limit, false, false).await;
+                                Ok(())
+                            }
+                        }),
+                    )
+                    .glyph(kapygit_tui::render::icons::Glyph::Branch),
+                );
             }
             if let Some(branch) = branch.filter(|x| x.kind == kapygit_core::git::graph::BranchKind::Local) {
                 let (r, local, current) = (root.clone(), branch.name.clone(), branch.upstream.clone());
@@ -3023,13 +3056,19 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
     } else if k == "return" {
         let focus = browser.borrow().focus;
         if focus == 0 {
-            let selected_ref = {
+            // The graph stays the whole repository's: Enter on a branch moves to its tip there.
+            let option = browser.borrow_mut().selected_branch();
+            {
                 let mut b = browser.borrow_mut();
                 b.focus = 1;
                 b.horizontal = 0;
-                b.selected_branch().reference
-            };
-            flows::load_graph(app, root, selected_ref, limit, false, false).await;
+            }
+            if reference.is_some() {
+                flows::load_graph(app, root.clone(), None, limit, false, false).await;
+            }
+            if let Some(branch) = option.branch {
+                show_branch_tip(app, &browser, root, &branch.name, &branch.sha).await;
+            }
         } else {
             // The borrow ends here, before the awaited load repaints.
             let commit = browser.borrow().selected_commit().cloned();
@@ -3041,13 +3080,16 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
         let notes = vec![
             t!("Tab: chuyển cột branch / lịch sử. ↑↓ hoặc j/k: chọn branch hoặc commit."),
             t!("C: stage/unstage, xem diff và commit trên HEAD hiện tại; Esc quay lại Branch."),
-            t!("f: pull branch local đang chọn theo upstream, chỉ fast-forward. I: chọn remote và push branch."),
+            t!("p: pull branch local đang chọn theo upstream, chỉ fast-forward. P: chọn remote và push branch."),
             t!("Pull fast-forward chạy ngay, chỉ hỏi khi nhánh phân kỳ; push cần preview + xác nhận; main/master và nhánh bảo vệ chỉ được pull."),
-            t!("Enter ở branch: lọc lịch sử theo nhánh. Enter ở commit: xem tác giả, message đầy đủ và file thay đổi."),
+            t!(
+                "Graph luôn là graph chung của repo. Enter ở branch: nhảy tới commit mới nhất của nhánh. Enter ở commit: xem tác giả, message đầy đủ và file thay đổi."
+            ),
+            t!("M: merge nhánh đang chọn vào branch hiện tại, rebase, checkout, hoặc chỉ xem lịch sử của nhánh; mọi thao tác ghi có xem trước."),
             t!("L luôn cyan, R luôn tím, kể cả dòng L/R đồng nhất. HEAD = hiện tại; ◆ = merge commit."),
             t!("Tag màu vàng trên commit. t: tên, loại, commit và chú thích tag; / cũng tìm được tên tag."),
             t!("c: tạo tag tại commit đang chọn; chú thích trống = lightweight, có nội dung = annotated."),
-            t!("d: chọn và xóa tag local. p: chọn tag và remote để push. Mỗi thao tác cần xác nhận y."),
+            t!("d: chọn và xóa tag local. K: chọn tag và remote để push. Mỗi thao tác cần xác nhận."),
             t!("b: tạo branch local từ branch ở cột trái hoặc commit ở cột phải; không checkout."),
             t!("x: xóa branch local đã chọn; ở dòng tất cả sẽ mở danh sách chọn. Cần xác nhận y."),
             t!("Không xóa branch được bảo vệ, branch đang checkout/worktree hoặc branch chưa merge."),
@@ -3740,6 +3782,44 @@ impl FilterNone for (Option<usize>, Option<usize>) {
     fn filter_none(self, keep: bool) -> Self {
         if keep { self } else { (None, None) }
     }
+}
+
+/// Checks or unchecks repos in the Workspace. The mark is also what Merge all (B) goes by: an
+/// unchecked repo is saved as left out of Merge all, a checked one joins it again.
+fn set_checked(app: &Shared, roots: Vec<String>, check: bool) {
+    {
+        let mut s = app.s.borrow_mut();
+        for root in &roots {
+            if check {
+                s.checked.insert(root.clone());
+            } else {
+                s.checked.remove(root);
+            }
+        }
+    }
+    let config = app.config();
+    let wanted = if check { None } else { Some(false) };
+    let changed: Vec<String> =
+        roots.into_iter().filter(|root| config.metadata.as_ref().and_then(|m| m.get(root)).and_then(|i| i.merge_all) != wanted).collect();
+    if changed.is_empty() {
+        return;
+    }
+    let app2 = app.clone();
+    runtime::spawn(async move {
+        let result = flows::persist(&app2, move |current| {
+            let update = move |info: &mut kapygit_core::config::RepoInfo| info.merge_all = wanted;
+            let changes: Vec<kapygit_core::config::RepoChange> = changed
+                .iter()
+                .filter(|root| current.repos.contains(*root))
+                .map(|root| (root.clone(), &update as &dyn Fn(&mut kapygit_core::config::RepoInfo)))
+                .collect();
+            kapygit_core::config::update_repo_infos(current, &changes)
+        })
+        .await;
+        if let Err(error) = result {
+            app2.log(&error_string(&error), LogContext::action("storage").level(Level::Error));
+        }
+    });
 }
 
 /// m, b and B open the target picker first; nothing is synced until a target is chosen.

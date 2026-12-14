@@ -54,6 +54,9 @@ pub struct MergePlan {
     pub sources: Vec<MergeSource>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub protected_branches: Vec<String>,
+    /// [`predict_conflicts`] ran on this plan, so an empty `conflicts` means predicted clean.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub predicted: bool,
 }
 
 /// Commits on each local branch that `base` lacks, for branches whose SHA still matches.
@@ -122,6 +125,7 @@ pub fn plan_merge(cwd: &Path, target: &str, selected: Option<&HashSet<String>>, 
         target_sha: target_branch.sha.clone(),
         sources,
         protected_branches: if protected.is_empty() { Vec::new() } else { protected_branch_names(protected) },
+        predicted: false,
     })
 }
 
@@ -151,7 +155,7 @@ pub fn validate_plan(plan: &MergePlan, protected: &[String]) -> Result<()> {
 }
 
 fn base_name(path: &Path) -> String {
-    path.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_default()
+    crate::config::repo_label(path)
 }
 
 /// Predicts, without touching the working tree, index or refs, which sources of `plan` would
@@ -160,6 +164,151 @@ fn base_name(path: &Path) -> String {
 /// following steps, as a skipped repository would leave it. Only unreferenced objects are
 /// written, which `git gc` removes.
 pub fn predict_conflicts(plan: &mut MergePlan) -> Result<()> {
+    if !predict_in_one_process(plan)? {
+        predict_step_by_step(plan)?;
+    }
+    plan.predicted = true;
+    Ok(())
+}
+
+/// The commits of the sources that `target` lacks, each with its parents: one `rev-list` for
+/// the whole plan.
+fn source_history(cwd: &Path, target: &str, sources: &[&MergeSource]) -> Result<HashMap<String, Vec<String>>> {
+    let mut input = format!("^{target}\n");
+    for source in sources {
+        input.push_str(&source.sha);
+        input.push('\n');
+    }
+    let options = super::runner::GitOptions {
+        input: Some(input),
+        max_output: super::runner::PARSE_LIMIT,
+        overflow: super::runner::Overflow::Error,
+        ..super::runner::GitOptions::default()
+    };
+    let output = super::runner::run(cwd, &["rev-list", "--parents", "--stdin"], &options)?;
+    Ok(output
+        .lines()
+        .filter_map(|line| {
+            let mut ids = line.split(' ').map(String::from);
+            Some((ids.next()?, ids.collect()))
+        })
+        .collect())
+}
+
+/// Commits of `history` reachable from `start` (itself included), and the parents met outside
+/// `history`, which the target already has.
+fn reach(history: &HashMap<String, Vec<String>>, start: &str) -> (HashSet<String>, HashSet<String>) {
+    let (mut inside, mut outside) = (HashSet::new(), HashSet::new());
+    let mut stack = vec![start.to_string()];
+    while let Some(commit) = stack.pop() {
+        match history.get(&commit) {
+            Some(parents) => {
+                if inside.insert(commit) {
+                    stack.extend(parents.iter().cloned());
+                }
+            }
+            None => {
+                outside.insert(commit);
+            }
+        }
+    }
+    (inside, outside)
+}
+
+/// The single best common ancestor of `source` and the target with the sources merged before
+/// it (`merged`), or `None` when there are several (criss-cross histories, a branch that merged
+/// the target in): the exact, step-by-step path handles those.
+fn chain_base(cwd: &Path, history: &HashMap<String, Vec<String>>, source: &str, merged: &HashSet<String>) -> Result<Option<String>> {
+    let (inside, outside) = reach(history, source);
+    let shared: Vec<&String> = inside.iter().filter(|commit| merged.contains(*commit)).collect();
+    // Everything an element of `shared` reaches, except itself, is not a best ancestor.
+    let mut below_inside = HashSet::new();
+    let mut below_outside = HashSet::new();
+    for commit in &shared {
+        for parent in history.get(*commit).into_iter().flatten() {
+            let (parents_inside, parents_outside) = reach(history, parent);
+            below_inside.extend(parents_inside);
+            below_outside.extend(parents_outside);
+            if !history.contains_key(parent) {
+                below_outside.insert(parent.clone());
+            }
+        }
+    }
+    let mut best: Vec<&String> = shared.into_iter().filter(|commit| !below_inside.contains(*commit)).collect();
+    best.extend(outside.iter().filter(|commit| !below_outside.contains(*commit)));
+    if best.len() <= 1 {
+        return Ok(best.first().map(|commit| (*commit).clone()));
+    }
+    // A branch that merged the target in meets the target's history twice; Git keeps the
+    // newest of those commits.
+    let mut args = vec!["merge-base", "--independent"];
+    args.extend(best.iter().map(|commit| commit.as_str()));
+    let independent = git_read(cwd, &args)?;
+    let mut lines = independent.lines();
+    Ok(match (lines.next(), lines.next()) {
+        (Some(one), None) => Some(one.trim().to_string()),
+        _ => None,
+    })
+}
+
+/// [`predict_step_by_step`] in a single Git process and without writing commits: Git 2.45 and
+/// later merge trees with a given merge base, so `git merge-tree --stdin` takes each source onto
+/// the tree of the merges before it. The merge bases come from one `rev-list`. Returns false,
+/// having changed nothing, when Git is older or a source has more than one best merge base.
+fn predict_in_one_process(plan: &mut MergePlan) -> Result<bool> {
+    let cwd = plan.path.clone();
+    let wanted: Vec<&MergeSource> = plan.sources.iter().filter(|source| source.commits > 0).collect();
+    if wanted.is_empty() {
+        plan.sources.iter_mut().for_each(|source| source.conflicts.clear());
+        return Ok(true);
+    }
+    let history = source_history(&cwd, &plan.target_sha, &wanted)?;
+    let mut tree = git(&cwd, &["rev-parse", &format!("{}^{{tree}}", plan.target_sha)])?;
+    let mut session =
+        super::runner::Session::start(&cwd, &["merge-tree", "--stdin", "--write-tree", "--name-only", "--no-messages"], std::time::Duration::from_secs(120))?;
+    let mut merged: HashSet<String> = HashSet::new();
+    let mut found: Vec<Vec<String>> = Vec::with_capacity(plan.sources.len());
+    for source in &plan.sources {
+        // Already in the target, or in a source merged before it: nothing to merge.
+        if source.commits == 0 || !history.contains_key(&source.sha) || merged.contains(&source.sha) {
+            found.push(Vec::new());
+            continue;
+        }
+        let Some(base) = chain_base(&cwd, &history, &source.sha, &merged)? else { return Ok(false) };
+        if session.send(&format!("{base} -- {tree} {}", source.sha)).is_err() {
+            return Ok(false);
+        }
+        // Each answer: status (1 clean, 0 conflicts), the tree, conflicted paths, an empty field.
+        let Some(status) = session.field() else { return Ok(false) };
+        let Some(result) = session.field() else { return Ok(false) };
+        let mut paths = Vec::new();
+        loop {
+            match session.field() {
+                Some(path) if path.is_empty() => break,
+                Some(path) => paths.push(path),
+                None => return Ok(false),
+            }
+        }
+        match status.as_str() {
+            "1" => {
+                tree = result;
+                merged.extend(reach(&history, &source.sha).0);
+                found.push(Vec::new());
+            }
+            "0" => found.push(if paths.is_empty() { vec![String::from("?")] } else { paths }),
+            _ => return Ok(false),
+        }
+    }
+    for (source, conflicts) in plan.sources.iter_mut().zip(found) {
+        source.conflicts = conflicts;
+    }
+    Ok(true)
+}
+
+/// One `merge-tree` and one `commit-tree` per source, for any Git and any history. Public for
+/// the tests that compare it with [`predict_conflicts`].
+#[doc(hidden)]
+pub fn predict_step_by_step(plan: &mut MergePlan) -> Result<()> {
     let cwd = plan.path.clone();
     let mut current = plan.target_sha.clone();
     for source in &mut plan.sources {
@@ -198,10 +347,16 @@ pub fn predict_conflicts(plan: &mut MergePlan) -> Result<()> {
 /// Revalidates the whole batch, then merges each plan's verified SHAs into its target. A
 /// conflict stops the batch with the target checked out; with `return_to_branch` a repo goes
 /// back to the branch it had checked out once its merges succeed.
+///
+/// Repositories are independent, so when no merge should stop the batch up to
+/// [`MERGE_THREADS`] of them merge side by side; the sources of one repository (and worktrees
+/// sharing its object store) still merge in order. If a merge stops the batch anyway, no further
+/// repository starts; those already running finish, so a repository is never left half merged
+/// unless its own merge stopped.
 pub fn execute_plans(
     plans: &[MergePlan],
-    log: &dyn Fn(&str, &Path),
-    on_complete: &mut dyn FnMut(&MergePlan),
+    log: &(dyn Fn(&str, &Path) + Sync),
+    on_complete: &mut (dyn FnMut(&MergePlan) + Send),
     protected: &[String],
     return_to_branch: bool,
     on_conflict: OnConflict,
@@ -209,67 +364,148 @@ pub fn execute_plans(
     for plan in plans {
         validate_plan(plan, protected)?;
     }
-    let mut skipped: Vec<SkippedMerge> = Vec::new();
-    'plans: for (index, plan) in plans.iter().enumerate() {
-        // The first plan was validated just above; the others again, as earlier repos took time.
-        if index > 0 {
-            validate_plan(plan, protected)?;
-        }
-        let cwd = plan.path.as_path();
-        let original = git(cwd, &["branch", "--show-current"])?;
-        git(cwd, &["switch", &plan.target])?;
-        let mut expected = plan.target_sha.clone();
-        for source in &plan.sources {
-            // HEAD's SHA and branch come from the same `git status` as the clean check.
-            let head = clean_working_state(cwd)?;
-            if head.head_sha != expected || head.branch != plan.target {
-                return Err(Error::refused(t!("HEAD đã thay đổi bên ngoài ứng dụng; dừng merge.")));
+    // Side by side only when no merge is expected to stop the batch: the user chose to skip
+    // conflicting repositories, or every plan was predicted clean. Otherwise one at a time, so a
+    // conflict leaves every later repository untouched.
+    let clean = plans.iter().all(|plan| plan.predicted && plan.sources.iter().all(|source| source.conflicts.is_empty()));
+    let groups = same_store_groups(plans);
+    let threads = if on_conflict == OnConflict::SkipRepo || clean { MERGE_THREADS.min(groups.len()).max(1) } else { 1 };
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    let on_complete = std::sync::Mutex::new(on_complete);
+    // Per plan: its outcome, so results come back in plan order whatever finished first.
+    let outcomes: Vec<std::sync::Mutex<Option<Result<Option<SkippedMerge>>>>> = plans.iter().map(|_| std::sync::Mutex::new(None)).collect();
+    let work = || {
+        use std::sync::atomic::Ordering;
+        loop {
+            if stop.load(Ordering::SeqCst) {
+                return;
             }
-            if git(cwd, &["rev-parse", "--verify", &format!("refs/heads/{}", source.name)])? != source.sha {
-                return Err(Error::refused(t!("{0} đã thay đổi; tạo preview mới.", source.name)));
-            }
-            if ancestor(cwd, &source.sha, &expected)? {
-                log(&t!("✓ {0} · đã có trong {1}", source.name, plan.target), cwd);
-                continue;
-            }
-            log(&format!("{} · merge {} → {}", base_name(cwd), source.name, plan.target), cwd);
-            // Merge the verified SHA (not the moving ref) but keep Git's branch-named message.
-            let message = format!("Merge branch '{}' into {}", source.name, plan.target);
-            if let Err(error) = git(cwd, &["merge", "--no-edit", "-m", &message, &source.sha]) {
-                let files = git(cwd, &["diff", "--name-only", "--diff-filter=U"]).unwrap_or_default();
-                if on_conflict == OnConflict::SkipRepo && !files.is_empty() && operation(cwd)? == "MERGE_HEAD" {
-                    git(cwd, &["merge", "--abort"])?;
-                    let names: Vec<String> = files.lines().map(String::from).collect();
-                    log(
-                        &t!("⚠ {0}: merge {1} xung đột ({2}); đã abort, bỏ qua phần còn lại của repo này.", base_name(cwd), source.name, names.join(", ")),
-                        cwd,
-                    );
-                    skipped.push(SkippedMerge { path: plan.path.clone(), target: plan.target.clone(), source: source.name.clone(), files: names });
-                    if return_to_branch && !original.is_empty() && original != plan.target {
-                        assert_clean(cwd)?;
-                        git(cwd, &["switch", &original])?;
-                        log(&t!("↩ {0} · quay lại {1}", base_name(cwd), original), cwd);
-                    }
-                    continue 'plans;
+            let group = next.fetch_add(1, Ordering::SeqCst);
+            let Some(indexes) = groups.get(group) else { return };
+            for &index in indexes {
+                if stop.load(Ordering::SeqCst) {
+                    return;
                 }
-                let detail = if files.is_empty() {
-                    error.to_string()
-                } else {
-                    t!("Xung đột: {0}. Nhấn A để abort hoặc xử lý bằng Git.", files.lines().collect::<Vec<_>>().join(", "))
-                };
-                return Err(Error::refused(t!("{0}: merge {1} dừng. {2}\nCác merge thành công trước đó vẫn được giữ.", base_name(cwd), source.name, detail)));
+                let plan = &plans[index];
+                let outcome = merge_plan(plan, log, protected, return_to_branch, on_conflict);
+                match &outcome {
+                    Ok(None) => (on_complete.lock().unwrap_or_else(|poisoned| poisoned.into_inner()))(plan),
+                    Ok(Some(_)) => {}
+                    Err(_) => stop.store(true, Ordering::SeqCst),
+                }
+                *outcomes[index].lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(outcome);
             }
-            expected = git(cwd, &["rev-parse", "HEAD"])?;
-            log(&format!("✓ {} → {}", source.name, plan.target), cwd);
         }
+    };
+    if threads == 1 {
+        work();
+    } else {
+        std::thread::scope(|scope| {
+            for _ in 0..threads {
+                scope.spawn(work);
+            }
+        });
+    }
+    let mut skipped = Vec::new();
+    for outcome in outcomes {
+        match outcome.into_inner().unwrap_or_else(|poisoned| poisoned.into_inner()) {
+            Some(Ok(Some(skip))) => skipped.push(skip),
+            Some(Err(error)) => return Err(error),
+            _ => {}
+        }
+    }
+    Ok(skipped)
+}
+
+/// How many repositories a batch merges at once.
+pub const MERGE_THREADS: usize = 4;
+
+/// Plan indexes grouped by Git object store, in plan order: worktrees of one repository merge
+/// one after the other, never side by side.
+fn same_store_groups(plans: &[MergePlan]) -> Vec<Vec<usize>> {
+    let mut groups: Vec<(String, Vec<usize>)> = Vec::new();
+    for (index, plan) in plans.iter().enumerate() {
+        let store = git(&plan.path, &["rev-parse", "--path-format=absolute", "--git-common-dir"])
+            .map(|dir| dir.trim().replace('\\', "/").to_lowercase())
+            .unwrap_or_else(|_| plan.path.to_string_lossy().into_owned());
+        match groups.iter_mut().find(|(key, _)| *key == store) {
+            Some((_, indexes)) => indexes.push(index),
+            None => groups.push((store, vec![index])),
+        }
+    }
+    groups.into_iter().map(|(_, indexes)| indexes).collect()
+}
+
+/// Merges one plan. `Ok(Some(_))` is a repository left out after a conflict (`SkipRepo`).
+fn merge_plan(
+    plan: &MergePlan,
+    log: &(dyn Fn(&str, &Path) + Sync),
+    protected: &[String],
+    return_to_branch: bool,
+    on_conflict: OnConflict,
+) -> Result<Option<SkippedMerge>> {
+    // Again right before writing, as other repositories took time.
+    validate_plan(plan, protected)?;
+    let cwd = plan.path.as_path();
+    let original = git(cwd, &["branch", "--show-current"])?;
+    git(cwd, &["switch", &plan.target])?;
+    // validate_plan has just checked the tree is clean and every SHA is the previewed one.
+    // From here each merge costs two Git processes: the merge and one read of HEAD after it.
+    let head = clean_working_state(cwd)?;
+    if head.head_sha != plan.target_sha || head.branch != plan.target {
+        return Err(Error::refused(t!("HEAD đã thay đổi bên ngoài ứng dụng; dừng merge.")));
+    }
+    let go_back = || -> Result<()> {
         if return_to_branch && !original.is_empty() && original != plan.target {
             assert_clean(cwd)?;
             git(cwd, &["switch", &original])?;
             log(&t!("↩ {0} · quay lại {1}", base_name(cwd), original), cwd);
         }
-        on_complete(plan);
+        Ok(())
+    };
+    let mut expected = plan.target_sha.clone();
+    for source in &plan.sources {
+        if source.commits == 0 {
+            log(&t!("✓ {0} · đã có trong {1}", source.name, plan.target), cwd);
+            continue;
+        }
+        log(&format!("{} · merge {} → {}", base_name(cwd), source.name, plan.target), cwd);
+        // Merge the verified SHA (not the moving ref) but keep Git's branch-named message.
+        let message = format!("Merge branch '{}' into {}", source.name, plan.target);
+        if let Err(error) = git(cwd, &["merge", "--no-edit", "-m", &message, &source.sha]) {
+            let files = git(cwd, &["diff", "--name-only", "--diff-filter=U"]).unwrap_or_default();
+            if on_conflict == OnConflict::SkipRepo && !files.is_empty() && operation(cwd)? == "MERGE_HEAD" {
+                git(cwd, &["merge", "--abort"])?;
+                let names: Vec<String> = files.lines().map(String::from).collect();
+                log(&t!("⚠ {0}: merge {1} xung đột ({2}); đã abort, bỏ qua phần còn lại của repo này.", base_name(cwd), source.name, names.join(", ")), cwd);
+                go_back()?;
+                return Ok(Some(SkippedMerge { path: plan.path.clone(), target: plan.target.clone(), source: source.name.clone(), files: names }));
+            }
+            let detail = if files.is_empty() {
+                error.to_string()
+            } else {
+                t!("Xung đột: {0}. Nhấn A để abort hoặc xử lý bằng Git.", files.lines().collect::<Vec<_>>().join(", "))
+            };
+            return Err(Error::refused(t!("{0}: merge {1} dừng. {2}\nCác merge thành công trước đó vẫn được giữ.", base_name(cwd), source.name, detail)));
+        }
+        // HEAD's SHA and branch in one read: the merge must have stayed on the target.
+        let after = git(cwd, &["rev-parse", "HEAD", "--symbolic-full-name", "HEAD"])?;
+        let mut lines = after.lines();
+        let (sha, branch) = (lines.next().unwrap_or_default().trim().to_string(), lines.next().unwrap_or_default().trim().to_string());
+        if branch != format!("refs/heads/{}", plan.target) {
+            return Err(Error::refused(t!("HEAD đã thay đổi bên ngoài ứng dụng; dừng merge.")));
+        }
+        if sha == expected {
+            // A source an earlier source already brought in: Git had nothing to merge.
+            log(&t!("✓ {0} · đã có trong {1}", source.name, plan.target), cwd);
+            continue;
+        }
+        expected = sha;
+        log(&format!("✓ {} → {}", source.name, plan.target), cwd);
     }
-    Ok(skipped)
+    go_back()?;
+    Ok(None)
 }
 
 pub fn abort_merge(cwd: &Path) -> Result<()> {
