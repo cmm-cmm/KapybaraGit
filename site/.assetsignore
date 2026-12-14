@@ -1,0 +1,5 @@
+# File trong site/ không được tải lên làm tài nguyên công khai.
+README.md
+.nojekyll
+# CLI của Cloudflare có thể để lại cache chứa thông tin tài khoản ở đây khi chạy trong site/.
+.cloudflare

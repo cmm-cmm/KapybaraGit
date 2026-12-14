@@ -6,10 +6,11 @@ Trang giới thiệu tĩnh, HTML/CSS thuần: không có bước build, không J
 site/
   index.html        trang tiếng Việt (mặc định)
   en/index.html     trang tiếng Anh
-  404.html          trang lỗi (Cloudflare Pages tự dùng)
+  404.html          trang lỗi (not_found_handling = "404-page" trong wrangler.toml)
   assets/style.css  toàn bộ CSS
   assets/img/       ảnh chụp màn hình (WebP), logo, favicon
-  _headers          header bảo mật, cache, noindex cho *.pages.dev
+  _headers          header bảo mật và cache
+  .assetsignore     file không tải lên (README.md, .nojekyll)
   sitemap.xml, robots.txt, llms.txt   sinh bởi scripts/set-site-domain.py
   .nojekyll         để GitHub Pages phục vụ nguyên thư mục
 ```
@@ -40,29 +41,14 @@ Khi phát hành phiên bản mới, đổi `VERSION` trong `scripts/set-site-dom
 
 ## Publish
 
-Site chạy trên Cloudflare Pages từ 13/12/2026: project `kapybara-git` (production branch `main`), tên miền `https://kapybara.konexforge.com/`, bản phụ `https://kapybara-git.pages.dev/`. Project được tạo bằng Wrangler và không kết nối Git. Workflow Release deploy site mỗi lần push lên `main` khi đã bật `SITE_DEPLOY` (cách bật ở [docs/release.md](../docs/release.md), phần 4); khi chưa bật, deploy bằng tay từ `main`:
+Giống Guinea Note, site chạy bằng Cloudflare Worker với static assets: Worker `kapybara-git`, tên miền `https://kapybara.konexforge.com/`, cấu hình trong `wrangler.toml` ở thư mục gốc. Cloudflare Workers Builds nối Worker với `cmm-cmm/KapybaraGit` và chạy `npx wrangler deploy` mỗi lần push lên `main`, nên merge vào `main` là website cập nhật. Cách thiết lập một lần ở [docs/release.md](../docs/release.md), phần 4. Deploy bằng tay từ `main`:
 
 ```bash
 python3 scripts/check-site.py
-npx wrangler pages deploy site --project-name kapybara-git --branch main
+npx wrangler deploy
 ```
 
-Cách thiết lập ban đầu, ghi lại để tham khảo:
-
-**Cloudflare Pages (đã chọn, tên miền `kapybara.konexforge.com`).**
-
-Repo có sẵn `wrangler.toml` ở thư mục gốc (`name = "kapybara-git"`, `pages_build_output_dir = "site"`), nên Cloudflare lấy thư mục xuất từ file này và không cần bước build.
-
-1. Tên miền đã được gắn sẵn vào trang. Nếu đổi tên miền, chạy lại:
-   `python3 scripts/set-site-domain.py <tên-miền-mới>` rồi `python3 scripts/check-site.py`.
-   Script viết lại khối `<!-- seo -->` ở đầu hai trang (canonical, hreflang, Open Graph, Twitter card, JSON-LD) và các file `sitemap.xml`, `robots.txt`, `llms.txt`. Khi sửa mục Hỏi đáp trên trang, chạy lại script để JSON-LD FAQ khớp với nội dung hiện trên trang (script kiểm tra sẽ báo nếu lệch).
-2. Tạo project, chọn một trong hai:
-   - Kết nối Git: Workers & Pages → Create → Pages → Connect to Git → chọn `cmm-cmm/KapybaraGit`. Production branch `main`, Framework preset `None`, Build command để trống, Root directory để trống (thư mục gốc). Mỗi lần push lên `main` site tự cập nhật; nhánh khác thành bản xem trước.
-   - Tải lên từ máy: `npx wrangler pages deploy` (đọc `wrangler.toml`), hoặc ghi rõ `npx wrangler pages deploy site --project-name kapybara-git --branch main`.
-3. Gắn subdomain: trong project → Custom domains → Set up a custom domain → nhập `kapybara.konexforge.com` → Continue. Vì konexforge.com đã là zone trên cùng tài khoản Cloudflare, Cloudflare tự tạo bản ghi CNAME trỏ về `kapybara-git.pages.dev` và cấp chứng chỉ HTTPS. Đừng tự tạo CNAME trước bước này: Cloudflare ghi rõ làm vậy sẽ gây lỗi 522. Nếu zone đang bật Zone Hold, tạm tắt nó khi gắn.
-4. Kiểm tra: mở `https://kapybara.konexforge.com/` và `/en/`, xem header bằng `curl -I`.
-
-Địa chỉ `kapybara-git.pages.dev` vẫn mở được song song, nhưng `_headers` gắn `X-Robots-Tag: noindex` cho nó và canonical trỏ về tên miền riêng, nên công cụ tìm kiếm chỉ lấy `kapybara.konexforge.com`. Muốn chuyển hẳn thì dùng Bulk Redirects của Cloudflare.
+Nếu đổi tên miền: sửa `pattern` trong `wrangler.toml`, chạy `python3 scripts/set-site-domain.py <tên-miền-mới>` rồi `python3 scripts/check-site.py`. Script viết lại khối `<!-- seo -->` ở đầu hai trang (canonical, hreflang, Open Graph, Twitter card, JSON-LD) và các file `sitemap.xml`, `robots.txt`, `llms.txt`. Khi sửa mục Hỏi đáp trên trang, chạy lại script để JSON-LD FAQ khớp với nội dung hiện trên trang (script kiểm tra sẽ báo nếu lệch).
 
 Sau khi site chạy: gửi `https://kapybara.konexforge.com/sitemap.xml` trong Google Search Console và Bing Webmaster Tools; kiểm tra dữ liệu có cấu trúc bằng Rich Results Test của Google.
 

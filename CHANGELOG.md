@@ -4,6 +4,7 @@ Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [c
 
 ## Chưa phát hành
 
+- **Website tự deploy khi merge vào `main`, giống Guinea Note:** site chuyển từ Cloudflare Pages sang Cloudflare Worker với static assets (`wrangler.toml`), deploy bằng Cloudflare Workers Builds nối với repo, không cần token Cloudflare trong GitHub. Bỏ job `site` và biến `SITE_DEPLOY` của workflow Release. Cách thiết lập ở `docs/release.md`, phần 4.
 - **Workflow Release:** bước kiểm tra cuối tải cả các archive trong `SHA256SUMS.txt` (trước chỉ tải file checksum nên báo lỗi dù release đúng, và job `npm` bị bỏ qua ở 2.3.0); push lên `main` khi tag đã có mà npm còn thiếu phiên bản đó thì hoàn tất phần npm.
 
 ## 2.3.0 · 2026-12-14

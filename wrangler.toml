@@ -1,5 +1,18 @@
-# Cấu hình Cloudflare Pages cho website trong site/ (HTML tĩnh, không có bước build).
-# Xem site/README.md, mục Publish.
+# Website https://kapybara.konexforge.com/: file tĩnh trong site/, chạy bằng Cloudflare Worker với
+# static assets, giống Guinea Note và các site khác của Konex Forge. Không có bước build: thư mục
+# được tải lên nguyên vẹn. Cloudflare Workers Builds (Worker `kapybara-git` nối Git với
+# cmm-cmm/KapybaraGit, nhánh main) chạy `npx wrangler deploy` mỗi lần push lên main.
+# Deploy bằng tay, từ thư mục gốc repo:  npx wrangler deploy
 name = "kapybara-git"
-pages_build_output_dir = "site"
-compatibility_date = "2026-12-13"
+compatibility_date = "2026-12-14"
+workers_dev = false
+
+# Custom Domain: Wrangler tự tạo bản ghi DNS và chứng chỉ khi deploy. Phải là một route với
+# custom_domain = true; bảng [[custom_domains]] ở cấp cao nhất không phải trường của Wrangler.
+routes = [
+    { pattern = "kapybara.konexforge.com", custom_domain = true }
+]
+
+[assets]
+directory = "./site"
+not_found_handling = "404-page"
