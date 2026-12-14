@@ -10,10 +10,9 @@ name: Release
 #   Run workflow      dry_run (the default) builds and checks on any branch and publishes
 #                     nothing; the archives stay as workflow artifacts.
 #
-# After the release: npm publishes when the repository variable NPM_PUBLISH is "true", and the
-# website deploys to Cloudflare Pages when SITE_DEPLOY is "true" (secrets CLOUDFLARE_API_TOKEN
-# and CLOUDFLARE_ACCOUNT_ID). With SITE_DEPLOY on, every push to main deploys the site, after
-# the release when there is one, so its download links already work. See docs/release.md.
+# After the release: npm publishes when the repository variable NPM_PUBLISH is "true".
+# The website is not deployed here, as in Guinea Note: Cloudflare Workers Builds deploys site/
+# on every push to main (see wrangler.toml and docs/release.md).
 # A tag created by this workflow does not start the workflow again (GitHub does not run
 # workflows for events made with GITHUB_TOKEN). Re-running a failed run is safe: the tag and the
 # release are only created when missing, and a push to main finishes a release whose npm publish
@@ -252,32 +251,3 @@ jobs:
             # Trusted publishing adds provenance by itself when the repository is public.
             npm publish "./npm-out/$package" --access public --tag "$tag"
           done
-  # The website (site/) on Cloudflare Pages, project kapybara-git. Off until the repository
-  # variable SITE_DEPLOY is "true" and the two secrets exist (docs/release.md).
-  site:
-    needs: [plan, release]
-    if: >-
-      ${{ !cancelled() && vars.SITE_DEPLOY == 'true' && github.event_name == 'push' &&
-        github.ref == 'refs/heads/main' &&
-        needs.plan.result == 'success' && needs.release.result != 'failure' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - run: python3 scripts/check-site.py
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - name: Deploy to Cloudflare Pages
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "::error::SITE_DEPLOY is on but CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is missing"
-            exit 1
-          fi
-          npx --yes wrangler@4 pages deploy site --project-name kapybara-git --branch main --commit-hash "$GITHUB_SHA"

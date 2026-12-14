@@ -1,6 +1,6 @@
 # Phát hành: GitHub Releases, npm, website
 
-Tài liệu này ghi cách đưa một phiên bản ra ngoài: file chạy trên GitHub Releases, gói npm `kapygit` và website `kapybara.konexforge.com`. Merge một phiên bản mới vào `main` là phát hành (phần 2). Workflow không giữ token npm (dùng trusted publishing); deploy website dùng một API token Cloudflare đặt trong secrets của repo (phần 4).
+Tài liệu này ghi cách đưa một phiên bản ra ngoài: file chạy trên GitHub Releases, gói npm `kapygit` và website `kapybara.konexforge.com`. Merge một phiên bản mới vào `main` là phát hành (phần 2). Workflow không giữ token npm (dùng trusted publishing); website do Cloudflare Workers Builds tự deploy khi push lên `main`, giống Guinea Note, nên GitHub không giữ token Cloudflare (phần 4).
 
 ## 1. Chuẩn bị phiên bản
 
@@ -21,13 +21,12 @@ Giống Guinea Note: merge vào `main` một phiên bản chưa có tag là phá
 | `build` | Test và build bản release cho Linux x86_64/ARM64 và Windows x86_64, kiểm tra `kapygit --version`, đóng gói `kapygit-<phiên bản>-<target>.tar.gz|zip`. |
 | `release` | Tính `SHA256SUMS.txt`, tạo `kapygit.rb` (Homebrew, chỉ Linux) và `kapygit.json` (Scoop), **tự tạo tag có chú thích** `v<phiên bản>` qua GitHub API, rồi publish release (không phải bản nháp) với ghi chú lấy từ CHANGELOG. Bản có `-` (alpha, beta, rc) là prerelease, bản ổn định là latest. Cuối cùng tải lại ẩn danh `SHA256SUMS.txt` và mọi file nó liệt kê để kiểm tra. |
 | `npm` | Tạo 4 gói npm (artifact `npm-packages`); publish khi biến `NPM_PUBLISH` là `true` (phần 3). Gói đã có trên npm thì bỏ qua. |
-| `site` | Deploy `site/` lên Cloudflare Pages khi biến `SITE_DEPLOY` là `true` (phần 4). |
 
 Các trường hợp khác:
 
-- **Merge không đổi phiên bản:** `plan` thấy tag đã có, không build, không release. Website vẫn deploy nếu bật `SITE_DEPLOY`.
+- **Merge không đổi phiên bản:** `plan` thấy tag đã có, không build, không release. Website vẫn deploy (Cloudflare Workers Builds, phần 4).
 - **Push tag bằng tay** (`git tag -a v2.2.0 …; git push origin v2.2.0`) vẫn chạy được: tag phải khớp `Cargo.toml`, và lần merge sau thấy tag đã có nên không phát hành lại.
-- **Chạy thử:** Actions → Release → Run workflow, để `dry_run` bật (mặc định). Build và kiểm tra trên nhánh bất kỳ, giữ archive làm artifact, không tạo tag hay release, không publish, không deploy.
+- **Chạy thử:** Actions → Release → Run workflow, để `dry_run` bật (mặc định). Build và kiểm tra trên nhánh bất kỳ, giữ archive làm artifact, không tạo tag hay release, không publish.
 - **Chạy lại lượt lỗi** an toàn: tag và release chỉ được tạo khi chưa có, gói npm đã có thì bỏ qua.
 - **Lượt phát hành dừng sau khi đã có tag** (job `npm` không chạy): lần push lên `main` sau, `plan` thấy tag đã có nhưng npm chưa có `kapygit@<phiên bản>` khi `NPM_PUBLISH` bật, nên build lại cùng phiên bản, giữ tag và GitHub release, rồi publish npm. Chạy lại lượt cũ không đủ vì nó dùng workflow của commit cũ.
 
@@ -91,38 +90,24 @@ Bước tiếp theo đã lên kế hoạch: `kapygit mcp install --npx` ghi cấ
 
 ## 4. Website
 
-Website tĩnh nằm trong `site/` (không có bước build); cách viết và kiểm tra ở [site/README.md](../site/README.md). Repo có `wrangler.toml` (`name = "kapybara-git"`, `pages_build_output_dir = "site"`), nên dùng Wrangler.
+Website tĩnh nằm trong `site/` (không có bước build); cách viết và kiểm tra ở [site/README.md](../site/README.md). Giống Guinea Note, site chạy bằng một Cloudflare Worker với static assets: `wrangler.toml` khai báo Worker `kapybara-git`, thư mục `site/`, trang lỗi `404.html` và tên miền `kapybara.konexforge.com` (Custom Domain, Wrangler tự tạo bản ghi DNS và chứng chỉ). `site/.assetsignore` giữ `README.md` và `.nojekyll` khỏi bản tải lên.
 
-Site đã chạy từ 13/12/2026 (project `kapybara-git`, tên miền `kapybara.konexforge.com`).
+### Deploy tự động (Cloudflare Workers Builds)
 
-### Deploy tự động (job `site` của workflow Release)
+Workflow Release không deploy website. Worker `kapybara-git` nối Git với `cmm-cmm/KapybaraGit` (nhánh `main`, lệnh deploy `npx wrangler deploy`), nên mỗi lần push lên `main` Cloudflare tự deploy `site/`, kể cả merge phát hành. GitHub không giữ token Cloudflare nào. Lịch sử build: Cloudflare dashboard → Workers & Pages → `kapybara-git` → Deployments.
 
-Project Pages được tạo bằng Wrangler nên không nối Git được; workflow deploy bằng Wrangler với API token. Bật một lần:
+Thiết lập một lần (chuyển từ project Pages cũ, tạo bằng Wrangler ngày 13/12/2026):
 
-1. Cloudflare → My Profile → API Tokens → Create Token → Custom token, quyền **Account → Cloudflare Pages → Edit**, chỉ cho tài khoản chứa `konexforge.com`. Ghi lại Account ID (trang Overview của tài khoản).
-2. Trong repo GitHub: Settings → Secrets and variables → Actions:
-   - Secrets: `CLOUDFLARE_API_TOKEN` và `CLOUDFLARE_ACCOUNT_ID`;
-   - Variables: `SITE_DEPLOY` = `true`.
-
-Từ đó mỗi lần push lên `main` (kể cả merge không đổi phiên bản) chạy `scripts/check-site.py` rồi `wrangler pages deploy site --project-name kapybara-git --branch main`. Khi có phát hành, job chờ release xong nên link tải đã có file. Xóa biến `SITE_DEPLOY` để tắt.
+1. Gỡ tên miền khỏi project Pages: DNS của `konexforge.com` → xóa bản ghi CNAME `kapybara` trỏ về `kapybara-git.pages.dev`; rồi Workers & Pages → project Pages `kapybara-git` → Custom domains → Remove domain. Worker không tạo được Custom Domain khi tên miền còn CNAME. Site tạm không vào được cho tới khi bước 3 deploy xong.
+2. Xóa project Pages `kapybara-git` (Settings → Delete project) để tên `kapybara-git` dùng cho Worker.
+3. Workers & Pages → Create → Import a repository → chọn `cmm-cmm/KapybaraGit`. Tên Worker `kapybara-git` (phải trùng `name` trong `wrangler.toml`), nhánh `main`, Build command để trống, Deploy command `npx wrangler deploy`, Root directory để trống. Lần deploy đầu tạo Custom Domain `kapybara.konexforge.com`.
+4. Kiểm tra: mở `https://kapybara.konexforge.com/` và `/en/`, xem header bằng `curl -I`.
 
 ### Deploy bằng tay
 
 ```bash
 python3 scripts/check-site.py
-npx wrangler pages deploy site --project-name kapybara-git --branch main
+npx wrangler deploy
 ```
-
-Wrangler 4.16x chuyển lệnh tạo project Pages sang Workers và báo lỗi với `wrangler.toml` dạng Pages; project này được tạo bằng `wrangler pages project create kapybara-git --production-branch main --force`. Chỉ lần tạo cần `--force`, các lệnh sau chạy thẳng trên Pages.
-
-Cách thiết lập lần đầu, ghi lại để tham khảo:
-
-```bash
-python3 scripts/check-site.py
-npx wrangler pages project create kapybara-git --production-branch main
-npx wrangler pages deploy
-```
-
-Sau đó gắn tên miền trong dashboard: project `kapybara-git` → Custom domains → `kapybara.konexforge.com`. Cloudflare tự tạo CNAME trỏ về `kapybara-git.pages.dev` vì `konexforge.com` cùng tài khoản; đừng tự tạo CNAME trước.
 
 Khi gói npm đã lên, cập nhật mục cài đặt và Hỏi đáp của website (hai ngôn ngữ, cả JSON-LD FAQ) và `site/llms.txt`, rồi chạy lại `scripts/check-site.py`.
