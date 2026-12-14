@@ -6,4 +6,5 @@ pub mod dialog;
 pub mod graph;
 pub mod inspect;
 pub mod logs;
+pub mod menu;
 pub mod settings;

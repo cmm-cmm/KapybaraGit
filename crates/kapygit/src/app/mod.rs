@@ -83,13 +83,27 @@ impl ModalKind {
 
 #[derive(Clone)]
 pub struct MenuItem {
+    /// The row as `classic` (and the test driver) draws it.
     pub label: String,
     pub key: Option<String>,
     pub action: Option<Act>,
+    /// The row as icon sets draw it: symbol, label, key on the right.
+    pub entry: kapygit_tui::views::menu::MenuEntry,
 }
 impl MenuItem {
     pub fn new(label: impl Into<String>, action: Act) -> MenuItem {
-        MenuItem { label: label.into(), key: None, action: Some(action) }
+        let label = label.into();
+        let entry = kapygit_tui::views::menu::MenuEntry { label: label.clone(), ..Default::default() };
+        MenuItem { label, key: None, action: Some(action), entry }
+    }
+    /// A row for a command of the action table: `label` is the plain row, `entry` the decorated one.
+    pub fn command(label: String, entry: kapygit_tui::views::menu::MenuEntry, action: Act) -> MenuItem {
+        MenuItem { label, key: None, action: Some(action), entry }
+    }
+    /// The same row with a symbol in front when an icon set is on.
+    pub fn glyph(mut self, glyph: kapygit_tui::render::icons::Glyph) -> MenuItem {
+        self.entry.glyph = Some(glyph);
+        self
     }
 }
 

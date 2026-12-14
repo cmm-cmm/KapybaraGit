@@ -1384,5 +1384,10 @@
  "Đổi": "Rename",
  "Đổi chỗ": "Swap",
  "Đổi tên stash": "Rename stash",
- "UPSTREAM CHO {0}": "UPSTREAM FOR {0}"
+ "UPSTREAM CHO {0}": "UPSTREAM FOR {0}",
+ " {0}/{1} repo đã chọn": " {0}/{1} repos selected",
+ "lọc": "filter",
+ "chi tiết tag": "tag details",
+ "Tags: {0}": "Tags: {0}",
+ "gần đây": "recent"
 }

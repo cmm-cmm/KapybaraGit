@@ -171,7 +171,11 @@ fn main() {
     crash::install(journal_path(&file).with_file_name("crash.log"));
     let saved_stamp = config_stamp(&file);
     let config = load_config(&file).unwrap_or_else(|error| startup_error(&error.to_string()));
-    let _ = flows::DEFAULT_ICONS.set(if test_driver { kapygit_tui::render::icons::IconSet::Classic } else { kapygit_tui::render::icons::IconSet::Unicode });
+    let _ = flows::DEFAULT_ICONS.set(if test_driver {
+        kapygit_tui::render::icons::IconSet::Classic
+    } else {
+        flows::terminal_icons(|name| std::env::var(name).ok())
+    });
     flows::set_rendering_from(&config);
     if startup_language(&argv, std::env::var("KAPYGIT_LANG").ok().as_deref()).is_none()
         && let Some(saved) = config.language()

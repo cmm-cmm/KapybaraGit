@@ -111,6 +111,10 @@ Chọn bộ icon ở **Settings → Bộ icon** (←/→ hoặc Enter), trong c�
 | `ascii` | Console không có font Unicode |
 | `classic` | Giao diện của bản 1.x (chấm `●`/`○`, góc vuông) |
 
+Khi chưa chọn bộ nào, Kapybara Git dùng `unicode`, trừ khi terminal không dùng UTF-8 (`LANG=C`, locale Latin-1…) hoặc là console Linux (`TERM=linux`): khi đó dùng `ascii`.
+
+Với bộ có trang trí, mỗi dòng menu có icon theo việc nó làm (`⋎` merge, `⇣` pull, `⇡` push, `⇅` fetch, `+` thêm, `⨯` xóa màu đỏ…) và phím tắt canh phải. Dòng trạng thái ở cuối màn hình có đường kẻ ngăn với các dòng phím; dòng cuối của panel để trạng thái bên trái, phím bên phải.
+
 ### Theme màu
 
 Chọn theme ở **Settings → Theme màu** (←/→ hoặc Enter, đổi ngay, tự lưu), trong thiết lập nâng cao (`v`) hoặc trong cấu hình (`"theme"`). Dòng Theme màu hiện tên theme và một dải màu nhấn của nó.
