@@ -308,6 +308,10 @@
     "label": "Commit / Stage HEAD"
    },
    {
+    "key": "M",
+    "label": "Merge / rebase / checkout"
+   },
+   {
     "key": "p",
     "label": "Pull branch"
    },
@@ -400,7 +404,7 @@
    },
    {
     "key": "M",
-    "label": "Git workflow (local)"
+    "label": "Merge / rebase / checkout"
    },
    {
     "key": "Esc",
@@ -2739,6 +2743,10 @@
     "label": "Commit / Stage HEAD"
    },
    {
+    "key": "M",
+    "label": "Merge / rebase / checkout"
+   },
+   {
     "key": "p",
     "label": "Pull branch"
    },
@@ -2831,7 +2839,7 @@
    },
    {
     "key": "M",
-    "label": "Git workflow (local)"
+    "label": "Merge / rebase / checkout"
    },
    {
     "key": "Esc",

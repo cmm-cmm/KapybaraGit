@@ -96,12 +96,14 @@ Website tĩnh nằm trong `site/` (không có bước build); cách viết và k
 
 Workflow Release không deploy website. Worker `kapybara-git` nối Git với `cmm-cmm/KapybaraGit` (nhánh `main`, lệnh deploy `npx wrangler deploy`), nên mỗi lần push lên `main` Cloudflare tự deploy `site/`, kể cả merge phát hành. GitHub không giữ token Cloudflare nào. Lịch sử build: Cloudflare dashboard → Workers & Pages → `kapybara-git` → Deployments.
 
-Thiết lập một lần (chuyển từ project Pages cũ, tạo bằng Wrangler ngày 13/12/2026):
+Đã thiết lập ngày 14/12/2026 bằng `cf` (CLI của Cloudflare) và Wrangler, thay cho project Pages cũ:
 
-1. Gỡ tên miền khỏi project Pages: DNS của `konexforge.com` → xóa bản ghi CNAME `kapybara` trỏ về `kapybara-git.pages.dev`; rồi Workers & Pages → project Pages `kapybara-git` → Custom domains → Remove domain. Worker không tạo được Custom Domain khi tên miền còn CNAME. Site tạm không vào được cho tới khi bước 3 deploy xong.
-2. Xóa project Pages `kapybara-git` (Settings → Delete project) để tên `kapybara-git` dùng cho Worker.
-3. Workers & Pages → Create → Import a repository → chọn `cmm-cmm/KapybaraGit`. Tên Worker `kapybara-git` (phải trùng `name` trong `wrangler.toml`), nhánh `main`, Build command để trống, Deploy command `npx wrangler deploy`, Root directory để trống. Lần deploy đầu tạo Custom Domain `kapybara.konexforge.com`.
-4. Kiểm tra: mở `https://kapybara.konexforge.com/` và `/en/`, xem header bằng `curl -I`.
+1. `cf pages projects domains delete kapybara.konexforge.com --project-name kapybara-git` và `cf dns records delete <id> --zone <zone-id>` gỡ tên miền và bản ghi CNAME `kapybara` → `kapybara-git.pages.dev`. Worker không tạo được Custom Domain khi tên miền còn CNAME.
+2. `npx wrangler deploy` tạo Worker `kapybara-git` và Custom Domain. Site ngừng khoảng 23 giây giữa bước 1 và bước 2.
+3. `cf builds workers create --body '{…}'` nối Worker với repo, giống Guinea Note: nhánh `main`, Build command trống, Deploy command `npx wrangler deploy`, Root directory `/`. `cf builds triggers list --external-script-id <tag>` xem trigger, `cf builds create <trigger-uuid> --body '{"branch":"main"}'` chạy một build bằng tay.
+4. Project Pages `kapybara-git` đã xóa.
+
+Nếu phải làm lại trên tài khoản khác, dashboard cho cùng kết quả: Workers & Pages → Create → Import a repository → `cmm-cmm/KapybaraGit`, tên Worker `kapybara-git` (trùng `name` trong `wrangler.toml`).
 
 ### Deploy bằng tay
 

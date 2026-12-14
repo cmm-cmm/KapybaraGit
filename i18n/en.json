@@ -1389,5 +1389,15 @@
  "lọc": "filter",
  "chi tiết tag": "tag details",
  "Tags: {0}": "Tags: {0}",
- "gần đây": "recent"
+ "gần đây": "recent",
+ "Enter / y đồng ý · Esc / n hủy · Tab / ←→ chọn nút": "Enter / y agrees · Esc / n cancels · Tab / ←→ choose a button",
+ "{0}: commit mới nhất của nhánh trong graph chung.": "{0}: the branch's latest commit in the shared graph.",
+ "{0}: commit mới nhất nằm ngoài {1} commit đã tải. M › Chỉ xem lịch sử nhánh này.": "{0}: the latest commit is beyond the {1} commits loaded. M › Show only this branch's history.",
+ "Merge {0} vào {1} (branch hiện tại)": "Merge {0} into {1} (current branch)",
+ "Rebase {0} lên {1}": "Rebase {0} onto {1}",
+ "Chỉ xem lịch sử của {0}": "Show only the history of {0}",
+ "p: pull branch local đang chọn theo upstream, chỉ fast-forward. P: chọn remote và push branch.": "p: pull the selected local branch from its upstream, fast-forward only. P: choose a remote and push the branch.",
+ "Graph luôn là graph chung của repo. Enter ở branch: nhảy tới commit mới nhất của nhánh. Enter ở commit: xem tác giả, message đầy đủ và file thay đổi.": "The graph always shows the whole repository. Enter on a branch: jump to its latest commit. Enter on a commit: author, full message and changed files.",
+ "M: merge nhánh đang chọn vào branch hiện tại, rebase, checkout, hoặc chỉ xem lịch sử của nhánh; mọi thao tác ghi có xem trước.": "M: merge the selected branch into the current branch, rebase, check out, or show only that branch's history; every write is previewed first.",
+ "d: chọn và xóa tag local. K: chọn tag và remote để push. Mỗi thao tác cần xác nhận.": "d: choose and delete a local tag. K: choose a tag and a remote to push. Each one asks for confirmation."
 }

@@ -16,3 +16,9 @@ CLAUDE.local.md
 .wrangler/
 # npm packages built by scripts/release/npm-pack.mjs
 npm-out/
+
+# cf CLI local cache
+.cloudflare/
+
+# Python bytecode
+__pycache__/

@@ -482,7 +482,7 @@ fn build_status(cwd: &Path, state: WorkingState, refs: String, remotes: Vec<Stri
 }
 
 fn base_name(cwd: &Path) -> String {
-    cwd.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_else(|| cwd.to_string_lossy().to_string())
+    crate::config::repo_label(cwd)
 }
 
 /// Refuses an operation in progress, uncommitted or untracked changes, and a detached HEAD.

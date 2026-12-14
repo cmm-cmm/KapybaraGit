@@ -246,6 +246,7 @@ fn main() {
         shutting_down: false,
         dialog_owner: None,
         dialog_focus: 0,
+        dialog_opened: std::time::Instant::now(),
         dialog_offset: 0,
         dialog_cache: Default::default(),
         dialog_backdrop: None,

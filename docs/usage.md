@@ -44,7 +44,7 @@ The interface is available in **Vietnamese** and **English**. Pick it in Setting
 | `g` | Git graph với danh sách branch local/remote; chọn commit để xem file và diff |
 | `O` (Shift+O) | Mở thư mục repo đang chọn bằng trình quản lý tệp của hệ điều hành; dùng được trong Workspace và Branch |
 | `w` | Mở Settings, nơi có thẻ worker (trạng thái, heartbeat, job đang chạy) và bảng JOB QUEUE |
-| `y` | Xác nhận thao tác trong hộp thoại |
+| `Enter`, `y` | Đồng ý trong hộp xác nhận (nút chính được chọn sẵn); `Esc` hoặc `n` hủy |
 | `Esc` | Đóng preview/hộp thoại hoặc hủy nhập |
 | `t` | Đổi nhánh đích riêng của repo hiện tại; để trống để kế thừa mặc định `dev` |
 | `r` | Đọc lại trạng thái Git |
@@ -86,7 +86,7 @@ Hộp thoại **Thêm repo** (`a`) và **Quét thư mục** (`s`) mở sẵn th�
 
 ## Thao tác bằng chuột
 
-Trong terminal hỗ trợ chuột SGR, **chuột trái chọn/thực hiện**, **chuột phải quay lại như Esc**: đóng menu, hủy ô nhập hoặc về danh sách/màn hình con trước. Click tab để chuyển màn hình, click dòng để chọn repo/nhánh. Cả hai danh sách dùng ô **`[■]` xanh lá** khi đã chọn và **`[ ]`** khi bỏ qua (bộ icon `classic`: `●`/`○`); click nút hoặc nhấn Space để đổi. Tổng số repo đã chọn nằm cuối danh sách, ví dụ `2/4 repo đã chọn`. Các nhánh vẫn hiển thị dấu `*` cho nhánh hiện tại và số commit ahead/behind hoặc `local`. Nhấp đúp tên repo để chuyển sang overview; dùng `o` mở menu. Nhấp đúp branch/commit trong Branch để mở. Click file trong màn hình commit để xem diff. Cuộn chuột trên từng cột để di chuyển danh sách hoặc cuộn nội dung; các nút ở cuối màn hình cũng click được. Chuột không ghi vào ô nhập liệu, nhưng chọn được thư mục trong hộp thoại thêm/quét repo. Merge vẫn cần preview và click nút `y xác nhận` hoặc nhấn `y`.
+Trong terminal hỗ trợ chuột SGR, **chuột trái chọn/thực hiện**, **chuột phải quay lại như Esc**: đóng menu, hủy ô nhập hoặc về danh sách/màn hình con trước. Click tab để chuyển màn hình, click dòng để chọn repo/nhánh. Cả hai danh sách dùng ô **`[■]` xanh lá** khi đã chọn và **`[ ]`** khi bỏ qua (bộ icon `classic`: `●`/`○`); click nút hoặc nhấn Space để đổi. Tổng số repo đã chọn nằm cuối danh sách, ví dụ `2/4 repo đã chọn`. Các nhánh vẫn hiển thị dấu `*` cho nhánh hiện tại và số commit ahead/behind hoặc `local`. Nhấp đúp tên repo để chuyển sang overview; dùng `o` mở menu. Nhấp đúp branch/commit trong Branch để mở. Click file trong màn hình commit để xem diff. Cuộn chuột trên từng cột để di chuyển danh sách hoặc cuộn nội dung; các nút ở cuối màn hình cũng click được. Chuột không ghi vào ô nhập liệu, nhưng chọn được thư mục trong hộp thoại thêm/quét repo. Merge vẫn cần preview và click nút `Enter / y` hoặc nhấn Enter / `y`.
 
 Trên Windows (Windows Terminal, PowerShell, cmd), Kapybara bật chế độ VT input của console để nhận chuột và phím đặc biệt, đồng thời tắt QuickEdit (chế độ bôi đen bằng chuột trái) trong lúc chạy; chế độ cũ của console được trả lại khi thoát hoặc khi mở shell/editor.
 
@@ -127,7 +127,7 @@ Chọn theme ở **Settings → Theme màu** (←/→ hoặc Enter, đổi ngay,
 | `soft` · dịu | Nền xám ấm, màu nhấn dịu, đỡ chói khi làm lâu |
 | `warm` · ấm | Nền giấy màu kem, chữ nâu sẫm |
 
-Footer là nơi duy nhất liệt kê phím của màn hình đang mở (Workspace, Branch, Stash, Tag, Commit, Logs, Settings, Inspector đều lấy từ cùng action registry với Ctrl+P và `?`); panel không lặp lại gợi ý phím. Header hiển thị breadcrumb vị trí, ví dụ `Branch › web › d393460`. Mọi thao tác ghi dùng chung một hộp xác nhận: nút chính ghi rõ hành động (`y · Tạo`, `y · Xóa`, `y · Push`…), `y` xác nhận, Esc/chuột phải hủy; xong việc dòng trạng thái báo `✓`. Thông báo của mọi màn hình hiện trên dòng trạng thái và tự xóa ở phím kế tiếp.
+Footer là nơi duy nhất liệt kê phím của màn hình đang mở (Workspace, Branch, Stash, Tag, Commit, Logs, Settings, Inspector đều lấy từ cùng action registry với Ctrl+P và `?`); panel không lặp lại gợi ý phím. Header hiển thị breadcrumb vị trí, ví dụ `Branch › web › d393460`. Mọi thao tác ghi dùng chung một hộp xác nhận: nút chính ghi rõ hành động (`Enter / y · Tạo`, `Enter / y · Xóa`, `Enter / y · Push`…), Enter hoặc `y` đồng ý, Esc, `n` hoặc chuột phải hủy; xong việc dòng trạng thái báo `✓`. Thông báo của mọi màn hình hiện trên dòng trạng thái và tự xóa ở phím kế tiếp.
 
 Menu phím tắt chạy từ trái sang phải với khoảng cách gọn, tự xuống dòng khi hết chiều rộng và tự bố trí lại khi đổi kích thước cửa sổ. Footer tối đa **2 dòng**: khi không đủ chỗ, các thao tác ít dùng nhất được bỏ khỏi footer và `?` đổi thành **tất cả phím** (mọi phím vẫn có trong `?` và `Ctrl+P`). Nút **Fetch all** (`F`) nằm ngay trong menu. Các tab 1–5 chỉ nằm ở header (click được) nên footer không lặp lại chúng; chiều cao footer giữ nguyên khi đổi cột để bố cục không nhảy. Khung **ACTIVITY** chỉ hiện ở Workspace (5 dòng nội dung khi cửa sổ cao từ 40 dòng, 3 dòng từ 30 dòng); một loạt kết quả "remote online" liên tiếp được gộp thành một dòng `N repo đã kiểm tra: remote online`, còn lỗi và repo local vẫn hiện riêng; Branch, commit, Logs, Workers và Settings dành chỗ đó cho nội dung, còn dòng trạng thái hiện repo · nhánh và bản ghi log mới nhất (click để mở Logs). Thẻ tổng quan chỉ hiện ở Workspace khi cửa sổ từ 90 × 40; các trường hợp khác dùng header gọn hai dòng.
 
@@ -142,7 +142,7 @@ Ví dụ trong **Branch**, nhấn `b` mở ô nhập tên branch mới, kèm rep
 ![Dialog nhập tên branch mới](screenshots/dialog-branch.png)
 
 - `Tab` / `Shift+Tab` chuyển giữa ô nhập và các nút. Trong ô nhập: `←`/`→`, `Home`/`End`, Backspace/Delete để sửa; `Ctrl+U` xóa nội dung.
-- Dialog xác nhận có nút chính và **Hủy**, mặc định chọn Hủy. `←`/`→` hoặc Tab chọn nút, Enter thực hiện nút đang chọn; `y` xác nhận trực tiếp. Click nút để thao tác bằng chuột.
+- Dialog xác nhận có nút chính và **Hủy**, mặc định chọn nút chính, nên mọi hộp thoại đều đồng ý bằng Enter (hoặc `y`) và hủy bằng Esc (hoặc `n`). `←`/`→` hoặc Tab chọn nút, Enter thực hiện nút đang chọn. Trong 300 ms đầu sau khi hộp xác nhận hiện ra, Enter bị bỏ qua để một lần bấm đúp hay giữ phím không vô tình đồng ý. Click nút để thao tác bằng chuột.
 - `Esc`, chuột phải, nút **Esc · Hủy** hoặc nút `×` hủy/đóng dialog. `Ctrl+C` thoát ứng dụng và chờ tác vụ Git đang chạy như bình thường.
 - Trong menu: click một dòng để chọn, Enter/nút **Chọn** hoặc nhấp đúp để thực hiện. `↑↓`, PageUp/PageDown và cuộn chuột xem nội dung dài.
 
@@ -266,7 +266,7 @@ Thanh **REPO** trên đầu màn hình dùng chung toàn bộ danh sách Workspa
 
 ![Chuyển repo trong màn hình Branch](screenshots/branch-repos.png)
 
-**Commit, pull và push ngay trong Branch:** ở cả cột branch lẫn Git Graph, click **Commit / Stage HEAD** (`C`) để mở working tree của nhánh đang checkout. Xem diff bằng Enter, chọn file bằng Space, `s` stage, `u` unstage, rồi `c` để commit. Esc quay lại từng cấp về Branch; chọn một branch trong danh sách chỉ lọc lịch sử, không đổi nhánh nhận commit.
+**Commit, pull và push ngay trong Branch:** ở cả cột branch lẫn Git Graph, click **Commit / Stage HEAD** (`C`) để mở working tree của nhánh đang checkout. Xem diff bằng Enter, chọn file bằng Space, `s` stage, `u` unstage, rồi `c` để commit. Esc quay lại từng cấp về Branch; chọn một branch trong danh sách không đổi nhánh nhận commit.
 
 **Commit thông minh (`c` trong working tree, `K` ở Workspace):**
 
@@ -348,7 +348,8 @@ Chọn branch rồi Enter để chỉ xem lịch sử nhánh đó. Dùng Tab chu
 | `u` | Pull all cho repo đang xem, như ở Workspace |
 | `P` | Chọn remote, preview và push branch local đang chọn, như ở Workspace |
 | `↑`/`↓`, `j`/`k` | Chọn branch hoặc commit; bỏ qua các dòng chỉ có đường nối |
-| `Enter` | Ở branch: lọc lịch sử; ở commit: mở thông tin và các file thay đổi |
+| `Enter` | Ở branch: nhảy tới commit mới nhất của nhánh trong graph chung của repo (graph không bị lọc; tải tới 1.000 commit nếu cần); ở commit: mở thông tin và các file thay đổi |
+| `M` | Ở branch: merge nhánh đang chọn vào branch hiện tại, rebase, checkout, đặt upstream, hoặc **chỉ xem lịch sử của nhánh**; ở commit: cherry-pick, revert, rebase… |
 | `a` | Trở về tất cả branch |
 | `v` | Lọc danh sách branch: tất cả / local / remote |
 | `/` | Tìm tên branch hoặc tìm commit theo SHA, message, tác giả, refs |
@@ -537,7 +538,7 @@ Từ Workspace hoặc Branch, dùng **`z`** mở working tree, **`S`** stash, **
 
 Trong Branch, **`Space`** ở cột BRANCHES checkout branch đang chọn: branch local thì `git switch`, nhánh remote như `origin/x` thì tạo branch local `x` theo dõi nó (đã có `x` thì chuyển sang `x`). Thay đổi chưa commit đi theo; Git từ chối khi chúng bị ghi đè, không dùng force. Checkout chạy được cả khi đang ở nhánh protected hoặc detached HEAD, vì nó không ghi vào nhánh đang đứng.
 
-**`M`** ở cột BRANCHES mở menu của branch: checkout, merge branch đó vào branch hiện tại, rebase branch hiện tại lên nó, đặt hoặc bỏ upstream (chỉ đổi cấu hình theo dõi). Ở cột commit, **`M`** mở cherry-pick, revert, rebase, squash/fixup, bisect và các thao tác sửa lịch sử local:
+**`M`** ở cột BRANCHES (nút **Merge / rebase / checkout** ở dòng phím) mở menu của branch: merge branch đó vào branch hiện tại (menu ghi rõ `Merge A vào B`), rebase branch hiện tại lên nó, checkout, đặt hoặc bỏ upstream (chỉ đổi cấu hình theo dõi), hoặc chỉ xem lịch sử của branch đó (`a` trở lại graph chung). Ở cột commit, **`M`** mở cherry-pick, revert, rebase, squash/fixup, bisect và các thao tác sửa lịch sử local:
 
 - **Reword:** nhập tiêu đề mới, phần thân message giữ nguyên. Commit cuối chỉ đổi message (file chưa commit không bị đưa vào); commit cũ hơn được viết lại bằng interactive rebase, hook vẫn chạy.
 - **Drop:** bỏ commit khỏi branch; commit bị bỏ vẫn lấy lại được từ reflog.

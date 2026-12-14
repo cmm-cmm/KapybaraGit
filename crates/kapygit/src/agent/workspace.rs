@@ -378,17 +378,17 @@ impl Session {
         };
         let protected = config.protected();
         let return_to_branch = config.return_after_merge != Some(false);
-        let log = std::cell::RefCell::new(Vec::<(String, String)>::new());
+        let log = std::sync::Mutex::new(Vec::<(String, String)>::new());
         let mut merged: Vec<String> = Vec::new();
         let result = git::execute_plans(
             &plans,
-            &|message, path| log.borrow_mut().push((path.to_string_lossy().into_owned(), message.to_string())),
+            &|message, path| log.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push((path.to_string_lossy().into_owned(), message.to_string())),
             &mut |plan| merged.push(plan.path.to_string_lossy().into_owned()),
             &protected,
             return_to_branch,
             on_conflict,
         );
-        let log = log.into_inner();
+        let log = log.into_inner().unwrap_or_else(|poisoned| poisoned.into_inner());
         for (path, message) in &log {
             self.log(message, "merge", Some(path), Level::Info);
         }

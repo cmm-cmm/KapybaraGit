@@ -195,9 +195,17 @@ pub fn action_buttons(context: Context, focus: usize) -> Vec<(&'static str, Stri
             "repo.openFolder",
             "repo.add",
         ],
-        Context::Graph if focus == 0 => {
-            &["branch.commit", "branch.pull", "branch.pullAll", "branch.push", "branch.create", "branch.delete", "branch.info", "repo.openFolder"]
-        }
+        Context::Graph if focus == 0 => &[
+            "branch.commit",
+            "history.workflow",
+            "branch.pull",
+            "branch.pullAll",
+            "branch.push",
+            "branch.create",
+            "branch.delete",
+            "branch.info",
+            "repo.openFolder",
+        ],
         Context::Graph => &["branch.commit", "tag.create", "tag.delete", "tag.push", "tag.info", "compare.mark", "compare.open", "history.workflow"],
         Context::Settings => {
             &["settings.export", "settings.import", "settings.savePreset", "settings.loadPreset", "settings.keys", "settings.refresh", "settings.language"]

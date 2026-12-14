@@ -141,7 +141,7 @@ pub fn merge_preview(plans: &[MergePlan], return_to_branch: bool, skipped: &[Str
     let mut lines = vec![t!("Đã fetch và đồng bộ local. Nhánh đích theo từng repo:"), String::new()];
     for plan in plans {
         let path = plan.path.to_string_lossy().into_owned();
-        lines.push(format!("{} → {}", base_name(&path), plan.target));
+        lines.push(format!("{} → {}", crate::config::repo_label(&plan.path), plan.target));
         lines.push(path);
         for source in &plan.sources {
             lines.push(t!("  {0} {1}  · {2} commit chưa có trong {3}", if source.commits > 0 { "→" } else { "✓" }, source.name, source.commits, plan.target));

@@ -18,7 +18,7 @@ from pathlib import Path
 
 SITE = Path(__file__).resolve().parent.parent / "site"
 REPO = "https://github.com/cmm-cmm/KapybaraGit"
-VERSION = "2.3.0"
+VERSION = "2.4.0"
 HOST_RE = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 NPM = "https://www.npmjs.com/package/kapygit"
 LAZYGIT = "https://github.com/jesseduffield/lazygit"
@@ -93,7 +93,7 @@ def jsonld(page: dict, page_html: str, base: str) -> str:
          "runtimePlatform": "Rust 1.89 or later (to build)",
          "license": "https://opensource.org/licenses/MIT", "targetProduct": {"@id": app_id}},
     ]
-    qa = re.findall(r'<div class="qa"><h3>(.*?)</h3><p>(.*?)</p></div>', page_html, re.S)
+    qa = re.findall(r'<div class="qa">(?:<details[^>]*><summary>)?<h3>(.*?)</h3>(?:</summary>)?<p>(.*?)</p>(?:</details>)?</div>', page_html, re.S)
     if qa:
         graph.append({"@type": "FAQPage", "@id": url + "#faq", "inLanguage": page["lang"],
                       "mainEntity": [{"@type": "Question", "name": text(q),

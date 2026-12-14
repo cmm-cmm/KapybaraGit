@@ -4,7 +4,9 @@ mod common;
 
 use common::{commit, fixture, run};
 use kapygit_core::Error;
-use kapygit_core::git::{OnConflict, abort_merge, check_connection, execute_plans, plan_merge, predict_conflicts, pull_all, status, synchronize};
+use kapygit_core::git::{
+    OnConflict, abort_merge, check_connection, execute_plans, plan_merge, predict_conflicts, predict_step_by_step, pull_all, status, synchronize,
+};
 use std::collections::HashSet;
 
 fn quiet(_: &str) {}
@@ -284,6 +286,83 @@ fn a_conflict_stops_the_batch_preserves_state_and_can_be_aborted() {
     assert_eq!((state.operation.as_str(), state.dirty), ("", 0));
     assert_eq!(run(&first.local, &["rev-parse", "dev"]), before);
     assert!(abort_merge(&first.local).is_err());
+}
+
+#[test]
+fn repositories_predicted_clean_merge_side_by_side_and_each_one_completes() {
+    let repos: Vec<_> = (0..3).map(|_| fixture()).collect();
+    for (index, f) in repos.iter().enumerate() {
+        for name in ["one", "two"] {
+            run(&f.local, &["switch", "-c", name, "dev"]);
+            commit(&f.local, &format!("{name}-{index}.txt"), name);
+        }
+        run(&f.local, &["switch", "one"]);
+    }
+    let mut plans: Vec<_> = repos.iter().map(|f| plan_merge(&f.local, "dev", None, &[]).unwrap()).collect();
+    for plan in &mut plans {
+        predict_conflicts(plan).unwrap();
+        assert!(plan.predicted);
+    }
+    let completed = std::sync::Mutex::new(Vec::new());
+    let skipped = execute_plans(&plans, &|_, _| {}, &mut |plan| completed.lock().unwrap().push(plan.path.clone()), &[], true, OnConflict::Stop).unwrap();
+    assert!(skipped.is_empty());
+    assert_eq!(completed.into_inner().unwrap().len(), 3);
+    for f in &repos {
+        // Both sources are in dev, and the repository is back on the branch it had.
+        assert_eq!(run(&f.local, &["branch", "--show-current"]), "one");
+        for name in ["one", "two"] {
+            run(&f.local, &["merge-base", "--is-ancestor", name, "dev"]);
+        }
+    }
+}
+
+#[test]
+fn the_one_process_prediction_matches_the_step_by_step_one_on_tricky_histories() {
+    let f = fixture();
+    // a-base, then b-stacked on top of it: with the right merge base b is clean after a.
+    run(&f.local, &["switch", "-c", "a-base"]);
+    commit(&f.local, "shared.txt", "a\n");
+    run(&f.local, &["switch", "-c", "b-stacked"]);
+    commit(&f.local, "shared.txt", "a\nb\n");
+    // c-rival changes the same file from dev: it conflicts with a-base merged first.
+    run(&f.local, &["switch", "-c", "c-rival", "dev"]);
+    commit(&f.local, "shared.txt", "c\n");
+    // d-synced merged dev in after dev moved on: it meets dev's history twice.
+    run(&f.local, &["switch", "-c", "d-synced", "dev"]);
+    commit(&f.local, "d.txt", "d\n");
+    run(&f.local, &["switch", "dev"]);
+    commit(&f.local, "dev.txt", "dev\n");
+    run(&f.local, &["switch", "d-synced"]);
+    run(&f.local, &["merge", "--no-edit", "dev"]);
+    commit(&f.local, "dev.txt", "dev\nd\n");
+    // e-against-dev changes what dev changed last.
+    run(&f.local, &["switch", "-c", "e-against-dev", "dev~1"]);
+    commit(&f.local, "dev.txt", "other\n");
+    run(&f.local, &["switch", "dev"]);
+    let plan = plan_merge(&f.local, "dev", None, &[]).unwrap();
+    let mut fast = plan.clone();
+    let _ = kapygit_core::git::runner::take_thread_metrics();
+    predict_conflicts(&mut fast).unwrap();
+    let (commands, _, _) = kapygit_core::git::runner::take_thread_metrics();
+    let mut exact = plan;
+    predict_step_by_step(&mut exact).unwrap();
+    let show = |plan: &kapygit_core::git::MergePlan| plan.sources.iter().map(|s| (s.name.clone(), s.conflicts.clone())).collect::<Vec<_>>();
+    assert_eq!(show(&fast), show(&exact));
+    assert_eq!(
+        show(&fast).into_iter().filter(|(_, c)| !c.is_empty()).map(|(n, _)| n).collect::<Vec<_>>(),
+        vec!["c-rival".to_string(), "e-against-dev".to_string()]
+    );
+    // Git 2.45 and later answer the whole plan in a few processes, not three per source.
+    if git_at_least(2, 45) {
+        assert!(commands <= 5, "{commands} Git commands");
+    }
+}
+
+fn git_at_least(major: u32, minor: u32) -> bool {
+    let version = std::process::Command::new("git").arg("--version").output().unwrap();
+    let text = String::from_utf8_lossy(&version.stdout);
+    let mut numbers = text.split_whitespace().nth(2).unwrap_or("0.0").split('.').map(|n| n.parse::<u32>().unwrap_or(0));
+    (numbers.next().unwrap_or(0), numbers.next().unwrap_or(0)) >= (major, minor)
 }
 
 #[test]
