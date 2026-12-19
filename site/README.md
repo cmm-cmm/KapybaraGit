@@ -37,7 +37,7 @@ Script kiểm tra: `lang`, title, mô tả, mọi link và ảnh nội bộ tồ
 - Số đo hiệu năng theo `CHANGELOG.md` (mục 2.0.0-alpha.4) và `docs/performance.md`.
 - Ảnh trong `assets/img/` chuyển từ `docs/screenshots/` và từ ảnh chụp ứng dụng các đợt 12–13/12/2026, thu lại còn chiều ngang tối đa 1.600 px.
 
-Khi phát hành phiên bản mới, đổi `VERSION` trong `scripts/set-site-domain.py`, dòng trạng thái (`2.4.0 · Linux và Windows`), mục Phiên bản và Hỏi đáp ở cả hai trang, rồi chạy `python3 scripts/set-site-domain.py kapybara.konexforge.com` và `python3 scripts/check-site.py`.
+Khi phát hành phiên bản mới, đổi `VERSION` trong `scripts/set-site-domain.py`, dòng trạng thái (`2.5.0 · Linux và Windows`), mục Phiên bản và Hỏi đáp ở cả hai trang, rồi chạy `python3 scripts/set-site-domain.py kapybara.konexforge.com` và `python3 scripts/check-site.py`.
 
 ## Publish
 

@@ -2,7 +2,7 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
-## Chưa phát hành
+## 2.5.0 · 2026-12-19
 
 - **Báo xung đột merge rõ ràng:** merge dừng vì xung đột không còn hiện hộp lỗi chung "Đã dừng · xem chi tiết". Hộp **XUNG ĐỘT KHI MERGE** (tiêu đề đỏ) ghi repo, `nguồn → đích`, file xung đột, nhánh đã merge xong và chưa merge, bản ours/theirs là nhánh nào, kèm ba lựa chọn: giải quyết ngay, hủy merge, để sau.
 - **Repo đang merge dở luôn thấy rõ ở Workspace:** dòng repo, dòng nhánh và overview ghi `đang merge feature/x · 1 file xung đột` màu đỏ (thay cho `MERGE_HEAD` và dòng `Merge chưa chạy`), dòng phím đưa `z Giải quyết xung đột` và `A Hủy merge` lên đầu. Bộ icon `classic` giữ chữ của 1.x.
