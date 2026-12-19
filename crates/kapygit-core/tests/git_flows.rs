@@ -5,7 +5,8 @@ mod common;
 use common::{commit, fixture, run};
 use kapygit_core::Error;
 use kapygit_core::git::{
-    OnConflict, abort_merge, check_connection, execute_plans, plan_merge, predict_conflicts, predict_step_by_step, pull_all, status, synchronize,
+    OnConflict, abort_merge, check_connection, execute_plans, merge_in_progress, plan_merge, predict_conflicts, predict_step_by_step, pull_all, status,
+    synchronize,
 };
 use std::collections::HashSet;
 
@@ -280,12 +281,34 @@ fn a_conflict_stops_the_batch_preserves_state_and_can_be_aborted() {
     let message_path = run(&first.local, &["rev-parse", "--git-path", "MERGE_MSG"]);
     let message = std::fs::read_to_string(first.local.join(message_path)).unwrap();
     assert_eq!(message.lines().next(), Some("Merge branch 'feature' into dev"));
+    // What the TUI shows about the stopped merge: the branch, the target and the files.
+    assert_eq!(status(&first.local).unwrap().merging.as_deref(), Some("feature"));
+    let stopped = merge_in_progress(&first.local).unwrap().unwrap();
+    assert_eq!((stopped.target.as_str(), stopped.source.as_deref(), stopped.files.clone()), ("dev", Some("feature"), vec!["base.txt".to_string()]));
+    assert!(merge_in_progress(&second.local).unwrap().is_none());
     assert_eq!(run(&second.local, &["rev-parse", "dev"]), second_before);
     abort_merge(&first.local).unwrap();
     let state = status(&first.local).unwrap();
     assert_eq!((state.operation.as_str(), state.dirty), ("", 0));
     assert_eq!(run(&first.local, &["rev-parse", "dev"]), before);
     assert!(abort_merge(&first.local).is_err());
+    assert!(status(&first.local).unwrap().merging.is_none());
+}
+
+#[test]
+fn a_single_plan_still_refuses_a_branch_that_moved_after_the_preview() {
+    let f = fixture();
+    run(&f.local, &["switch", "-c", "feature"]);
+    commit(&f.local, "feature.txt", "one\n");
+    run(&f.local, &["switch", "dev"]);
+    let plan = plan_merge(&f.local, "dev", None, &[]).unwrap();
+    run(&f.local, &["switch", "feature"]);
+    commit(&f.local, "feature.txt", "two\n");
+    run(&f.local, &["switch", "dev"]);
+    let before = run(&f.local, &["rev-parse", "dev"]);
+    let error = execute(&[plan], false).unwrap_err();
+    assert!(error.to_string().contains("đã thay đổi"), "{error}");
+    assert_eq!(run(&f.local, &["rev-parse", "dev"]), before);
 }
 
 #[test]

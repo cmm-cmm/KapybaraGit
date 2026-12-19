@@ -428,7 +428,7 @@ fn merge_asks_for_the_target_branch_and_merges_into_the_one_chosen() {
 }
 
 #[test]
-fn predicted_conflicts_ask_whether_to_stop_or_skip_the_repository() {
+fn predicted_conflicts_show_their_files_and_a_stopped_merge_says_what_to_do() {
     let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-merge-conflict-{}", std::process::id())));
     let _ = std::fs::remove_dir_all(&dir.0);
     let root = dir.0.join("repo");
@@ -445,33 +445,110 @@ fn predicted_conflicts_ask_whether_to_stop_or_skip_the_repository() {
     commit("a.txt", "base\n", "base");
     git(&root, &["switch", "-q", "-c", "topic"]);
     commit("a.txt", "topic\n", "topic");
+    git(&root, &["switch", "-q", "-c", "tidy", "dev"]);
+    commit("b.txt", "tidy\n", "tidy");
     git(&root, &["switch", "-q", "dev"]);
     commit("a.txt", "dev\n", "dev");
     let dev = git(&root, &["rev-parse", "dev"]);
     let config = dir.0.join("config.json");
     let repo = root.to_string_lossy().replace('\\', "/");
     std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
+    // A choice that writes ignores Enter for 300 ms after it opens.
+    let settle = || std::thread::sleep(Duration::from_millis(400));
 
     let mut app = App::start(&config, &dir.0);
-    app.wait("the Workspace", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "topic"));
+    app.wait("the Workspace", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "topic") && shows(f, "tidy"));
     app.send("m");
     app.wait("the target picker", |f| shows(f, "Đích theo cấu hình: dev"));
     app.send("\r");
-    let frame = app.wait("the conflict question", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "DỰ BÁO XUNG ĐỘT · 1 NHÁNH: repo · topic"));
-    assert!(shows(&frame, "Dừng cả lượt ở xung đột đầu tiên") && shows(&frame, "Bỏ qua repo bị xung đột"), "{}", lines(&frame).join("\n"));
+    // One dialog: the predicted conflict with its file, and the choices that run the merge.
+    let frame = app.wait("the conflict choice", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "MERGE 1 REPO → dev · 1 NHÁNH SẼ XUNG ĐỘT"));
+    assert!(shows(&frame, "repo · topic → dev: a.txt") && shows(&frame, "1 nhánh còn lại merge sạch."), "{}", lines(&frame).join("\n"));
+    assert!(
+        shows(&frame, "Merge tất cả, dừng ở xung đột để xử lý") && shows(&frame, "Chỉ merge 1 nhánh không xung đột, để lại 1 nhánh"),
+        "{}",
+        lines(&frame).join("\n")
+    );
+    // One repository: there is no other repository to go on with.
+    assert!(!shows(&frame, "repo nào xung đột"), "{}", lines(&frame).join("\n"));
     assert_eq!(git(&root, &["rev-parse", "dev"]), dev, "nothing merged yet");
+    settle();
     app.send("\x1b[B");
     app.send("\r");
-    let frame = app.wait("the preview", |f| f["confirm"] == true && shows(f, "MERGE 1 REPO → dev"));
-    assert!(shows(&frame, "⚠ dự báo xung đột: a.txt") && shows(&frame, "Gặp xung đột: abort merge đó"), "{}", lines(&frame).join("\n"));
-    app.send("y");
-    app.wait("the summary", |f| f["view"] == "dialog" && !f["busy"].as_bool().unwrap_or(true) && shows(f, "Merge xong, bỏ qua 1 repo xung đột"));
-    // The conflicting merge was aborted: no merge in progress, dev unchanged, back on dev.
-    assert_eq!(git(&root, &["rev-parse", "dev"]), dev);
-    assert_eq!(git(&root, &["status", "--porcelain"]), "");
-    assert!(!root.join(".git").join("MERGE_HEAD").exists());
+    let frame = app.wait("the summary", |f| f["view"] == "dialog" && !f["busy"].as_bool().unwrap_or(true) && shows(f, "Merge hoàn tất"));
+    assert!(shows(&frame, "Để lại vì dự báo xung đột (chưa merge): repo · topic"), "{}", lines(&frame).join("\n"));
+    assert_eq!(git(&root, &["merge-base", "--is-ancestor", "tidy", "dev"]), "", "tidy merged");
+    assert!(Command::new("git").args(["merge-base", "--is-ancestor", "topic", "dev"]).current_dir(&root).status().unwrap().code() == Some(1), "topic left out");
     app.send("\r");
-    app.wait("the closed message", |f| f["view"] != "dialog");
+    app.wait("the closed message", |f| f["view"] != "dialog" && !f["busy"].as_bool().unwrap_or(true));
+
+    // Again with topic: the merge stops, and the dialog says where and what to do next.
+    app.send("m");
+    app.wait("the target picker", |f| shows(f, "Đích theo cấu hình: dev"));
+    app.send("\r");
+    app.wait("the conflict choice", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "NHÁNH SẼ XUNG ĐỘT"));
+    settle();
+    app.send("\r");
+    let frame = app.wait("the conflict dialog", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "XUNG ĐỘT KHI MERGE"));
+    assert!(shows(&frame, "repo: topic → dev xung đột ở 1 file") && shows(&frame, "! a.txt"), "{}", lines(&frame).join("\n"));
+    assert!(shows(&frame, "Bản ours = dev (nhánh đích) · bản theirs = topic"), "{}", lines(&frame).join("\n"));
+    assert!(shows(&frame, "Giải quyết xung đột ngay") && shows(&frame, "Hủy merge này (git merge --abort)"), "{}", lines(&frame).join("\n"));
+    assert!(root.join(".git").join("MERGE_HEAD").exists(), "the merge waits for the user");
+    // Abort from the dialog, behind the usual confirmation.
+    settle();
+    app.send("\x1b[B");
+    app.send("\r");
+    app.wait("the abort preview", |f| f["confirm"] == true && shows(f, "HỦY WORKFLOW"));
+    app.send("y");
+    app.wait("the aborted merge", |f| !f["busy"].as_bool().unwrap_or(true) && f["view"] != "dialog");
+    assert!(!root.join(".git").join("MERGE_HEAD").exists());
+    assert_eq!(git(&root, &["status", "--porcelain"]), "");
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn a_resolved_conflict_offers_to_finish_the_merge() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-merge-finish-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let root = dir.0.join("repo");
+    std::fs::create_dir_all(&root).unwrap();
+    let commit = |file: &str, text: &str, message: &str| {
+        std::fs::write(root.join(file), text).unwrap();
+        git(&root, &["add", file]);
+        git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", message]);
+    };
+    git(&root, &["init", "-q", "--initial-branch=dev"]);
+    git(&root, &["config", "user.name", "Driver"]);
+    git(&root, &["config", "user.email", "driver@example.test"]);
+    commit("a.txt", "base\n", "base");
+    git(&root, &["switch", "-q", "-c", "topic"]);
+    commit("a.txt", "topic\n", "topic");
+    git(&root, &["switch", "-q", "dev"]);
+    commit("a.txt", "dev\n", "dev");
+    // A merge already stopped outside the app.
+    let _ = Command::new("git").args(["merge", "--no-edit", "topic"]).current_dir(&root).env("GIT_CONFIG_NOSYSTEM", "1").output().unwrap();
+    assert!(root.join(".git").join("MERGE_HEAD").exists());
+    let config = dir.0.join("config.json");
+    let repo = root.to_string_lossy().replace('\\', "/");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
+    let mut app = App::start(&config, &dir.0);
+    app.wait("the Workspace", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "MERGE_HEAD"));
+    // z goes straight to the conflicted files; t keeps topic's side.
+    app.send("z");
+    app.wait("the conflicts", |f| shows(f, "CONFLICTS") && shows(f, "a.txt"));
+    app.send("t");
+    app.wait("the resolve preview", |f| f["confirm"] == true && shows(f, "GIỮ BẢN THEIRS"));
+    app.send("y");
+    let frame = app.wait("the finish question", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "Đã xử lý hết xung đột · topic → dev"));
+    assert!(shows(&frame, "Hoàn tất merge (tạo merge commit)"), "{}", lines(&frame).join("\n"));
+    std::thread::sleep(Duration::from_millis(100));
+    app.send("\r");
+    app.wait("the continue preview", |f| f["confirm"] == true && shows(f, "TIẾP TỤC WORKFLOW"));
+    app.send("y");
+    app.wait("the finished merge", |f| !f["busy"].as_bool().unwrap_or(true) && f["confirm"] != true);
+    assert!(!root.join(".git").join("MERGE_HEAD").exists());
+    assert_eq!(std::fs::read_to_string(root.join("a.txt")).unwrap(), "topic\n");
+    assert!(git(&root, &["log", "-1", "--format=%s"]).contains("topic"));
     assert_eq!(app.quit(), 0);
 }
 

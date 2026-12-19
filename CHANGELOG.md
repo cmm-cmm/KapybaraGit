@@ -2,6 +2,17 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
+## Chưa phát hành
+
+- **Báo xung đột merge rõ ràng:** merge dừng vì xung đột không còn hiện hộp lỗi chung "Đã dừng · xem chi tiết". Hộp **XUNG ĐỘT KHI MERGE** (tiêu đề đỏ) ghi repo, `nguồn → đích`, file xung đột, nhánh đã merge xong và chưa merge, bản ours/theirs là nhánh nào, kèm ba lựa chọn: giải quyết ngay, hủy merge, để sau.
+- **Repo đang merge dở luôn thấy rõ ở Workspace:** dòng repo, dòng nhánh và overview ghi `đang merge feature/x · 1 file xung đột` màu đỏ (thay cho `MERGE_HEAD` và dòng `Merge chưa chạy`), dòng phím đưa `z Giải quyết xung đột` và `A Hủy merge` lên đầu. Bộ icon `classic` giữ chữ của 1.x.
+- **Luồng merge gọn hơn, không vòng lại:**
+  - Có xung đột dự báo thì chỉ còn một hộp (trước: bảng chọn cách xử lý rồi lại một preview). Hộp liệt kê từng nhánh sẽ xung đột với file, và các lựa chọn chạy merge luôn. Lựa chọn mới **Chỉ merge các nhánh không xung đột** để lại nhánh xung đột; lượt 1 repo không còn bị hỏi "chạy tiếp repo khác".
+  - `z` khi repo đang merge mở thẳng danh sách xung đột (trước: `z` rồi `f`). `o`/`t` dùng được cho file xung đột ngay trong working tree; khung chi tiết hiện khối xung đột đầu tiên với hai phía.
+  - Stage file xung đột cuối cùng thì ứng dụng tự hỏi **Hoàn tất merge**; hoàn tất xong mà lượt merge còn phần chưa chạy thì hỏi **Merge tiếp phần còn lại** (trước: chạy lại từ đầu `m` → chọn đích → preview).
+  - Menu `m` (tiếp tục/hủy) chỉ còn bước hợp với thao tác đang chờ: merge có Hoàn tất / Hủy, không còn lẫn bisect hay bỏ qua commit.
+- **Ít tiến trình Git hơn khi merge:** chuẩn bị merge không đọc lại toàn bộ status chỉ để lấy upstream và không kiểm tra working tree sạch hai lần; merge một repo dùng lại lần kiểm tra ngay trước đó (không đọc lại status, không chạy `branch --show-current` và `rev-parse --git-common-dir`; nhánh đang checkout khi merge dừng đọc từ file `HEAD`). Merge 1 repo tới chỗ xung đột từ 45 còn 36 tiến trình Git; trên Windows mỗi tiến trình tốn 40–80 ms. Từ `m` tới khi có merge commit sau một xung đột: 12 phím còn 8.
+
 ## 2.4.0 · 2026-12-14
 
 - **Website bố cục mới:** phần đầu chia đôi với khung terminal, lưới tính năng, Merge all theo 3 bước, các màn hình chuyển bằng thẻ (không cần JavaScript), thẻ cách cài đặt, Hỏi đáp gọn hơn và dải kêu gọi cài đặt trước chân trang. Mô tả màn hình Tag và Logs khớp phím 2.3.0.

@@ -272,6 +272,35 @@ pub fn changes_text(snapshot: &RepoStatus) -> String {
     parts.join(" · ")
 }
 
+/// A repository's Git operation in progress in words, with its conflicts: `đang merge · 2 xung
+/// đột`. The `classic` set keeps Git's marker name (`MERGE_HEAD`), as 1.x showed it.
+/// `short` leaves out the merged branch, for a repository row.
+pub fn operation_text(s: &RepoStatus, short: bool) -> String {
+    if !crate::render::icons::icons().decorated {
+        return s.operation.clone();
+    }
+    let doing = match s.operation.as_str() {
+        "MERGE_HEAD" => match &s.merging {
+            Some(source) if !short => t!("đang merge {0}", source),
+            _ => t!("đang merge"),
+        },
+        "rebase-merge" | "rebase-apply" => t!("đang rebase"),
+        "CHERRY_PICK_HEAD" => t!("đang cherry-pick"),
+        "REVERT_HEAD" => t!("đang revert"),
+        "BISECT_LOG" => t!("đang bisect"),
+        other => other.to_string(),
+    };
+    if s.changes.conflicts > 0 && short {
+        t!("{0} · {1} xung đột", doing, s.changes.conflicts)
+    } else if s.changes.conflicts > 0 {
+        t!("{0} · {1} file xung đột", doing, s.changes.conflicts)
+    } else if s.operation == "MERGE_HEAD" {
+        t!("{0} · chờ hoàn tất", doing)
+    } else {
+        doing
+    }
+}
+
 /// The symbol for a repository's state, matching the color [`repository_state`] picks.
 pub fn repository_icon(snapshot: Option<&RepoStatus>, error: bool, cached: bool) -> &'static str {
     let icons = crate::render::icons::icons();
@@ -335,7 +364,7 @@ pub fn repository_rows(
         t!("không đọc được repo")
     } else {
         match snapshot {
-            Some(s) if !s.operation.is_empty() => s.operation.clone(),
+            Some(s) if !s.operation.is_empty() => operation_text(s, true),
             None => t!("đang đọc trạng thái"),
             Some(s) if s.dirty > 0 => changes_text(s),
             Some(s) => s.branch.clone(),
@@ -361,7 +390,10 @@ pub fn repository_rows(
     let line = format!("{prefix}{}", align(&safe(name), &right, size.saturating_sub(width(&prefix))));
     let mut result = vec![if active { surface(&line, 24) } else { line }];
     if expanded {
-        result.push(fit(&format!("      {} {} {}", (connection.color)(&connection.text), c::dim("·"), c::muted(&safe(&detail))), size));
+        // A merge or rebase waiting on the user stands out from the quiet branch name.
+        let busy = crate::render::icons::icons().decorated && snapshot.is_some_and(|s| !s.operation.is_empty());
+        let detail = if busy { c::red(&safe(&detail)) } else { c::muted(&safe(&detail)) };
+        result.push(fit(&format!("      {} {} {}", (connection.color)(&connection.text), c::dim("·"), detail), size));
     }
     result
 }

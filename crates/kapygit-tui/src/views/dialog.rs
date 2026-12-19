@@ -423,6 +423,27 @@ pub fn render_dialog(
         }
         DialogKind::Menu => {
             let rich = icons.decorated && !model.entries.is_empty() && model.entries.len() == model.items.len();
+            // A choice dialog: what the choices act on comes first, then the choices. The text
+            // gives way to the list on a short terminal.
+            if !model.lines.is_empty() {
+                let wrapped = cache.wrap(&model.lines, inner);
+                let room = max_height.saturating_sub(intro.len() + model.items.len().min(model.menu_rows) + 9).max(2);
+                content.push(String::new());
+                for line in wrapped.iter().take(room) {
+                    content.push(if line.trim_start().starts_with('!') || line.starts_with('⚠') {
+                        c::yellow(line)
+                    } else if emphasis().is_match(line) {
+                        c::bold(&c::cyan(line))
+                    } else {
+                        safe(line)
+                    });
+                }
+                if wrapped.len() > room {
+                    content.push(c::dim(&t!("… còn {0} dòng", wrapped.len() - room)));
+                }
+                content.push(String::new());
+            }
+            let lead = content.len();
             match &model.query {
                 Some(query) if rich => content.push(search_field(query, inner)),
                 Some(query) => content.push(surface(&fit(&format!(" / {}|", safe(query)), inner), 236)),
@@ -430,6 +451,10 @@ pub fn render_dialog(
             }
             list_row = Some(intro.len() + content.len());
             visible_rows = model.menu_rows.min(max_height.saturating_sub(intro.len() + content.len() + 6)).max(1);
+            if !model.lines.is_empty() {
+                // A few choices under their text: no empty list rows below them.
+                visible_rows = visible_rows.min(model.items.len().max(1));
+            }
             let items = &model.items;
             let selection = model.selected.min(items.len().saturating_sub(1));
             list_start = cache.menu_start(items, &model.query, selection, visible_rows);
@@ -448,7 +473,7 @@ pub fn render_dialog(
             if items.is_empty() {
                 content.push(c::muted(&t!("Không có mục phù hợp.")));
             }
-            while content.len() < 1 + visible_rows {
+            while content.len() < lead + 1 + visible_rows {
                 content.push(String::new());
             }
             content.push(c::dim(&t!("{0}/{1} mục", if items.is_empty() { 0 } else { selection + 1 }, items.len())));

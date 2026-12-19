@@ -53,6 +53,10 @@ pub struct RepoStatus {
     pub changes: ChangeCounts,
     /// `MERGE_HEAD`, `rebase-merge`… or empty.
     pub operation: String,
+    /// The branch a merge in progress brings in, read from `MERGE_MSG` (`None` without a merge
+    /// in progress or when Git did not name one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merging: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub common_dir: Option<String>,
     pub branches: Vec<Branch>,
@@ -293,6 +297,34 @@ pub fn operation_and_common_dir(cwd: &Path) -> Result<(String, Option<String>)> 
     Ok((String::new(), None))
 }
 
+/// The branch named by the first line of `MERGE_MSG` while a merge is in progress: a file read,
+/// no Git process once the repository's layout is known.
+pub fn merge_message_source(cwd: &Path) -> Option<String> {
+    let location = match layout(cwd).ok().flatten() {
+        Some(layout) => layout.markers.iter().find(|(name, _)| *name == "MERGE_HEAD").map(|(_, location)| location.with_file_name("MERGE_MSG"))?,
+        None => cwd.join(git(cwd, &["rev-parse", "--git-path", "MERGE_MSG"]).ok()?.trim()),
+    };
+    merge_source_from_message(&std::fs::read_to_string(location).ok()?)
+}
+
+/// The checked-out branch read from the worktree's `HEAD` file, without a Git process (`None`
+/// when detached or when the layout is unknown).
+pub fn head_branch(cwd: &Path) -> Option<String> {
+    let layout = layout(cwd).ok().flatten()?;
+    let text = std::fs::read_to_string(layout.git_dir.join("HEAD")).ok()?;
+    text.trim().strip_prefix("ref: refs/heads/").map(str::to_string)
+}
+
+/// `feature/x` from `Merge branch 'feature/x' into dev`, `Merge remote-tracking branch 'origin/x'`
+/// or `Merge commit 'abc123'`: the first quoted name of a merge message's first line.
+pub fn merge_source_from_message(message: &str) -> Option<String> {
+    let first = message.lines().next()?.trim();
+    let rest = first.strip_prefix("Merge ")?;
+    let start = rest.find('\'')? + 1;
+    let end = start + rest[start..].find('\'')?;
+    Some(rest[start..end].to_string()).filter(|name| !name.is_empty())
+}
+
 pub fn operation(cwd: &Path) -> Result<String> {
     Ok(operation_and_common_dir(cwd)?.0)
 }
@@ -468,12 +500,14 @@ fn build_status(cwd: &Path, state: WorkingState, refs: String, remotes: Vec<Stri
             }
         })
         .collect();
+    let merging = if operation == "MERGE_HEAD" { merge_message_source(cwd) } else { None };
     Ok(RepoStatus {
         path: cwd.to_string_lossy().to_string(),
         branch: if state.branch.is_empty() { "(detached)".into() } else { state.branch },
         dirty: state.dirty,
         changes: state.changes,
         operation,
+        merging,
         common_dir,
         branches,
         remotes,
@@ -572,6 +606,16 @@ pub fn changed_path_count(porcelain: &str) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn merge_messages_name_the_branch_they_bring_in() {
+        assert_eq!(merge_source_from_message("Merge branch 'feature/x' into dev\n\n# Conflicts:\n#\ta.txt\n").as_deref(), Some("feature/x"));
+        assert_eq!(merge_source_from_message("Merge remote-tracking branch 'origin/main'").as_deref(), Some("origin/main"));
+        assert_eq!(merge_source_from_message("Merge commit 'abc123'").as_deref(), Some("abc123"));
+        assert_eq!(merge_source_from_message("Revert something"), None);
+        assert_eq!(merge_source_from_message("Merge branch ''"), None);
+        assert_eq!(merge_source_from_message(""), None);
+    }
 
     #[test]
     fn working_state_counts_nul_delimited_changes_and_renames_once() {

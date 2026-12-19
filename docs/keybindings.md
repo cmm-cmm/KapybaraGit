@@ -89,7 +89,7 @@ Cùng một việc dùng cùng một phím ở mọi trang: Pull `p`, Push `P`, 
 | `tools.tagDeleteRemote` | `X` | Xóa tag trên remote | tags |
 | `tools.search` | `/` | Tìm trong danh sách | working, conflicts, stash, reflog, worktrees, submodules, tags |
 | `tools.select` | `Space` | Chọn/bỏ file | working, conflicts |
-| `worktree.open` | `z` | Working tree | workspace, graph |
+| `worktree.open` | `z` | Working tree (đang merge: danh sách xung đột, hết xung đột thì hỏi hoàn tất) | workspace, graph |
 | `workspace.commit` | `K` | Commit nhanh | workspace |
 | `workspace.stash` | `Z` | Stash nhanh | workspace |
 | `stash.open` | `S` | Stash | workspace, graph |

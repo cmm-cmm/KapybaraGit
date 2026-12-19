@@ -261,6 +261,7 @@ fn main() {
         ignored_key: String::new(),
         graph_prefetched: None,
         graph_prefetched_at: Default::default(),
+        merge_resume: None,
         graph_prefetch_generation: 0,
         commit_prefetched: None,
         notice: String::new(),

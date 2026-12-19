@@ -398,6 +398,8 @@ pub fn working_items(root: &Path, selected: Option<&str>) -> Result<Vec<InspectI
     let (output, unstaged_counts, staged_counts) = (output?, unstaged_counts?, staged_counts?);
     let fields: Vec<&str> = output.split('\0').collect();
     let mut items = Vec::new();
+    // The branch a merge in progress brings in, read once for the first conflicted file.
+    let mut merging: Option<String> = None;
     let mut i = 0;
     while i < fields.len() && !fields[i].is_empty() {
         let field = fields[i];
@@ -421,6 +423,8 @@ pub fn working_items(root: &Path, selected: Option<&str>) -> Result<Vec<InspectI
         }
         if conflict {
             lines.push(t!("XUNG ĐỘT · cần xử lý và stage trước khi tiếp tục."));
+            let theirs = merging.get_or_insert_with(|| super::status::merge_message_source(root).unwrap_or_default());
+            lines.extend(conflict_excerpt(&root.join(&name), theirs));
         }
         let mut codes = code.chars();
         let (index_code, worktree_code) = (codes.next().unwrap_or(' '), codes.next().unwrap_or(' '));
@@ -816,6 +820,63 @@ pub fn inspect_diff(root: &Path, kind: InspectKind, id: &str, sha: Option<&str>,
     }
 }
 
+/// What a conflicted file holds: which key keeps which side, how many conflict blocks, and the
+/// first block with both sides. `theirs` names the branch being merged in (empty when unknown).
+pub fn conflict_excerpt(location: &Path, theirs: &str) -> Vec<String> {
+    let theirs = if theirs.is_empty() { "theirs".to_string() } else { format!("{theirs} (theirs)") };
+    let mut lines = vec![t!("o giữ bản HEAD (ours) · t giữ bản {0} · e sửa tay rồi s stage", theirs)];
+    let Ok(info) = std::fs::metadata(location) else { return lines };
+    if !info.is_file() || info.len() > 1_000_000 {
+        return lines;
+    }
+    let Ok(data) = std::fs::read(location) else { return lines };
+    if data.contains(&0) {
+        lines.push(t!("File nhị phân: chọn o hoặc t."));
+        return lines;
+    }
+    let text = String::from_utf8_lossy(&data);
+    let (mut blocks, mut first): (usize, Vec<String>) = (0, Vec::new());
+    let mut side: Option<&str> = None;
+    let mut shown = (0usize, 0usize);
+    for (number, line) in text.lines().enumerate() {
+        if line.starts_with("<<<<<<<") {
+            blocks += 1;
+            side = Some("ours");
+            if blocks == 1 {
+                first.push(t!("Khối 1, dòng {0}:", number + 1));
+            }
+        } else if line.starts_with("=======") && side.is_some() {
+            side = Some("theirs");
+        } else if line.starts_with(">>>>>>>") && side.is_some() {
+            side = None;
+        } else if line.starts_with("|||||||") && side.is_some() {
+            side = Some("base");
+        } else if blocks == 1
+            && let Some(current) = side
+        {
+            let fit: String = line.chars().take(70).collect();
+            match current {
+                "ours" if shown.0 < 5 => {
+                    shown.0 += 1;
+                    first.push(format!("  HEAD  │ {fit}"));
+                }
+                "theirs" if shown.1 < 5 => {
+                    shown.1 += 1;
+                    first.push(format!("  merge │ {fit}"));
+                }
+                _ => {}
+            }
+        }
+    }
+    if blocks > 0 {
+        lines.push(t!("{0} khối xung đột trong file.", blocks));
+        lines.extend(first);
+    } else {
+        lines.push(t!("Không còn dấu <<<<<<< trong file: nếu đã sửa xong, s để stage."));
+    }
+    lines
+}
+
 /// A file from the working-tree inspector as a [`ChangedFile`] for the diff renderer.
 pub fn working_file(item: &InspectItem) -> ChangedFile {
     ChangedFile { path: item.path.clone().unwrap_or_default(), old_path: None, status: item.label.chars().take(2).collect() }
@@ -824,6 +885,23 @@ pub fn working_file(item: &InspectItem) -> ChangedFile {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_conflict_excerpt_names_both_sides_and_shows_the_first_block() {
+        let dir = std::env::temp_dir().join(format!("kapygit-excerpt-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("config.txt");
+        std::fs::write(&file, "a\n<<<<<<< HEAD\ntimeout=30\n=======\ntimeout=20\n>>>>>>> 1234abcd\nb\n<<<<<<< HEAD\nx\n=======\ny\n>>>>>>> 1234abcd\n")
+            .unwrap();
+        let lines = conflict_excerpt(&file, "feature/login");
+        assert!(lines[0].contains("feature/login (theirs)"), "{lines:?}");
+        assert!(lines.iter().any(|line| line.contains('2') && line.contains("khối")), "{lines:?}");
+        assert!(lines.iter().any(|line| line.contains("dòng 2")), "{lines:?}");
+        assert!(lines.contains(&"  HEAD  │ timeout=30".to_string()) && lines.contains(&"  merge │ timeout=20".to_string()), "{lines:?}");
+        assert!(!lines.iter().any(|line| line.ends_with("│ x")), "only the first block: {lines:?}");
+        std::fs::write(&file, "resolved\n").unwrap();
+        assert!(conflict_excerpt(&file, "").iter().any(|line| line.contains("s để stage")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     #[test]
     fn tags_sort_newest_version_first_with_pre_releases_after_their_release() {
         let mut names = vec!["v1.9.2", "notes", "v1.10.0", "v1.10.0-rc1", "v2.0.0", "alpha", "1.0"];

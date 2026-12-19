@@ -137,6 +137,10 @@ pub struct Modal {
     pub help: bool,
     /// The whole shortcut list of a help dialog; `lines` holds what the typed filter keeps.
     pub help_all: Vec<String>,
+    /// Replaces the dialog's kind label (CHỌN THAO TÁC, THÔNG BÁO…), as XUNG ĐỘT KHI MERGE.
+    pub heading: Option<String>,
+    /// A menu whose choice writes: Enter is ignored right after it opens, as in a confirmation.
+    pub guard: bool,
 }
 pub type ModalRef = Rc<RefCell<Modal>>;
 
@@ -344,6 +348,8 @@ pub struct State {
     pub graph_prefetched: Option<String>,
     /// When each repo's graph and stashes were last read ahead, so coming back to it reads nothing.
     pub graph_prefetched_at: HashMap<String, std::time::Instant>,
+    /// The merge batch that stopped on a conflict, offered again once the conflict is resolved.
+    pub merge_resume: Option<flows::MergeBatch>,
     /// Counts the moves of the read-ahead target, so a wait that the cursor moved past is dropped.
     pub graph_prefetch_generation: u64,
     pub commit_prefetched: Option<String>,

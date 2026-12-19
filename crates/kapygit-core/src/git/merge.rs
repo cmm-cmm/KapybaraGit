@@ -93,6 +93,16 @@ fn commits_ahead(cwd: &Path, base: &str, branches: &[&Branch]) -> Result<HashMap
 
 /// The branches that would be merged into `target` (all local non-protected ones, or `selected`).
 pub fn plan_merge(cwd: &Path, target: &str, selected: Option<&HashSet<String>>, protected: &[String]) -> Result<MergePlan> {
+    plan_merge_with_status(cwd, target, selected, protected).map(|(plan, _)| plan)
+}
+
+/// [`plan_merge`] with the status it read, so a caller needs no second read for upstreams.
+pub fn plan_merge_with_status(
+    cwd: &Path,
+    target: &str,
+    selected: Option<&HashSet<String>>,
+    protected: &[String],
+) -> Result<(MergePlan, super::status::RepoStatus)> {
     assert_merge_target(target, protected)?;
     let state = clean_status(cwd)?;
     let Some(target_branch) = state.branches.iter().find(|branch| branch.name == target) else {
@@ -119,18 +129,24 @@ pub fn plan_merge(cwd: &Path, target: &str, selected: Option<&HashSet<String>>, 
         };
         sources.push(MergeSource { name: branch.name.clone(), sha: branch.sha.clone(), commits, conflicts: Vec::new() });
     }
-    Ok(MergePlan {
+    let plan = MergePlan {
         path: cwd.to_path_buf(),
         target: target.to_string(),
         target_sha: target_branch.sha.clone(),
         sources,
         protected_branches: if protected.is_empty() { Vec::new() } else { protected_branch_names(protected) },
         predicted: false,
-    })
+    };
+    Ok((plan, state))
 }
 
 /// Refuses a plan whose target or sources moved, is protected, or whose repo is not clean.
 pub fn validate_plan(plan: &MergePlan, protected: &[String]) -> Result<()> {
+    validate_plan_state(plan, protected).map(|_| ())
+}
+
+/// [`validate_plan`], returning the status it read (the checked-out branch is in it).
+fn validate_plan_state(plan: &MergePlan, protected: &[String]) -> Result<super::status::RepoStatus> {
     let names: Vec<String> = protected.iter().chain(&plan.protected_branches).cloned().collect();
     assert_merge_target(&plan.target, &names)?;
     for source in &plan.sources {
@@ -151,7 +167,7 @@ pub fn validate_plan(plan: &MergePlan, protected: &[String]) -> Result<()> {
     {
         return Err(Error::refused(t!("{0} đang mở tại worktree {1}", plan.target, location.display())));
     }
-    Ok(())
+    Ok(state)
 }
 
 fn base_name(path: &Path) -> String {
@@ -361,14 +377,17 @@ pub fn execute_plans(
     return_to_branch: bool,
     on_conflict: OnConflict,
 ) -> Result<Vec<SkippedMerge>> {
+    let mut checked = Vec::with_capacity(plans.len());
     for plan in plans {
-        validate_plan(plan, protected)?;
+        checked.push(validate_plan_state(plan, protected)?);
     }
+    // One plan runs right after the check above: its status needs no second read.
+    let fresh = if plans.len() == 1 { checked.pop() } else { None };
     // Side by side only when no merge is expected to stop the batch: the user chose to skip
     // conflicting repositories, or every plan was predicted clean. Otherwise one at a time, so a
     // conflict leaves every later repository untouched.
     let clean = plans.iter().all(|plan| plan.predicted && plan.sources.iter().all(|source| source.conflicts.is_empty()));
-    let groups = same_store_groups(plans);
+    let groups = if plans.len() == 1 { vec![vec![0]] } else { same_store_groups(plans) };
     let threads = if on_conflict == OnConflict::SkipRepo || clean { MERGE_THREADS.min(groups.len()).max(1) } else { 1 };
     let next = std::sync::atomic::AtomicUsize::new(0);
     let stop = std::sync::atomic::AtomicBool::new(false);
@@ -388,7 +407,7 @@ pub fn execute_plans(
                     return;
                 }
                 let plan = &plans[index];
-                let outcome = merge_plan(plan, log, protected, return_to_branch, on_conflict);
+                let outcome = merge_plan(plan, fresh.as_ref(), log, protected, return_to_branch, on_conflict);
                 match &outcome {
                     Ok(None) => (on_complete.lock().unwrap_or_else(|poisoned| poisoned.into_inner()))(plan),
                     Ok(Some(_)) => {}
@@ -440,15 +459,20 @@ fn same_store_groups(plans: &[MergePlan]) -> Vec<Vec<usize>> {
 /// Merges one plan. `Ok(Some(_))` is a repository left out after a conflict (`SkipRepo`).
 fn merge_plan(
     plan: &MergePlan,
+    fresh: Option<&super::status::RepoStatus>,
     log: &(dyn Fn(&str, &Path) + Sync),
     protected: &[String],
     return_to_branch: bool,
     on_conflict: OnConflict,
 ) -> Result<Option<SkippedMerge>> {
-    // Again right before writing, as other repositories took time.
-    validate_plan(plan, protected)?;
+    // Again right before writing, as other repositories took time; a single plan was checked a
+    // moment ago, in this call.
+    let state = match fresh {
+        Some(state) => state.clone(),
+        None => validate_plan_state(plan, protected)?,
+    };
     let cwd = plan.path.as_path();
-    let original = git(cwd, &["branch", "--show-current"])?;
+    let original = state.branch.clone();
     git(cwd, &["switch", &plan.target])?;
     // validate_plan has just checked the tree is clean and every SHA is the previewed one.
     // From here each merge costs two Git processes: the merge and one read of HEAD after it.
@@ -485,7 +509,7 @@ fn merge_plan(
             let detail = if files.is_empty() {
                 error.to_string()
             } else {
-                t!("Xung đột: {0}. Nhấn A để abort hoặc xử lý bằng Git.", files.lines().collect::<Vec<_>>().join(", "))
+                t!("Xung đột ở {0}. Repo đang chờ xử lý: giải quyết rồi hoàn tất merge, hoặc A để hủy merge.", files.lines().collect::<Vec<_>>().join(", "))
             };
             return Err(Error::refused(t!("{0}: merge {1} dừng. {2}\nCác merge thành công trước đó vẫn được giữ.", base_name(cwd), source.name, detail)));
         }
@@ -506,6 +530,38 @@ fn merge_plan(
     }
     go_back()?;
     Ok(None)
+}
+
+/// A merge that stopped on a conflict, as the repository shows it now.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeInProgress {
+    pub path: PathBuf,
+    /// The checked-out branch the merge writes to.
+    pub target: String,
+    /// The branch being merged in, from `MERGE_MSG`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    /// Files still in conflict (unmerged in the index).
+    pub files: Vec<String>,
+}
+
+/// The merge in progress in `cwd`, or `None` when there is none.
+pub fn merge_in_progress(cwd: &Path) -> Result<Option<MergeInProgress>> {
+    if operation(cwd)? != "MERGE_HEAD" {
+        return Ok(None);
+    }
+    let files = git(cwd, &["diff", "--name-only", "--diff-filter=U"])?;
+    let target = match super::status::head_branch(cwd) {
+        Some(branch) => branch,
+        None => git(cwd, &["branch", "--show-current"])?.trim().to_string(),
+    };
+    Ok(Some(MergeInProgress {
+        path: cwd.to_path_buf(),
+        target,
+        source: super::status::merge_message_source(cwd),
+        files: files.lines().filter(|line| !line.is_empty()).map(str::to_string).collect(),
+    }))
 }
 
 pub fn abort_merge(cwd: &Path) -> Result<()> {
