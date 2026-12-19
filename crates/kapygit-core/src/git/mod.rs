@@ -35,7 +35,8 @@ pub mod transfer;
 
 pub use connection::{Connection, RemoteCheck, check_connection};
 pub use merge::{
-    MergePlan, MergeSource, OnConflict, SkippedMerge, abort_merge, execute_plans, plan_merge, predict_conflicts, predict_step_by_step, validate_plan,
+    MergeInProgress, MergePlan, MergeSource, OnConflict, SkippedMerge, abort_merge, execute_plans, merge_in_progress, plan_merge, predict_conflicts,
+    predict_step_by_step, validate_plan,
 };
 pub use paths::{canonical_path, repository, same_path};
 pub use refs::is_sha;

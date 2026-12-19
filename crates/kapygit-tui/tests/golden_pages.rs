@@ -346,6 +346,7 @@ fn pages_match_the_typescript_output() {
                     branch: String::new(),
                     dirty: object["dirty"].as_u64().unwrap() as u32,
                     operation: object.get("operation").map(s).unwrap_or_default(),
+                    merging: None,
                     common_dir: None,
                     branches: vec![],
                     remotes: vec![],

@@ -554,7 +554,8 @@ fn dialog_key(app: &Shared, text: &Option<String>, key: &Key) -> Handled {
     }
     let focus = app.s.borrow().dialog_focus;
     // An Enter pressed twice, or held, must not agree to a confirmation the first press opened.
-    if confirm && k == "return" && focus == 1 && app.s.borrow().dialog_opened.elapsed() < CONFIRM_GUARD {
+    let guarded = modal.as_ref().is_some_and(|m| m.borrow().guard);
+    if ((confirm && focus == 1) || (menu && guarded)) && k == "return" && app.s.borrow().dialog_opened.elapsed() < CONFIRM_GUARD {
         return Handled::Yes;
     }
     if k == "return" || (k == "space" && focus != 0) {
@@ -860,6 +861,19 @@ async fn input_inner(app: &Shared, mut text: Option<String>, key: Key, canonical
         if let Some((_, kind)) = views.iter().find(|(key, _)| *key == t_) {
             let root =
                 if view_kind == Some(ModalKind::Graph) { app.graph().map(|g| g.borrow().data.root.to_string_lossy().into_owned()) } else { app.current() };
+            // A stopped merge: `z` goes where the next step is, the conflicts or the finish.
+            let merge = root.as_ref().and_then(|r| app.s.borrow().snapshots.get(r).filter(|s| s.operation == "MERGE_HEAD").map(|s| s.changes.conflicts));
+            if t_ == "z"
+                && let (Some(conflicts), Some(root)) = (merge, root.clone())
+            {
+                let kind = if conflicts > 0 { InspectKind::Conflicts } else { InspectKind::Working };
+                flows::open_inspect(app, kind, Some(root.clone())).await;
+                if conflicts == 0 {
+                    flows::after_merge_step(app, app.modal(), root, &GitOperation::Stage { paths: Vec::new() });
+                }
+                app.render();
+                return Ok(());
+            }
             flows::open_inspect(app, *kind, root).await;
             app.render();
             return Ok(());
@@ -3413,33 +3427,59 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
                 .await;
             }
             "m" => {
-                let items = [
-                    GitOperation::Continue,
-                    GitOperation::Skip,
-                    GitOperation::Abort,
-                    GitOperation::BisectGood,
-                    GitOperation::BisectBad,
-                    GitOperation::BisectSkip,
-                    GitOperation::BisectReset,
-                ]
-                .into_iter()
-                .map(|operation| {
-                    let root = root.clone();
-                    let glyph = kapygit_tui::views::menu::operation_glyph(&operation);
-                    MenuItem::new(
-                        operation.label(),
-                        act(move |app| {
-                            let (operation, root) = (operation.clone(), root.clone());
-                            async move {
-                                flows::preview_operation(&app, operation, root).await;
-                                Ok(())
-                            }
-                        }),
-                    )
-                    .glyph(glyph)
-                })
-                .collect();
-                flows::child_menu(app, &t!("WORKFLOW · tiếp tục / hủy"), items);
+                // Only the steps the operation in progress takes: a merge has no commit to skip
+                // and no bisect to mark.
+                let operation_now = app.s.borrow().snapshots.get(&root).map(|s| s.operation.clone()).unwrap_or_default();
+                let choices: Vec<(GitOperation, Option<String>)> = match operation_now.as_str() {
+                    "MERGE_HEAD" => vec![
+                        (GitOperation::Continue, Some(t!("Hoàn tất merge (tạo merge commit)"))),
+                        (GitOperation::Abort, Some(t!("Hủy merge, trở về như trước khi merge"))),
+                    ],
+                    "rebase-merge" | "rebase-apply" | "CHERRY_PICK_HEAD" | "REVERT_HEAD" => {
+                        vec![(GitOperation::Continue, None), (GitOperation::Skip, None), (GitOperation::Abort, None)]
+                    }
+                    "BISECT_LOG" => vec![
+                        (GitOperation::BisectGood, None),
+                        (GitOperation::BisectBad, None),
+                        (GitOperation::BisectSkip, None),
+                        (GitOperation::BisectReset, None),
+                    ],
+                    _ => [
+                        GitOperation::Continue,
+                        GitOperation::Skip,
+                        GitOperation::Abort,
+                        GitOperation::BisectGood,
+                        GitOperation::BisectBad,
+                        GitOperation::BisectSkip,
+                        GitOperation::BisectReset,
+                    ]
+                    .into_iter()
+                    .map(|operation| (operation, None))
+                    .collect(),
+                };
+                let items = choices
+                    .into_iter()
+                    .map(|(operation, label)| {
+                        let root = root.clone();
+                        let glyph = kapygit_tui::views::menu::operation_glyph(&operation);
+                        MenuItem::new(
+                            label.unwrap_or_else(|| operation.label()),
+                            act(move |app| {
+                                let (operation, root) = (operation.clone(), root.clone());
+                                async move {
+                                    flows::preview_operation(&app, operation, root).await;
+                                    Ok(())
+                                }
+                            }),
+                        )
+                        .glyph(glyph)
+                    })
+                    .collect();
+                let title = match operation_now.as_str() {
+                    "MERGE_HEAD" => t!("MERGE ĐANG CHỜ · hoàn tất hoặc hủy"),
+                    _ => t!("WORKFLOW · tiếp tục / hủy"),
+                };
+                flows::child_menu(app, &title, items);
             }
             "d" if kind == InspectKind::Working && !paths.is_empty() => flows::preview_operation(app, GitOperation::Discard { paths }, root).await,
             "i" if kind == InspectKind::Working && item.as_ref().is_some_and(|i| i.path.is_some() && i.label.starts_with("??")) => {
@@ -3465,7 +3505,7 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
                 flows::child_menu(app, &t!("IGNORE {0}", path), items);
             }
             "i" if kind == InspectKind::Working => browser.borrow_mut().notice = t!("Chỉ ignore được file chưa theo dõi (??)."),
-            "o" | "t" if kind == InspectKind::Conflicts && item.as_ref().is_some_and(|i| i.path.is_some()) => {
+            "o" | "t" if item.as_ref().is_some_and(|i| i.path.is_some() && (kind == InspectKind::Conflicts || i.conflict)) => {
                 let path = item.unwrap().path.unwrap();
                 let side = if t_ == "o" { ConflictSide::Ours } else { ConflictSide::Theirs };
                 flows::preview_operation(app, GitOperation::Resolve { path, side }, root).await;

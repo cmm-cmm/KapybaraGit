@@ -45,6 +45,27 @@ pub fn fresh_status(root: &str) -> Task {
     task("status", vec![root.to_string()], true, format!("fresh\u{0}{root}"), Box::new(move |_| done::<RepoStatus>(git::status(&path)?)))
 }
 
+/// The merge in progress in each repository that has one (see [`git::merge_in_progress`]).
+pub fn merge_state(roots: Vec<String>) -> Task {
+    let key = roots.join("\u{0}");
+    let work_roots = roots.clone();
+    task(
+        "mergeState",
+        roots,
+        true,
+        key,
+        Box::new(move |_| {
+            let mut found = Vec::new();
+            for root in &work_roots {
+                if let Some(state) = git::merge_in_progress(&PathBuf::from(root))? {
+                    found.push(state);
+                }
+            }
+            done::<Vec<git::MergeInProgress>>(found)
+        }),
+    )
+}
+
 pub fn clean(root: &str) -> Task {
     let path = PathBuf::from(root);
     task("clean", vec![root.to_string()], true, root.to_string(), Box::new(move |_| done(git::assert_clean(&path)?)))
@@ -174,6 +195,8 @@ pub struct PrepareRequest {
     pub known: HashMap<String, Vec<String>>,
     pub auto_select_new_branches: bool,
     pub import_remote_branches: bool,
+    /// The caller has just refused unclean repositories ([`clean`]): sync starts at once.
+    pub clean_checked: bool,
 }
 
 /// Sync, then plan the merge of each repo. Branches first seen during this sync that track a
@@ -190,8 +213,11 @@ pub fn prepare(request: PrepareRequest) -> Task {
             for root in &request.roots {
                 git::assert_merge_target(&target_of(root), &request.protected)?;
             }
-            for root in &request.roots {
-                git::assert_clean(&PathBuf::from(root))?;
+            // The TUI checks every repository of a batch before it starts the first prepare.
+            if !request.clean_checked {
+                for root in &request.roots {
+                    git::assert_clean(&PathBuf::from(root))?;
+                }
             }
             for root in &request.roots {
                 sync_one(context, root, request.import_remote_branches)?;
@@ -200,9 +226,10 @@ pub fn prepare(request: PrepareRequest) -> Task {
             for root in &request.roots {
                 let path = PathBuf::from(root);
                 let mut chosen: Option<HashSet<String>> = request.selected.get(root).map(|names| names.iter().cloned().collect());
-                let all = git::plan_merge(&path, &target_of(root), None, &request.protected)?;
+                let (all, state) = git::merge::plan_merge_with_status(&path, &target_of(root), None, &request.protected)?;
                 if let (Some(chosen), Some(known)) = (chosen.as_mut(), request.known.get(root)) {
-                    let upstreams: HashMap<String, String> = git::status(&path)?.branches.into_iter().map(|branch| (branch.name, branch.upstream)).collect();
+                    // The status plan_merge read has every upstream: no second read.
+                    let upstreams: HashMap<String, String> = state.branches.into_iter().map(|branch| (branch.name, branch.upstream)).collect();
                     for source in &all.sources {
                         // Like the Workspace: a new branch with nothing to merge is never picked.
                         if known.contains(&source.name) || source.commits == 0 {

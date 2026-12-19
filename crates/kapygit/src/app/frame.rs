@@ -299,7 +299,7 @@ fn dialog_model(app: &Shared) -> DialogModel {
         focus,
         primary: if m.confirm { m.primary.clone().or_else(|| flows::inferred_primary(&m.title)) } else { None },
         danger: m.danger.unwrap_or(danger_title),
-        heading: m.help.then(|| t!("TRỢ GIÚP")),
+        heading: m.help.then(|| t!("TRỢ GIÚP")).or_else(|| m.heading.clone()),
         // Taller than 1.x: a page's shortcut list fits whole on a 36-row terminal.
         menu_rows: 16,
         text_rows: 24,
@@ -415,13 +415,20 @@ fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_he
                     None => c::blue(&safe(&s.branch)),
                 };
                 let state = if !s.operation.is_empty() {
-                    s.operation.clone()
+                    kapygit_tui::views::common::operation_text(s, false)
                 } else if s.dirty > 0 {
                     kapygit_tui::views::common::changes_text(s)
                 } else {
                     t!("working tree sạch")
                 };
-                let paint: c::Paint = if !s.operation.is_empty() || s.dirty > 0 { c::yellow } else { c::green };
+                let decorated = kapygit_tui::render::icons::icons().decorated;
+                let paint: c::Paint = if decorated && !s.operation.is_empty() {
+                    c::red
+                } else if !s.operation.is_empty() || s.dirty > 0 {
+                    c::yellow
+                } else {
+                    c::green
+                };
                 t!(
                     "{0}{1}  {2}",
                     c::blue(&format!("{} ", if kapygit_tui::render::icons::icons().decorated { kapygit_tui::render::icons::icons().branch } else { "●" })),
@@ -541,7 +548,17 @@ fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_he
                     ),
                     c::dim(&short_path(root, right_size.saturating_sub(4), &flows::home())),
                     safe(&if detail.is_empty() { t!("e: thêm tên, ghi chú và nhóm cho repo") } else { detail }),
-                    format!("{} {}   {} {}", c::muted("Sync"), ago(info.last_sync_at.as_deref()), c::muted("Merge"), ago(info.last_merge_at.as_deref())),
+                    match app.s.borrow().snapshots.get(root).filter(|s| !s.operation.is_empty() && icons.decorated) {
+                        // Where a stopped merge stands and the two keys that move it on.
+                        Some(s) => format!(
+                            "{}  {}",
+                            c::bold(&c::red(&format!("⚠ {}", safe(&kapygit_tui::views::common::operation_text(s, false))))),
+                            c::muted(&if s.changes.conflicts > 0 { t!("z giải quyết · A hủy") } else { t!("z hoàn tất · A hủy") })
+                        ),
+                        None => {
+                            format!("{} {}   {} {}", c::muted("Sync"), ago(info.last_sync_at.as_deref()), c::muted("Merge"), ago(info.last_merge_at.as_deref()))
+                        }
+                    },
                 ]
             }
             None => vec![t!("Thêm repo để bắt đầu"), t!("Danh sách và log được tự động lưu."), String::new(), t!("a thêm repo · s quét thư mục")],
@@ -574,6 +591,31 @@ fn footer_buttons(app: &Shared, view: &Option<ModalRef>) -> Vec<Button> {
         && let Some(kind) = inspect_kind
     {
         actions.extend(inspect_buttons(kind));
+        // Conflicted files: the keys that settle them come first, naming the two sides.
+        let conflicted = inspect.as_ref().is_some_and(|b| b.borrow().data.items.iter().any(|item| item.conflict));
+        if conflicted
+            && matches!(kind, kapygit_core::git::inspect::InspectKind::Working | kapygit_core::git::inspect::InspectKind::Conflicts)
+            && kapygit_tui::render::icons::icons().decorated
+        {
+            let root = inspect.as_ref().map(|b| b.borrow().data.root.to_string_lossy().into_owned());
+            let theirs = root.and_then(|r| app.s.borrow().snapshots.get(&r).and_then(|s| s.merging.clone()));
+            actions.retain(|(key, _)| !["o", "t", "m"].contains(&key.as_str()));
+            let mut front = vec![
+                button("o", &t!("Giữ HEAD (ours)")),
+                button(
+                    "t",
+                    &match theirs {
+                        Some(name) => t!("Giữ {0} (theirs)", name),
+                        None => t!("Giữ bản theirs"),
+                    },
+                ),
+                button("e", &t!("Sửa tay")),
+                button("m", &t!("Hoàn tất / hủy")),
+            ];
+            actions.retain(|(key, _)| key != "e");
+            front.append(&mut actions);
+            actions = front;
+        }
     }
     if kind == Some(ModalKind::Workers) {
         actions.extend(to_buttons(action_buttons(Context::Workers, 0)));
@@ -594,6 +636,14 @@ fn footer_buttons(app: &Shared, view: &Option<ModalRef>) -> Vec<Button> {
         && let Some(settings) = &settings
     {
         actions.extend(identity_buttons(settings.borrow().scope));
+    }
+    // A merge stopped in the current repository: its next steps come first.
+    if view.is_none() && kapygit_tui::render::icons::icons().decorated {
+        let merge = app.current().and_then(|root| app.s.borrow().snapshots.get(&root).filter(|s| s.operation == "MERGE_HEAD").map(|s| s.changes.conflicts));
+        if let Some(conflicts) = merge {
+            actions.insert(0, button("z", &if conflicts > 0 { t!("Giải quyết xung đột") } else { t!("Hoàn tất merge") }));
+            actions.insert(1, button("A", &t!("Hủy merge")));
+        }
     }
     actions.extend(footer_actions(view.is_some(), kind == Some(ModalKind::Graph), graph_focus));
     if view.is_none() && pane != 0 {
@@ -929,7 +979,8 @@ pub fn render_now(app: &Shared) {
                             path: root.clone(),
                             branch: String::new(),
                             dirty,
-                            operation: snapshot.map(|s| s.operation.clone()).unwrap_or_default(),
+                            operation: snapshot.as_ref().map(|s| s.operation.clone()).unwrap_or_default(),
+                            merging: snapshot.as_ref().and_then(|s| s.merging.clone()),
                             common_dir: None,
                             // The switcher only asks whether a branch is ahead or behind: copy those alone,
                             // not every branch of the repo on every frame.
