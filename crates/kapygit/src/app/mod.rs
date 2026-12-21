@@ -621,19 +621,25 @@ impl App {
             .collect()
     }
     pub fn signals_visible(&self, root: &str, filter: &RepoFilter) -> bool {
-        let offline = self.connection(root, None).0 == "offline";
+        self.signals_visible_with(root, filter, None)
+    }
+    pub fn signals_visible_with(&self, root: &str, filter: &RepoFilter, running: Option<&HashSet<String>>) -> bool {
+        let offline = self.connection(root, running).0 == "offline";
         let s = self.s.borrow();
         let group = s.config.metadata.as_ref().and_then(|m| m.get(root)).and_then(|info| info.group.clone());
         let signals = RepoSignals { snapshot: s.snapshots.get(root).map(|v| &**v), failed: s.errors.contains_key(root), offline, group: group.as_deref() };
         matches_filter(filter, &signals)
     }
-    pub fn needs_attention(&self, root: &str) -> bool {
-        let offline = self.connection(root, None).0 == "offline";
+    pub fn needs_attention_with(&self, root: &str, running: Option<&HashSet<String>>) -> bool {
+        let offline = self.connection(root, running).0 == "offline";
         let s = self.s.borrow();
         let group = s.config.metadata.as_ref().and_then(|m| m.get(root)).and_then(|info| info.group.clone());
         needs_attention(&RepoSignals { snapshot: s.snapshots.get(root).map(|v| &**v), failed: s.errors.contains_key(root), offline, group: group.as_deref() })
     }
     pub fn visible_repos(&self) -> Vec<usize> {
+        self.visible_repos_with(None)
+    }
+    pub fn visible_repos_with(&self, running: Option<&HashSet<String>>) -> Vec<usize> {
         let (filter, repos) = {
             let s = self.s.borrow();
             (s.repo_filter.clone(), s.config.repos.clone())
@@ -641,7 +647,21 @@ impl App {
         if filter == RepoFilter::All {
             return (0..repos.len()).collect();
         }
-        repos.iter().enumerate().filter(|(_, root)| self.signals_visible(root, &filter)).map(|(i, _)| i).collect()
+        let owned;
+        let running = match running {
+            Some(set) => set,
+            None => {
+                owned = self
+                    .pool
+                    .jobs()
+                    .into_iter()
+                    .filter(|j| j.kind == "check" && matches!(j.status, JobStatus::Queued | JobStatus::Running))
+                    .flat_map(|j| j.roots)
+                    .collect::<HashSet<String>>();
+                &owned
+            }
+        };
+        repos.iter().enumerate().filter(|(_, root)| self.signals_visible_with(root, &filter, Some(running))).map(|(i, _)| i).collect()
     }
     /// Moves through the filtered list; `isize::MIN`/`MAX` jump to its ends.
     pub fn step_repo(&self, delta: isize) {

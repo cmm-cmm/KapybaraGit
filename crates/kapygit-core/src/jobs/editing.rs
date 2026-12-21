@@ -286,7 +286,7 @@ pub fn head_sha(root: &str) -> Task {
 /// Each remote's tags; `fresh` asks the network even when a list read a moment ago is kept.
 pub fn tag_remote_status(root: &str, fresh: bool) -> Task {
     let path = PathBuf::from(root);
-    read(
+    let mut task = read(
         "tagRemoteStatus",
         root,
         fresh.to_string(),
@@ -294,7 +294,10 @@ pub fn tag_remote_status(root: &str, fresh: bool) -> Task {
             let remotes = if fresh { crate::git::refs::tag_remote_status(&path)? } else { crate::git::refs::tag_remote_status_recent(&path)? };
             done::<Vec<crate::git::refs::RemoteTags>>(remotes)
         }),
-    )
+    );
+    // Network-only read (`ls-remote`): never hold the local repository lock or starve local jobs.
+    task.network = true;
+    task
 }
 
 pub fn tag_delete_remote(root: &str, tag: TagSelection, remote: &str) -> Task {

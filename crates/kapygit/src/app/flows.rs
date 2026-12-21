@@ -56,17 +56,21 @@ pub fn stamp(value: Option<&str>) -> String {
 /// driver uses `classic` so frames stay comparable with the 1.x expectations).
 pub static DEFAULT_ICONS: std::sync::OnceLock<IconSet> = std::sync::OnceLock::new();
 
-/// Theme saves still running: the theme on screen is newer than the one in the configuration.
+/// In-flight Settings saves whose live value is newer than what is on disk.
 static THEME_SAVES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static ICON_SAVES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static LANG_SAVES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 pub fn set_rendering_from(config: &Config) {
-    let icons = config
-        .icons
-        .as_deref()
-        .and_then(IconSet::parse)
-        .or_else(|| std::env::var("KAPYGIT_ICONS").ok().as_deref().and_then(IconSet::parse))
-        .unwrap_or_else(|| DEFAULT_ICONS.get().copied().unwrap_or_else(|| terminal_icons(|name| std::env::var(name).ok())));
-    set_icon_set(icons);
+    if ICON_SAVES.load(std::sync::atomic::Ordering::SeqCst) == 0 {
+        let icons = config
+            .icons
+            .as_deref()
+            .and_then(IconSet::parse)
+            .or_else(|| std::env::var("KAPYGIT_ICONS").ok().as_deref().and_then(IconSet::parse))
+            .unwrap_or_else(|| DEFAULT_ICONS.get().copied().unwrap_or_else(|| terminal_icons(|name| std::env::var(name).ok())));
+        set_icon_set(icons);
+    }
     set_rendering(RenderingOptions {
         theme: if THEME_SAVES.load(std::sync::atomic::Ordering::SeqCst) > 0 {
             kapygit_tui::render::screen::rendering().theme
@@ -110,10 +114,10 @@ pub fn rename_repo(app: &Shared, root: &str) {
 }
 
 pub fn check_repos(app: &Shared, roots: Vec<String>) {
+    let active: HashSet<String> =
+        app.pool.jobs().into_iter().filter(|j| j.kind == "check" && matches!(j.status, JobStatus::Queued | JobStatus::Running)).flat_map(|j| j.roots).collect();
     for root in roots {
-        let running =
-            app.pool.jobs().iter().any(|j| j.kind == "check" && j.roots.contains(&root) && matches!(j.status, JobStatus::Queued | JobStatus::Running));
-        if running {
+        if active.contains(&root) {
             continue;
         }
         // Network checks yield to status reads so the workspace fills in first on slow remotes.
@@ -255,9 +259,11 @@ pub fn jump_to_attention(app: &Shared, delta: isize) {
     let repos = app.config().repos.clone();
     let count = repos.len() as isize;
     let cursor = app.s.borrow().repo_cursor as isize;
+    let running: HashSet<String> =
+        app.pool.jobs().into_iter().filter(|j| j.kind == "check" && matches!(j.status, JobStatus::Queued | JobStatus::Running)).flat_map(|j| j.roots).collect();
     for step in 1..=count {
         let index = ((cursor + delta * step) % count + count) % count;
-        if app.needs_attention(&repos[index as usize]) {
+        if app.needs_attention_with(&repos[index as usize], Some(&running)) {
             app.move_repo_cursor(index as usize);
             app.s.borrow_mut().notice.clear();
             return;
@@ -359,7 +365,7 @@ fn loading_notice() -> String {
 
 pub async fn load_graph(app: &Shared, root: String, reference: Option<String>, limit: usize, preserve_commit: bool, fresh: bool) {
     show_graph_now(app, &root, &reference, limit, fresh);
-    let revision = app.view_revision();
+    let revision = app.bump_revision();
     let flow_app = app.clone();
     run_read(app, async move {
         let app = flow_app;
@@ -395,7 +401,8 @@ pub async fn load_graph(app: &Shared, root: String, reference: Option<String>, l
             }
             None => app.s.borrow_mut().graph = Some(Rc::new(RefCell::new(GraphBrowser::new(data)))),
         }
-        if !app.modal().is_some_and(|m| m.borrow().kind == Some(ModalKind::Graph)) {
+        // Never overwrite an open dialog or menu that the user opened while the graph was loading.
+        if app.modal().is_none() {
             app.set_modal(Some(screen(ModalKind::Graph)));
         }
         Ok(())
@@ -946,13 +953,34 @@ pub async fn pull_all(app: &Shared, roots: Vec<String>, reload: Reload, return_t
         t!("Đang pull all · {0} repo…", roots.len()),
         async move {
             let revision = inner.view_revision();
-            let summaries = inner.work_as::<Vec<PullSummary>>(jobs::pull_all(roots), 1).await?;
+            // Run each repository in its own job so workers pull them in parallel and one failing
+            // repository does not stop the rest.
+            let results = futures::future::join_all(roots.iter().cloned().map(|root| {
+                let inner = inner.clone();
+                async move { (root.clone(), inner.work_as::<Vec<PullSummary>>(jobs::pull_all(vec![root]), 1).await) }
+            }))
+            .await;
+            let mut summaries = Vec::new();
+            let mut failures: Vec<(String, String)> = Vec::new();
+            for (root, result) in results {
+                match result {
+                    Ok(items) => summaries.extend(items),
+                    Err(error) => failures.push((root, error)),
+                }
+            }
             wait_metadata(&inner).await;
             reload(inner.clone()).await?;
             if revision == inner.view_revision() {
-                let skipped = summaries.iter().any(|summary| !summary.skipped.is_empty());
+                let skipped = summaries.iter().any(|summary| !summary.skipped.is_empty()) || !failures.is_empty();
                 let title = if skipped { t!("PULL ALL · CÓ NHÁNH BỊ BỎ QUA") } else { t!("PULL ALL HOÀN TẤT") };
-                inner.message(&title, &pull_all_report(&inner, &summaries));
+                let mut body = pull_all_report(&inner, &summaries);
+                for (root, error) in &failures {
+                    if !body.is_empty() {
+                        body.push_str("\n\n");
+                    }
+                    body.push_str(&format!("{}\n  ! {error}", inner.label(root)));
+                }
+                inner.message(&title, &body);
             }
             Ok(())
         },
@@ -1314,7 +1342,7 @@ pub async fn open_inspect(app: &Shared, view: InspectKind, root: Option<String>)
 async fn open_inspect_page(app: &Shared, view: InspectKind, root: Option<String>, main_page: Option<Page>) {
     let root = root.or_else(|| app.graph().map(|g| g.borrow().data.root.to_string_lossy().into_owned())).or_else(|| app.current());
     let Some(root) = root else { return };
-    let revision = app.view_revision();
+    let revision = app.bump_revision();
     let parent = app.modal();
     // The page opens at once with an empty list; the items fill in when Git answers.
     let empty = InspectData {
@@ -1936,7 +1964,11 @@ fn static_context(context: Context) -> &'static str {
 }
 
 pub fn command_items(app: &Shared, context: Context, query: &str, parent: Option<ModalRef>) -> Vec<MenuItem> {
-    let list: Vec<&'static Action> = ordered_actions(Some(context), query).into_iter().filter(|a| !["app.commands", "app.back"].contains(&a.id)).collect();
+    let git_identity = context == Context::Settings && app.settings().is_some_and(|b| b.borrow().section == kapygit_tui::views::settings::Section::Git);
+    let list: Vec<&'static Action> = ordered_actions(Some(context), query)
+        .into_iter()
+        .filter(|a| !["app.commands", "app.back"].contains(&a.id) && !(git_identity && a.id.starts_with("settings.")))
+        .collect();
     let recent_ids = app.s.borrow().recent_commands.clone();
     let recent: Vec<&'static Action> =
         if query.is_empty() { recent_ids.iter().filter_map(|id| list.iter().find(|a| a.id == id).copied()).collect() } else { Vec::new() };
@@ -2496,14 +2528,16 @@ pub async fn set_toggle(app: &Shared, key: Toggle, enabled: Option<bool>) -> R {
 
 /// Switches the symbol set at once and saves it.
 pub async fn choose_icons(app: &Shared, next: IconSet) -> R {
-    persist(app, move |current| Ok(Config { icons: Some(next.name().into()), ..current.clone() })).await?;
-    set_rendering_from(&app.config());
+    set_icon_set(next);
     // Cached dialog backgrounds were drawn with the old symbols.
     language_changed(app);
     if let Some(browser) = app.settings() {
         browser.borrow_mut().notice = t!("Bộ icon: {0}", next.name());
     }
-    Ok(())
+    ICON_SAVES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let saved = persist(app, move |current| Ok(Config { icons: Some(icon_set().name().into()), ..current.clone() })).await;
+    ICON_SAVES.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    saved
 }
 
 /// Switches the color theme at once and saves it.
@@ -2526,20 +2560,23 @@ pub async fn choose_theme(app: &Shared, next: &'static str) -> R {
 pub async fn choose_language(app: &Shared, next: Language) -> R {
     set_language(next);
     language_changed(app);
-    persist(app, move |current| {
-        if current.language.as_deref() == Some(next.code()) {
-            Ok(current.clone())
-        } else {
-            Ok(Config { language: Some(next.code().into()), ..current.clone() })
-        }
-    })
-    .await?;
     if let Some(browser) = app.settings() {
         let mut browser = browser.borrow_mut();
         browser.language = next;
         browser.notice = t!("Ngôn ngữ hiển thị: {0}", next.name());
     }
-    Ok(())
+    LANG_SAVES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let saved = persist(app, move |current| {
+        let active = language();
+        if current.language.as_deref() == Some(active.code()) {
+            Ok(current.clone())
+        } else {
+            Ok(Config { language: Some(active.code().into()), ..current.clone() })
+        }
+    })
+    .await;
+    LANG_SAVES.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    saved
 }
 
 /// Every frame is rebuilt from translated text; cached dialog backdrops are dropped.
@@ -2668,7 +2705,7 @@ fn apply_saved_settings(app: &Shared, before: &Config) {
     {
         app.log(&error.to_string(), LogContext::action("config.reload").level(Level::Error));
     }
-    let language_saved = config.language != before.language;
+    let language_saved = config.language != before.language && LANG_SAVES.load(std::sync::atomic::Ordering::SeqCst) == 0;
     if language_saved && let Some(next) = config.language() {
         set_language(next);
     }
@@ -2714,6 +2751,7 @@ pub fn adopt_saved_repos(app: &Shared, before: &Config, active: Option<String>) 
                 s.known.remove(root);
                 s.errors.remove(root);
                 s.read_epochs.remove(root);
+                s.graph_repos.remove(root);
             }
         }
         // Only a changed repo list moves the cursor, and then it follows the repo it was on.
@@ -3795,6 +3833,27 @@ pub fn after_merge_step(app: &Shared, owner: Option<ModalRef>, root: String, ope
 ///
 /// Changes that arrive while a save runs are saved together by the next one: a connection check of
 /// 40 repos reports 40 changes, and each save reads, merges and writes the whole file.
+/// Decrements `metadata_pending` even if a metadata-saving task panics, so `wait_metadata`
+/// never deadlocks shutdown or merges.
+struct MetadataGuard(Shared);
+impl Drop for MetadataGuard {
+    fn drop(&mut self) {
+        let mut s = self.0.s.borrow_mut();
+        s.metadata_pending = s.metadata_pending.saturating_sub(1);
+        drop(s);
+        self.0.render();
+    }
+}
+
+/// Clears `background_reading` even if a watcher or periodic-refresh task panics.
+struct BackgroundReadGuard(Shared);
+impl Drop for BackgroundReadGuard {
+    fn drop(&mut self) {
+        self.0.s.borrow_mut().background_reading = false;
+        self.0.render();
+    }
+}
+
 pub fn metadata_event(app: &Shared, root: String, patch: Value) {
     {
         let mut s = app.s.borrow_mut();
@@ -3803,6 +3862,7 @@ pub fn metadata_event(app: &Shared, root: String, patch: Value) {
     }
     let app = app.clone();
     runtime::spawn(async move {
+        let _pending = MetadataGuard(app.clone());
         let _guard = app.metadata_lock.lock().await;
         let queued = std::mem::take(&mut app.s.borrow_mut().metadata_queue);
         let repos = app.config().repos.clone();
@@ -3828,8 +3888,6 @@ pub fn metadata_event(app: &Shared, root: String, patch: Value) {
             }
             app.render();
         }
-        app.s.borrow_mut().metadata_pending -= 1;
-        app.render();
     });
 }
 
@@ -3871,12 +3929,15 @@ pub async fn shutdown(app: &Shared) {
         return;
     }
     app.s.borrow_mut().shutting_down = true;
+    app.pool.begin_closing();
     app.render();
     app.s.borrow_mut().context_timer += 1;
     while app.pool.has_work() {
         sleep(Duration::from_millis(10)).await;
     }
     app.pool.close();
+    // Let the main loop drain any `PoolEvent::Metadata` that workers sent right before stopping.
+    sleep(Duration::from_millis(5)).await;
     wait_metadata(app).await;
     let _ = persist_context(app).await;
     flush_cache(app).await;
@@ -4017,9 +4078,8 @@ pub fn read_changed(app: &Shared) {
     app.s.borrow_mut().background_reading = true;
     let app = app.clone();
     runtime::spawn(async move {
+        let _reading = BackgroundReadGuard(app.clone());
         refresh(&app, true, Some(roots)).await;
-        app.s.borrow_mut().background_reading = false;
-        app.render();
     });
 }
 
@@ -4054,6 +4114,7 @@ pub fn refresh_tick(app: &Shared) {
         let revision = app.view_revision();
         let app = app.clone();
         runtime::spawn(async move {
+            let _reading = BackgroundReadGuard(app.clone());
             let screen_view = view.clone();
             let same = |app: &Shared| revision == app.view_revision() && app.modal().map(|m| Rc::as_ptr(&m)) == screen_view.as_ref().map(Rc::as_ptr);
             let result: R = async {
@@ -4096,8 +4157,6 @@ pub fn refresh_tick(app: &Shared) {
                 }
                 app.log(&t!("Không làm mới được dữ liệu: {0}", error_string(&error)), LogContext::action("refresh").level(Level::Error));
             }
-            app.s.borrow_mut().background_reading = false;
-            app.render();
         });
         return;
     }

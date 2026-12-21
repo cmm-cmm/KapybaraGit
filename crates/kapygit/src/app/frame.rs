@@ -153,7 +153,9 @@ fn breadcrumb(app: &Shared, view: &Option<ModalRef>, page: Page) -> Vec<String> 
             if let Some(browser) = app.inspect() {
                 let b = browser.borrow();
                 repo(Some(b.data.root.to_string_lossy().into_owned()), &mut crumbs);
-                crumbs.push(inspect_title(b.data.kind).into());
+                if !view.as_ref().is_some_and(|v| v.borrow().main_page.is_some()) {
+                    crumbs.push(inspect_title(b.data.kind).into());
+                }
             }
         }
         Some(ModalKind::Logs) => {
@@ -340,7 +342,7 @@ fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_he
     }
     let config = app.config();
     let current = app.current();
-    let shown = app.visible_repos();
+    let shown = app.visible_repos_with(Some(running));
     // Two lines per repo only while every shown repo still fits; a long list switches to one line
     // per repo (name, branch or state, count) so more of it is visible at once.
     let double_rows = content_height >= 14 && shown.len() * 2 <= content_height.saturating_sub(4);
@@ -395,11 +397,21 @@ fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_he
     }
     let checked_count = app.s.borrow().checked.len();
     repo_lines.push(if kapygit_tui::render::icons::icons().decorated {
-        kapygit_tui::views::common::status_and_keys(
-            &c::muted(&t!(" {0}/{1} repo đã chọn", checked_count, config.repos.len())),
-            &[("Space", t!("chọn")), ("V", t!("lọc"))],
-            left_size.saturating_sub(4),
-        )
+        let inner = left_size.saturating_sub(4);
+        let full = t!(" {0}/{1} repo đã chọn", checked_count, config.repos.len());
+        let short = t!(" {0}/{1} chọn", checked_count, config.repos.len());
+        let both = [("Space", t!("chọn")), ("V", t!("lọc"))];
+        let filter_only = [("V", t!("lọc"))];
+        let fits = |text: &str, keys: &[(&str, String)]| {
+            kapygit_tui::render::screen::width(text) + kapygit_tui::render::screen::width(&kapygit_tui::views::common::hint_keys(keys)) < inner
+        };
+        if fits(&full, &both) {
+            kapygit_tui::views::common::status_and_keys(&c::muted(&full), &both, inner)
+        } else if fits(&full, &filter_only) {
+            kapygit_tui::views::common::status_and_keys(&c::muted(&full), &filter_only, inner)
+        } else {
+            kapygit_tui::views::common::status_and_keys(&c::muted(&short), &filter_only, inner)
+        }
     } else {
         c::muted(&t!(" {0}/{1} repo đã chọn · Space · V lọc", checked_count, config.repos.len()))
     });
@@ -651,6 +663,7 @@ fn footer_buttons(app: &Shared, view: &Option<ModalRef>) -> Vec<Button> {
     }
     let state = app.action_state(None);
     let available = state.context.map(|c| context_actions(c, "")).unwrap_or_default();
+    let inspect_main = view.as_ref().is_some_and(|v| v.borrow().main_page.is_some());
     actions
         .into_iter()
         .filter(|(key, _)| key != "Space" || (view.is_none() && pane != 2) || (kind == Some(ModalKind::Inspect) && inspect_kind.is_some_and(multi_select)))
@@ -663,7 +676,8 @@ fn footer_buttons(app: &Shared, view: &Option<ModalRef>) -> Vec<Button> {
         .filter(|(key, _)| {
             key != "Esc"
                 || (view.is_none() && pane != 0)
-                || matches!(kind, Some(ModalKind::Commit | ModalKind::Inspect))
+                || kind == Some(ModalKind::Commit)
+                || (kind == Some(ModalKind::Inspect) && (!inspect_main || inspect_focus == Some(1)))
                 || (kind == Some(ModalKind::Graph) && graph_focus == Some(1))
         })
         .map(|(key, label)| {
@@ -712,7 +726,7 @@ pub fn status_line(app: &Shared, view: &Option<ModalRef>, activity_rows: usize, 
     };
     let snapshot = status_root.as_ref().and_then(|r| app.s.borrow().snapshots.get(r).cloned());
     let latest = if activity_rows > 0 || kind == Some(ModalKind::Logs) { None } else { app.journal.borrow().entries.last().cloned() };
-    mouse.add(0, footer_y, size, if latest.is_some() { 1 } else { 0 }, Some(Hit::Key("3".into())), None);
+    mouse.add(0, footer_y, size, if latest.is_some() { 1 } else { 0 }, Some(Hit::Key("5".into())), None);
     if !busy.is_empty() || shutting_down {
         let frames = kapygit_tui::render::icons::icons().spinner;
         let spinner = frames[(frame as usize) % frames.len()];
@@ -758,7 +772,7 @@ pub fn status_line(app: &Shared, view: &Option<ModalRef>, activity_rows: usize, 
             // Separated from the repository part and split into time, repository and message,
             // so the latest activity does not read as one run of text.
             let repo = entry.repo.as_ref().map(|r| format!("{} ", c::bold(&app.label(r)))).unwrap_or_default();
-            format!("   {}  {}  {repo}{}", c::dim("│"), c::dim(&time), paint(&safe(&entry.message)))
+            format!("   {}  {}  {repo}{}", c::dim(kapygit_tui::render::icons::icons().borders[1]), c::dim(&time), paint(&safe(&entry.message)))
         }
         None => String::new(),
     };
@@ -1082,7 +1096,7 @@ pub fn render_now(app: &Shared) {
             } else {
                 Vec::new()
             };
-            map.add(0, head.len() + body.len(), size, activity_rows.len(), Some(Hit::Key("3".into())), None);
+            map.add(0, head.len() + body.len(), size, activity_rows.len(), Some(Hit::Key("5".into())), None);
             let footer_y = head.len() + body.len() + activity_rows.len();
             let status = status_line(app, &view, activity_rows.len(), &mut map, footer_y, size);
             let mut footer_mouse = Body { map: &mut map, y: footer_y + 1 + separator };
@@ -1095,7 +1109,7 @@ pub fn render_now(app: &Shared) {
             output.extend(activity_rows);
             output.push(surface(&fit(&format!(" {status}"), size), 236));
             if separator > 0 {
-                output.push(c::edge(&"─".repeat(size)));
+                output.push(c::edge(&kapygit_tui::render::icons::icons().borders[0].repeat(size)));
             }
             output.extend(buttons);
             // Keep the dimmed page still while editing; closing/resize/busy changes rebuild it.

@@ -539,153 +539,159 @@ pub fn render_inspect(browser: &mut InspectBrowser, size: usize, height: usize, 
     };
     // Each group title takes a row of the list.
     let range = browser.viewport.show(filtered.len(), browser.cursor, count.saturating_sub(groups.len()).max(1));
-    let browser = &*browser;
-    let items: Vec<&InspectItem> = filtered.iter().map(|&index| &browser.data.items[index]).collect();
-    let inner = left.saturating_sub(4);
-    let mut rows: Vec<String> = Vec::new();
-    let mut last_group: Option<WorkingGroup> = None;
-    for index in range {
-        let item = items[index];
-        let change = item.change.as_ref().filter(|_| grouped);
-        if let Some(group) = change.map(WorkingChange::group)
-            && last_group != Some(group)
-        {
-            last_group = Some(group);
-            let members: Vec<&WorkingChange> = items.iter().filter_map(|i| i.change.as_ref()).filter(|c| c.group() == group).collect();
-            let mut lines = LineCount::default();
-            for member in &members {
-                add(&mut lines, if group == WorkingGroup::Staged || group == WorkingGroup::Partial { member.staged_lines } else { member.unstaged_lines });
-            }
-            let title = format!("{} · {}", group_title(group), members.len());
-            rows.push(align(&c::bold(&group_paint(group)(&title)), &line_count(lines), inner));
-        }
-        let row = rows.len();
-        if let Some(mouse) = mouse.as_deref_mut() {
-            mouse.add_area(2, row + 3, inner, 1, Some(Hit::Row { list: "inspect-items", index }), None);
-            if multi {
-                mouse.add_area(4, row + 3, 2, 1, Some(Hit::Target { name: "inspect-check", index }), None);
-            }
-        }
-        let mark = if !multi {
-            String::new()
-        } else if browser.checked.contains(&item.id) {
-            c::green("● ")
-        } else {
-            c::dim("○ ")
-        };
-        let pointer = if index == browser.cursor { "›" } else { " " };
-        let line = match change {
-            Some(change) => {
-                let code = match change.group() {
-                    WorkingGroup::Conflict => '!',
-                    WorkingGroup::Untracked => '?',
-                    WorkingGroup::Staged | WorkingGroup::Partial => change.index,
-                    WorkingGroup::Unstaged => change.worktree,
-                };
-                let name = item.path.clone().unwrap_or_else(|| item.id.clone());
-                let renamed = change.renamed_from.as_ref().map(|old| c::dim(&format!(" ← {}", safe(old)))).unwrap_or_default();
-                let left_text = format!("{pointer} {mark}{} {}{renamed}", group_paint(change.group())(&code.to_string()), safe(&name));
-                align(&left_text, &change_counts(change), inner)
-            }
-            None => match item.tag.as_ref().filter(|_| crate::render::icons::icons().decorated) {
-                // A tag row: name, kind, date, where it is on the remotes, and how far HEAD is.
-                Some(info) => {
-                    let kind = if info.kind == "annotated" { c::violet("A") } else { c::dim("L") };
-                    let name = if info.contained { c::bold(&safe(&item.id)) } else { safe(&item.id) };
-                    let head = match info.head_distance {
-                        Some(0) => c::cyan(" ← HEAD"),
-                        Some(distance) => c::cyan(&format!(" ← HEAD +{distance}")),
-                        None => String::new(),
-                    };
-                    let date = info.date.get(..10).unwrap_or(&info.date).to_string();
-                    let left_text = format!("{pointer} {kind} {name}{head}");
-                    let mark = tag_remote_mark(browser, item);
-                    // Short of room the date goes first: the name and the remotes matter more.
-                    let with_date = format!("{} {mark}", c::dim(&date));
-                    // One cell short of the edge, so the remotes do not touch the panel border.
-                    let room = inner.saturating_sub(1);
-                    let right_text = if crate::render::screen::width(&left_text) + crate::render::screen::width(&with_date) < room { with_date } else { mark };
-                    align(&left_text, &right_text, room)
+    let (left_lines, right_lines, kind, focus, clamped_offset) = {
+        let browser = &*browser;
+        let items: Vec<&InspectItem> = filtered.iter().map(|&index| &browser.data.items[index]).collect();
+        let inner = left.saturating_sub(4);
+        let mut rows: Vec<String> = Vec::new();
+        let mut last_group: Option<WorkingGroup> = None;
+        for index in range {
+            let item = items[index];
+            let change = item.change.as_ref().filter(|_| grouped);
+            if let Some(group) = change.map(WorkingChange::group)
+                && last_group != Some(group)
+            {
+                last_group = Some(group);
+                let members: Vec<&WorkingChange> = items.iter().filter_map(|i| i.change.as_ref()).filter(|c| c.group() == group).collect();
+                let mut lines = LineCount::default();
+                for member in &members {
+                    add(&mut lines, if group == WorkingGroup::Staged || group == WorkingGroup::Partial { member.staged_lines } else { member.unstaged_lines });
                 }
-                None => match item.stash.as_ref().filter(|_| crate::render::icons::icons().decorated) {
-                    // A stash row: its message (bold when saved on this branch), then how old it
-                    // is, how many files, and ⚠ when the work tree touches some of them.
+                let title = format!("{} · {}", group_title(group), members.len());
+                rows.push(align(&c::bold(&group_paint(group)(&title)), &line_count(lines), inner));
+            }
+            let row = rows.len();
+            if let Some(mouse) = mouse.as_deref_mut() {
+                mouse.add_area(2, row + 3, inner, 1, Some(Hit::Row { list: "inspect-items", index }), None);
+                if multi {
+                    mouse.add_area(4, row + 3, 2, 1, Some(Hit::Target { name: "inspect-check", index }), None);
+                }
+            }
+            let mark = if !multi {
+                String::new()
+            } else if browser.checked.contains(&item.id) {
+                c::green("● ")
+            } else {
+                c::dim("○ ")
+            };
+            let pointer = if index == browser.cursor { "›" } else { " " };
+            let line = match change {
+                Some(change) => {
+                    let code = match change.group() {
+                        WorkingGroup::Conflict => '!',
+                        WorkingGroup::Untracked => '?',
+                        WorkingGroup::Staged | WorkingGroup::Partial => change.index,
+                        WorkingGroup::Unstaged => change.worktree,
+                    };
+                    let name = item.path.clone().unwrap_or_else(|| item.id.clone());
+                    let renamed = change.renamed_from.as_ref().map(|old| c::dim(&format!(" ← {}", safe(old)))).unwrap_or_default();
+                    let left_text = format!("{pointer} {mark}{} {}{renamed}", group_paint(change.group())(&code.to_string()), safe(&name));
+                    align(&left_text, &change_counts(change), inner)
+                }
+                None => match item.tag.as_ref().filter(|_| crate::render::icons::icons().decorated) {
+                    // A tag row: name, kind, date, where it is on the remotes, and how far HEAD is.
                     Some(info) => {
-                        let here = !info.branch.is_empty() && info.branch == browser.data.branch;
-                        let message = if here { c::bold(&safe(&info.message)) } else { safe(&info.message) };
-                        let left_text = format!("{pointer} {message}");
-                        let files = info.files.len() + info.untracked.len();
-                        let warn = if info.overlap.is_empty() { String::new() } else { format!("{} ", c::yellow("⚠")) };
-                        let right_text = format!("{warn}{}", c::dim(&format!("{} · {files}f", crate::views::common::ago(Some(&info.date)))));
-                        align(&left_text, &right_text, inner.saturating_sub(1))
+                        let kind = if info.kind == "annotated" { c::violet("A") } else { c::dim("L") };
+                        let name = if info.contained { c::bold(&safe(&item.id)) } else { safe(&item.id) };
+                        let head = match info.head_distance {
+                            Some(0) => c::cyan(" ← HEAD"),
+                            Some(distance) => c::cyan(&format!(" ← HEAD +{distance}")),
+                            None => String::new(),
+                        };
+                        let date = info.date.get(..10).unwrap_or(&info.date).to_string();
+                        let left_text = format!("{pointer} {kind} {name}{head}");
+                        let mark = tag_remote_mark(browser, item);
+                        // Short of room the date goes first: the name and the remotes matter more.
+                        let with_date = format!("{} {mark}", c::dim(&date));
+                        // One cell short of the edge, so the remotes do not touch the panel border.
+                        let room = inner.saturating_sub(1);
+                        let right_text =
+                            if crate::render::screen::width(&left_text) + crate::render::screen::width(&with_date) < room { with_date } else { mark };
+                        align(&left_text, &right_text, room)
                     }
-                    None => format!("{pointer} {mark}{}", safe(&item.label)),
+                    None => match item.stash.as_ref().filter(|_| crate::render::icons::icons().decorated) {
+                        // A stash row: its message (bold when saved on this branch), then how old it
+                        // is, how many files, and ⚠ when the work tree touches some of them.
+                        Some(info) => {
+                            let here = !info.branch.is_empty() && info.branch == browser.data.branch;
+                            let message = if here { c::bold(&safe(&info.message)) } else { safe(&info.message) };
+                            let left_text = format!("{pointer} {message}");
+                            let files = info.files.len() + info.untracked.len();
+                            let warn = if info.overlap.is_empty() { String::new() } else { format!("{} ", c::yellow("⚠")) };
+                            let right_text = format!("{warn}{}", c::dim(&format!("{} · {files}f", crate::views::common::ago(Some(&info.date)))));
+                            align(&left_text, &right_text, inner.saturating_sub(1))
+                        }
+                        None => format!("{pointer} {mark}{}", safe(&item.label)),
+                    },
                 },
-            },
-        };
-        rows.push(if index == browser.cursor { surface(&fit(&line, inner), 24) } else { line });
-    }
-    if rows.is_empty() {
-        rows.push(c::muted(text("noMatches")));
-    }
-    while rows.len() < count {
-        rows.push(String::new());
-    }
-    let decorated = crate::render::icons::icons().decorated;
-    // Only the rows in view are split out and coloured: scrolling a long diff costs one screen.
-    let (skip, take) = (browser.offset, height.saturating_sub(4).max(1));
-    let mut preview: Vec<String> = if !browser.preview.is_empty() {
-        browser.preview.split('\n').skip(skip).take(take).map(style_preview).collect()
-    } else {
-        match items.get(browser.cursor).copied() {
-            // With icons: a laid-out card for tags and stashes; classic keeps the 1.x text.
-            Some(item) if decorated && item.tag.is_some() => {
-                tag_details(browser, item, item.tag.as_ref().unwrap(), right.saturating_sub(4)).into_iter().skip(skip).take(take).collect()
-            }
-            Some(item) if decorated && item.stash.is_some() => {
-                stash_details(item, item.stash.as_ref().unwrap(), &browser.data.branch, right.saturating_sub(4)).into_iter().skip(skip).take(take).collect()
-            }
-            Some(item) if item.tag.is_some() => {
-                let mut lines = item.lines.clone();
-                let hint = lines.pop();
-                lines.extend(tag_remote_lines(browser, item));
-                lines.extend(hint);
-                lines.iter().skip(skip).take(take).map(|line| style_preview(line)).collect()
-            }
-            Some(item) => item.lines.iter().skip(skip).take(take).map(|line| style_preview(line)).collect(),
-            None if decorated && browser.data.kind == InspectKind::Stash && browser.notice.is_empty() => {
-                stash_empty(&browser.data, right.saturating_sub(4)).into_iter().skip(skip).take(take).collect()
-            }
-            None => vec![t!("Chọn một mục để xem thông tin.")].into_iter().skip(skip).take(take).collect(),
+            };
+            rows.push(if index == browser.cursor { surface(&fit(&line, inner), 24) } else { line });
         }
+        if rows.is_empty() {
+            rows.push(c::muted(text("noMatches")));
+        }
+        while rows.len() < count {
+            rows.push(String::new());
+        }
+        let decorated = crate::render::icons::icons().decorated;
+        // Only the rows in view are split out and coloured: scrolling a long diff costs one screen.
+        // Clamp offset to the last line so scrolling past the bottom never leaves a blank panel.
+        let take = height.saturating_sub(4).max(1);
+        let (clamped_offset, mut preview): (usize, Vec<String>) = if !browser.preview.is_empty() {
+            let total = browser.preview.as_bytes().iter().filter(|&&b| b == b'\n').count() + 1;
+            let skip = browser.offset.min(total.saturating_sub(1));
+            (skip, browser.preview.split('\n').skip(skip).take(take).map(style_preview).collect())
+        } else {
+            let all: Vec<String> = match items.get(browser.cursor).copied() {
+                // With icons: a laid-out card for tags and stashes; classic keeps the 1.x text.
+                Some(item) if decorated && item.tag.is_some() => tag_details(browser, item, item.tag.as_ref().unwrap(), right.saturating_sub(4)),
+                Some(item) if decorated && item.stash.is_some() => {
+                    stash_details(item, item.stash.as_ref().unwrap(), &browser.data.branch, right.saturating_sub(4))
+                }
+                Some(item) if item.tag.is_some() => {
+                    let mut lines = item.lines.clone();
+                    let hint = lines.pop();
+                    lines.extend(tag_remote_lines(browser, item));
+                    lines.extend(hint);
+                    lines.iter().map(|line| style_preview(line)).collect()
+                }
+                Some(item) => item.lines.iter().map(|line| style_preview(line)).collect(),
+                None if decorated && browser.data.kind == InspectKind::Stash && browser.notice.is_empty() => {
+                    stash_empty(&browser.data, right.saturating_sub(4))
+                }
+                None => vec![t!("Chọn một mục để xem thông tin.")],
+            };
+            let skip = browser.offset.min(all.len().saturating_sub(1));
+            (skip, all.into_iter().skip(skip).take(take).collect())
+        };
+        while preview.len() < height.saturating_sub(4) {
+            preview.push(String::new());
+        }
+        let heading = if browser.query.is_empty() { t!("{0} · / tìm", browser.data.branch) } else { t!("Tìm: {0}", browser.query) };
+        let mut left_lines = vec![c::muted(&heading)];
+        left_lines.extend(rows);
+        let chosen = if browser.checked.is_empty() { String::new() } else { t!(" · {0} chọn", browser.checked.len()) };
+        if browser.data.kind == InspectKind::Tags && crate::render::icons::icons().decorated {
+            left_lines.push(c::dim(&tag_summary(browser)));
+        } else if grouped {
+            left_lines.push(format!(
+                "{}{}",
+                working_summary(&browser.data.items, inner.saturating_sub(crate::render::screen::width(&chosen))),
+                c::dim(&chosen)
+            ));
+        } else {
+            left_lines.push(c::dim(&t!("{0}/{1} mục{2}", items.len(), browser.data.items.len(), chosen)));
+        }
+        let read_at = parse_iso(&browser.data.read_at).map(format_time).unwrap_or_default();
+        let mut right_lines = vec![c::muted(&t!("Đọc lúc {0} · Tab đổi cột", read_at))];
+        right_lines.extend(preview);
+        (left_lines, right_lines, browser.data.kind, browser.focus, clamped_offset)
     };
-    while preview.len() < height.saturating_sub(4) {
-        preview.push(String::new());
-    }
-    let heading = if browser.query.is_empty() { t!("{0} · / tìm", browser.data.branch) } else { t!("Tìm: {0}", browser.query) };
-    let mut left_lines = vec![c::muted(&heading)];
-    left_lines.extend(rows);
-    let chosen = if browser.checked.is_empty() { String::new() } else { t!(" · {0} chọn", browser.checked.len()) };
-    if browser.data.kind == InspectKind::Tags && crate::render::icons::icons().decorated {
-        left_lines.push(c::dim(&tag_summary(browser)));
-    } else if grouped {
-        left_lines.push(format!("{}{}", working_summary(&browser.data.items, inner.saturating_sub(crate::render::screen::width(&chosen))), c::dim(&chosen)));
-    } else {
-        left_lines.push(c::dim(&t!("{0}/{1} mục{2}", items.len(), browser.data.items.len(), chosen)));
-    }
-    let read_at = parse_iso(&browser.data.read_at).map(format_time).unwrap_or_default();
-    let mut right_lines = vec![c::muted(&t!("Đọc lúc {0} · Tab đổi cột", read_at))];
-    right_lines.extend(preview);
+    browser.offset = clamped_offset;
     join_columns(
         &[
-            panel(
-                &crate::render::icons::with_icon(inspect_icon(browser.data.kind), inspect_title(browser.data.kind)),
-                &left_lines,
-                left,
-                height,
-                browser.focus == 0,
-            ),
-            panel(&crate::render::icons::with_icon(crate::render::icons::icons().overview, &t!("CHI TIẾT")), &right_lines, right, height, browser.focus == 1),
+            panel(&crate::render::icons::with_icon(inspect_icon(kind), inspect_title(kind)), &left_lines, left, height, focus == 0),
+            panel(&crate::render::icons::with_icon(crate::render::icons::icons().overview, &t!("CHI TIẾT")), &right_lines, right, height, focus == 1),
         ],
         " ",
     )
@@ -764,5 +770,23 @@ mod tests {
         assert!(y > 0);
         assert!(plain.iter().any(|line| line.contains("line of 4999")), "the preview shows the selected match");
         assert!(plain.iter().any(|line| line.contains("1/5000")), "{plain:?}");
+    }
+
+    #[test]
+    fn scrolling_past_the_end_clamps_offset_and_keeps_the_last_line_visible() {
+        let mut browser = reflog(2);
+        browser.preview = "line 0\nline 1\nline 2".into();
+        browser.focus = 1;
+        browser.move_by(50);
+        let lines: Vec<String> = render_inspect(&mut browser, 90, 14, None).iter().map(|line| kapygit_core::text::plain(line)).collect();
+        assert_eq!(browser.offset, 2);
+        assert!(lines.iter().any(|line| line.contains("line 2")), "{lines:?}");
+
+        // Without an explicit preview, the item's detail lines clamp the same way.
+        browser.preview.clear();
+        browser.offset = 50;
+        let lines: Vec<String> = render_inspect(&mut browser, 90, 14, None).iter().map(|line| kapygit_core::text::plain(line)).collect();
+        assert_eq!(browser.offset, 0);
+        assert!(lines.iter().any(|line| line.contains("line of 0")), "{lines:?}");
     }
 }

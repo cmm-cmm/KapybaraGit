@@ -514,13 +514,12 @@ pub fn panel(title: &str, lines: &[String], size: usize, height: usize, active: 
     let border: color::Paint = if active { color::cyan } else { color::edge };
     let inner = size.saturating_sub(4);
     let heading = color::bold(&(if active { color::cyan } else { color::muted })(&safe(title)));
-    let rule = "─".repeat(size.saturating_sub(2));
-    let [top_left, top_right, bottom_left, bottom_right] = crate::render::icons::icons().corners;
-    let mut out = vec![
-        border(&format!("{top_left}{rule}{top_right}")),
-        format!("{}{}{}", border("│"), surface(&format!(" {} ", fit(&heading, inner)), 236), border("│")),
-    ];
-    let side = border("│");
+    let icons = crate::render::icons::icons();
+    let [horizontal, vertical, _, _] = icons.borders;
+    let rule = horizontal.repeat(size.saturating_sub(2));
+    let [top_left, top_right, bottom_left, bottom_right] = icons.corners;
+    let side = border(vertical);
+    let mut out = vec![border(&format!("{top_left}{rule}{top_right}")), format!("{side}{}{side}", surface(&format!(" {} ", fit(&heading, inner)), 236))];
     for index in 0..height.saturating_sub(3) {
         let line = lines.get(index).map(String::as_str).unwrap_or("");
         out.push(format!("{side}{}{side}", surface_default(&format!(" {} ", fit(line, inner)))));
@@ -532,6 +531,7 @@ pub fn panel(title: &str, lines: &[String], size: usize, height: usize, active: 
 /// Same-width sections share a full divider rather than disconnected boxes.
 pub fn stack_panels(sections: &[Vec<String>], active: bool) -> Vec<String> {
     let mut output: Vec<String> = Vec::new();
+    let [horizontal, _, tee_left, tee_right] = crate::render::icons::icons().borders;
     for section in sections {
         if output.is_empty() {
             output.extend(section.iter().cloned());
@@ -540,7 +540,7 @@ pub fn stack_panels(sections: &[Vec<String>], active: bool) -> Vec<String> {
         let size = width(section.first().map(String::as_str).unwrap_or(""));
         let paint: color::Paint = if active { color::cyan } else { color::edge };
         let last = output.len() - 1;
-        output[last] = paint(&format!("├{}┤", "─".repeat(size.saturating_sub(2))));
+        output[last] = paint(&format!("{tee_left}{}{tee_right}", horizontal.repeat(size.saturating_sub(2))));
         output.extend(section.iter().skip(1).cloned());
     }
     output

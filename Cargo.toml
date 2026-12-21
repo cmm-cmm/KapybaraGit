@@ -7,7 +7,6 @@ version = "2.5.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/cmm-cmm/KapybaraGit"
-homepage = "https://github.com/cmm-cmm/KapybaraGit"
 authors = ["cmm-cmm"]
 rust-version = "1.89"
 

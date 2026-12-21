@@ -209,7 +209,7 @@ fn diff_row(line: &DiffLine, browser: &CommitBrowser, size: usize, text: Option<
     let numbered = if continuation {
         format!("{} ↪ {code}", " ".repeat(11))
     } else {
-        format!("{}{}{} {sign} {code}", c::dim(&fit(&old, 5)), c::dim("│"), c::dim(&fit(&new, 5)))
+        format!("{}{}{} {sign} {code}", c::dim(&fit(&old, 5)), c::dim(crate::render::icons::icons().borders[1]), c::dim(&fit(&new, 5)))
     };
     let mut row = match line.kind {
         DiffKind::Add => surface(&c::green(&fit(&numbered, size)), 22),
@@ -315,7 +315,7 @@ pub fn render_commit(browser: &mut CommitBrowser, size: usize, height: usize, mo
         rows.push(String::new());
     }
     let info = if !browser.error.is_empty() {
-        c::red(&t!("Không đọc được diff · chọn file khác hoặc mở log (3)"))
+        c::red(&t!("Không đọc được diff · chọn file khác hoặc mở log (5)"))
     } else if let Some(diff) = &browser.diff {
         let kind = if diff.binary { c::yellow(&t!("BINARY · không có diff văn bản")) } else { c::dim(&t!("dòng cũ │ dòng mới · nội dung")) };
         t!("{0} {1}  {2}", c::green(&format!("+{}", diff.additions)), c::red(&format!("−{}", diff.deletions)), kind)

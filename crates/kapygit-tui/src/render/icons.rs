@@ -46,6 +46,8 @@ pub struct Icons {
     pub decorated: bool,
     /// Panel corners: top-left, top-right, bottom-left, bottom-right.
     pub corners: [&'static str; 4],
+    /// Box lines: horizontal, vertical, left-tee, right-tee.
+    pub borders: [&'static str; 4],
     /// Page tabs and the titles of their main panels.
     pub workspace: &'static str,
     pub branch: &'static str,
@@ -99,6 +101,7 @@ pub struct Icons {
 pub static UNICODE: Icons = Icons {
     decorated: true,
     corners: ["╭", "╮", "╰", "╯"],
+    borders: ["─", "│", "├", "┤"],
     workspace: "⌂",
     branch: "⎇",
     logs: "≣",
@@ -147,6 +150,7 @@ pub static UNICODE: Icons = Icons {
 pub static NERD: Icons = Icons {
     decorated: true,
     corners: ["╭", "╮", "╰", "╯"],
+    borders: ["─", "│", "├", "┤"],
     workspace: "\u{f07b}",
     branch: "\u{e725}",
     logs: "\u{f15c}",
@@ -188,6 +192,7 @@ pub static NERD: Icons = Icons {
 pub static ASCII: Icons = Icons {
     decorated: true,
     corners: ["+", "+", "+", "+"],
+    borders: ["-", "|", "+", "+"],
     workspace: "#",
     branch: "Y",
     logs: "=",
@@ -230,6 +235,7 @@ pub static ASCII: Icons = Icons {
 pub static CLASSIC: Icons = Icons {
     decorated: false,
     corners: ["┌", "┐", "└", "┘"],
+    borders: ["─", "│", "├", "┤"],
     workspace: "",
     branch: "",
     logs: "",
@@ -267,6 +273,13 @@ pub static CLASSIC: Icons = Icons {
     off: "",
     spinner: &["◐", "◓", "◑", "◒"],
 };
+
+impl Icons {
+    /// True only for `ascii`: layouts avoid Unicode box drawing and symbols outside ASCII.
+    pub fn is_ascii(&self) -> bool {
+        self.borders[0] == "-"
+    }
+}
 
 /// What a menu entry does, drawn as a one-cell symbol in front of it (command menu, repo menu,
 /// pickers). Each set has its own symbol; `classic` has none, so 1.x menus stay as they were.
@@ -601,6 +614,7 @@ mod tests {
             icons.off,
         ];
         list.extend(icons.corners);
+        list.extend(icons.borders);
         list.extend(icons.spinner.iter().copied());
         list
     }

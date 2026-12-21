@@ -54,6 +54,9 @@ pub fn execute_commit_push(plan: &CommitPushPlan, protected: &[String]) -> Resul
     if plan.commit.root != plan.root || plan.push.root != plan.root {
         return Err(Error::refused(t!("Preview không thuộc repo đang khóa.")));
     }
+    if !matches!(plan.commit.operation, GitOperation::Commit { amend: false, .. }) || plan.push.request.kind != TransferKind::Push {
+        return Err(Error::refused(t!("Preview không khớp thao tác Commit & Push.")));
+    }
     execute_operation(&plan.commit, protected)?;
     let pushed = (|| {
         let state = status(&plan.root)?;
@@ -67,11 +70,16 @@ pub fn execute_commit_push(plan: &CommitPushPlan, protected: &[String]) -> Resul
             remote: Some(plan.push.remote.clone()),
         };
         let fresh = prepare_branch_transfer(&plan.root, &request, protected, true)?;
-        if fresh.remote != plan.push.remote || fresh.destination != plan.push.destination || fresh.urls != plan.push.urls {
+        if fresh.remote != plan.push.remote
+            || fresh.destination != plan.push.destination
+            || fresh.urls != plan.push.urls
+            || fresh.remote_sha != plan.push.remote_sha
+            || fresh.tracking != plan.push.tracking
+        {
             return Err(Error::refused(t!("Đích push đã đổi sau khi xác nhận.")));
         }
         execute_branch_transfer(&fresh, protected)?;
         Ok(branch.sha.clone())
     })();
-    pushed.map_err(|error| Error::refused(t!("Đã commit nhưng chưa push: {0}\nDùng Push branch (I ở Branch, P ở Workspace) để thử lại.", error)))
+    pushed.map_err(|error| Error::refused(t!("Đã commit nhưng chưa push: {0}\nDùng Push branch (P ở Branch hoặc Workspace) để thử lại.", error)))
 }
