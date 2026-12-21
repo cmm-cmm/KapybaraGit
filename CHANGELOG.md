@@ -2,6 +2,22 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
+## 2.5.1 · 2026-12-21
+
+- **Siết chặt an toàn thao tác Git:**
+  - Nguồn merge từ chối symbolic ref (như `origin/HEAD -> origin/main`) để không lách kiểm tra nhánh bảo vệ.
+  - `Squash` và `Fixup` từ chối viết lại commit đã có trên upstream; các lệnh tiếp tục workflow (`Continue`, `Skip`, `Abort`, `Bisect*`) kiểm tra khớp loại workflow đang mở.
+  - `Unstage`, `Stash` theo file và `Discard` giữ trọn cả hai phía của file đổi tên đã stage (không tách thành xóa + file mới); `Commit & Push` kiểm tra lại loại thao tác và trạng thái `remote_sha`/`tracking` ngay trước khi push.
+- **Tối ưu hiệu năng và xử lý đồng thời:**
+  - Danh sách Workspace có bộ lọc không còn sao chép danh sách job của worker pool cho từng repo mỗi khung hình (trên 20 repo, lọc `cần chú ý` không còn chậm hơn chế độ `tất cả`); file watcher bỏ qua gọi `canonicalize` lặp lại khi danh sách repo không đổi.
+  - Đọc Git graph bỏ qua lần đọc `status` thừa ngay sau cache miss; đọc tag trên remote chạy như tác vụ mạng (`network = true`) để không khóa thao tác cục bộ; linked worktree dùng chung `change_epoch` theo `common_dir`; `Pull all` chạy song song theo từng repo; `Journal::absorb` bỏ qua đọc lại phần do chính phiên hiện tại ghi.
+  - Thêm RAII guard cho `metadata_pending` và `background_reading` để không kẹt nếu task lỗi, cùng cơ chế xả hàng đợi metadata khi đóng ứng dụng.
+- **Sửa lỗi và hoàn thiện giao diện TUI / thao tác:**
+  - Khung **ACTIVITY** và thanh trạng thái khi click mở đúng thẻ **Logs** (`5`); sửa dòng chân **Settings · Ứng dụng** không bị cắt ở cửa sổ thấp (13–18 dòng); giới hạn cuộn preview ở Stash/Tag/Working; bỏ lặp breadcrumb và gợi ý `Esc quay lại` thừa ở thẻ chính Stash/Tag; bộ icon `ascii` vẽ viền hoàn toàn bằng ký tự ASCII.
+  - Tạo tag (`n`) và push tag (`p`) từ thẻ **Tag** quay lại đúng thẻ **Tag**; thẻ `2` mở Branch trực tiếp kể cả khi đổi phím `repo.graph`; thao tác chuột dùng phím gốc không bị xung đột keybinding tùy chỉnh; bộ lọc Workspace bảo vệ repo ẩn khỏi thao tác nhầm và `v` chỉ bật/tắt repo đang hiện.
+  - Hộp trợ giúp `?` ở Branch và Commit hỗ trợ gõ lọc trực tiếp; `?` và Command Palette (`Ctrl+P`/`.`) tương thích đúng với trang **Danh tính Git**; bảo vệ xác nhận cho cả phím `Space`; chuẩn hóa dán nhiều dòng và sửa hiển thị đường dẫn thư mục dài trên hộp thoại hẹp.
+  - Trên Windows: sửa race khi đọc stdin, đo bộ nhớ RSS trong màn hình chẩn đoán `D`, và đồng bộ `schema/config.schema.json` cùng tài liệu/bản dịch.
+
 ## 2.5.0 · 2026-12-19
 
 - **Báo xung đột merge rõ ràng:** merge dừng vì xung đột không còn hiện hộp lỗi chung "Đã dừng · xem chi tiết". Hộp **XUNG ĐỘT KHI MERGE** (tiêu đề đỏ) ghi repo, `nguồn → đích`, file xung đột, nhánh đã merge xong và chưa merge, bản ours/theirs là nhánh nào, kèm ba lựa chọn: giải quyết ngay, hủy merge, để sau.

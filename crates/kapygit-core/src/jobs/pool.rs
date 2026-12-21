@@ -189,16 +189,32 @@ impl WorkerPool {
         let inner = self.lock();
         !inner.queue.is_empty() || inner.slots.iter().any(|slot| slot.pending.is_some())
     }
-    /// Increments when a job that may change a repository's status is submitted.
+    /// Increments when a job that may change a repository's status is submitted (shared across
+    /// linked worktrees of the same repository).
     pub fn change_epoch(&self, root: &str) -> u64 {
-        self.lock().changes.get(root).copied().unwrap_or(0)
+        let inner = self.lock();
+        let key = inner.repositories.get(root).map(String::as_str).unwrap_or(root);
+        inner.changes.get(key).copied().unwrap_or(0)
     }
-    /// Linked worktrees of one repository share refs: jobs on any of them queue behind each other.
+    /// Linked worktrees of one repository share refs: jobs on any of them queue behind each other
+    /// and share read/change epochs.
     pub fn share_repository(&self, root: &str, common_dir: Option<&str>) {
         let mut inner = self.lock();
         match common_dir {
-            Some(dir) => inner.repositories.insert(root.to_string(), dir.to_string()),
-            None => inner.repositories.remove(root),
+            Some(dir) => {
+                inner.repositories.insert(root.to_string(), dir.to_string());
+                if let Some(epoch) = inner.epochs.get(root).copied() {
+                    let shared = inner.epochs.entry(dir.to_string()).or_default();
+                    *shared = (*shared).max(epoch);
+                }
+                if let Some(change) = inner.changes.get(root).copied() {
+                    let shared = inner.changes.entry(dir.to_string()).or_default();
+                    *shared = (*shared).max(change);
+                }
+            }
+            None => {
+                inner.repositories.remove(root);
+            }
         };
     }
 
@@ -248,7 +264,14 @@ impl WorkerPool {
                 return Err(Error::refused(t!("Không còn worker hoạt động. Mở lại TUI để khởi động worker mới.")));
             }
             let read = task.read && !task.roots.is_empty();
-            let epochs: Vec<u64> = task.roots.iter().map(|root| inner.epochs.get(root).copied().unwrap_or(0)).collect();
+            let epochs: Vec<u64> = task
+                .roots
+                .iter()
+                .map(|root| {
+                    let key = inner.repositories.get(root).map(String::as_str).unwrap_or(root.as_str());
+                    inner.epochs.get(key).copied().unwrap_or(0)
+                })
+                .collect();
             // The repositories are part of the key: two repositories at the same epoch with the
             // same payload are different reads (many constructors leave the root out of read_key).
             let read_key = if read { format!("{}\u{0}{:?}\u{0}{}\u{0}{:?}", task.kind, task.roots, task.read_key, epochs) } else { String::new() };
@@ -263,10 +286,14 @@ impl WorkerPool {
                     return Ok(existing);
                 }
             } else {
+                let mut touched = HashSet::new();
                 for root in &task.roots {
-                    *inner.epochs.entry(root.clone()).or_default() += 1;
-                    if task.changes_status {
-                        *inner.changes.entry(root.clone()).or_default() += 1;
+                    let key = inner.repositories.get(root).cloned().unwrap_or_else(|| root.clone());
+                    if touched.insert(key.clone()) {
+                        *inner.epochs.entry(key.clone()).or_default() += 1;
+                        if task.changes_status {
+                            *inner.changes.entry(key).or_default() += 1;
+                        }
                     }
                 }
             }
@@ -314,6 +341,11 @@ impl WorkerPool {
         while !inner.queue.is_empty() || inner.slots.iter().any(|slot| slot.pending.is_some()) {
             inner = condvar.wait(inner).unwrap_or_else(|poisoned| poisoned.into_inner());
         }
+    }
+
+    /// Stops accepting new jobs without blocking, so an async shutdown can drain in-flight work.
+    pub fn begin_closing(&self) {
+        self.lock().closing = true;
     }
 
     /// Stops accepting jobs, lets queued and running jobs finish, then stops the workers.
@@ -636,5 +668,18 @@ mod tests {
         pool.resize(1).unwrap();
         pool.close();
         assert!(pool.submit(sleeper("late", "/a", 1, false, order)).is_err());
+    }
+
+    #[test]
+    fn linked_worktrees_share_change_epochs_and_tag_remote_status_is_network() {
+        let (pool, finished) = pool(2);
+        pool.share_repository("/main", Some("/main/.git"));
+        pool.share_repository("/linked", Some("/main/.git"));
+        let order = Arc::new(Mutex::new(Vec::new()));
+        pool.submit(sleeper("write-main", "/main", 10, false, order)).unwrap();
+        let _ = finished.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(pool.change_epoch("/main"), 1);
+        assert_eq!(pool.change_epoch("/linked"), 1, "linked worktree must share the common-dir epoch");
+        assert!(crate::jobs::editing::tag_remote_status("/main", false).network, "ls-remote must run as a network task");
     }
 }

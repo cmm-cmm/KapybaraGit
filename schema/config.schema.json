@@ -99,7 +99,9 @@
       "enum": [
         "dark",
         "light",
-        "contrast"
+        "contrast",
+        "soft",
+        "warm"
       ],
       "default": "dark"
     },
@@ -176,12 +178,22 @@
           "minLength": 1,
           "maxLength": 1
         },
+        "branch.checkout": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
         "branch.commit": {
           "type": "string",
           "minLength": 1,
           "maxLength": 1
         },
         "branch.pull": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "branch.pullAll": {
           "type": "string",
           "minLength": 1,
           "maxLength": 1
@@ -431,7 +443,42 @@
           "minLength": 1,
           "maxLength": 1
         },
+        "tools.stashQuick": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
         "tools.stashNew": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.stashBranch": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.stashRename": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.discard": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.ignore": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.ours": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.theirs": {
           "type": "string",
           "minLength": 1,
           "maxLength": 1
@@ -466,6 +513,26 @@
           "minLength": 1,
           "maxLength": 1
         },
+        "tools.tagNew": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.tagChanges": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.tagBranch": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "tools.tagDeleteRemote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
         "tools.search": {
           "type": "string",
           "minLength": 1,
@@ -477,6 +544,16 @@
           "maxLength": 1
         },
         "worktree.open": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "workspace.commit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "workspace.stash": {
           "type": "string",
           "minLength": 1,
           "maxLength": 1
@@ -527,6 +604,11 @@
           "maxLength": 1
         },
         "repo.sync": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "repo.pullAll": {
           "type": "string",
           "minLength": 1,
           "maxLength": 1

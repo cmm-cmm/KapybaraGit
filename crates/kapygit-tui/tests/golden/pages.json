@@ -1507,7 +1507,7 @@
     "└────────────────────────────────────────────────────────────────────────────────────────────────────────────┘",
     "┌───────────────────────────────┐ ┌──────────────────────────────────────────────────────────────────────────┐",
     "│ FILES · 4 thay đổi            │ │ FILE DIFF                                                                │",
-    "│ A thêm · M sửa · D xóa · R đ… │ │ Không đọc được diff · chọn file khác hoặc mở log (3)                     │",
+    "│ A thêm · M sửa · D xóa · R đ… │ │ Không đọc được diff · chọn file khác hoặc mở log (5)                     │",
     "│ › ○ M src/login.ts            │ │ Không đọc được diff                                                      │",
     "│   ● A src/new.ts              │ │                                                                          │",
     "│   ○ D docs/old.md             │ │                                                                          │",
@@ -2001,7 +2001,7 @@
     "└────────────────────────────────────────────────────────────────────────────────────────────────────────────┘",
     "┌───────────────────────────────┐ ┌──────────────────────────────────────────────────────────────────────────┐",
     "│ FILES · 4 thay đổi            │ │ FILE DIFF                                                                │",
-    "│ A thêm · M sửa · D xóa · R đ… │ │ Không đọc được diff · chọn file khác hoặc mở log (3)                     │",
+    "│ A thêm · M sửa · D xóa · R đ… │ │ Không đọc được diff · chọn file khác hoặc mở log (5)                     │",
     "│ › ○ M src/login.ts            │ │ Không đọc được diff                                                      │",
     "│   ● A src/new.ts              │ │                                                                          │",
     "│   ○ D docs/old.md             │ │                                                                          │",
@@ -2617,8 +2617,8 @@
     "│    Tự chọn nhánh mới     BẬT · ← tắt · → bật · Enter đổi                               │",
     "│    Tạo nhánh từ remote   TẮT · ← tắt · → bật · Enter đổi                               │",
     "│    Về nhánh cũ sau merge TẮT · ← tắt · → bật · Enter đổi                               │",
-    "│    Ngôn ngữ              Tiếng Việt · n · ←→ · Enter · Tiếng Việt / English            │",
     "│ Repo: /r/api                                                                           │",
+    "│ Tự lưu cấu hình ứng dụng và ngữ cảnh từng repo.                                        │",
     "└────────────────────────────────────────────────────────────────────────────────────────┘"
    ]
   },
@@ -2731,7 +2731,6 @@
     "┌────────────────────────────────────────────────────────────────────────────────────────┐",
     "│ SETTINGS · ỨNG DỤNG                                                                    │",
     "│  o  Ứng dụng   d  Git identity                                                         │",
-    "│    Đích merge của repo   develop · u kế thừa                                           │",
     "│    Cache trạng thái Git  TẮT · ← tắt · → bật · Enter đổi                               │",
     "│    Chuột trong TUI       BẬT · ← tắt · → bật · Enter đổi                               │",
     "│    Nhánh bảo vệ          main, master, release                                         │",
@@ -2743,6 +2742,7 @@
     "│    Bộ icon               classic · ←→ · Enter · unicode / nerd (cần Nerd Font) / asci… │",
     "│    Theme màu             tối ■■■■■■ · ←→ · Enter · tối / sáng / tương phản cao / dịu … │",
     "│ Repo: /r/api                                                                           │",
+    "│ Tự lưu cấu hình ứng dụng và ngữ cảnh từng repo.                                        │",
     "└────────────────────────────────────────────────────────────────────────────────────────┘"
    ]
   },
@@ -2855,7 +2855,6 @@
     "┌────────────────────────────────────────────────────────────────────────────────────────┐",
     "│ SETTINGS · ỨNG DỤNG                                                                    │",
     "│  o  Ứng dụng   d  Git identity                                                         │",
-    "│    Đích merge của repo   develop · u kế thừa                                           │",
     "│    Cache trạng thái Git  TẮT · ← tắt · → bật · Enter đổi                               │",
     "│    Chuột trong TUI       BẬT · ← tắt · → bật · Enter đổi                               │",
     "│    Nhánh bảo vệ          main, master, release                                         │",
@@ -2867,6 +2866,7 @@
     "│    Bộ icon               classic · ←→ · Enter · unicode / nerd (cần Nerd Font) / asci… │",
     "│    Theme màu             tối ■■■■■■ · ←→ · Enter · tối / sáng / tương phản cao / dịu … │",
     "│ Repo: /r/api                                                                           │",
+    "│ Tự lưu cấu hình ứng dụng và ngữ cảnh từng repo.                                        │",
     "└────────────────────────────────────────────────────────────────────────────────────────┘"
    ]
   },
@@ -4461,7 +4461,7 @@
     "└────────────────────────────────────────────────────────────────────────────────────────────────────────────┘",
     "┌───────────────────────────────┐ ┌──────────────────────────────────────────────────────────────────────────┐",
     "│ FILES · 4 changed             │ │ FILE DIFF                                                                │",
-    "│ A added · M modified · D del… │ │ Could not read the diff · choose another file or open the logs (3)       │",
+    "│ A added · M modified · D del… │ │ Could not read the diff · choose another file or open the logs (5)       │",
     "│ › ○ M src/login.ts            │ │ Không đọc được diff                                                      │",
     "│   ● A src/new.ts              │ │                                                                          │",
     "│   ○ D docs/old.md             │ │                                                                          │",
@@ -4955,7 +4955,7 @@
     "└────────────────────────────────────────────────────────────────────────────────────────────────────────────┘",
     "┌───────────────────────────────┐ ┌──────────────────────────────────────────────────────────────────────────┐",
     "│ FILES · 4 changed             │ │ FILE DIFF                                                                │",
-    "│ A added · M modified · D del… │ │ Could not read the diff · choose another file or open the logs (3)       │",
+    "│ A added · M modified · D del… │ │ Could not read the diff · choose another file or open the logs (5)       │",
     "│ › ○ M src/login.ts            │ │ Không đọc được diff                                                      │",
     "│   ● A src/new.ts              │ │                                                                          │",
     "│   ○ D docs/old.md             │ │                                                                          │",
@@ -5571,8 +5571,8 @@
     "│    auto-select new       ON · ← off · → on · Enter toggle                              │",
     "│    import remote         OFF · ← off · → on · Enter toggle                             │",
     "│    Return after merge    OFF · ← off · → on · Enter toggle                             │",
-    "│    language              English · n · ←→ · Enter · Tiếng Việt / English               │",
     "│ Repo: /r/api                                                                           │",
+    "│ App settings and each repo's context are saved automatically.                          │",
     "└────────────────────────────────────────────────────────────────────────────────────────┘"
    ]
   },
@@ -5685,7 +5685,6 @@
     "┌────────────────────────────────────────────────────────────────────────────────────────┐",
     "│ SETTINGS · APPLICATION                                                                 │",
     "│  o  Application   d  Git identity                                                      │",
-    "│    repo target           develop · u inherit                                           │",
     "│    Git cache             OFF · ← off · → on · Enter toggle                             │",
     "│    TUI mouse             ON · ← off · → on · Enter toggle                              │",
     "│    protected branches    main, master, release                                         │",
@@ -5697,6 +5696,7 @@
     "│    Icon set              classic · ←→ · Enter · unicode / nerd (needs a Nerd Font) / … │",
     "│    Color theme           dark ■■■■■■ · ←→ · Enter · dark / light / high contrast / so… │",
     "│ Repo: /r/api                                                                           │",
+    "│ App settings and each repo's context are saved automatically.                          │",
     "└────────────────────────────────────────────────────────────────────────────────────────┘"
    ]
   },
@@ -5809,7 +5809,6 @@
     "┌────────────────────────────────────────────────────────────────────────────────────────┐",
     "│ SETTINGS · APPLICATION                                                                 │",
     "│  o  Application   d  Git identity                                                      │",
-    "│    repo target           develop · u inherit                                           │",
     "│    Git cache             OFF · ← off · → on · Enter toggle                             │",
     "│    TUI mouse             ON · ← off · → on · Enter toggle                              │",
     "│    protected branches    main, master, release                                         │",
@@ -5821,6 +5820,7 @@
     "│    Icon set              classic · ←→ · Enter · unicode / nerd (needs a Nerd Font) / … │",
     "│    Color theme           dark ■■■■■■ · ←→ · Enter · dark / light / high contrast / so… │",
     "│ Repo: /r/api                                                                           │",
+    "│ App settings and each repo's context are saved automatically.                          │",
     "└────────────────────────────────────────────────────────────────────────────────────────┘"
    ]
   },

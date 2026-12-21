@@ -723,3 +723,95 @@ fn set_upstream_changes_only_the_tracking_configuration() {
     let protected = vec!["dev".to_string()];
     assert!(prepare_operation(&f.local, &GitOperation::SetUpstream { branch: "dev".into(), upstream: String::new() }, &protected).is_err());
 }
+
+#[test]
+fn squash_and_fixup_refuse_commits_already_on_upstream() {
+    let f = fixture();
+    commit(&f.local, "a.txt", "a\n");
+    let pushed = commit(&f.local, "b.txt", "b\n");
+    run(&f.local, &["push", "-q", "origin", "dev"]);
+    for op in [GitOperation::Squash { sha: pushed.clone() }, GitOperation::Fixup { sha: pushed.clone() }] {
+        let error = prepare_operation(&f.local, &op, &[]).unwrap_err().to_string();
+        assert!(error.contains("upstream"), "{error}");
+    }
+    // Two new local commits above upstream can still be fixed up cleanly.
+    commit(&f.local, "c.txt", "c\n");
+    let local_top = commit(&f.local, "d.txt", "d\n");
+    let plan = prepare_operation(&f.local, &GitOperation::Fixup { sha: local_top }, &[]).unwrap();
+    execute_operation(&plan, &[]).unwrap();
+    assert_eq!(run(&f.local, &["log", "-1", "--format=%s"]), "update c.txt");
+    assert!(f.local.join("d.txt").exists());
+}
+
+#[test]
+fn merge_operation_refuses_symbolic_remote_head_pointing_to_protected_branch() {
+    let f = fixture();
+    // Publish a protected `main` branch on origin and point origin/HEAD to it.
+    run(&f.seed, &["switch", "-q", "-c", "main"]);
+    commit(&f.seed, "main-only.txt", "main\n");
+    run(&f.seed, &["push", "-q", "origin", "main"]);
+    run(&f.local, &["fetch", "-q", "origin"]);
+    run(&f.local, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+    let sha = run(&f.local, &["rev-parse", "origin/main"]);
+    let error = prepare_operation(&f.local, &GitOperation::Merge { from: "origin/HEAD".into(), sha }, &[]).unwrap_err().to_string();
+    assert!(!error.is_empty(), "symbolic ref origin/HEAD must be refused");
+}
+
+#[test]
+fn commit_push_refuses_stale_remote_sha_and_mismatched_operation() {
+    use kapygit_core::git::commit_push::{execute_commit_push, prepare_commit_push};
+    let f = fixture();
+    fs::write(f.local.join("feat.txt"), "one\n").unwrap();
+    let plan = prepare_commit_push(&f.local, "add feat", true, &[]).unwrap();
+    // Tampering the planned operation or transfer kind is refused before committing.
+    let mut bad_commit = plan.clone();
+    bad_commit.commit.operation = GitOperation::Commit { message: "add feat".into(), all: true, amend: true };
+    assert!(execute_commit_push(&bad_commit, &[]).is_err());
+    let mut bad_push = plan.clone();
+    bad_push.push.request.kind = TransferKind::Pull;
+    assert!(execute_commit_push(&bad_push, &[]).is_err());
+    assert_eq!(run(&f.local, &["status", "--porcelain"]), "?? feat.txt", "rejected plan must not have committed");
+
+    // Advancing origin/dev after planning causes remote_sha mismatch after the local commit.
+    run(&f.seed, &["pull", "-q"]);
+    commit(&f.seed, "remote.txt", "from seed\n");
+    run(&f.seed, &["push", "-q", "origin", "dev"]);
+    run(&f.local, &["fetch", "-q", "origin"]);
+    let error = execute_commit_push(&plan, &[]).unwrap_err().to_string();
+    assert!(error.contains("P ở Branch hoặc Workspace"), "hint should name P, got: {error}");
+    assert_eq!(run(&f.local, &["log", "-1", "--format=%s"]), "add feat", "local commit is preserved");
+}
+
+#[test]
+fn unstage_and_path_stash_preserve_staged_renames() {
+    use kapygit_core::git::operations::StashMode;
+    let f = fixture();
+    // Staged rename: unstaging the new path must unstage both old and new entries.
+    run(&f.local, &["mv", "base.txt", "renamed.txt"]);
+    let plan = prepare_operation(&f.local, &GitOperation::Unstage { paths: vec!["renamed.txt".into()] }, &[]).unwrap();
+    execute_operation(&plan, &[]).unwrap();
+    assert_eq!(run(&f.local, &["diff", "--cached", "--name-only"]), "", "index must have no leftover half-rename");
+
+    // Re-stage the rename and stash only that path: both sides of the rename are stashed together.
+    run(&f.local, &["add", "-A"]);
+    let plan = prepare_operation(&f.local, &GitOperation::StashSave { message: "keep rename".into(), mode: StashMode::Paths(vec!["renamed.txt".into()]) }, &[])
+        .unwrap();
+    execute_operation(&plan, &[]).unwrap();
+    assert_eq!(run(&f.local, &["status", "--porcelain"]), "", "working tree and index must be clean after stashing rename");
+    assert!(f.local.join("base.txt").exists() && !f.local.join("renamed.txt").exists());
+}
+
+#[test]
+fn prepare_operation_rejects_mismatched_workflow_continuations() {
+    let f = fixture();
+    run(&f.local, &["switch", "-q", "-c", "other"]);
+    commit(&f.local, "base.txt", "other\n");
+    run(&f.local, &["switch", "-q", "dev"]);
+    commit(&f.local, "base.txt", "dev\n");
+    // Trigger a merge conflict so MERGE_HEAD is active.
+    assert!(kapygit_core::git::git(&f.local, &["merge", "other"]).is_err());
+    for wrong in [GitOperation::Skip, GitOperation::BisectGood, GitOperation::BisectBad, GitOperation::BisectSkip, GitOperation::BisectReset] {
+        assert!(prepare_operation(&f.local, &wrong, &[]).is_err(), "{wrong:?} must be refused during MERGE_HEAD");
+    }
+    assert!(prepare_operation(&f.local, &GitOperation::Abort, &[]).is_ok(), "Abort remains allowed during MERGE_HEAD");
+}

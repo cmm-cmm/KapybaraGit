@@ -86,13 +86,16 @@ fn input_error(app: &Shared, error: &str) {
 }
 
 pub fn paste_input(app: &Shared, text: String) {
-    let menu_query = app.modal().is_some_and(|m| {
+    let searchable = app.modal().is_some_and(|m| {
         let m = m.borrow();
-        m.kind == Some(ModalKind::Menu) && (m.command_context.is_some() || m.repo_picker)
+        m.help || (m.kind == Some(ModalKind::Menu) && (m.command_context.is_some() || m.repo_picker))
     });
-    if app.prompt().is_some() || menu_query {
-        let clean: String = text.chars().filter(|c| !((*c as u32) <= 0x1f || (0x7f..=0x9f).contains(&(*c as u32)))).collect();
-        keyboard_input(app, Some(clean), Key::default());
+    if app.prompt().is_some() || searchable {
+        let normalized = text.replace("\r\n", " ").replace(['\r', '\n'], " ");
+        let clean: String = normalized.chars().filter(|c| !((*c as u32) <= 0x1f || (0x7f..=0x9f).contains(&(*c as u32)))).collect();
+        if !clean.is_empty() {
+            keyboard_input(app, Some(clean), Key::default());
+        }
     }
 }
 
@@ -111,9 +114,14 @@ pub fn mouse_input(app: &Shared, mut event: MouseEvent) {
         app.render_urgent();
         return;
     }
+    if event.scroll == 0 {
+        app.s.borrow_mut().notice.clear();
+        let view = frame::background_modal(app.modal());
+        app.clear_view_notice(&view);
+    }
     if event.button == Button::Right {
         app.s.borrow_mut().last_click.2 = 0;
-        spawn_input(app, Box::pin(press_key_owned(app.clone(), "Esc".into())));
+        spawn_input(app, Box::pin(press_canonical_owned(app.clone(), "Esc".into())));
         return;
     }
     if app.busy() {
@@ -146,12 +154,22 @@ pub fn mouse_input(app: &Shared, mut event: MouseEvent) {
     );
 }
 
-async fn press_key_owned(app: Shared, name: String) -> R {
-    press_key(&app, &name).await
+async fn press_canonical_owned(app: Shared, name: String) -> R {
+    press_canonical(&app, &name).await
+}
+
+/// Presses a key by its canonical (unremapped) meaning — used for list double-clicks,
+/// checkboxes and right-click back so custom keybindings cannot break mouse interactions.
+fn press_canonical(app: &Shared, name: &str) -> Fut {
+    press_key_inner(app, name, true)
 }
 
 /// Presses the key named on a button (`Enter`, `Esc`, `Ctrl+P`, a letter…).
 pub fn press_key(app: &Shared, name: &str) -> Fut {
+    press_key_inner(app, name, false)
+}
+
+fn press_key_inner(app: &Shared, name: &str, canonical: bool) -> Fut {
     let alias = match name {
         "Enter" => "return",
         "Esc" => "escape",
@@ -162,7 +180,7 @@ pub fn press_key(app: &Shared, name: &str) -> Fut {
     let ctrl = name.len() == 6 && name.starts_with("Ctrl+") && name.as_bytes()[5].is_ascii_uppercase();
     let key_name = if ctrl { name[5..].to_lowercase() } else { alias.to_string() };
     let text = if name.chars().count() == 1 { Some(name.to_string()) } else { None };
-    Box::pin(input(app.clone(), text, Key { name: Some(key_name), ctrl, ..Key::default() }, false, false))
+    Box::pin(input(app.clone(), text, Key { name: Some(key_name), ctrl, ..Key::default() }, canonical, false))
 }
 
 async fn dispatch_hit(app: &Shared, hit: Hit, event: MouseEvent) -> R {
@@ -171,7 +189,7 @@ async fn dispatch_hit(app: &Shared, hit: Hit, event: MouseEvent) -> R {
         Hit::Key(name) => press_key(app, &name).await,
         Hit::Absorb | Hit::ScrollKeys | Hit::MenuItem(_) => Ok(()),
         Hit::Scroll { list } => {
-            scroll(app, list, delta);
+            scroll(app, list, delta).await;
             Ok(())
         }
         Hit::Row { list, index } => row(app, list, index, event.double).await,
@@ -183,7 +201,7 @@ async fn dispatch_hit(app: &Shared, hit: Hit, event: MouseEvent) -> R {
     }
 }
 
-fn scroll(app: &Shared, list: &str, delta: isize) {
+async fn scroll(app: &Shared, list: &str, delta: isize) {
     match list {
         "ws-repos" => {
             app.s.borrow_mut().pane = 0;
@@ -206,9 +224,15 @@ fn scroll(app: &Shared, list: &str, delta: isize) {
         }
         "graph-branches" | "graph-commits" => {
             if let Some(browser) = app.graph() {
-                let mut b = browser.borrow_mut();
-                b.focus = if list == "graph-branches" { 0 } else { 1 };
-                b.move_by(delta * 3);
+                let (root, reference, limit, limited) = {
+                    let mut b = browser.borrow_mut();
+                    b.focus = if list == "graph-branches" { 0 } else { 1 };
+                    b.move_by(delta * 3);
+                    (b.data.root.to_string_lossy().into_owned(), b.data.reference.clone(), b.data.limit, b.data.limited)
+                };
+                if list == "graph-commits" && delta > 0 {
+                    load_more_at_end(app, &browser, root, reference, limit, limited).await;
+                }
             }
         }
         "commit-files" | "commit-diff" => {
@@ -264,7 +288,7 @@ async fn row(app: &Shared, list: &str, index: usize, double: bool) -> R {
             };
             select_repo(app, index);
             if double && focused {
-                press_key(app, "Enter").await?;
+                press_canonical(app, "Enter").await?;
             }
         }
         "ws-branches" => {
@@ -278,7 +302,7 @@ async fn row(app: &Shared, list: &str, index: usize, double: bool) -> R {
                 s.branch_cursor = index;
             }
             if double && focused {
-                press_key(app, "Space").await?;
+                press_canonical(app, "Space").await?;
             }
         }
         "logs" => {
@@ -291,14 +315,14 @@ async fn row(app: &Shared, list: &str, index: usize, double: bool) -> R {
                 s.log_browser.move_by(&journal, index as isize - cursor);
             }
             if double && focused {
-                press_key(app, "Enter").await?;
+                press_canonical(app, "Enter").await?;
             }
         }
         "workers" => {
             let cursor = app.modal().and_then(|m| m.borrow().cursor).unwrap_or(0);
             flows::select_worker_job(app, index as isize);
             if double && index == cursor {
-                press_key(app, "Enter").await?;
+                press_canonical(app, "Enter").await?;
             }
         }
         "graph-branches" => {
@@ -311,7 +335,7 @@ async fn row(app: &Shared, list: &str, index: usize, double: bool) -> R {
                 focused
             };
             if double && focused {
-                press_key(app, "Enter").await?;
+                press_canonical(app, "Enter").await?;
             }
         }
         "graph-commits" => {
@@ -324,7 +348,7 @@ async fn row(app: &Shared, list: &str, index: usize, double: bool) -> R {
                 focused
             };
             if double && focused {
-                press_key(app, "Enter").await?;
+                press_canonical(app, "Enter").await?;
             }
         }
         "commit-files" => {
@@ -333,17 +357,20 @@ async fn row(app: &Shared, list: &str, index: usize, double: bool) -> R {
                 b.focus = 0;
                 b.file_cursor = index;
             }
-            press_key(app, "Enter").await?;
+            press_canonical(app, "Enter").await?;
         }
         "inspect-items" => {
             if let Some(browser) = app.inspect() {
                 let mut b = browser.borrow_mut();
-                b.cursor = index;
+                if b.cursor != index {
+                    b.cursor = index;
+                    b.preview.clear();
+                    b.offset = 0;
+                }
                 b.focus = 0;
-                b.preview.clear();
             }
             if double {
-                press_key(app, "Enter").await?;
+                press_canonical(app, "Enter").await?;
             }
         }
         "settings-app" => {
@@ -351,7 +378,7 @@ async fn row(app: &Shared, list: &str, index: usize, double: bool) -> R {
                 browser.borrow_mut().app_cursor = index;
             }
             if double {
-                press_key(app, "Enter").await?;
+                press_canonical(app, "Enter").await?;
             }
         }
         "settings-identity" => {
@@ -359,7 +386,7 @@ async fn row(app: &Shared, list: &str, index: usize, double: bool) -> R {
                 browser.borrow_mut().cursor = index;
             }
             if double {
-                press_key(app, "Enter").await?;
+                press_canonical(app, "Enter").await?;
             }
         }
         "dialog" => {
@@ -400,7 +427,7 @@ async fn target(app: &Shared, target: &str, index: usize, double: bool) -> R {
         }
         "ws-repo-check" => {
             select_repo(app, index);
-            press_key(app, "Space").await?;
+            press_canonical(app, "Space").await?;
         }
         "ws-branch-check" => {
             {
@@ -408,7 +435,7 @@ async fn target(app: &Shared, target: &str, index: usize, double: bool) -> R {
                 s.pane = 1;
                 s.branch_cursor = index;
             }
-            press_key(app, "Space").await?;
+            press_canonical(app, "Space").await?;
         }
         "graph-focus" => {
             if let Some(b) = app.graph() {
@@ -427,9 +454,14 @@ async fn target(app: &Shared, target: &str, index: usize, double: bool) -> R {
         }
         "inspect-check" => {
             if let Some(b) = app.inspect() {
-                b.borrow_mut().cursor = index;
+                let mut b = b.borrow_mut();
+                if b.cursor != index {
+                    b.cursor = index;
+                    b.preview.clear();
+                    b.offset = 0;
+                }
             }
-            press_key(app, "Space").await?;
+            press_canonical(app, "Space").await?;
         }
         "identity-scope" => {
             if let Some(b) = app.settings() {
@@ -553,9 +585,12 @@ fn dialog_key(app: &Shared, text: &Option<String>, key: &Key) -> Handled {
         return Handled::Yes;
     }
     let focus = app.s.borrow().dialog_focus;
-    // An Enter pressed twice, or held, must not agree to a confirmation the first press opened.
+    // An Enter/Space pressed twice, or held, must not agree to a confirmation the first press opened.
     let guarded = modal.as_ref().is_some_and(|m| m.borrow().guard);
-    if ((confirm && focus == 1) || (menu && guarded)) && k == "return" && app.s.borrow().dialog_opened.elapsed() < CONFIRM_GUARD {
+    if ((confirm && focus == 1) || (menu && guarded))
+        && (k == "return" || (k == "space" && focus != 0))
+        && app.s.borrow().dialog_opened.elapsed() < CONFIRM_GUARD
+    {
         return Handled::Yes;
     }
     if k == "return" || (k == "space" && focus != 0) {
@@ -590,7 +625,11 @@ fn dialog_key(app: &Shared, text: &Option<String>, key: &Key) -> Handled {
         scroll(app);
         return Handled::Yes;
     }
-    if prompt && text.is_some() && !key.ctrl && !key.meta {
+    if prompt
+        && ((text.is_some() && !key.ctrl && !key.meta)
+            || matches!(k, "backspace" | "delete" | "left" | "right" | "home" | "end")
+            || (key.ctrl && matches!(k, "u" | "w")))
+    {
         app.s.borrow_mut().dialog_focus = 0;
     }
     if menu && ["up", "down", "pageup", "pagedown", "home", "end"].contains(&k) {
@@ -712,7 +751,7 @@ async fn input_inner(app: &Shared, mut text: Option<String>, key: Key, canonical
         app.render();
         return Ok(());
     }
-    if interaction_dialog(app).is_none() && t_ == "?" && !matches!(view_kind, Some(ModalKind::Graph | ModalKind::Commit)) {
+    if interaction_dialog(app).is_none() && t_ == "?" && !matches!(view_kind, Some(ModalKind::Graph | ModalKind::Commit)) && !identity_page {
         let context = app.action_state(None).context;
         if app.busy() {
             app.bump_revision();
@@ -786,6 +825,11 @@ async fn input_inner(app: &Shared, mut text: Option<String>, key: Key, canonical
         return Ok(());
     }
     if interaction_dialog(app).is_none() && !key.ctrl && !key.meta && (["1", "2", "3", "4", "5", "6"].contains(&t_.as_str()) || t_ == ",") {
+        if app.busy() {
+            app.s.borrow_mut().ignored_key = t_.clone();
+            app.render();
+            return Ok(());
+        }
         app.bump_revision();
         {
             let mut s = app.s.borrow_mut();
@@ -809,8 +853,8 @@ async fn input_inner(app: &Shared, mut text: Option<String>, key: Key, canonical
             }
             "5" => flows::show_logs(app, None),
             "2" => {
-                if app.current().is_some() {
-                    input(app.clone(), Some("g".into()), self::key("g"), false, false).await?;
+                if let Some(root) = app.current() {
+                    flows::load_graph(app, root, None, 200, false, true).await;
                 } else {
                     app.message("BRANCH", &t!("Thêm repository bằng phím a để xem lịch sử commit."));
                 }
@@ -1242,7 +1286,11 @@ fn log_keys(app: &Shared, t_: &str, k: &str) {
 
 /// Keys on the Workspace page (repo list, branch list and overview).
 async fn workspace_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
-    let root = app.current();
+    let visible = app.visible_repos();
+    let root = {
+        let s = app.s.borrow();
+        if visible.contains(&s.repo_cursor) { s.config.repos.get(s.repo_cursor).cloned() } else { None }
+    };
     let t_ = s(text);
     let k = name(key);
     let pane = app.s.borrow().pane;
@@ -1341,9 +1389,17 @@ async fn workspace_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
         }
     } else if t_ == "v" {
         if pane == 0 {
-            let repos = app.config().repos.clone();
-            let check = app.s.borrow().checked.len() != repos.len();
-            set_checked(app, repos, check);
+            let repos: Vec<String> = {
+                let s = app.s.borrow();
+                visible.iter().filter_map(|&i| s.config.repos.get(i).cloned()).collect()
+            };
+            if !repos.is_empty() {
+                let check = {
+                    let s = app.s.borrow();
+                    repos.iter().any(|r| !s.checked.contains(r))
+                };
+                set_checked(app, repos, check);
+            }
         } else if pane == 1
             && let Some(root) = root.clone()
         {
@@ -1362,7 +1418,7 @@ async fn workspace_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
     } else if t_ == "s" {
         app.set_prompt(Some(path_prompt("scan", t!("Thư mục quét:"), app.current().as_deref())));
     } else if t_ == "t" {
-        match app.current() {
+        match root.clone() {
             Some(current) => app
                 .set_prompt(Some(Prompt {
                     root: Some(current), ..prompt("repo-target", t!("Nhánh đích repo (trống = kế thừa):"), app.target_for(None))
@@ -1494,7 +1550,11 @@ async fn workspace_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
             confirm: true,
             action: Some(act(move |app| {
                 let root = action_root.clone();
-                async move { app.work(jobs::abort(&root)).await.map(|_| ()) }
+                async move {
+                    app.work(jobs::abort(&root)).await?;
+                    app.s.borrow_mut().merge_resume = None;
+                    Ok(())
+                }
             })),
             ..Modal::default()
         })));
@@ -1840,6 +1900,9 @@ async fn submit(app: &Shared, p: &PromptRef) -> R {
         }
         "tag-message" => {
             let (root, name, sha, annotation) = (root.unwrap_or_default(), draft.unwrap_or_default(), sha.unwrap_or_default(), value.trim().to_string());
+            let parent = app.modal();
+            let from_inspect = parent.as_ref().is_some_and(|p| p.borrow().kind == Some(ModalKind::Inspect));
+            let back_to_graph = parent.as_ref().is_some_and(|p| p.borrow().kind == Some(ModalKind::Graph));
             let mut lines = vec![
                 format!("Repo: {}", app.label(&root)),
                 format!("Tag: {name}"),
@@ -1851,16 +1914,38 @@ async fn submit(app: &Shared, p: &PromptRef) -> R {
             }
             lines.push(String::new());
             lines.push(t!("Tạo tại commit đã chọn, chưa push lên remote."));
+            let action_parent = parent.clone();
             app.set_modal(Some(modal(Modal {
                 title: t!("TẠO TAG"),
-                back_to_graph: true,
+                back_to_graph,
+                parent,
                 confirm: true,
                 primary: Some(t!("Tạo")),
                 done: Some(t!("Đã tạo tag {0}", name)),
                 lines,
                 action: Some(act(move |app| {
+                    let (root, parent) = (root.clone(), action_parent.clone());
                     let task = editing::tag_create(&root, &name, &sha, &annotation);
-                    async move { flows::apply_graph_tag(&app, task).await }
+                    async move {
+                        if from_inspect {
+                            let revision = app.view_revision();
+                            app.work(task).await?;
+                            if let Some(browser) = parent.as_ref().and_then(|p| p.borrow().browser.clone()) {
+                                let kind = browser.borrow().data.kind;
+                                let data = app.work_as::<InspectData>(editing::inspect(&root, kind), 1).await?;
+                                browser.borrow_mut().replace(data);
+                                if kind == InspectKind::Tags {
+                                    flows::load_tag_remotes(&app, &browser, &root, true);
+                                }
+                            }
+                            if revision == app.view_revision() {
+                                app.set_modal(parent);
+                            }
+                            Ok(())
+                        } else {
+                            flows::apply_graph_tag(&app, task).await
+                        }
+                    }
                 })),
                 ..Modal::default()
             })));
@@ -2516,20 +2601,23 @@ async fn commit_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: 
         drop(b);
         app.set_modal(Some(modal(Modal { title, parent: Some(view.clone()), back_to_commit: true, lines, ..Modal::default() })));
     } else if t_ == "?" {
+        let lines = vec![
+            t!("Tab: chuyển danh sách file / nội dung diff. ↑↓, PgUp/PgDn, Home/End: di chuyển."),
+            t!("Enter ở danh sách file: mở diff. ←→ hoặc h/l: cuộn ngang phần code."),
+            t!("Xanh: dòng thêm (+), đỏ: dòng xóa (−). Hai cột số là dòng cũ / dòng mới."),
+            t!("A file mới, M chỉnh sửa, D xóa, R đổi tên. File binary hiển thị thông báo thay vì diff văn bản."),
+            t!("/: tìm file hoặc nội dung theo cột đang mở. n/N: kết quả diff tiếp/trước. 0: bỏ tìm kiếm."),
+            t!("i: message đầy đủ, tác giả, SHA, parents và danh sách file. r: đọc lại diff."),
+            t!("Merge commit được so với parent đầu tiên; root commit hiển thị các file mới."),
+            t!("Esc/Backspace: từ diff về danh sách file; ở danh sách quay lại màn hình đã mở commit."),
+        ];
         app.set_modal(Some(modal(Modal {
             title: t!("COMMIT DIFF · phím tắt"),
             parent: Some(view.clone()),
             back_to_commit: true,
-            lines: vec![
-                t!("Tab: chuyển danh sách file / nội dung diff. ↑↓, PgUp/PgDn, Home/End: di chuyển."),
-                t!("Enter ở danh sách file: mở diff. ←→ hoặc h/l: cuộn ngang phần code."),
-                t!("Xanh: dòng thêm (+), đỏ: dòng xóa (−). Hai cột số là dòng cũ / dòng mới."),
-                t!("A file mới, M chỉnh sửa, D xóa, R đổi tên. File binary hiển thị thông báo thay vì diff văn bản."),
-                t!("/: tìm file hoặc nội dung theo cột đang mở. n/N: kết quả diff tiếp/trước. 0: bỏ tìm kiếm."),
-                t!("i: message đầy đủ, tác giả, SHA, parents và danh sách file. r: đọc lại diff."),
-                t!("Merge commit được so với parent đầu tiên; root commit hiển thị các file mới."),
-                t!("Esc/Backspace: từ diff về danh sách file; ở danh sách quay lại màn hình đã mở commit."),
-            ],
+            help_all: lines.clone(),
+            lines,
+            help: true,
             ..Modal::default()
         })));
     }
@@ -2972,7 +3060,7 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
                             let (root, sha) = (bisect_root.clone(), bisect_sha.clone());
                             async move {
                                 let marked = app.s.borrow().marked_ref.clone().filter(|m| m.0 == root);
-                                let Some(marked) = marked else { return Err(t!("Đánh dấu commit good bằng u trước.")) };
+                                let Some(marked) = marked else { return Err(t!("Đánh dấu commit good bằng m trước.")) };
                                 flows::preview_operation(&app, GitOperation::BisectStart { good: marked.1, bad: sha }, root).await;
                                 Ok(())
                             }
@@ -3054,7 +3142,7 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
             )
             .await;
         } else {
-            browser.borrow_mut().notice = t!("Nhấn u để đánh dấu ref A trước khi so sánh.");
+            browser.borrow_mut().notice = t!("Nhấn m để đánh dấu ref A trước khi so sánh.");
         }
     } else if t_ == "+" || t_ == "=" {
         if limited && limit < 1000 {
@@ -3113,10 +3201,18 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
             t!("+ hoặc ↓ ở commit cuối: tải thêm lịch sử, từ 200 đến tối đa 1.000 commit. r: tải lại."),
             t!("Duyệt branch/commit không checkout. Tạo/xóa branch chỉ tác động local sau xác nhận."),
             t!("Esc: từ Git Graph về danh sách branch; ở danh sách giữ nguyên màn hình Branch."),
-            t!("Chọn 1–5 hoặc click tab để đổi màn hình chính. Chi tiết commit giữ nguyên vị trí khi quay lại."),
+            t!("Chọn 1–6 hoặc click tab để đổi màn hình chính. Chi tiết commit giữ nguyên vị trí khi quay lại."),
         ];
         let lines = flows::help_lines(app, Some(Context::Graph), &notes);
-        app.set_modal(Some(modal(Modal { title: t!("BRANCH · phím tắt"), parent: Some(view.clone()), back_to_graph: true, lines, ..Modal::default() })));
+        app.set_modal(Some(modal(Modal {
+            title: t!("BRANCH · phím tắt"),
+            parent: Some(view.clone()),
+            back_to_graph: true,
+            help_all: lines.clone(),
+            lines,
+            help: true,
+            ..Modal::default()
+        })));
     }
     let _ = BranchMode::All;
     app.render();
@@ -3660,6 +3756,8 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
                                         lines.extend(remote.urls.iter().cloned());
                                         lines.push(t!("Chỉ push tag này; không force và không push branch."));
                                         let name = remote.name.clone();
+                                        // Back to the Tags page, not to the remote menu.
+                                        let page = app.modal().and_then(|menu| menu.borrow().parent.clone());
                                         flows::confirm_action(
                                             &app,
                                             "PUSH TAG",
@@ -3671,7 +3769,7 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
                                                     f(app.clone()).await
                                                 }
                                             }),
-                                            None,
+                                            Some(page),
                                             None,
                                             None,
                                             None,

@@ -3,11 +3,10 @@ resolver = "2"
 members = ["crates/kapygit-core", "crates/kapygit-tui", "crates/kapygit"]
 
 [workspace.package]
-version = "2.5.0"
+version = "2.5.1"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/cmm-cmm/KapybaraGit"
-homepage = "https://github.com/cmm-cmm/KapybaraGit"
 authors = ["cmm-cmm"]
 rust-version = "1.89"
 

@@ -207,7 +207,8 @@ pub fn next_language(current: Language, direction: i8) -> Language {
 /// The theme's name and a strip of its accent colors, so the row shows what the theme looks like.
 fn theme_value() -> String {
     let theme = crate::render::screen::rendering().theme;
-    let swatch: String = [c::cyan("■"), c::blue("■"), c::green("■"), c::violet("■"), c::yellow("■"), c::red("■")].concat();
+    let block = if crate::render::icons::icons().is_ascii() { "#" } else { "■" };
+    let swatch: String = [c::cyan(block), c::blue(block), c::green(block), c::violet(block), c::yellow(block), c::red(block)].concat();
     format!("{} {swatch}", c::cyan(&theme_label(&theme)))
 }
 
@@ -216,7 +217,17 @@ pub fn render_settings(browser: &mut SettingsBrowser, size: usize, height: usize
     let tabs =
         buttons(&[button("o", &t!("Ứng dụng")), button("d", "Git identity")], shift(mouse.as_deref_mut(), 2, 2).as_mut().map(|m| m as &mut dyn Areas), None);
     if browser.section == Section::App {
-        let count = height.saturating_sub(if height >= 11 { 5 } else { 4 }).max(1);
+        // Reserve rows for tabs (1), Repo line (1 when height >= 13), footer (1 when height >= 11)
+        // and the panel frame (3), so the footer line is never clipped on 24–30 row terminals.
+        let count = height
+            .saturating_sub(if height >= 13 {
+                6
+            } else if height >= 11 {
+                5
+            } else {
+                4
+            })
+            .max(1);
         if let Some(mouse) = mouse.as_deref_mut() {
             mouse.add_area(0, 3, size, count, None, Some(Hit::Scroll { list: "settings-app" }));
         }
@@ -396,4 +407,45 @@ pub fn render_settings(browser: &mut SettingsBrowser, size: usize, height: usize
         ],
     };
     stack_panels(&[editor, panel(&t!("EFFECTIVE IDENTITY · danh tính Git đang dùng"), &details, size, effective_height, false)], true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::render::icons::{IconSet, icon_set, set_icon_set};
+    use crate::views::dialog::{DialogKind, DialogModel, render_dialog};
+    use kapygit_core::git::identity::{ConfigValue, IdentityValues};
+
+    #[test]
+    fn settings_keeps_its_footer_visible_at_every_height_from_11_up() {
+        let data = GitIdentity {
+            root: Some(std::path::PathBuf::from("/r/api")),
+            global: IdentityValues { name: ConfigValue::default(), email: ConfigValue::default() },
+            ..GitIdentity::default()
+        };
+        let mut browser = SettingsBrowser::new(data, &AppSettings::default());
+        for height in 11..=25 {
+            let lines: Vec<String> =
+                render_settings(&mut browser, 96, height, "git version 2.43.0", None).into_iter().map(|line| kapygit_core::text::plain(&line)).collect();
+            assert_eq!(lines.len(), height, "height {height}");
+            assert!(lines.iter().any(|line| line.contains("Tự lưu cấu hình")), "footer clipped at height {height}:\n{}", lines.join("\n"));
+            if height >= 13 {
+                assert!(lines.iter().any(|line| line.contains("Repo: /r/api")), "repo line missing at height {height}:\n{}", lines.join("\n"));
+            }
+        }
+    }
+
+    #[test]
+    fn ascii_icon_set_uses_ascii_borders_in_panels_and_dialogs() {
+        let previous = icon_set();
+        set_icon_set(IconSet::Ascii);
+        let boxed = panel("TITLE", &["hello".into()], 20, 5, false);
+        assert!(boxed.iter().all(|line| kapygit_core::text::plain(line).is_ascii()), "{boxed:?}");
+        let mut cache = crate::views::dialog::DialogCache::default();
+        let model = DialogModel { lines: vec!["body".into()], ..DialogModel::new(DialogKind::Message, "Hello") };
+        let layout = render_dialog(&vec![" ".repeat(60); 20], 60, 20, &model, None, &mut cache);
+        let box_chars = ['╭', '╮', '╰', '╯', '─', '│', '├', '┤', '×', '■'];
+        assert!(layout.lines.iter().all(|line| !kapygit_core::text::plain(line).chars().any(|ch| box_chars.contains(&ch))), "{:?}", layout.lines);
+        set_icon_set(previous);
+    }
 }

@@ -202,9 +202,22 @@ fn track_count(track: &str, word: &str) -> u32 {
 /// The graph for `reference` (all refs when `None`), reused while nothing it shows changed on disk
 /// ([`super::fingerprint`]); the working tree state is always read again.
 pub fn read_graph(root: &Path, reference: Option<&str>, requested_limit: usize, file_path: Option<&str>) -> Result<GraphData> {
-    let Some(layout) = super::fingerprint::layout(root) else { return read_graph_uncached(root, reference, requested_limit, file_path) };
+    let layout = super::fingerprint::layout(root).or_else(|| {
+        let layout = super::fingerprint::read_layout(root)?;
+        super::fingerprint::store_layout(root, layout.clone());
+        Some(layout)
+    });
+    let Some(layout) = layout else { return read_graph_uncached(root, reference, requested_limit, file_path) };
     let key = format!("{reference:?}\u{0}{requested_limit}\u{0}{file_path:?}");
-    let mut data = super::fingerprint::graph(&layout, root, &key, || read_graph_uncached(root, reference, requested_limit, file_path))?;
+    let mut computed = false;
+    let mut data = super::fingerprint::graph(&layout, root, &key, || {
+        computed = true;
+        read_graph_uncached(root, reference, requested_limit, file_path)
+    })?;
+    if computed {
+        // `read_graph_uncached` just read the working tree in parallel with the graph.
+        return Ok(data);
+    }
     let state = read_working_state(root)?;
     if state.head_sha != data.head_sha || state.branch != data.current_branch {
         // HEAD moved without a visible file change (same-second write): read everything again.

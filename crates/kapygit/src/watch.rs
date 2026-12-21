@@ -138,6 +138,9 @@ impl RepoWatcher {
     /// covers it.
     pub fn sync(&mut self, repos: Vec<Watched>) {
         let wanted: HashMap<String, Watched> = repos.into_iter().map(|w| (w.root.clone(), w)).collect();
+        if self.active.len() == wanted.len() && self.active.iter().all(|(root, w)| wanted.get(root) == Some(w)) {
+            return;
+        }
         let stale: Vec<String> = self.active.iter().filter(|(root, w)| wanted.get(*root) != Some(*w)).map(|(root, _)| root.clone()).collect();
         for root in stale {
             if let Some(old) = self.active.remove(&root) {

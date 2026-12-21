@@ -329,6 +329,7 @@ fn synchronized_marker() -> String {
 }
 
 fn topology(prefix: &str, commit: Option<&GraphCommit>, head: bool, skip: usize) -> String {
+    let ascii = crate::render::icons::icons().is_ascii();
     prefix
         .chars()
         .enumerate()
@@ -336,15 +337,28 @@ fn topology(prefix: &str, commit: Option<&GraphCommit>, head: bool, skip: usize)
         .map(|(index, ch)| {
             let color = LANES[(index / 2) % LANES.len()];
             if ch == '*' {
-                let mark = if commit.is_some_and(|commit| commit.parents.len() > 1) { "◆" } else { "●" };
+                let mark = if ascii {
+                    if commit.is_some_and(|commit| commit.parents.len() > 1) { "M" } else { "*" }
+                } else if commit.is_some_and(|commit| commit.parents.len() > 1) {
+                    "◆"
+                } else {
+                    "●"
+                };
                 return if head { c::green(mark) } else { color(mark) };
             }
-            let symbol = match ch {
-                '|' => "│".to_string(),
-                '/' => "╱".to_string(),
-                '\\' => "╲".to_string(),
-                '_' | '-' => "─".to_string(),
-                other => other.to_string(),
+            let symbol = if ascii {
+                match ch {
+                    '_' => "-".to_string(),
+                    other => other.to_string(),
+                }
+            } else {
+                match ch {
+                    '|' => "│".to_string(),
+                    '/' => "╱".to_string(),
+                    '\\' => "╲".to_string(),
+                    '_' | '-' => "─".to_string(),
+                    other => other.to_string(),
+                }
             };
             color(&symbol)
         })
@@ -525,6 +539,8 @@ pub fn render_graph(
         mouse.add_area(0, 0, left_size, height, Some(Hit::Target { name: "graph-focus", index: 0 }), Some(Hit::Scroll { list: "graph-branches" }));
         mouse.add_area(left_size + 1, 0, right_size, height, Some(Hit::Target { name: "graph-focus", index: 1 }), Some(Hit::Scroll { list: "graph-commits" }));
     }
+    let icons = crate::render::icons::icons();
+    let ascii = icons.is_ascii();
     let data = &browser.data;
     let mut branch_rows: Vec<String> = Vec::new();
     for (row, index) in range.enumerate() {
@@ -534,7 +550,7 @@ pub fn render_graph(
         }
         let selected = item.reference == data.reference || data.reference.as_ref().is_some_and(|current| item.refs.contains(current));
         let kind = match &item.branch {
-            None => c::dim("◎"),
+            None => c::dim(if ascii { "*" } else { "◎" }),
             Some(_) if !item.remotes.is_empty() => synchronized_marker(),
             Some(branch) if branch.kind == BranchKind::Local => c::cyan("L"),
             Some(_) => c::violet("R"),
@@ -567,7 +583,14 @@ pub fn render_graph(
             }
             None => tint(&safe(&item.name)),
         };
-        let line = format!("{} {} {kind} {text}{head}", if index == browser.branch_cursor { "›" } else { " " }, if selected { "●" } else { "○" });
+        let bullet = if ascii {
+            if selected { "*" } else { "o" }
+        } else if selected {
+            "●"
+        } else {
+            "○"
+        };
+        let line = format!("{} {bullet} {kind} {text}{head}", if index == browser.branch_cursor { "›" } else { " " });
         branch_rows.push(if index == browser.branch_cursor && browser.focus == 0 { surface(&fit(&line, left_size.saturating_sub(4)), 24) } else { line });
     }
     while branch_rows.len() < height.saturating_sub(5) {
@@ -594,7 +617,6 @@ pub fn render_graph(
     let mut left_lines = vec![c::muted(&mode_line)];
     left_lines.extend(branch_rows);
     left_lines.push(c::dim(&branch_footer));
-    let icons = crate::render::icons::icons();
     let left = panel(&crate::render::icons::with_icon(icons.branch, "BRANCHES"), &left_lines, left_size, height, browser.focus == 0);
 
     let count = timeline_height.saturating_sub(5).max(1);
@@ -634,8 +656,11 @@ pub fn render_graph(
         None => t!("tất cả branch"),
     };
     let age = if data.read_at.is_empty() { 0 } else { parse_iso(&data.read_at).map(|read| ((now_millis() - read) / 1000).max(0)).unwrap_or(0) };
-    let legend =
-        format!("{} {} {} · {} · {age}s", c::cyan("● commit"), c::yellow("◆ merge · tag"), c::green("HEAD"), safe(data.file_path.as_deref().unwrap_or(&scope)));
+    let legend = if ascii {
+        format!("{} {} {} · {} · {age}s", c::cyan("* commit"), c::yellow("M merge · tag"), c::green("HEAD"), safe(data.file_path.as_deref().unwrap_or(&scope)))
+    } else {
+        format!("{} {} {} · {} · {age}s", c::cyan("● commit"), c::yellow("◆ merge · tag"), c::green("HEAD"), safe(data.file_path.as_deref().unwrap_or(&scope)))
+    };
     let matches = browser.matches().len();
     let footer = if !browser.commit_query.is_empty() {
         t!("Tìm: {0} · {1} khớp · n/N tiếp/trước", browser.commit_query, matches)

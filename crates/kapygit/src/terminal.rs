@@ -24,6 +24,8 @@ static PAUSE_SEEN: AtomicBool = AtomicBool::new(false);
 fn pause_reader() {
     PAUSE_SEEN.store(false, Ordering::SeqCst);
     PAUSED.store(true, Ordering::SeqCst);
+    #[cfg(windows)]
+    console::cancel_read();
     let deadline = std::time::Instant::now() + std::time::Duration::from_millis(300);
     while !PAUSE_SEEN.load(Ordering::SeqCst) && std::time::Instant::now() < deadline {
         std::thread::sleep(std::time::Duration::from_millis(1));
@@ -94,6 +96,27 @@ mod console {
         fn GetStdHandle(which: u32) -> Handle;
         fn GetConsoleMode(handle: Handle, mode: *mut u32) -> i32;
         fn SetConsoleMode(handle: Handle, mode: u32) -> i32;
+        fn WaitForSingleObject(handle: Handle, millis: u32) -> u32;
+        fn CancelIoEx(handle: Handle, overlapped: *const core::ffi::c_void) -> i32;
+    }
+
+    const WAIT_OBJECT_0: u32 = 0;
+
+    /// Waits up to `timeout_ms` for console input; pipes (test driver) return immediately.
+    pub fn readable(timeout_ms: u32) -> bool {
+        if !super::is_tty() {
+            return true;
+        }
+        // SAFETY: the standard input handle is owned by the process.
+        unsafe { WaitForSingleObject(GetStdHandle(STD_INPUT_HANDLE), timeout_ms) == WAIT_OBJECT_0 }
+    }
+
+    /// Aborts a pending synchronous console read so `pause_reader` hands stdin over cleanly.
+    pub fn cancel_read() {
+        if super::is_tty() {
+            // SAFETY: the standard input handle is owned by the process; null cancels all I/O on it.
+            unsafe { CancelIoEx(GetStdHandle(STD_INPUT_HANDLE), core::ptr::null()) };
+        }
     }
 
     fn mode() -> Option<u32> {
@@ -195,7 +218,11 @@ fn readable(timeout_ms: i32) -> bool {
     // SAFETY: one valid pollfd for stdin, read-only.
     unsafe { libc::poll(&mut descriptor, 1, timeout_ms) > 0 }
 }
-#[cfg(not(unix))]
+#[cfg(windows)]
+fn readable(timeout_ms: i32) -> bool {
+    console::readable(timeout_ms.max(0) as u32)
+}
+#[cfg(not(any(unix, windows)))]
 fn readable(_timeout_ms: i32) -> bool {
     true
 }
@@ -217,7 +244,12 @@ pub fn spawn_reader(sender: Sender<LoopEvent>) {
                     continue;
                 }
                 match stdin.read(&mut buffer) {
-                    Ok(0) | Err(_) => {
+                    Ok(0) => {
+                        let _ = sender.send(LoopEvent::InputClosed);
+                        return;
+                    }
+                    Err(_) if PAUSED.load(Ordering::SeqCst) => continue,
+                    Err(_) => {
                         let _ = sender.send(LoopEvent::InputClosed);
                         return;
                     }

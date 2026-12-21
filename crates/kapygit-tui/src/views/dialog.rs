@@ -107,7 +107,8 @@ fn folder_rows(max_height: usize) -> usize {
 fn field_box(value: &str, cursor: usize, inner: usize, focused: bool) -> [String; 3] {
     let icons = crate::render::icons::icons();
     let size = inner.saturating_sub(2);
-    let rule = "─".repeat(size);
+    let [horizontal, vertical, _, _] = icons.borders;
+    let rule = horizontal.repeat(size);
     let text = input_text(value, cursor, size, focused);
     if !icons.decorated {
         return [surface(&format!("┌{rule}┐"), 236), surface(&format!("│{text}│"), if focused { 24 } else { 236 }), surface(&format!("└{rule}┘"), 236)];
@@ -116,7 +117,7 @@ fn field_box(value: &str, cursor: usize, inner: usize, focused: bool) -> [String
     let [top_left, top_right, bottom_left, bottom_right] = icons.corners;
     [
         border(&format!("{top_left}{rule}{top_right}")),
-        format!("{}{}{}", border("│"), surface(&text, if focused { 237 } else { 236 }), border("│")),
+        format!("{}{}{}", border(vertical), surface(&text, if focused { 237 } else { 236 }), border(vertical)),
         border(&format!("{bottom_left}{rule}{bottom_right}")),
     ]
 }
@@ -126,7 +127,10 @@ fn folder_lines(list: &FolderList, inner: usize, visible: usize, start: usize) -
     let icons = crate::render::icons::icons();
     let count = list.rows.iter().filter(|row| !row.up).count();
     let total = if list.truncated { format!("{count}+") } else { count.to_string() };
-    let mut lines = vec![crate::render::screen::align(&c::muted(&safe(&list.folder)), &c::dim(&t!("{0} thư mục", total)), inner)];
+    let count_text = t!("{0} thư mục", total);
+    let room = inner.saturating_sub(width(&count_text) + 1);
+    let folder = crate::render::screen::short_path(&list.folder, room, "");
+    let mut lines = vec![crate::render::screen::align(&c::muted(&folder), &c::dim(&count_text), inner)];
     // `classic` has no icon for some of these; the list still needs a mark in that column.
     let or = |icon: &'static str, fallback: &'static str| if icon.is_empty() { fallback } else { icon };
     for (index, row) in list.rows.iter().enumerate().skip(start).take(visible) {
@@ -176,6 +180,8 @@ pub struct DialogCache {
     items: Option<Vec<String>>,
     query: Option<Option<String>>,
     start: usize,
+    folder_parent: String,
+    folder_start: usize,
 }
 
 impl DialogCache {
@@ -219,6 +225,22 @@ impl DialogCache {
             self.start = selected + 1 - count;
         }
         self.start
+    }
+    fn folder_start(&mut self, folder: &str, len: usize, selected: Option<usize>, count: usize) -> usize {
+        if self.folder_parent != folder {
+            self.folder_parent = folder.to_string();
+            self.folder_start = 0;
+        }
+        let Some(selected) = selected else {
+            self.folder_start = 0;
+            return 0;
+        };
+        let selected = selected.min(len.saturating_sub(1));
+        self.folder_start = self.folder_start.min(len.saturating_sub(count)).min(selected);
+        if selected >= self.folder_start + count {
+            self.folder_start = selected + 1 - count;
+        }
+        self.folder_start
     }
 }
 
@@ -415,8 +437,8 @@ pub fn render_dialog(
             }
             if let Some(list) = &model.folders {
                 visible_rows = folder_rows(max_height);
-                // Keep the highlighted row in view, as low as it can go.
-                list_start = list.selected.map(|selected| selected.saturating_sub(visible_rows - 1)).unwrap_or(0);
+                // Keep the folder list steady until the highlight reaches an edge.
+                list_start = cache.folder_start(&list.folder, list.rows.len(), list.selected, visible_rows);
                 folder_row = Some(intro.len() + content.len() + 1);
                 content.extend(folder_lines(list, inner, visible_rows, list_start));
             }
@@ -522,10 +544,12 @@ pub fn render_dialog(
         _ => t!("Esc / chuột phải quay lại"),
     };
     // A menu's Choose/Cancel buttons already say how to leave; other dialogs keep the hint.
+    let (top_left, top_right, bottom_left, bottom_right, horizontal, vertical, close_mark) =
+        if icons.is_ascii() { ("+", "+", "+", "+", "-", "|", " x ") } else { ("╭", "╮", "╰", "╯", "─", "│", " × ") };
     let mut body: Vec<String> = intro.clone();
     body.extend(content);
     body.push(String::new());
-    body.push(c::edge(&"─".repeat(inner)));
+    body.push(c::edge(&horizontal.repeat(inner)));
     let button_index = body.len();
     body.push(button_row);
     if model.kind != DialogKind::Menu {
@@ -534,11 +558,11 @@ pub fn render_dialog(
     let dialog_height = body.len() + 2;
     let x = size.saturating_sub(dialog_width) / 2;
     let y = height.saturating_sub(dialog_height) / 2;
-    let mut rows = vec![accent(&format!("╭{}╮", "─".repeat(dialog_width.saturating_sub(2))))];
+    let mut rows = vec![accent(&format!("{top_left}{}{top_right}", horizontal.repeat(dialog_width.saturating_sub(2))))];
     for line in &body {
-        rows.push(format!("{}{}{}", accent("│"), surface(&format!("  {}  ", fit(line, inner)), 235), accent("│")));
+        rows.push(format!("{}{}{}", accent(vertical), surface(&format!("  {}  ", fit(line, inner)), 235), accent(vertical)));
     }
-    rows.push(accent(&format!("╰{}╯", "─".repeat(dialog_width.saturating_sub(2)))));
+    rows.push(accent(&format!("{bottom_left}{}{bottom_right}", horizontal.repeat(dialog_width.saturating_sub(2)))));
     let (base, left, right) = cache.background_rows(background, size, height, x, dialog_width).clone();
     let mut lines = base;
     for (row, text) in rows.iter().enumerate() {
@@ -575,8 +599,8 @@ pub fn render_dialog(
     // The close affordance shares the context row so the title remains unclipped.
     let close_row = y + 1;
     if close_row < lines.len() {
-        let close = format!("{}{}", fit(&body[0], inner.saturating_sub(3)), c::muted(" × "));
-        lines[close_row] = format!("{}{}{}{}{}", left[close_row], accent("│"), surface(&format!("  {close}  "), 235), accent("│"), right[close_row]);
+        let close = format!("{}{}", fit(&body[0], inner.saturating_sub(3)), c::muted(close_mark));
+        lines[close_row] = format!("{}{}{}{}{}", left[close_row], accent(vertical), surface(&format!("  {close}  "), 235), accent(vertical), right[close_row]);
     }
     DialogLayout { lines, x, y, width: dialog_width, height: dialog_height, visible_rows, offset }
 }

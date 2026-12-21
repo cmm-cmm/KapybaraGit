@@ -472,6 +472,11 @@ fn merge_source(root: &Path, from: &str, sha: &str, protected: &[String]) -> Res
         _ if git(root, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{from}^{{commit}}")]).is_ok() => (format!("refs/heads/{from}"), from),
         _ => return Err(unknown()),
     };
+    // Symbolic refs (such as `origin/HEAD` pointing at `origin/main`) must not mask a protected branch.
+    let symref = git(root, &["for-each-ref", "--format=%(symref)", &reference])?;
+    if !symref.trim().is_empty() {
+        return Err(unknown());
+    }
     if is_protected_branch(branch, protected) {
         return Err(Error::refused(t!("{0} là nhánh PROTECTED (read only), chỉ được xem hoặc pull; không được làm nguồn merge.", from)));
     }
@@ -648,13 +653,14 @@ pub fn prepare_operation(root: &Path, operation: &GitOperation, protected: &[Str
             if state.dirty > 0 {
                 return Err(Error::refused(t!("Working tree có thay đổi. Commit hoặc stash trước khi sửa lịch sử.")));
             }
-            let squash_mode = match operation {
-                Squash { .. } => Some("squash"),
-                Fixup { .. } => Some("fixup"),
+            let squash_plan = match operation {
+                Squash { .. } => Some(rebase_todo(root, sha, "squash")?),
+                Fixup { .. } => Some(rebase_todo(root, sha, "fixup")?),
                 _ => None,
             };
-            if let Some(mode) = squash_mode {
-                rebase_todo(root, sha, mode)?;
+            if let Some((_, todo)) = &squash_plan {
+                let first = todo.lines().next().and_then(|line| line.get(5..)).unwrap_or(sha);
+                refuse_shared(root, &branch, first)?;
             }
             if matches!(operation, CherryPick { .. } | Revert { .. }) && git(root, &["rev-list", "--parents", "-n", "1", sha])?.split(' ').count() > 2 {
                 return Err(Error::refused(t!("Commit merge có nhiều parent; thao tác này chỉ nhận commit thường.")));
@@ -673,8 +679,7 @@ pub fn prepare_operation(root: &Path, operation: &GitOperation, protected: &[Str
                 lines.push(git_limited(root, &["log", "--reverse", "--oneline", &format!("HEAD..{sha}")], LONG, 1_000_000, Overflow::Error)?);
                 lines.push(t!("Commit local giữ nguyên, nối với upstream bằng một merge commit:"));
                 lines.push(git_limited(root, &["log", "--reverse", "--oneline", &format!("{sha}..HEAD")], LONG, 1_000_000, Overflow::Error)?);
-            } else if let Some(mode) = squash_mode {
-                let (base, todo) = rebase_todo(root, sha, mode)?;
+            } else if let Some((base, todo)) = squash_plan {
                 let first = todo.lines().next().unwrap_or("");
                 lines.push(t!("Gộp vào: {0}", first.get(5..).unwrap_or("")));
                 lines.push(t!("Đoạn lịch sử được viết lại:"));
@@ -695,6 +700,15 @@ pub fn prepare_operation(root: &Path, operation: &GitOperation, protected: &[Str
             lines.extend([format!("Good: {good}"), format!("Bad: {bad}"), t!("Git sẽ checkout các commit để tìm lỗi. Bisect reset quay lại branch ban đầu.")]);
         }
         Continue | Abort | Skip | BisectGood | BisectBad | BisectSkip | BisectReset => {
+            let valid = match operation {
+                BisectGood | BisectBad | BisectSkip | BisectReset => state.operation == "BISECT_LOG",
+                Continue | Abort => workflow_command(&state.operation).is_some(),
+                Skip => workflow_command(&state.operation).is_some_and(|cmd| cmd != "merge"),
+                _ => false,
+            };
+            if !valid {
+                return Err(Error::refused(t!("Workflow này không hỗ trợ thao tác đã chọn.")));
+            }
             let items = working_items(root, None)?;
             lines.push(format!("Workflow: {}", state.operation));
             lines.extend(items.iter().map(|item| item.label.clone()));
@@ -1132,6 +1146,35 @@ fn workflow_command(operation: &str) -> Option<&'static str> {
     }
 }
 
+/// Includes the original path of any staged rename so unstaging, stashing or discarding never
+/// splits a rename into a staged deletion plus an untracked file. Also reports paths removed
+/// from the index (`D` or `renamed_from`), which must be restored in the index before
+/// `git stash push -- <paths>` accepts them as pathspecs.
+fn expand_renames(root: &Path, paths: &[String]) -> Result<(Vec<String>, Vec<String>)> {
+    let items = working_items(root, None)?;
+    let mut expanded = Vec::with_capacity(paths.len());
+    let mut index_deleted = Vec::new();
+    for name in paths {
+        if !expanded.contains(name) {
+            expanded.push(name.clone());
+        }
+        if let Some(change) = items.iter().find(|item| &item.id == name).and_then(|item| item.change.as_ref()) {
+            if change.index == 'D' && !index_deleted.contains(name) {
+                index_deleted.push(name.clone());
+            }
+            if let Some(old) = change.renamed_from.clone() {
+                if !expanded.contains(&old) {
+                    expanded.push(old.clone());
+                }
+                if !index_deleted.contains(&old) {
+                    index_deleted.push(old);
+                }
+            }
+        }
+    }
+    Ok((expanded, index_deleted))
+}
+
 pub fn execute_operation(plan: &OperationPlan, protected: &[String]) -> Result<()> {
     use GitOperation::*;
     let fresh = prepare_operation(&plan.root, &plan.operation, protected)?;
@@ -1147,9 +1190,10 @@ pub fn execute_operation(plan: &OperationPlan, protected: &[String]) -> Result<(
     match &plan.operation {
         Stage { paths } => run_owned(paths_args(&["--literal-pathspecs", "add", "--"], paths)),
         Unstage { paths } => {
+            let (paths, _) = expand_renames(root, paths)?;
             let prefix: &[&str] =
                 if plan.head.is_empty() { &["--literal-pathspecs", "rm", "--cached", "--"] } else { &["--literal-pathspecs", "restore", "--staged", "--"] };
-            run_owned(paths_args(prefix, paths))
+            run_owned(paths_args(prefix, &paths))
         }
         Commit { message, all, amend } => {
             if *all {
@@ -1169,8 +1213,12 @@ pub fn execute_operation(plan: &OperationPlan, protected: &[String]) -> Result<(
                 StashMode::KeepIndex => args.extend(["--include-untracked".into(), "--keep-index".into()]),
                 StashMode::Staged => args.push("--staged".into()),
                 StashMode::Paths(paths) => {
+                    let (expanded, index_deleted) = expand_renames(root, paths)?;
+                    if !index_deleted.is_empty() && !plan.head.is_empty() {
+                        run_owned(paths_args(&["--literal-pathspecs", "restore", "--staged", "--"], &index_deleted))?;
+                    }
                     args.extend(["--include-untracked".into(), "--".into()]);
-                    args.extend(paths.iter().cloned());
+                    args.extend(expanded);
                 }
             }
             // Literal pathspecs only with paths: without any, `--literal-pathspecs` makes
@@ -1243,6 +1291,10 @@ pub fn execute_operation(plan: &OperationPlan, protected: &[String]) -> Result<(
             git(root, &["reset", "--quiet", flag, sha]).map(|_| ())
         }
         Discard { paths } => {
+            let (expanded, index_deleted) = expand_renames(root, paths)?;
+            if !index_deleted.is_empty() && !plan.head.is_empty() {
+                run_owned(paths_args(&["--literal-pathspecs", "restore", "--staged", "--"], &index_deleted))?;
+            }
             let mut args = vec![
                 "--literal-pathspecs".to_string(),
                 "stash".into(),
@@ -1252,15 +1304,7 @@ pub fn execute_operation(plan: &OperationPlan, protected: &[String]) -> Result<(
                 DISCARD_MESSAGE.into(),
                 "--".into(),
             ];
-            let items = working_items(root, None)?;
-            for name in paths {
-                args.push(name.clone());
-                if let Some(old) =
-                    items.iter().find(|item| &item.id == name).and_then(|item| item.change.as_ref()).and_then(|change| change.renamed_from.clone())
-                {
-                    args.push(old);
-                }
-            }
+            args.extend(expanded);
             run_owned(args)
         }
         Ignore { path, local } => {

@@ -134,6 +134,9 @@ pub struct Journal {
     sender: Sender<Command>,
     /// How far [`Journal::absorb`] has read the current file.
     seen: u64,
+    /// End offset after our own appends when no external write intervened, so `absorb` skips
+    /// re-reading bytes this session itself wrote.
+    own_end: Arc<std::sync::atomic::AtomicU64>,
 }
 
 impl Journal {
@@ -145,9 +148,10 @@ impl Journal {
     pub fn with_limits(file: PathBuf, max_bytes: u64, max_entries: usize, on_write: Option<Box<dyn Fn() + Send>>) -> Journal {
         let (sender, receiver) = channel();
         let error = Arc::new(Mutex::new(String::new()));
-        let writer = Writer { file: file.clone(), max_bytes, separator: false, error: error.clone(), on_write };
+        let own_end = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let writer = Writer { file: file.clone(), max_bytes, separator: false, error: error.clone(), on_write, own_end: own_end.clone() };
         thread::Builder::new().name("kapygit-journal".into()).spawn(move || writer.run(receiver)).expect("journal thread");
-        Journal { file, session: random_uuid(), max_bytes, max_entries, entries: Vec::new(), revision: 0, error, sender, seen: 0 }
+        Journal { file, session: random_uuid(), max_bytes, max_entries, entries: Vec::new(), revision: 0, error, sender, seen: 0, own_end }
     }
 
     /// Changes whenever entries are loaded or appended.
@@ -203,6 +207,7 @@ impl Journal {
         entries.reverse();
         self.entries = entries;
         self.seen = std::fs::metadata(&self.file).map(|info| info.len()).unwrap_or(0);
+        self.own_end.store(self.seen, std::sync::atomic::Ordering::SeqCst);
         self.revision += 1;
         let _ = self.sender.send(Command::Separator(separator));
         Ok(())
@@ -235,6 +240,11 @@ impl Journal {
     pub fn absorb(&mut self) -> bool {
         let Ok(info) = std::fs::metadata(&self.file) else { return false };
         let length = info.len();
+        let own = self.own_end.load(std::sync::atomic::Ordering::SeqCst);
+        if length == own {
+            self.seen = own;
+            return false;
+        }
         if length == self.seen {
             return false;
         }
@@ -250,6 +260,7 @@ impl Journal {
         }
         let complete = bytes.iter().rposition(|byte| *byte == b'\n').map(|at| at + 1).unwrap_or(0);
         self.seen = start + complete as u64;
+        self.own_end.store(self.seen, std::sync::atomic::Ordering::SeqCst);
         let known: std::collections::HashSet<String> = self.entries.iter().rev().take(self.max_entries).map(|entry| entry.id.clone()).collect();
         let mut added = false;
         for line in String::from_utf8_lossy(&bytes[..complete]).split('\n') {
@@ -293,6 +304,7 @@ struct Writer {
     separator: bool,
     error: Arc<Mutex<String>>,
     on_write: Option<Box<dyn Fn() + Send>>,
+    own_end: Arc<std::sync::atomic::AtomicU64>,
 }
 
 impl Writer {
@@ -349,6 +361,7 @@ impl Writer {
         if chunk.is_empty() {
             return Ok(());
         }
+        let before = std::fs::metadata(&self.file).map(|info| info.len()).unwrap_or(0);
         let mut options = OpenOptions::new();
         options.create(true).append(true);
         #[cfg(unix)]
@@ -357,6 +370,8 @@ impl Writer {
             options.mode(0o600);
         }
         options.open(&self.file)?.write_all(chunk.as_bytes())?;
+        // Advance `own_end` only when nothing else appended to the file ahead of us.
+        let _ = self.own_end.compare_exchange(before, before + chunk.len() as u64, std::sync::atomic::Ordering::SeqCst, std::sync::atomic::Ordering::SeqCst);
         self.separator = false;
         Ok(())
     }
@@ -379,6 +394,7 @@ impl Writer {
                 self.append(&chunk)?;
                 chunk.clear();
                 self.rotate()?;
+                self.own_end.store(0, std::sync::atomic::Ordering::SeqCst);
                 size = 0;
             }
             chunk.push_str(&line);
@@ -474,6 +490,31 @@ mod tests {
         assert!(text.ends_with("\"message\":\"next\"}\n") && text.contains("\"sess\n{"));
         assert_eq!(journal_path(&dir.join("work.json")), dir.join("work.logs").join("activity.jsonl"));
         assert_ne!(random_uuid(), random_uuid());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn absorb_skips_own_appends_while_still_reading_external_entries() {
+        let dir = dir("own-end");
+        let file = dir.join("activity.jsonl");
+        let mut tui = Journal::new(file.clone());
+        tui.load().unwrap();
+        tui.append("first", LogContext::default());
+        tui.append("second", LogContext::default());
+        tui.flush();
+        let size = std::fs::metadata(&file).unwrap().len();
+        assert_eq!(tui.own_end.load(std::sync::atomic::Ordering::SeqCst), size);
+        // Fast path: advances seen to own_end without re-reading own bytes.
+        assert!(!tui.absorb());
+        assert_eq!(tui.seen, size);
+        // External write after own_end is still detected and absorbed.
+        let mut agent = Journal::new(file.clone());
+        agent.session = format!("{AGENT_SESSION_PREFIX}{}", agent.session);
+        agent.append("from-agent", LogContext::action("ai.status"));
+        agent.flush();
+        assert!(tui.absorb());
+        let messages: Vec<&str> = tui.entries.iter().map(|e| e.message.as_str()).collect();
+        assert_eq!(messages, ["first", "second", "from-agent"]);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

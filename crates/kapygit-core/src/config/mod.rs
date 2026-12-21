@@ -739,4 +739,18 @@ mod tests {
         let back = parse_config(&serde_json::to_value(&config).unwrap()).unwrap();
         assert_eq!(back, config);
     }
+
+    #[test]
+    fn config_schema_matches_themes_icons_and_remappable_actions() {
+        let schema: Value = serde_json::from_str(include_str!("../../../../schema/config.schema.json")).expect("valid schema json");
+        let props = schema["properties"].as_object().expect("properties");
+        let themes: Vec<&str> = props["theme"]["enum"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
+        assert_eq!(themes, THEMES);
+        let icons: Vec<&str> = props["icons"]["enum"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
+        assert_eq!(icons, ["unicode", "nerd", "ascii", "classic"]);
+        let schema_kb: BTreeSet<&str> = props["keybindings"]["properties"].as_object().unwrap().keys().map(String::as_str).collect();
+        let remappable: BTreeSet<&str> =
+            actions::ACTIONS.iter().filter(|a| a.group != actions::Group::Navigate && a.id != "app.quit" && a.id != "app.commands").map(|a| a.id).collect();
+        assert_eq!(schema_kb, remappable);
+    }
 }

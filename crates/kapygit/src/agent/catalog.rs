@@ -131,7 +131,7 @@ pub const COMMANDS: &[Command] = &[
         name: "pull_all",
         group: "workspace",
         effect: Effect::Git,
-        description: "Pull every remote into local, like u in the Workspace and Y in Branch: fetch all remotes, fast-forward every local branch that trails its upstream and create a local branch for each remote-only one. A branch that cannot move (diverged, used by another worktree, the checked-out branch with changes) is skipped with a reason instead of stopping the rest. Never merges, rebases, resets or forces.",
+        description: "Pull every remote into local, like u in the Workspace and Branch: fetch all remotes, fast-forward every local branch that trails its upstream and create a local branch for each remote-only one. A branch that cannot move (diverged, used by another worktree, the checked-out branch with changes) is skipped with a reason instead of stopping the rest. Never merges, rebases, resets or forces.",
         params: &[REPOS, CONFIRM],
     },
     Command {
@@ -533,7 +533,7 @@ pub const COMMANDS: &[Command] = &[
         name: "transfer_plan",
         group: "changes",
         effect: Effect::Network,
-        description: "Preview pulling (fast-forward only) or pushing one local branch, like p/P in the Workspace and f/I in Branch. Fetches the remote branch to compare. Returns a `plan` for transfer_apply and a `preview` to show the user. A pull plan with both `ahead` and `behind` above zero diverged and cannot be applied: offer operation_plan rebase {sha: remoteSha} or merge {sha: remoteSha, from} on the checked-out branch instead.",
+        description: "Preview pulling (fast-forward only) or pushing one local branch, like p/P in the Workspace and Branch. Fetches the remote branch to compare. Returns a `plan` for transfer_apply and a `preview` to show the user. A pull plan with both `ahead` and `behind` above zero diverged and cannot be applied: offer operation_plan rebase {sha: remoteSha} or merge {sha: remoteSha, from} on the checked-out branch instead.",
         params: &[
             REPO,
             needed("direction", Kind::Text, "pull or push."),

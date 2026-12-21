@@ -520,6 +520,7 @@ fn a_resolved_conflict_offers_to_finish_the_merge() {
     git(&root, &["init", "-q", "--initial-branch=dev"]);
     git(&root, &["config", "user.name", "Driver"]);
     git(&root, &["config", "user.email", "driver@example.test"]);
+    git(&root, &["config", "core.autocrlf", "false"]);
     commit("a.txt", "base\n", "base");
     git(&root, &["switch", "-q", "-c", "topic"]);
     commit("a.txt", "topic\n", "topic");
@@ -1372,5 +1373,142 @@ fn enter_on_a_branch_keeps_the_whole_graph_and_m_merges_it_behind_an_enter_confi
     app.wait("the merge result", |f| f["confirm"] != true && !f["busy"].as_bool().unwrap_or(true) && shows(f, "Hoàn tất"));
     assert!(git(root, &["log", "--format=%s", "dev"]).contains("alpha"));
     assert_eq!(git(root, &["branch", "--show-current"]), "dev");
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn activity_click_opens_logs_and_stash_tag_settings_chrome_stay_aligned() {
+    let fixture = Remote::new("tui-audit");
+    let root = &fixture.root;
+    git(root, &["tag", "-a", "v1.0.0", "-m", "First"]);
+    std::fs::write(root.join("a.txt"), "wip\n").unwrap();
+    git(root, &["stash", "push", "-q", "-m", "wip stash"]);
+
+    let mut app = App::start_with(&fixture.config, &fixture.dir.0, &[("KAPYGIT_TEST_COLS", "100"), ("KAPYGIT_TEST_ROWS", "30"), ("KAPYGIT_ICONS", "unicode")]);
+    let ws = app.wait("the Workspace with Activity", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "ACTIVITY"));
+    // Clicking the Activity panel opens Logs (5), not Stash (3).
+    let act_y = lines(&ws).iter().position(|line| line.contains("ACTIVITY")).expect("Activity row");
+    app.send(&format!("\x1b[<0;10;{}M", act_y + 2));
+    app.wait("Logs from Activity click", |f| f["page"] == "logs" && !f["busy"].as_bool().unwrap_or(true));
+
+    // Stash main tab: clean breadcrumb, no misleading Esc at focus 0, Esc danh sách at focus 1.
+    app.send("3");
+    let stash = app.wait("the Stash tab", |f| f["page"] == "stash" && !f["busy"].as_bool().unwrap_or(true) && shows(f, "wip stash"));
+    assert!(!shows(&stash, "› STASH"), "breadcrumb should not repeat STASH:\n{}", lines(&stash).join("\n"));
+    assert!(!shows(&stash, "Esc  quay lại"), "main tab should not show Esc quay lại at focus 0:\n{}", lines(&stash).join("\n"));
+    app.send("\t");
+    let stash_detail = app.wait("Stash detail focus", |f| f["selection"]["inspectFocus"] == 1 && shows(f, "Esc  danh sách"));
+    assert!(shows(&stash_detail, "Esc  danh sách"));
+
+    // Clicking the status bar's latest log entry on Stash opens Logs (5).
+    let status_y = lines(&stash_detail).iter().position(|line| line.contains("Sẵn sàng")).expect("status row");
+    app.send(&format!("\x1b[<0;10;{}M", status_y + 1));
+    app.wait("Logs from status bar click", |f| f["page"] == "logs" && !f["busy"].as_bool().unwrap_or(true));
+
+    // Tag main tab: clean breadcrumb and bounded preview scrolling.
+    app.send("4");
+    let tags = app.wait("the Tag tab", |f| f["page"] == "tags" && !f["busy"].as_bool().unwrap_or(true) && shows(f, "v1.0.0"));
+    assert!(!shows(&tags, "› TAGS"), "breadcrumb should not repeat TAGS:\n{}", lines(&tags).join("\n"));
+    assert!(!shows(&tags, "Esc  quay lại"), "main tab should not show Esc quay lại at focus 0:\n{}", lines(&tags).join("\n"));
+    app.send("\t");
+    app.wait("Tag detail focus", |f| f["selection"]["inspectFocus"] == 1);
+    app.send(&"\x1b[B".repeat(40));
+    let scrolled = app.wait("clamped Tag detail", |f| f["selection"]["inspectOffset"].as_u64().unwrap_or(0) > 0);
+    assert!(scrolled["selection"]["inspectOffset"].as_u64().unwrap() < 30, "offset was not clamped: {:?}", scrolled["selection"]);
+
+    // Settings at 100x30 keeps its footer visible instead of clipping it.
+    app.send("6");
+    let settings = app.wait("Settings at 100x30", |f| f["page"] == "settings" && !f["busy"].as_bool().unwrap_or(true));
+    assert!(shows(&settings, "Tự lưu cấu hình ứng dụng và ngữ cảnh từng repo."), "{}", lines(&settings).join("\n"));
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn tag_tab_create_and_push_return_to_tags_and_branch_help_filters() {
+    let fixture = Remote::new("tags-ux");
+    let mut app = App::start(&fixture.config, &fixture.dir.0);
+    app.wait("the Workspace", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "repo"));
+
+    // Create a tag from the Tags tab: must stay on Tags with the new tag shown.
+    app.send("4");
+    app.wait("the Tags tab", |f| f["page"] == "tags" && !f["busy"].as_bool().unwrap_or(true));
+    app.send("n");
+    app.wait("tag name prompt", |f| f["prompt"] == "tag-name");
+    app.send("v2.0.0\r");
+    app.wait("tag message prompt", |f| f["prompt"] == "tag-message");
+    app.send("\r");
+    app.wait("tag create confirmation", |f| f["confirm"] == true && shows(f, "v2.0.0"));
+    app.send("y");
+    let tags = app
+        .wait("Tags tab after creating v2.0.0", |f| f["page"] == "tags" && f["confirm"] != true && !f["busy"].as_bool().unwrap_or(true) && shows(f, "v2.0.0"));
+    assert_eq!(tags["page"], "tags");
+
+    // Push the tag from the Tags tab: must return to Tags, not the remote picker menu.
+    app.send("p");
+    app.wait("push tag remote menu", |f| f["view"] == "menu" && shows(f, "origin"));
+    app.send("\r");
+    app.wait("push tag confirmation", |f| f["confirm"] == true && shows(f, "PUSH TAG"));
+    app.send("y");
+    let after_push = app.wait("Tags tab after pushing v2.0.0", |f| f["page"] == "tags" && f["confirm"] != true && !f["busy"].as_bool().unwrap_or(true));
+    assert_eq!(after_push["view"], "inspect");
+
+    // Branch help modal (`?`) supports live filtering as the user types.
+    app.send("2");
+    app.wait("the Branch tab", |f| f["view"] == "graph" && !f["busy"].as_bool().unwrap_or(true));
+    app.send("?");
+    app.wait("Branch help modal", |f| f["view"] == "dialog" && shows(f, "Gõ để lọc phím tắt"));
+    app.send("1–6");
+    let filtered = app.wait("filtered Branch help", |f| f["view"] == "dialog" && shows(f, "Chọn 1–6 hoặc click tab"));
+    assert!(shows(&filtered, "/ 1–6|"), "{}", lines(&filtered).join("\n"));
+    app.send("\x1b");
+    app.wait("closed help", |f| f["view"] == "graph");
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn workspace_filter_protects_hidden_repos_and_tab_two_survives_remapping() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-filter-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let clean = dir.0.join("alpha-clean");
+    let dirty = dir.0.join("beta-dirty");
+    for repo in [&clean, &dirty] {
+        std::fs::create_dir_all(repo).unwrap();
+        git(repo, &["init", "-q", "--initial-branch=dev"]);
+        std::fs::write(repo.join("a.txt"), "base\n").unwrap();
+        git(repo, &["add", "a.txt"]);
+        git(repo, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+    }
+    std::fs::write(dirty.join("untracked.txt"), "dirty\n").unwrap();
+    let config = dir.0.join("config.json");
+    let r1 = clean.to_string_lossy().replace('\\', "/");
+    let r2 = dirty.to_string_lossy().replace('\\', "/");
+    // Remap repo.graph from `g` to `;` so `g` is unbound on Workspace.
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{r1}","{r2}"],"keybindings":{{"repo.graph":";"}}}}"#))
+        .unwrap();
+
+    let mut app = App::start(&config, &dir.0);
+    app.wait("both repos loaded", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "alpha-clean") && shows(f, "beta-dirty"));
+
+    // Pressing `2` must still open Branch even when `repo.graph` was remapped away from `g`.
+    app.send("2");
+    app.wait("Branch opened via tab 2 despite remap", |f| f["view"] == "graph" && !f["busy"].as_bool().unwrap_or(true));
+    app.send("1");
+    app.wait("back on Workspace", |f| f["view"] == "workspace");
+
+    // Cycle filter to Attention (`V`): only beta-dirty is visible. Pressing `v` toggles only visible repos.
+    app.send("V");
+    app.wait("Attention filter", |f| shows(f, "REPOSITORIES · cần chú ý 1/2") && shows(f, "beta-dirty"));
+    // Both repos started checked; pressing `v` unchecks only beta-dirty (leaving alpha-clean checked = 1 chọn).
+    app.send("v");
+    let after_v = app.wait("only visible repo toggled", |f| shows(f, "1 chọn"));
+    assert!(shows(&after_v, "1 chọn"), "{}", lines(&after_v).join("\n"));
+
+    // Cycle filter from Attention -> Changes -> Errors (0 repos match).
+    app.send("VV");
+    app.wait("Errors filter with 0 repos", |f| shows(f, "REPOSITORIES · lỗi / offline 0/2"));
+    // Pressing `x` on an empty filtered list must NOT open the remove-repo dialog for a hidden repo.
+    app.send("x");
+    app.send("5");
+    app.wait("Logs opened without a remove dialog appearing", |f| f["page"] == "logs" && f["confirm"] != true);
     assert_eq!(app.quit(), 0);
 }
