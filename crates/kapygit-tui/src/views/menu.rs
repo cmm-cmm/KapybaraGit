@@ -52,7 +52,7 @@ pub fn action_glyph(id: &str) -> Option<Glyph> {
         "settings.export" | "settings.savePreset" => Export,
         "settings.import" | "settings.loadPreset" => Import,
         "settings.keys" => Keys,
-        "settings.refresh" | "view.refresh" => Reload,
+        "settings.refresh" | "settings.update" | "view.refresh" => Reload,
         "settings.protected" | "repo.abort" => Stop,
         "settings.identity" => Identity,
         "tools.stage" => Stage,

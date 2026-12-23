@@ -68,7 +68,7 @@ fn on_this_machine(next: &Config) -> Result<Config, Failure> {
 }
 
 /// Settings parameters and the configuration keys they set.
-const SETTINGS: [(&str, &str); 14] = [
+const SETTINGS: [(&str, &str); 15] = [
     ("target", "target"),
     ("protected_branches", "protectedBranches"),
     ("workers", "workerCount"),
@@ -83,6 +83,7 @@ const SETTINGS: [(&str, &str); 14] = [
     ("theme", "theme"),
     ("refresh_seconds", "refreshSeconds"),
     ("auto_fetch_seconds", "autoFetchSeconds"),
+    ("check_updates", "checkUpdates"),
 ];
 
 fn settings_value(config: &Config) -> Value {
@@ -102,6 +103,7 @@ fn settings_value(config: &Config) -> Value {
         "theme": config.theme.clone().unwrap_or_else(|| "dark".into()),
         "refresh_seconds": config.refresh_seconds.unwrap_or(15),
         "auto_fetch_seconds": config.auto_fetch_seconds.unwrap_or(0),
+        "check_updates": config.check_updates != Some(false),
     })
 }
 

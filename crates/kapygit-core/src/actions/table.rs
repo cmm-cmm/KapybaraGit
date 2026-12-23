@@ -201,6 +201,7 @@ pub static ACTIONS: &[Action] = &[
     Action { id: "settings.mouse", key: "m", label: "Bật/tắt chuột TUI", contexts: &[Context::Settings], group: Group::App },
     Action { id: "settings.askPush", key: "a", label: "Hỏi push sau Merge all", contexts: &[Context::Settings], group: Group::App },
     Action { id: "settings.language", key: "n", label: "Ngôn ngữ / Language", contexts: &[Context::Settings], group: Group::App },
+    Action { id: "settings.update", key: "U", label: "Kiểm tra bản mới / cập nhật", contexts: &[Context::Settings], group: Group::App },
     Action { id: "settings.identity", key: "d", label: "Danh tính Git", contexts: &[Context::Settings], group: Group::App },
     Action {
         id: "tools.diff",
@@ -485,6 +486,7 @@ pub static TEXT: &[(&str, &str)] = &[
     ("repo.merge.short", "Merge"),
     ("worker.details", "Chi tiết tác vụ"),
     ("settings.askPush", "Hỏi push sau Merge all"),
+    ("settings.update", "Kiểm tra bản mới / cập nhật"),
     ("repo.merge", "Merge repo"),
     ("repo.mergeChecked", "Merge các repo đã chọn"),
     ("repo.mergeAll", "Merge tất cả"),

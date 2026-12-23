@@ -386,7 +386,7 @@ dependencies = [
 
 [[package]]
 name = "kapygit"
-version = "2.5.1"
+version = "2.6.0"
 dependencies = [
  "chrono",
  "crossterm",
@@ -397,11 +397,12 @@ dependencies = [
  "notify",
  "serde",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
 name = "kapygit-core"
-version = "2.5.1"
+version = "2.6.0"
 dependencies = [
  "regex",
  "serde",
@@ -412,7 +413,7 @@ dependencies = [
 
 [[package]]
 name = "kapygit-tui"
-version = "2.5.1"
+version = "2.6.0"
 dependencies = [
  "chrono",
  "kapygit-core",

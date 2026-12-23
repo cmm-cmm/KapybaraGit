@@ -41,6 +41,7 @@ docs/               hướng dẫn, phím, AI, kiến trúc, hiệu năng, khác
 | `actions` | Bảng action: phím, nhãn, ngữ cảnh; dùng chung cho footer, `?`, Ctrl+P và phím tùy chỉnh |
 | `workspace` / `search` / `folders` | Lọc và sắp xếp repo, tìm không phân biệt dấu, duyệt thư mục khi thêm repo |
 | `config` | Cấu hình: kiểu dữ liệu, kiểm tra hợp lệ, lưu nguyên khối và gộp thay đổi của phiên khác |
+| `update` | Phiên bản mới nhất (tag qua `git ls-remote`), nhận ra cách cài từ vị trí file chạy, lập kế hoạch và cập nhật: npm, hoặc tải gói phát hành + SHA-256 + thay file chạy |
 | `journal` | Log JSONL xoay vòng, che thông tin nhạy cảm |
 | `jobs` | Worker pool: xếp hàng theo repo / thư mục Git chung, ưu tiên, gộp lần đọc trùng, epoch thay đổi |
 | `i18n` | Ngôn ngữ hiển thị, `t!()` |

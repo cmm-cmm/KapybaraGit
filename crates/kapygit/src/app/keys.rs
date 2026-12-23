@@ -24,7 +24,7 @@ use kapygit_tui::views::commit::CommitBrowser;
 use kapygit_tui::views::graph::BranchMode;
 use kapygit_tui::views::inspect::{inspect_context, multi_select};
 use kapygit_tui::views::settings::{
-    ICONS_ROW, LANGUAGE_ROW, LAST_APP_ROW, Section, SettingsChange, THEME_ROW, next_icons, next_language, next_theme, toggle_row,
+    ICONS_ROW, LANGUAGE_ROW, LAST_APP_ROW, Section, SettingsChange, THEME_ROW, VERSION_ROW, next_icons, next_language, next_theme, toggle_row,
 };
 use serde_json::Value;
 use std::path::Path;
@@ -468,6 +468,7 @@ async fn target(app: &Shared, target: &str, index: usize, double: bool) -> R {
                 b.borrow_mut().choose(if index == 0 { IdentityScope::Global } else { IdentityScope::Local });
             }
         }
+        "app.update" => super::update::check_and_offer(app).await,
         "dialog.primary" => activate_dialog(app, true).await?,
         "dialog.cancel" => activate_dialog(app, false).await?,
         "dialog.focus" => app.s.borrow_mut().dialog_focus = 0,
@@ -2376,6 +2377,9 @@ async fn settings_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
             flows::choose_icons(app, next_icons(kapygit_tui::render::icons::icon_set(), 1)).await?;
         } else if k == "return" && cursor == THEME_ROW {
             flows::choose_theme(app, next_theme(&kapygit_tui::render::screen::rendering().theme, 1)).await?;
+        } else if t_ == "U" || (k == "return" && cursor == VERSION_ROW) {
+            browser.borrow_mut().app_cursor = VERSION_ROW;
+            super::update::check_and_offer(app).await;
         } else if k == "return" && toggle_row(cursor).is_some() {
             flows::set_toggle(app, toggle_row(cursor).unwrap(), None).await?;
         } else if k == "return" {

@@ -57,7 +57,7 @@ Kapybara Git manages a workspace of local Git repositories. Every feature of its
                 Effect::Read => "",
                 Effect::Network => " · network",
                 Effect::Config => " · workspace config",
-                Effect::Replace | Effect::Git | Effect::Remote => " · **confirm**",
+                Effect::Replace | Effect::Git | Effect::Remote | Effect::Program => " · **confirm**",
             };
             out.push_str(&format!("- `{}`{mark}: {}\n", usage(command), command.description));
             let optional: Vec<String> = command.params.iter().filter(|p| !p.required).map(|p| format!("`--{}`", p.name.replace('_', "-"))).collect();

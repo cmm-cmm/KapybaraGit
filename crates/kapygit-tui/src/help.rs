@@ -28,6 +28,7 @@ Git >=2.38.2 required. One executable, no runtime to install.
   l  Persistent logs            L  Current repo logs
   kapygit --logs                Open the TUI log browser directly
   kapygit --settings            Workers, merge targets, cache, language and Git identity
+  kapygit update                Check for a new version and install it after a yes (--check, --yes)
   t  Target (dev)               A  Abort pending merge
   ?  Help                       q  Drain jobs, save logs, stop workers, quit
 
@@ -71,6 +72,7 @@ Cần Git >=2.38.2. Một file chạy duy nhất, không cần cài runtime.
   l  Log đã lưu                 L  Log của repo hiện tại
   kapygit --logs                Mở thẳng màn hình log
   kapygit --settings            Worker, nhánh đích, cache, ngôn ngữ và danh tính Git
+  kapygit update                Kiểm tra bản mới, hỏi rồi cập nhật (--check, --yes)
   t  Nhánh đích (dev)           A  Hủy merge đang chờ
   ?  Trợ giúp                   q  Chờ tác vụ, lưu log, dừng worker rồi thoát
 

@@ -23,7 +23,7 @@ Kapybara Git là ứng dụng terminal (TUI) để quản lý nhiều Git repo c
 
 ![Workspace của Kapybara Git](docs/screenshots/dashboard.png)
 
-> **Phiên bản 2.5.1.** Có file chạy cho Linux (x86_64, ARM64) và Windows x86_64 trên [GitHub Releases](https://github.com/cmm-cmm/KapybaraGit/releases) và npm. Kapybara Git hỗ trợ Linux và Windows. Bản TypeScript 1.x nằm ở [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript) và do nhóm khác phụ trách.
+> **Phiên bản 2.6.0.** Có file chạy cho Linux (x86_64, ARM64) và Windows x86_64 trên [GitHub Releases](https://github.com/cmm-cmm/KapybaraGit/releases) và npm. Kapybara Git hỗ trợ Linux và Windows. Bản TypeScript 1.x nằm ở [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript) và do nhóm khác phụ trách.
 
 ## Tính năng
 
@@ -99,6 +99,15 @@ npx -y kapygit mcp            # MCP server cho AI agent
 
 Có gói cho Linux x64/ARM64 (glibc) và Windows x64. Quy trình phát hành ở [docs/release.md](docs/release.md).
 
+**Cập nhật.** Khi có bản mới, header hiện `↑ <phiên bản>`. Nhấn `U` trong Settings (`6`) để cập nhật, hoặc chạy:
+
+```bash
+kapygit update          # kiểm tra, hỏi rồi cập nhật
+kapygit update --check  # chỉ kiểm tra
+```
+
+Bản cài bằng npm (toàn máy) và file tải từ GitHub Releases tự cập nhật được; các cách cài khác hiện đúng lệnh cần chạy. Chi tiết và cách tắt tự kiểm tra: [docs/usage.md](docs/usage.md#kiểm-tra-phiên-bản-và-cập-nhật).
+
 **Cấu hình:**
 
 - File mặc định là `$XDG_CONFIG_HOME/kapybara-git/config.json` hoặc `~/.config/kapybara-git/config.json`. Ghi đè bằng `--config` hoặc `KAPYBARA_GIT_CONFIG`.
@@ -114,6 +123,7 @@ Có gói cho Linux x64/ARM64 (glibc) và Windows x64. Quy trình phát hành ở
   3. trước khi ghi, kiểm tra lại rằng nhánh nguồn/đích vẫn đúng commit đã xem trước.
 - Gặp xung đột thì dừng ở nhánh đích, để bạn xử lý hoặc abort (`A`).
 - `main`/`master` và các nhánh bảo vệ khai báo trong Settings chỉ được xem và pull fast-forward. Không bao giờ dùng làm nguồn/đích merge hay push hàng loạt.
+- Không có bản mới nào được cài khi bạn chưa đồng ý. Việc tự kiểm tra (mỗi ngày một lần, tắt được) chỉ đọc danh sách tag công khai trên GitHub.
 - Git chạy không qua shell và tắt prompt terminal. Credential trong URL và token bị che khỏi log.
 
 ## Cấu trúc dự án

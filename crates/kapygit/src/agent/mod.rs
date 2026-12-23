@@ -11,7 +11,8 @@
 //! The safeguards of the TUI hold here too:
 //!
 //! - reads never change a repository;
-//! - a command that changes a repository ([`catalog::Effect::Git`]) or a remote ([`catalog::Effect::Remote`])
+//! - a command that changes a repository ([`catalog::Effect::Git`]), a remote ([`catalog::Effect::Remote`])
+//!   or the program itself ([`catalog::Effect::Program`])
 //!   refuses to run without an explicit confirmation (`--yes`, or `"confirm": true`);
 //! - merges, single-branch pull/push and every working-tree or history operation go through a
 //!   preview first: the `*_plan` command records exactly what it showed, and the matching
@@ -24,6 +25,7 @@ mod changes;
 mod clients;
 mod guide;
 mod history;
+mod update;
 mod workspace;
 
 use catalog::{COMMANDS, Command, Kind};
@@ -172,7 +174,11 @@ impl Session {
         if found.effect.needs_confirmation() && object.get("confirm").and_then(Value::as_bool) != Some(true) {
             return Err(Failure::new(
                 "confirmation_required",
-                t!("{0} thay đổi repo hoặc remote. Cho người dùng xem thay đổi, rồi chạy lại với --yes (MCP: \"confirm\": true).", found.name),
+                if found.effect == catalog::Effect::Program {
+                    t!("{0} thay chính chương trình Kapybara Git. Hỏi người dùng trước, rồi chạy lại với --yes (MCP: \"confirm\": true).", found.name)
+                } else {
+                    t!("{0} thay đổi repo hoặc remote. Cho người dùng xem thay đổi, rồi chạy lại với --yes (MCP: \"confirm\": true).", found.name)
+                },
             ));
         }
         let p = Params(params);
@@ -192,6 +198,8 @@ impl Session {
             "repo_edit" => self.repo_edit(&p),
             "settings" => self.settings(),
             "settings_set" => self.settings_set(&p),
+            "update_plan" => self.update_plan(),
+            "update_apply" => self.update_apply(&p),
             "branches" => self.branches(&p),
             "graph" => self.graph(&p),
             "commit" => self.commit(&p),
