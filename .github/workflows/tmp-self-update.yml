@@ -1,0 +1,53 @@
+name: Temporary self-update check
+on:
+  push:
+    branches: [tmp/self-update-windows]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo build
+      - name: Real npm, while another copy runs
+        shell: pwsh
+        run: |
+          npm install --global kapygit@2.5.0
+          $prefix = (npm prefix -g).Trim()
+          $exe = Get-ChildItem -Recurse -Path "$prefix\node_modules\kapygit" -Filter kapygit.exe | Select-Object -First 1 -ExpandProperty FullName
+          Copy-Item target\debug\kapygit.exe $exe -Force
+          kapygit --version
+          $psi = New-Object System.Diagnostics.ProcessStartInfo $exe, "mcp"
+          $psi.RedirectStandardInput = $true; $psi.UseShellExecute = $false
+          $other = [System.Diagnostics.Process]::Start($psi)
+          Start-Sleep 2
+          kapygit update --check --lang en
+          kapygit update --yes --lang en
+          if ($LASTEXITCODE -ne 0) { throw "update failed: $LASTEXITCODE" }
+          $now = (kapygit --version).Trim(); "now: $now"
+          if ($now -ne "2.5.1") { throw "still $now" }
+          "other still running: $(-not $other.HasExited)"
+          Get-ChildItem -Force $prefix | Select-Object Name
+          $other.Kill(); $other.WaitForExit()
+      - name: Release archive, while another copy runs
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory "C:\my tools" | Out-Null
+          Copy-Item target\debug\kapygit.exe "C:\my tools\kapygit.exe"
+          $exe = "C:\my tools\kapygit.exe"
+          $psi = New-Object System.Diagnostics.ProcessStartInfo $exe, "mcp"
+          $psi.RedirectStandardInput = $true; $psi.UseShellExecute = $false
+          $other = [System.Diagnostics.Process]::Start($psi)
+          Start-Sleep 2
+          & $exe update --yes --lang en
+          if ($LASTEXITCODE -ne 0) { throw "update failed: $LASTEXITCODE" }
+          $now = (& $exe --version).Trim(); "now: $now"
+          if ($now -ne "2.5.1") { throw "still $now" }
+          Get-ChildItem -Force "C:\my tools" | Select-Object Name, Length
+          $other.Kill(); $other.WaitForExit()
+          # The next update run of the new build deletes what the old one left.
+          Copy-Item target\debug\kapygit.exe "C:\my tools\kapygit.exe" -Force
+          & $exe update --yes --lang en
+          Get-ChildItem -Force "C:\my tools" | Select-Object Name, Length
