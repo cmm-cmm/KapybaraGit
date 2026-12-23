@@ -18,7 +18,7 @@ from pathlib import Path
 
 SITE = Path(__file__).resolve().parent.parent / "site"
 REPO = "https://github.com/cmm-cmm/KapybaraGit"
-VERSION = "2.5.1"
+VERSION = "2.6.0"
 HOST_RE = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 NPM = "https://www.npmjs.com/package/kapygit"
 LAZYGIT = "https://github.com/jesseduffield/lazygit"
@@ -171,6 +171,7 @@ Key facts:
 
 - Commands: `kapygit` (the interactive interface), `kapygit ai <command>` (runs without a terminal and prints JSON), `kapygit mcp` (the same commands as MCP tools; `kapygit mcp install <client>` sets it up for Claude Code, Codex, Cursor, VS Code, Gemini CLI and others).
 - Install: `npm install -g kapygit` (or `npx kapygit`; npm package: {NPM}), or download a binary for Linux (x86_64, ARM64) or Windows x86_64 from GitHub Releases ({REPO}/releases). Or build from source: `cargo install --locked --git {REPO} kapygit`.
+- Updates: `kapygit update` checks for a new version and installs it after a yes (npm copies through npm, release binaries with a SHA-256 check); the TUI looks once a day and never installs by itself.
 - Requirements: Git 2.38.2 or later; an ANSI/UTF-8 terminal of at least 74 x 24 characters; Rust 1.89 or later (edition 2024) to build.
 - Platforms: Linux (x86_64, ARM64) and Windows x86_64.
 - Safety: sync only fetches with `--prune` and fast-forwards; it never resets, rebases or force-pushes. Every write (merge, push, commit, stash) has a preview and needs confirmation, also when it comes through `kapygit ai` or MCP. `main`, `master` and protected branches are never a merge source or target.

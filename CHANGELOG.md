@@ -2,13 +2,14 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
-## Chưa phát hành
+## 2.6.0 · 2026-12-23
 
 - **Kiểm tra phiên bản và cập nhật ngay trong Kapybara Git:**
   - Khi có bản mới, header hiện `v2.5.1 ↑ 2.6.0` ở mọi trang. Settings · Ứng dụng có dòng **Phiên bản**: `U` hoặc Enter kiểm tra ngay và cập nhật sau khi bạn đồng ý.
   - Lệnh mới `kapygit update` (`--check` chỉ kiểm tra, `--yes` không hỏi); lệnh AI/MCP `update_plan` và `update_apply`.
   - Bản cài bằng npm toàn máy tự chạy `npm install --global`; file tải từ GitHub Releases được tải lại, đối chiếu SHA-256, chạy thử rồi mới thay. npx, pnpm, Yarn, Bun, Volta, Scoop, Homebrew, Cargo và bản tự build thì hiện đúng lệnh cần chạy, có nút sao chép.
   - Tự kiểm tra mỗi ngày một lần khi TUI đang mở, chỉ đọc danh sách tag công khai trên GitHub và không tự cài. Tắt bằng `←` ở dòng Phiên bản hoặc `"checkUpdates": false`.
+  - Các bản từ 2.5.1 trở về trước chưa có chức năng này: cập nhật tay một lần lên 2.6.0, ví dụ `npm install --global kapygit@latest`.
 
 ## 2.5.1 · 2026-12-21
 
