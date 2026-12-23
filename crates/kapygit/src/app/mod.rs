@@ -140,6 +140,8 @@ pub struct Modal {
     pub help_all: Vec<String>,
     /// Replaces the dialog's kind label (CHỌN THAO TÁC, THÔNG BÁO…), as XUNG ĐỘT KHI MERGE.
     pub heading: Option<String>,
+    /// About Kapybara Git itself: no repository name under the title.
+    pub about_app: bool,
     /// A menu whose choice writes: Enter is ignored right after it opens, as in a confirmation.
     pub guard: bool,
 }

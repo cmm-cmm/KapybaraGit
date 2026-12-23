@@ -186,7 +186,8 @@ fn dialog_model(app: &Shared) -> DialogModel {
     let modal_root = app.modal().and_then(|m| m.borrow().browser.as_ref().map(|b| b.borrow().data.root.to_string_lossy().into_owned()));
     let prompt = app.prompt();
     let root = prompt.as_ref().and_then(|p| p.borrow().root.clone()).or(modal_root).or_else(|| app.current());
-    let subtitle = Some(root.map(|r| app.label(&r)).unwrap_or_else(|| "Kapybara Git".into()));
+    let about_app = app.modal().is_some_and(|m| m.borrow().about_app);
+    let subtitle = Some(root.filter(|_| !about_app).map(|r| app.label(&r)).unwrap_or_else(|| "Kapybara Git".into()));
     let (focus, offset) = {
         let s = app.s.borrow();
         (s.dialog_focus, s.dialog_offset)

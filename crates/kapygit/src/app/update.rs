@@ -162,6 +162,9 @@ pub async fn check_and_offer(app: &Shared) {
                     &t!("KAPYBARA GIT {0}", app_version()),
                     &t!("Đang dùng bản mới nhất.\n\nCách cài: {0}\n{1}", plan.install.method.label(), plan.install.executable.display()),
                 );
+                if let Some(message) = app.modal() {
+                    message.borrow_mut().about_app = true;
+                }
             }
             Ok(())
         },
@@ -199,6 +202,7 @@ fn offer(app: &Shared, plan: Plan, source: Source) {
         app.set_modal(Some(modal(Modal {
             title: t!("KAPYBARA GIT {0}", version),
             heading: Some(t!("CÓ BẢN MỚI")),
+            about_app: true,
             lines: split(lines),
             parent,
             ..Modal::default()
@@ -231,6 +235,7 @@ fn offer(app: &Shared, plan: Plan, source: Source) {
     app.set_modal(Some(modal(Modal {
         title: t!("KAPYBARA GIT {0}", version),
         heading: Some(heading),
+        about_app: true,
         lines: split(lines),
         parent,
         confirm: true,
@@ -282,6 +287,7 @@ fn offer_quit(app: &Shared, version: Version) {
     app.set_modal(Some(modal(Modal {
         title: t!("KAPYBARA GIT {0}", version),
         heading: Some(t!("ĐÃ CẬP NHẬT")),
+        about_app: true,
         lines: vec![
             t!("Phiên này vẫn chạy bản {0}. Thoát rồi chạy lại kapygit để dùng bản {1}.", app_version(), version),
             t!("Máy chủ MCP đang mở trong AI client cũng cần khởi động lại."),
