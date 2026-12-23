@@ -55,6 +55,7 @@ Cùng một việc dùng cùng một phím ở mọi trang: Pull `p`, Push `P`, 
 | `settings.mouse` | `m` | Bật/tắt chuột TUI | settings |
 | `settings.askPush` | `a` | Hỏi push sau Merge all | settings |
 | `settings.language` | `n` | Ngôn ngữ / Language | settings |
+| `settings.update` | `U` | Kiểm tra bản mới / cập nhật | settings |
 | `settings.identity` | `d` | Danh tính Git | settings |
 | `tools.diff` | `Enter` | Xem chi tiết / mở repo | working, conflicts, stash, reflog, worktrees, submodules, tags |
 | `tools.stage` | `s` | Stage file | working, conflicts |

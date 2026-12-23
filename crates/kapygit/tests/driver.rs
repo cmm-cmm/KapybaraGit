@@ -1560,7 +1560,7 @@ fn a_new_version_shows_in_the_header_and_installs_from_settings() {
     app.wait("the update done", |f| shows(f, "ĐÃ CẬP NHẬT") && f["busy"] == false);
     assert_eq!(version_of(&exe), NEW);
     app.send("\x1b");
-    let frame = app.wait("the row says so", |f| !shows(f, "ĐÃ CẬP NHẬT") && shows(f, &format!("đã cài {NEW}")));
+    let frame = app.wait("the row says so", |f| !shows(f, "ĐÃ CẬP NHẬT") && shows(f, "đã cài") && shows(f, NEW));
     assert!(lines(&frame)[0].contains("sau khi mở lại"), "{}", lines(&frame)[0]);
     assert_eq!(app.quit(), 0);
 }

@@ -82,6 +82,15 @@ npx -y kapygit mcp            # MCP server for AI agents
 
 Packages exist for Linux x64/ARM64 (glibc) and Windows x64. The release process is in [docs/release.md](docs/release.md).
 
+**Updating.** When a new version is out, the header shows `↑ <version>`. Press `U` in Settings (`6`) to update, or run:
+
+```bash
+kapygit update          # check, ask, then update
+kapygit update --check  # only check
+```
+
+A global npm install and a file from GitHub Releases update themselves (the archive is checked against `SHA256SUMS.txt`); for any other way of installing you get the command to run. The TUI looks for a new version once a day by reading the public tags on GitHub; it sends no data and installs nothing without your yes. Turn it off with `←` on the **Version** row of Settings (`"checkUpdates": false`).
+
 **Configuration:**
 
 - The configuration lives in `$XDG_CONFIG_HOME/kapybara-git/config.json` (or `~/.config/kapybara-git/config.json`). Override it with `--config` or `KAPYBARA_GIT_CONFIG`.

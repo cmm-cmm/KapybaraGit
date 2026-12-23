@@ -37,6 +37,7 @@ Các quy tắc của TUI vẫn giữ nguyên:
   | `workspace-replace` | Thay cả workspace bằng một bundle hoặc preset | có |
   | `repository-write` | Đổi repo: nhánh, HEAD, working tree, index, cấu hình Git | có |
   | `remote-write` | Push lên remote | có |
+  | `program-update` | Thay chính chương trình Kapybara Git bằng bản mới | có |
 
 - Lệnh cần xác nhận từ chối chạy nếu thiếu `--yes` (CLI) hoặc `"confirm": true` (MCP). Agent chỉ nên xác nhận sau khi người dùng đã xem và đồng ý.
 - Mọi thao tác mà TUI có preview thì ở đây đi qua hai bước: lệnh `*-plan` trả về `plan` và `preview`, còn lệnh `*-apply` nhận lại đúng plan đó và từ chối nếu có gì đã đổi kể từ lúc preview. Có ba cặp như vậy:
@@ -68,7 +69,9 @@ Tên lệnh CLI dùng gạch ngang (`merge-plan`), tên tool MCP dùng gạch d�
 | `repo-add` | Thêm repo theo đường dẫn (`--paths`) hoặc quét thư mục (`--scan`) | workspace-config |
 | `repo-remove` | Gỡ repo khỏi workspace; file vẫn giữ nguyên | workspace-config |
 | `repo-edit` | Đổi tên hiển thị, ghi chú, nhóm, nhánh đích riêng | workspace-config |
-| `settings` / `settings-set` | Đọc và đổi thiết lập của trang Settings: nhánh đích, nhánh bảo vệ, worker, các công tắc, ngôn ngữ, icon, theme, chu kỳ làm mới/fetch | read / workspace-config |
+| `settings` / `settings-set` | Đọc và đổi thiết lập của trang Settings: nhánh đích, nhánh bảo vệ, worker, các công tắc, ngôn ngữ, icon, theme, chu kỳ làm mới/fetch, tự kiểm tra bản mới | read / workspace-config |
+| `update-plan` | Có bản Kapybara Git mới không, bản này cài bằng cách nào, lệnh cập nhật, và `automatic`: `update-apply` có tự làm được không | network-read |
+| `update-apply` | Cập nhật lên đúng `--version` mà `update-plan` trả về và người dùng đã đồng ý. Từ chối khi `automatic` là `false` hoặc đã có bản khác. Máy chủ MCP và TUI đang mở vẫn là bản cũ tới khi khởi động lại | program-update |
 | `selection` | Repo được tích và nhánh được chọn trong Workspace của TUI. `merge-plan --selection` merge đúng các lựa chọn đó | read |
 | `workspace-export` / `workspace-import` | Xuất workspace ra bundle JSON (Settings → `x`) / thay workspace bằng một bundle (Settings → `I`) | workspace-config / workspace-replace |
 | `presets` / `preset-save` / `preset-load` | Liệt kê, lưu và mở preset (Settings → `s`, `l`) | read / workspace-config / workspace-replace |

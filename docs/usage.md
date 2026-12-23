@@ -197,6 +197,32 @@ Nhấn **`v`** mở thiết lập nâng cao: tự refresh **15 giây** mặc đ�
 
 ![Danh sách repo và cấu hình ứng dụng](screenshots/workspace-settings.png)
 
+### Kiểm tra phiên bản và cập nhật
+
+Dòng **Phiên bản** cuối danh sách Settings · Ứng dụng ghi bản đang chạy và có bản mới hay không. Khi có bản mới, header hiện `v2.5.1 ↑ 2.6.0` ở mọi trang; click vào đó cũng mở hộp cập nhật.
+
+- **`U`** (hoặc Enter ở dòng Phiên bản) hỏi GitHub ngay, rồi mở hộp thoại ghi rõ việc sẽ làm. Chỉ khi bạn đồng ý mới cài. Cài xong, phiên đang mở vẫn là bản cũ; thoát và chạy lại `kapygit` để dùng bản mới.
+- **`←` / `→`** ở dòng Phiên bản tắt/bật tự kiểm tra (`"checkUpdates": false` trong cấu hình). Mặc định bật: mỗi ngày một lần khi TUI đang mở, đọc danh sách tag công khai của repo Kapybara Git bằng `git ls-remote` (dùng chung cấu hình proxy của Git). Không gửi dữ liệu nào về bạn hay repo của bạn. Không có mạng thì bỏ qua, một giờ sau thử lại. Kết quả lưu ở `update-check.json` cạnh cấu hình.
+
+Ngoài TUI:
+
+```bash
+kapygit update          # kiểm tra, hỏi rồi cập nhật
+kapygit update --check  # chỉ kiểm tra, không đổi gì
+kapygit update --yes    # không hỏi, cho script
+```
+
+Cách cập nhật tùy theo cách bạn đã cài (nhận ra từ vị trí file chạy):
+
+| Cách cài | Khi cập nhật |
+| --- | --- |
+| `npm install --global kapygit` | Tự chạy `npm install --global kapygit@<bản mới>` vào đúng prefix đang dùng |
+| File tải từ GitHub Releases | Tự tải gói cho máy này bằng `curl`, đối chiếu SHA-256 với `SHA256SUMS.txt`, chạy thử file mới rồi mới thay. Lỗi ở bước nào thì bản đang dùng vẫn giữ nguyên |
+| npm trong một project, `npx`, pnpm, Yarn, Bun, Volta, Scoop, Homebrew, Cargo, build từ mã nguồn | Hiện đúng lệnh cần chạy, có nút sao chép |
+| Thư mục cài cần quyền quản trị | Hiện lệnh với `sudo` (Linux) hoặc nhắc mở terminal bằng quyền Administrator (Windows) |
+
+Trên Windows, file cũ đang chạy được đổi tên thành `.kapygit-old-…` và tự xóa ở lần kiểm tra hoặc cập nhật sau.
+
 ### Git user.name và user.email
 
 Trong Settings, nhấn **`d`** hoặc click **Git identity** để mở cấu hình danh tính; nhấn `o` để quay lại thiết lập ứng dụng.

@@ -55,6 +55,8 @@ fn update(check_only: bool, yes: bool, config: &std::path::Path) -> Result<i32, 
     if !matches!(problem, GitAvailability::Ready(_)) {
         return Err(Error::Refused(git_problem_lines(&problem).join("\n")));
     }
+    let install = Install::of_this_process()?;
+    update::remove_leftovers(&install);
     let source = Source::for_process().ok_or_else(|| Error::refused("no update source in the test driver"))?;
     let latest = update::latest(&source)?;
     update::save_check(config, LastCheck { at_millis: now_millis(), latest });
@@ -62,7 +64,7 @@ fn update(check_only: bool, yes: bool, config: &std::path::Path) -> Result<i32, 
         println!("{}", t!("Kapybara Git {0} là bản mới nhất.", RUNNING));
         return Ok(0);
     }
-    let plan = update::plan(Install::of_this_process()?, latest, &source);
+    let plan = update::plan(install, latest, &source);
     println!("Kapybara Git {RUNNING} → {latest}");
     println!("{}", t!("Có gì mới: {0}", update::release_url(latest)));
     println!("{}", t!("Cách cài: {0} · {1}", plan.install.method.label(), plan.install.executable.display()));

@@ -50,7 +50,10 @@ fn a_downloaded_copy_checks_asks_and_replaces_itself() {
         // The old program ran until just now; the next version deletes it.
         assert_eq!(leftovers(folder).len(), 1);
     }
-    assert_eq!(kapygit(&release, &exe, None, &["update", "--what"]).0, 0, "the stand-in for the new version ignores options");
+    // Back to a build that knows about updates: any later run cleans up.
+    std::fs::copy(env!("CARGO_BIN_EXE_kapygit"), &exe).unwrap();
+    assert_eq!(kapygit(&release, &exe, None, &["update", "--check"]).0, 0);
+    assert_eq!(leftovers(folder), Vec::<String>::new());
 }
 
 #[test]

@@ -10,6 +10,8 @@ npm install --global kapygit  # install the kapygit command
 kapygit --scan ~/projects     # find and add every repository in a folder
 ```
 
+`kapygit update` checks for a new version and, after you agree, runs `npm install --global` for it.
+
 | Platform | Package |
 | --- | --- |
 | Linux x64 / ARM64 (glibc) | `@cmm_cmm/kapygit-linux-x64`, `@cmm_cmm/kapygit-linux-arm64` |
