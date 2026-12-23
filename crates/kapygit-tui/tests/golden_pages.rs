@@ -11,6 +11,7 @@ use kapygit_core::git::status::RepoStatus;
 use kapygit_core::i18n::{Language, set_language};
 use kapygit_tui::render::screen::{self, RenderingOptions, set_rendering};
 use kapygit_tui::views::commit::{CommitBrowser, render_commit};
+use kapygit_tui::views::common::set_app_version;
 use kapygit_tui::views::graph::{GraphBrowser, render_graph, render_repo_switcher};
 use kapygit_tui::views::inspect::{InspectBrowser, render_inspect};
 use kapygit_tui::views::settings::{AppSettings, Section, SettingsBrowser, render_settings};
@@ -184,6 +185,7 @@ fn settings(value: &Value) -> AppSettings {
         cache_enabled: value["cacheEnabled"].as_bool(),
         mouse_enabled: value["mouseEnabled"].as_bool(),
         ask_push_after_merge_all: value["askPushAfterMergeAll"].as_bool(),
+        check_updates: None,
         return_after_merge: value["returnAfterMerge"].as_bool(),
         auto_select_new_branches: value["autoSelectNewBranches"].as_bool(),
         import_remote_branches: value["importRemoteBranches"].as_bool(),
@@ -194,6 +196,8 @@ fn settings(value: &Value) -> AppSettings {
 
 #[test]
 fn pages_match_the_typescript_output() {
+    // Settings shows the running version; the data must not change with every release.
+    set_app_version("1.0.9");
     screen::init_color(&["--no-color".to_string()]);
     screen::use_utc_times(true);
     // The recorded output is the 1.x look.

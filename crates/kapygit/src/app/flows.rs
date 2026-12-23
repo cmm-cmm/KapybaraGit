@@ -2345,6 +2345,7 @@ pub fn configure_settings(app: &Shared) {
         return_after_merge: config.return_after_merge,
         auto_select_new_branches: config.auto_select_new_branches,
         import_remote_branches: config.import_remote_branches,
+        check_updates: config.check_updates,
         protected_branches: config.protected(),
         language: Some(language()),
     };
@@ -2470,6 +2471,7 @@ fn toggle_notice(key: Toggle) -> String {
             t!("Nhánh mới có upstream remote (thường do sync import) chỉ được tự chọn để merge khi BẬT; nhánh tạo local vẫn được chọn.")
         }
         Toggle::ImportRemoteBranches => t!("Khi TẮT, sync chỉ fast-forward nhánh local đã có, không tạo nhánh local cho nhánh chỉ có trên remote."),
+        Toggle::CheckUpdates => t!("Khi BẬT, mỗi ngày hỏi GitHub một lần xem có bản mới không; không gửi dữ liệu nào và không tự cài."),
         Toggle::ReturnAfterMerge => t!("Khi BẬT, merge xong mỗi repo quay lại nhánh đang làm; khi xung đột vẫn ở nhánh đích để xử lý."),
     }
 }
@@ -2482,6 +2484,7 @@ fn toggle_field(config: &mut Config, key: Toggle) -> &mut Option<bool> {
         Toggle::AutoSelectNewBranches => &mut config.auto_select_new_branches,
         Toggle::ImportRemoteBranches => &mut config.import_remote_branches,
         Toggle::ReturnAfterMerge => &mut config.return_after_merge,
+        Toggle::CheckUpdates => &mut config.check_updates,
     }
 }
 
@@ -2514,6 +2517,7 @@ pub async fn set_toggle(app: &Shared, key: Toggle, enabled: Option<bool>) -> R {
             Toggle::AutoSelectNewBranches => browser.auto_select_new_branches = value,
             Toggle::ImportRemoteBranches => browser.import_remote_branches = value,
             Toggle::ReturnAfterMerge => browser.return_after_merge = value,
+            Toggle::CheckUpdates => browser.check_updates = value,
         }
         browser.notice = toggle_notice(key);
     }

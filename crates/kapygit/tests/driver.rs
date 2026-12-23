@@ -2,6 +2,8 @@
 //! stdin) against temporary repositories. CI runs this on Linux and Windows, so it covers
 //! process start-up, terminal-free rendering and the Workspace rules on every platform.
 
+mod support;
+
 use serde_json::Value;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -58,7 +60,11 @@ impl App {
     }
 
     fn spawn(config: &Path, cwd: &Path, env: &[(&str, &str)]) -> App {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_kapygit"))
+        App::spawn_program(Command::new(env!("CARGO_BIN_EXE_kapygit")), config, cwd, env)
+    }
+
+    fn spawn_program(mut program: Command, config: &Path, cwd: &Path, env: &[(&str, &str)]) -> App {
+        let mut child = program
             .args(["--no-color", "--config", config.to_str().unwrap()])
             .current_dir(cwd)
             .env("KAPYGIT_TEST_DRIVER", "1")
@@ -1510,5 +1516,80 @@ fn workspace_filter_protects_hidden_repos_and_tab_two_survives_remapping() {
     app.send("x");
     app.send("5");
     app.wait("Logs opened without a remove dialog appearing", |f| f["page"] == "logs" && f["confirm"] != true);
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn a_new_version_shows_in_the_header_and_installs_from_settings() {
+    use support::{NEW, Release, version_of};
+    let release = Release::new("tui");
+    let exe = release.download_install();
+    let start = || {
+        let shared = ALONE.read().unwrap_or_else(|poison| poison.into_inner());
+        let mut program = Command::new(&exe);
+        release.prepare(&mut program);
+        let mut app = App::spawn_program(program, &release.config, &release.dir, &[]);
+        app._shared = Some(shared);
+        app
+    };
+    // The daily check runs by itself: the mark in the header, and a line that says where to go.
+    let mut app = start();
+    let frame = app.wait("the header mark", |f| shows(f, &format!("↑ {NEW}")) && shows(f, "nhấn U để cập nhật"));
+    assert!(lines(&frame)[0].contains(&format!("v{} ↑ {NEW}", env!("CARGO_PKG_VERSION"))), "{}", lines(&frame)[0]);
+
+    // The version row: ← turns the daily check off.
+    app.send("6");
+    app.wait("Settings", |f| f["view"] == "settings" && shows(f, "Phiên bản") && shows(f, "tự kiểm tra BẬT"));
+    app.send(&"j".repeat(20));
+    app.wait("the last row", |f| f["selection"]["settings"] == 13);
+    app.send("\x1b[D");
+    app.wait("the check off", |f| shows(f, "tự kiểm tra TẮT"));
+    app.send("\x1b[C");
+    app.wait("the check on", |f| shows(f, "tự kiểm tra BẬT"));
+
+    // U checks again and shows what will happen; Esc changes nothing.
+    app.send("U");
+    app.wait("the offer", |f| shows(f, "SHA-256") && shows(f, "file tải từ GitHub Releases"));
+    app.send("\x1b");
+    app.wait("the offer closed", |f| !shows(f, "SHA-256") && f["busy"] == false);
+    assert_eq!(version_of(&exe), env!("CARGO_PKG_VERSION"));
+
+    app.send("U");
+    app.wait("the offer again", |f| shows(f, "SHA-256"));
+    app.send("y");
+    app.wait("the update done", |f| shows(f, "ĐÃ CẬP NHẬT") && f["busy"] == false);
+    assert_eq!(version_of(&exe), NEW);
+    app.send("\x1b");
+    let frame = app.wait("the row says so", |f| !shows(f, "ĐÃ CẬP NHẬT") && shows(f, &format!("đã cài {NEW}")));
+    assert!(lines(&frame)[0].contains("sau khi mở lại"), "{}", lines(&frame)[0]);
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn a_copy_built_from_source_gets_the_command_and_a_saved_check_is_not_repeated() {
+    use support::{NEW, Release};
+    let release = Release::new("source");
+    let start = || {
+        let shared = ALONE.read().unwrap_or_else(|poison| poison.into_inner());
+        let mut program = Command::new(env!("CARGO_BIN_EXE_kapygit"));
+        release.prepare(&mut program);
+        let mut app = App::spawn_program(program, &release.config, &release.dir, &[]);
+        app._shared = Some(shared);
+        app
+    };
+    let mut app = start();
+    app.wait("the header mark", |f| shows(f, &format!("↑ {NEW}")));
+    app.send("6");
+    app.wait("Settings", |f| f["view"] == "settings");
+    app.send("U");
+    app.wait("the command", |f| shows(f, "git pull && cargo build --release") && shows(f, "Sao chép lệnh"));
+    app.send("\x1b");
+    app.wait("the dialog closed", |f| !shows(f, "Sao chép lệnh"));
+    assert_eq!(app.quit(), 0);
+
+    // The next start within a day knows it from the saved check: the source is gone by now.
+    std::fs::remove_dir_all(&release.source).unwrap();
+    let mut app = start();
+    app.wait("the saved mark", |f| shows(f, &format!("↑ {NEW}")));
     assert_eq!(app.quit(), 0);
 }

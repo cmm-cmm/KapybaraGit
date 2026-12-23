@@ -17,6 +17,7 @@ pub enum Toggle {
     AutoSelectNewBranches,
     ImportRemoteBranches,
     ReturnAfterMerge,
+    CheckUpdates,
 }
 
 /// The on/off setting shown on `row` of Settings · app.
@@ -28,13 +29,32 @@ pub fn toggle_row(row: usize) -> Option<Toggle> {
         7 => Some(Toggle::AutoSelectNewBranches),
         8 => Some(Toggle::ImportRemoteBranches),
         9 => Some(Toggle::ReturnAfterMerge),
+        VERSION_ROW => Some(Toggle::CheckUpdates),
         _ => None,
     }
 }
 pub const LANGUAGE_ROW: usize = 10;
 pub const ICONS_ROW: usize = 11;
 pub const THEME_ROW: usize = 12;
-pub const LAST_APP_ROW: usize = THEME_ROW;
+/// The running version and whether a newer one is out: Enter checks or updates, ←→ turns the
+/// daily check off or on.
+pub const VERSION_ROW: usize = 13;
+pub const LAST_APP_ROW: usize = VERSION_ROW;
+
+/// What is known about newer versions of Kapybara Git.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum VersionState {
+    /// Not checked yet.
+    #[default]
+    Unknown,
+    Checking,
+    /// The last check found nothing newer.
+    Current,
+    /// This version is out.
+    Newer(String),
+    /// This version was installed and runs from the next start.
+    Installed(String),
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingsChange {
@@ -62,6 +82,7 @@ pub struct AppSettings {
     pub return_after_merge: Option<bool>,
     pub auto_select_new_branches: Option<bool>,
     pub import_remote_branches: Option<bool>,
+    pub check_updates: Option<bool>,
     pub protected_branches: Vec<String>,
     pub language: Option<Language>,
 }
@@ -85,6 +106,9 @@ pub struct SettingsBrowser {
     pub return_after_merge: bool,
     pub auto_select_new_branches: bool,
     pub import_remote_branches: bool,
+    pub check_updates: bool,
+    /// Filled in by the app, like `workers`.
+    pub version: VersionState,
     pub protected_branches: Vec<String>,
     pub language: Language,
     pub notice: String,
@@ -109,6 +133,8 @@ impl SettingsBrowser {
             return_after_merge: true,
             auto_select_new_branches: false,
             import_remote_branches: true,
+            check_updates: true,
+            version: VersionState::Unknown,
             protected_branches: protected_branch_names(&[]),
             language: Language::Vi,
             notice: String::new(),
@@ -126,6 +152,7 @@ impl SettingsBrowser {
         self.return_after_merge = settings.return_after_merge != Some(false);
         self.auto_select_new_branches = settings.auto_select_new_branches == Some(true);
         self.import_remote_branches = settings.import_remote_branches != Some(false);
+        self.check_updates = settings.check_updates != Some(false);
         self.protected_branches = protected_branch_names(&settings.protected_branches);
         self.language = settings.language.unwrap_or(Language::Vi);
     }
@@ -137,6 +164,7 @@ impl SettingsBrowser {
             Toggle::AutoSelectNewBranches => self.auto_select_new_branches,
             Toggle::ImportRemoteBranches => self.import_remote_branches,
             Toggle::ReturnAfterMerge => self.return_after_merge,
+            Toggle::CheckUpdates => self.check_updates,
         }
     }
     pub fn adjust_app(&self, direction: i8) -> Option<SettingsChange> {
@@ -212,6 +240,19 @@ fn theme_value() -> String {
     format!("{} {swatch}", c::cyan(&theme_label(&theme)))
 }
 
+/// The running version, then what is known about newer ones.
+fn version_value(state: &VersionState) -> String {
+    let current = c::bold(&c::cyan(crate::views::common::app_version()));
+    let icons = crate::render::icons::icons();
+    match state {
+        VersionState::Unknown => current,
+        VersionState::Checking => format!("{current}  {}", c::muted(&t!("đang kiểm tra…"))),
+        VersionState::Current => format!("{current}  {}", c::green(&t!("{0} mới nhất", icons.clean))),
+        VersionState::Newer(version) => format!("{current}  {}", c::yellow(&t!("{0} có bản {1}", icons.ahead, version))),
+        VersionState::Installed(version) => format!("{current}  {}", c::green(&t!("{0} đã cài {1}", icons.clean, version))),
+    }
+}
+
 pub fn render_settings(browser: &mut SettingsBrowser, size: usize, height: usize, git_version: &str, mouse: Option<&mut dyn Areas>) -> Vec<String> {
     let mut mouse = mouse;
     let tabs =
@@ -246,6 +287,7 @@ pub fn render_settings(browser: &mut SettingsBrowser, size: usize, height: usize
             t!("Ngôn ngữ"),
             t!("Bộ icon"),
             t!("Theme màu"),
+            t!("Phiên bản"),
         ];
         let icons = crate::render::icons::icons();
         let on_off = |value: bool| {
@@ -273,6 +315,7 @@ pub fn render_settings(browser: &mut SettingsBrowser, size: usize, height: usize
             c::cyan(browser.language.name()),
             c::cyan(&crate::render::icons::with_icon(icons.settings, crate::render::icons::icon_set().name())),
             theme_value(),
+            t!("{0} · tự kiểm tra {1}", version_value(&browser.version), on_off(browser.check_updates)),
         ];
         // The longest label plus a gap, so a long name never runs into its value (classic keeps
         // the 1.x column).
@@ -301,6 +344,12 @@ pub fn render_settings(browser: &mut SettingsBrowser, size: usize, height: usize
                 String::new()
             } else if index == 2 {
                 c::dim(&t!(" · u kế thừa"))
+            } else if index == VERSION_ROW {
+                c::dim(&match browser.version {
+                    VersionState::Newer(_) => t!(" · Enter / U cập nhật · ←→ tự kiểm tra"),
+                    VersionState::Installed(_) => t!(" · thoát rồi mở lại để dùng"),
+                    _ => t!(" · Enter / U kiểm tra · ←→ tự kiểm tra"),
+                })
             } else if toggle_row(index).is_some() {
                 c::dim(&t!(" · ← tắt · → bật · Enter đổi"))
             } else if index == LANGUAGE_ROW {

@@ -12,6 +12,7 @@
 pub mod flows;
 pub mod frame;
 pub mod keys;
+pub mod update;
 
 use crate::runtime;
 use kapygit_core::actions::{self, Action, ActionState, Context};
@@ -421,6 +422,8 @@ pub struct App {
     pub cache_sent: RefCell<SentCache>,
     /// The workspace context last saved, to skip saves that would change nothing.
     pub saved_context: RefCell<Option<kapygit_core::config::WorkspaceContext>>,
+    /// Newer versions of Kapybara Git: what is known and when to look again.
+    pub update: RefCell<update::UpdateState>,
 }
 
 pub const SCREEN_TITLES: [(ModalKind, &str); 5] = [

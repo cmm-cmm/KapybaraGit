@@ -13,6 +13,7 @@ pub mod search;
 pub mod text;
 pub mod time;
 pub mod tools;
+pub mod update;
 pub mod workspace;
 
 pub use error::{Error, Result};

@@ -464,6 +464,8 @@ pub struct HeaderState {
     pub crumbs: Vec<String>,
     /// Minutes since an AI agent (`kapygit ai`, `kapygit mcp`) last worked here, when recent.
     pub agent_minutes: Option<u64>,
+    /// A newer version of Kapybara Git, next to the running one: `↑ 2.6.0`.
+    pub update: Option<String>,
 }
 
 /// "4 repo · 4 online · 4 chọn · 0 chạy/0 chờ" for the compact header.
@@ -500,8 +502,20 @@ pub fn header(size: usize, compact: bool, state: &HeaderState, mouse: Option<&mu
             .collect::<Vec<_>>()
             .join(&c::dim(" › "))
     };
-    let brand = format!(" {name} {}  {}  {crumbs}", c::dim(&format!("v{}", app_version())), c::dim("/"));
     let icons = crate::render::icons::icons();
+    let mut mouse = mouse;
+    let version = c::dim(&format!("v{}", app_version()));
+    let version = match &state.update {
+        Some(update) => {
+            if let Some(mouse) = mouse.as_deref_mut() {
+                let x = 1 + width(&name) + 1;
+                mouse.add_area(x, 0, width(&version) + 1 + width(update), 1, Some(Hit::Target { name: "app.update", index: 0 }), None);
+            }
+            format!("{version} {}", c::yellow(&safe(update)))
+        }
+        None => version,
+    };
+    let brand = format!(" {name} {version}  {}  {crumbs}", c::dim("/"));
     // An agent at work shows next to the target, so its changes are never a surprise.
     let agent = match state.agent_minutes {
         Some(minutes) if !icons.agent.is_empty() => {
@@ -519,7 +533,6 @@ pub fn header(size: usize, compact: bool, state: &HeaderState, mouse: Option<&mu
         (Page::Logs, "5", with_icon(icons.logs, "Logs")),
         (Page::Settings, "6", with_icon(icons.settings, "Settings")),
     ];
-    let mut mouse = mouse;
     // Tab names come before the optional counts: inactive tabs shrink to key + icon only when the
     // full row would not leave room for the counts that always stay (repos and online).
     let full_width: usize = tabs.iter().map(|(_, key, text)| width(&format!(" {key} {text} "))).sum::<usize>() + 2 * (tabs.len() - 1);

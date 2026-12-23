@@ -18,11 +18,13 @@ pub enum Effect {
     Git,
     /// Sends something to a remote (push).
     Remote,
+    /// Replaces the Kapybara Git program itself.
+    Program,
 }
 
 impl Effect {
     pub fn needs_confirmation(self) -> bool {
-        matches!(self, Effect::Replace | Effect::Git | Effect::Remote)
+        matches!(self, Effect::Replace | Effect::Git | Effect::Remote | Effect::Program)
     }
     pub fn changes(self) -> bool {
         !matches!(self, Effect::Read)
@@ -35,6 +37,7 @@ impl Effect {
             Effect::Replace => "workspace-replace",
             Effect::Git => "repository-write",
             Effect::Remote => "remote-write",
+            Effect::Program => "program-update",
         }
     }
 }
@@ -291,7 +294,22 @@ pub const COMMANDS: &[Command] = &[
             param("theme", Kind::Text, "Color theme (dark, light, contrast, soft, warm)."),
             param("refresh_seconds", Kind::Number, "Periodic refresh in seconds (0 turns it off)."),
             param("auto_fetch_seconds", Kind::Number, "Automatic fetch in seconds (0 turns it off)."),
+            param("check_updates", Kind::Flag, "Look for a new version of Kapybara Git once a day while the TUI runs."),
         ],
+    },
+    Command {
+        name: "update_plan",
+        group: "workspace",
+        effect: Effect::Network,
+        description: "Is a newer version of Kapybara Git itself released, and how would this copy be updated? Returns the running and the latest version, how this copy was installed, the command, and `automatic`: true when update_apply can do it, false when the user has to run `command` themselves. Changes nothing.",
+        params: &[],
+    },
+    Command {
+        name: "update_apply",
+        group: "workspace",
+        effect: Effect::Program,
+        description: "Update Kapybara Git itself to the `latest` version of update_plan after the user approved it: npm install --global for an npm copy, or the release archive checked against its SHA-256. Refused when update_plan says automatic: false or a different version is out by now. This server and open TUIs keep running the old version until they restart.",
+        params: &[needed("version", Kind::Text, "The `latest` version returned by update_plan, which the user approved."), CONFIRM],
     },
     // History and inspection (read-only, like the Branch page).
     Command {
@@ -639,6 +657,7 @@ pub fn help() -> Value {
             "workspace-config": "changes the Kapybara Git configuration only",
             "repository-write": "changes a repository; needs --yes",
             "remote-write": "pushes; needs --yes",
+            "program-update": "replaces the Kapybara Git program itself; needs --yes",
         },
         "workflows": {
             "merge": ["status", "sync --yes (optional: latest remote state)", "merge-plan > plan.json; show data.preview", "merge-apply --plans plan.json --yes after approval"],
@@ -661,7 +680,7 @@ pub fn tool(command: &Command) -> Value {
             "readOnlyHint": matches!(command.effect, Effect::Read),
             "destructiveHint": command.effect.needs_confirmation(),
             "idempotentHint": matches!(command.effect, Effect::Read | Effect::Network),
-            "openWorldHint": matches!(command.effect, Effect::Network | Effect::Remote) || command.name == "sync",
+            "openWorldHint": matches!(command.effect, Effect::Network | Effect::Remote | Effect::Program) || command.name == "sync",
         },
     })
 }

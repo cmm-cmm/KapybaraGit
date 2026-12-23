@@ -7,6 +7,7 @@ mod args;
 mod crash;
 mod runtime;
 mod terminal;
+mod update_cli;
 mod watch;
 
 use app::{App, NoticeLevel, State, flows, frame, keys};
@@ -152,6 +153,10 @@ fn main() {
         Some("mcp") => {
             agent::use_saved_language(&argv);
             std::process::exit(agent::serve_mcp(&argv[1..]));
+        }
+        Some("update") => {
+            agent::use_saved_language(&argv);
+            std::process::exit(update_cli::run(&argv[1..]));
         }
         _ => {}
     }
@@ -320,6 +325,7 @@ fn main() {
         changed_roots: Default::default(),
     };
     let cache_file = file.clone();
+    let update = app::update::UpdateState::at_start(&file, state.config.check_updates != Some(false));
     let app: app::Shared = Rc::new(App {
         s: RefCell::new(state),
         journal: RefCell::new(journal),
@@ -344,6 +350,7 @@ fn main() {
         cache_writer: kapygit_core::config::cache::CacheWriter::new(&cache_file, Duration::from_millis(test_save_delay)),
         cache_sent: RefCell::new((Vec::new(), HashMap::new())),
         saved_context: RefCell::new(None),
+        update: RefCell::new(update),
     });
     kapygit_tui::views::common::set_app_version(version);
     {
@@ -472,6 +479,7 @@ fn main() {
             // Settings and repos an agent or another TUI saved take effect here first.
             flows::reload_saved_config(&app);
             flows::refresh_tick(&app);
+            app::update::tick(&app);
             sync_watcher(&mut watcher, &app);
             // Entries written by `kapygit ai`, `kapygit mcp` or another TUI.
             if app.journal.borrow_mut().absorb() {

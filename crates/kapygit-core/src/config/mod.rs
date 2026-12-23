@@ -75,6 +75,9 @@ pub struct Config {
     pub auto_select_new_branches: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub import_remote_branches: Option<bool>,
+    /// Look for a new Kapybara Git once a day while the TUI runs (default on).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check_updates: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protected_branches: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -182,6 +185,7 @@ pub fn parse_config(data: &Value) -> Result<Config> {
     config.return_after_merge = bool_field("returnAfterMerge", t!("Thiết lập quay lại nhánh sau merge không hợp lệ."))?;
     config.auto_select_new_branches = bool_field("autoSelectNewBranches", t!("Thiết lập tự chọn nhánh mới không hợp lệ."))?;
     config.import_remote_branches = bool_field("importRemoteBranches", t!("Thiết lập import nhánh remote không hợp lệ."))?;
+    config.check_updates = bool_field("checkUpdates", t!("Thiết lập tự kiểm tra bản mới không hợp lệ."))?;
     if let Some(active) = object.get("activeRepo").and_then(Value::as_str)
         && config.repos.iter().any(|root| root == active)
     {

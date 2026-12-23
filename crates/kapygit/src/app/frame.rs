@@ -906,6 +906,7 @@ pub fn render_now(app: &Shared) {
                 queued,
                 crumbs: breadcrumb(app, &view, page),
                 agent_minutes: agent_minutes(app),
+                update: super::update::header_mark(app),
             };
             let head = header(size, compact, &state, Some(&mut map));
             // Icon sets draw a rule between the status line and the key rows, so the keys never read
@@ -1046,9 +1047,10 @@ pub fn render_now(app: &Shared) {
                     .map(|b| {
                         // The settings first (every row when there is room), then the worker cards of
                         // the former Workers page, then the latest tasks while rows remain.
-                        const SETTINGS: usize = 19;
+                        const SETTINGS: usize = 20;
                         const CARDS: usize = 6;
                         b.borrow_mut().workers = workers_summary(app);
+                        b.borrow_mut().version = super::update::settings_state(app);
                         let workers = app.pool.workers();
                         let settings_height = if content_height >= 11 + CARDS { SETTINGS.min(content_height - CARDS) } else { content_height };
                         let room = content_height - settings_height;
