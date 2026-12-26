@@ -1544,7 +1544,6 @@
  "Không thực hiện được": "This did not work",
  "Đọc lại trạng thái": "Read the status again",
  "Đã đọc lại trạng thái": "Status read again",
- "Fetch mọi repo": "Fetch every repo",
  "Đồng bộ · {0}": "Sync · {0}",
  "Đã đồng bộ {0}": "Synced {0}",
  "Lưu cấu hình": "Save the configuration",
@@ -1617,5 +1616,6 @@
  "{0} việc": "{0} jobs",
  "{0} việc, {1} chờ": "{0} jobs, {1} waiting",
  "KẾT NỐI REMOTE": "REMOTE CONNECTION",
- "ĐÍCH MERGE": "MERGE TARGET"
+ "ĐÍCH MERGE": "MERGE TARGET",
+ "Đã fetch {0} repo": "Fetched {0} repos"
 }

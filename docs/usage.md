@@ -511,7 +511,7 @@ Theo chế độ đã chọn, worker **chỉ chạy trong phiên TUI**. Khi nh�
 Dòng trạng thái ở mọi trang ghi cùng một kiểu:
 
 ```text
-⣷ Fetch mọi repo  ━━━━━━━━────────  2/4  web, docs  3s                    Esc dừng
+⣷ Fetch all  ━━━━━━━━────────  2/4  web, docs  3s                    Esc dừng
 ```
 
 - **Trái sang phải:** tên việc, thanh tiến độ, số repo đã xong, repo đang chạy, thời gian. Một repo thì không có thanh.

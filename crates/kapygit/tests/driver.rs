@@ -1626,17 +1626,17 @@ fn a_slow_fetch_shows_how_far_it_is_stops_with_esc_and_does_not_hold_the_exit() 
     // The connection check of `slow` is still waiting: nothing else waits for it.
     app.wait("both repositories", |f| shows(f, "Sẵn sàng") && !shows(f, "đang đọc trạng thái"));
     app.send("F");
-    let frame = app.wait("one of two repositories fetched", |f| shows(f, "Fetch mọi repo") && shows(f, "1/2") && shows(f, "đang fetch"));
-    let status = row(&frame, "Fetch mọi repo");
+    let frame = app.wait("one of two repositories fetched", |f| shows(f, "Fetch all") && shows(f, "1/2") && shows(f, "đang fetch"));
+    let status = row(&frame, "Fetch all");
     assert!(status.contains("slow") && status.trim_end().ends_with("Esc dừng"), "{status}");
     assert!(shows(&frame, "xong"), "{}", lines(&frame).join("\n"));
     // A key that has to wait says so and leaves the progress in place.
     app.send("m");
     let frame = app.wait("the ignored key", |f| shows(f, "chưa nhận phím m"));
-    assert!(row(&frame, "Fetch mọi repo").contains("1/2"), "{}", lines(&frame).join("\n"));
+    assert!(row(&frame, "Fetch all").contains("1/2"), "{}", lines(&frame).join("\n"));
     let asked = Instant::now();
     app.send("\x1b");
-    app.wait("the stopped fetch", |f| shows(f, "■ Đã dừng: Fetch mọi repo · 1/2 repo đã xong"));
+    app.wait("the stopped fetch", |f| shows(f, "■ Đã dừng: Fetch all · 1/2 repo đã xong"));
     assert!(asked.elapsed() < Duration::from_secs(5), "stopped after {:?}", asked.elapsed());
     // Usable at once, and leaving does not wait for the remote that never answers.
     app.send("2");
@@ -1691,5 +1691,31 @@ fn a_page_says_it_is_reading_until_git_answers_whatever_key_is_pressed() {
         assert!(!shows(f, "Chưa có stash nào") && !shows(f, "Không có mục phù hợp"), "{}", lines(f).join("\n"));
         shows(f, "the only stash")
     });
+    assert_eq!(app.quit(), 0);
+}
+
+#[test]
+fn a_finished_fetch_says_so_on_the_status_line() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-fetched-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let (bare, root) = (dir.0.join("bare.git"), dir.0.join("repo"));
+    std::fs::create_dir_all(&root).unwrap();
+    git(&dir.0, &["init", "-q", "--bare", bare.to_str().unwrap()]);
+    git(&root, &["init", "-q", "--initial-branch=dev"]);
+    std::fs::write(root.join("a.txt"), "base\n").unwrap();
+    git(&root, &["add", "a.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+    git(&root, &["remote", "add", "origin", bare.to_str().unwrap()]);
+    git(&root, &["push", "-q", "-u", "origin", "dev"]);
+    let config = dir.0.join("config.json");
+    let repo = root.to_string_lossy().replace('\\', "/");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{repo}"]}}"#)).unwrap();
+
+    let mut app = App::start(&config, &dir.0);
+    app.wait("the Workspace", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "online"));
+    app.send("F");
+    app.wait("the result", |f| shows(f, "✓ Đã fetch 1 repo"));
+    app.send("f");
+    app.wait("the synced repository", |f| shows(f, "✓ Đã đồng bộ repo"));
     assert_eq!(app.quit(), 0);
 }

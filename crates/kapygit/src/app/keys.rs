@@ -1460,7 +1460,7 @@ async fn workspace_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
         flows::open_settings(app).await;
     } else if t_ == "F" {
         let inner = app.clone();
-        let operation = Operation::new(t!("Fetch mọi repo")).over(&app.config().repos, "fetch");
+        let operation = Operation::new("Fetch all").over(&app.config().repos, "fetch").success(t!("Đã fetch {0} repo", app.config().repos.len()));
         run_operation(app, operation, async move { flows::fetch_all_repos(&inner).await }, None, true).await;
     } else if t_ == "f" && root.is_some() {
         let (inner, root) = (app.clone(), root.clone().unwrap());
