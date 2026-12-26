@@ -3,6 +3,7 @@
 use crate::mouse::{Areas, Hit, shift};
 use crate::render::screen::{color as c, fit, panel, stack_panels, surface, viewport, width};
 use crate::views::common::{button, buttons};
+use crate::views::progress::{Loading, placeholder, spinner};
 use kapygit_core::git::identity::{ConfigValue, GitIdentity, IdentityKey, IdentityScope};
 use kapygit_core::git::status::protected_branch_names;
 use kapygit_core::i18n::Language;
@@ -112,6 +113,8 @@ pub struct SettingsBrowser {
     pub protected_branches: Vec<String>,
     pub language: Language,
     pub notice: String,
+    /// The Git identity being read.
+    pub loading: Option<Loading>,
 }
 
 impl SettingsBrowser {
@@ -138,6 +141,7 @@ impl SettingsBrowser {
             protected_branches: protected_branch_names(&[]),
             language: Language::Vi,
             notice: String::new(),
+            loading: None,
         };
         browser.configure(settings);
         browser
@@ -246,10 +250,30 @@ fn version_value(state: &VersionState) -> String {
     let icons = crate::render::icons::icons();
     match state {
         VersionState::Unknown => current,
-        VersionState::Checking => format!("{current}  {}", c::muted(&t!("đang kiểm tra…"))),
+        VersionState::Checking => format!("{current}  {}", c::muted(&format!("{} {}", spinner(), t!("đang kiểm tra")))),
         VersionState::Current => format!("{current}  {}", c::green(&t!("{0} mới nhất", icons.clean))),
         VersionState::Newer(version) => format!("{current}  {}", c::yellow(&t!("{0} có bản {1}", icons.ahead, version))),
         VersionState::Installed(version) => format!("{current}  {}", c::green(&t!("{0} đã cài {1}", icons.clean, version))),
+    }
+}
+
+/// What the setting on `row` does, for the line under the list.
+fn describe(row: usize) -> String {
+    match row {
+        0 => t!("Số repo được đọc cùng lúc. Việc chờ mạng chạy riêng, không chiếm worker."),
+        1 => t!("Nhánh nhận merge khi repo không đặt đích riêng."),
+        2 => t!("Nhánh nhận merge của riêng repo đang chọn."),
+        3 => t!("Mở lại chương trình là thấy ngay trạng thái lần trước, trong lúc đọc mới."),
+        4 => t!("Bấm, cuộn và chuột phải để quay lại. Tắt nếu muốn bôi đen chữ bằng chuột."),
+        5 => t!("Không bao giờ được chọn làm nguồn hay đích merge."),
+        6 => t!("Merge xong thì hỏi có push nhánh đích không."),
+        7 => t!("Nhánh mới của người khác được chọn sẵn cho lần merge sau."),
+        8 => t!("Khi đồng bộ, nhánh chỉ có trên remote được tạo ở máy."),
+        9 => t!("Merge xong thì repo quay về nhánh đang làm."),
+        LANGUAGE_ROW => t!("Ngôn ngữ của toàn bộ giao diện."),
+        ICONS_ROW => t!("Chọn ascii nếu terminal hiện ô vuông thay cho ký hiệu."),
+        THEME_ROW => t!("Màu của giao diện, đổi là thấy ngay."),
+        _ => t!("Enter để kiểm tra bản mới ngay. Không tự cài khi chưa hỏi."),
     }
 }
 
@@ -303,7 +327,10 @@ pub fn render_settings(browser: &mut SettingsBrowser, size: usize, height: usize
             if browser.data.root.is_some() {
                 c::violet(&safe(&browser.repo_target.clone().unwrap_or_else(|| t!("{0} (kế thừa)", browser.target))))
             } else {
-                c::muted(&t!("(chưa chọn repo)"))
+                match browser.loading {
+                    Some(loading) => placeholder(loading, &t!("đang đọc")),
+                    None => c::muted(&t!("(chưa chọn repo)")),
+                }
             },
             on_off(browser.cache_enabled),
             on_off(browser.mouse_enabled),
@@ -376,8 +403,14 @@ pub fn render_settings(browser: &mut SettingsBrowser, size: usize, height: usize
             rows.push(String::new());
             rows.extend(browser.worker_lines.iter().take(room - 1).map(|line| fit(line, size.saturating_sub(4))));
         }
-        while rows.len() < height.saturating_sub(if height >= 11 { 4 } else { 3 }) {
+        let bottom = height.saturating_sub(if height >= 11 { 4 } else { 3 });
+        // What the selected setting does, in words, when there is a row to spare.
+        let explain = icons.decorated && height >= 11 && rows.len() < bottom;
+        while rows.len() < bottom - usize::from(explain) {
             rows.push(String::new());
+        }
+        if explain {
+            rows.push(fit(&format!("{} {}", c::cyan("›"), describe(browser.app_cursor)), size.saturating_sub(4)));
         }
         if height >= 11 {
             rows.push(c::muted(&t!("Tự lưu cấu hình ứng dụng và ngữ cảnh từng repo.")));
@@ -414,18 +447,26 @@ pub fn render_settings(browser: &mut SettingsBrowser, size: usize, height: usize
             mouse.add_area(2, y, size.saturating_sub(4), h, Some(Hit::Row { list: "settings-identity", index }), None);
         }
         let entry = browser.value(key);
-        let value = if entry.value.is_empty() { c::yellow(&t!("(chưa thiết lập)")) } else { c::bold(&safe(&entry.value)) };
+        let value = if let Some(loading) = browser.loading.filter(|_| entry.value.is_empty()) {
+            placeholder(loading, &t!("đang đọc"))
+        } else if entry.value.is_empty() {
+            c::yellow(&t!("(chưa thiết lập)"))
+        } else {
+            c::bold(&safe(&entry.value))
+        };
         let row = format!(" {} {} {value}", if browser.cursor == index { "›" } else { " " }, fit(key.as_str(), 14));
         rows.push(if browser.cursor == index { c::selected(&fit(&row, size.saturating_sub(4))) } else { row });
         if expanded {
-            let origin = if !entry.origin.is_empty() {
+            let origin = if browser.loading.is_some() && entry.origin.is_empty() {
+                String::new()
+            } else if !entry.origin.is_empty() {
                 entry.origin.clone()
             } else if browser.scope == IdentityScope::Local {
                 t!("kế thừa global/system")
             } else {
                 t!("chưa có giá trị global")
             };
-            rows.push(c::dim(&t!("   Nguồn: {0}", origin)));
+            rows.push(if origin.is_empty() { String::new() } else { c::dim(&t!("   Nguồn: {0}", origin)) });
         }
     }
     while rows.len() < edit_height.saturating_sub(4) {
@@ -448,6 +489,7 @@ pub fn render_settings(browser: &mut SettingsBrowser, size: usize, height: usize
                 c::dim(&t!("Git dùng giá trị hiệu lực này khi tạo commit mới. i để xem nguồn cấu hình.")),
             ]
         }
+        None if browser.loading.is_some() => vec![placeholder(browser.loading.unwrap(), &t!("Đang đọc danh tính Git"))],
         None => vec![
             c::muted(&browser.data.local_error.clone().unwrap_or_else(|| t!("Chưa chọn repo."))),
             t!("Global được dùng khi repo không có cấu hình riêng."),

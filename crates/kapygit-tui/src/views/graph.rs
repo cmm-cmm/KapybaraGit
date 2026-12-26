@@ -4,6 +4,7 @@
 use crate::mouse::{Areas, Hit};
 use crate::render::screen::{ListViewport, align, color as c, fit, join_columns, keycap, panel, panel_width, stack_panels, surface, width};
 use crate::views::common::{branch_label_parts, repository_state};
+use crate::views::progress::{Loading, placeholder, spinner};
 use kapygit_core::git::graph::{BranchKind, GraphBranch, GraphCommit, GraphData, GraphRow, GraphTag};
 use kapygit_core::git::status::{RepoStatus, is_protected_branch};
 use kapygit_core::t;
@@ -115,6 +116,10 @@ pub struct GraphBrowser {
     pub commit_query: String,
     pub branch_mode: BranchMode,
     pub notice: String,
+    /// The read of this page under way; without data yet, the panels say so instead of "empty".
+    pub loading: Option<Loading>,
+    /// Older commits being read at the end of the list.
+    pub loading_more: Option<Loading>,
     pub branch_viewport: ListViewport,
     pub graph_viewport: ListViewport,
     cache: Option<(String, Vec<GraphBranch>, Rc<Vec<BranchOption>>)>,
@@ -133,11 +138,18 @@ impl GraphBrowser {
             commit_query: String::new(),
             branch_mode: BranchMode::All,
             notice: String::new(),
+            loading: None,
+            loading_more: None,
             branch_viewport: ListViewport::default(),
             graph_viewport: ListViewport::default(),
             cache: None,
             derived: None,
         }
+    }
+
+    /// The first read is under way: there is nothing to show or to act on yet.
+    pub fn first_read(&self) -> Option<Loading> {
+        self.loading.filter(|_| self.data.read_at.is_empty())
     }
 
     /// The branch list rows. Shared, not copied: the list is read on every key and frame, and a
@@ -593,6 +605,10 @@ pub fn render_graph(
         let line = format!("{} {bullet} {kind} {text}{head}", if index == browser.branch_cursor { "›" } else { " " });
         branch_rows.push(if index == browser.branch_cursor && browser.focus == 0 { surface(&fit(&line, left_size.saturating_sub(4)), 24) } else { line });
     }
+    let first_read = browser.first_read();
+    if let Some(loading) = first_read {
+        branch_rows = vec![placeholder(loading, &t!("Đang đọc branch"))];
+    }
     while branch_rows.len() < height.saturating_sub(5) {
         branch_rows.push(String::new());
     }
@@ -616,8 +632,14 @@ pub fn render_graph(
         if browser.branch_query.is_empty() { t!("v loại: {0}", browser.branch_mode.upper()) } else { t!("Tìm: {0}", safe(&browser.branch_query)) };
     let mut left_lines = vec![c::muted(&mode_line)];
     left_lines.extend(branch_rows);
-    left_lines.push(c::dim(&branch_footer));
-    let left = panel(&crate::render::icons::with_icon(icons.branch, "BRANCHES"), &left_lines, left_size, height, browser.focus == 0);
+    left_lines.push(if first_read.is_some() { String::new() } else { c::dim(&branch_footer) });
+    let left = panel(
+        &crate::render::icons::with_icon(icons.branch, &if icons.decorated { t!("NHÁNH") } else { "BRANCHES".to_string() }),
+        &left_lines,
+        left_size,
+        height,
+        browser.focus == 0,
+    );
 
     let count = timeline_height.saturating_sub(5).max(1);
     let commits: HashMap<&str, &GraphCommit> = data.commits.iter().map(|commit| (commit.sha.as_str(), commit)).collect();
@@ -646,7 +668,10 @@ pub fn render_graph(
         });
     }
     if rows.is_empty() {
-        rows.push(c::muted(&t!("Repo chưa có commit.")));
+        rows.push(match first_read {
+            Some(loading) => placeholder(loading, &t!("Đang đọc lịch sử commit")),
+            None => c::muted(&t!("Repo chưa có commit.")),
+        });
     }
     while rows.len() < count {
         rows.push(String::new());
@@ -667,9 +692,14 @@ pub fn render_graph(
     } else {
         t!("{0} commit{1}", data.commits.len(), if data.limited { t!(" · + tải thêm") } else { String::new() })
     };
-    let mut right_lines = vec![legend];
+    let footer = match browser.loading_more.filter(Loading::shows) {
+        Some(_) => format!("{} {}", c::cyan(spinner()), c::muted(&t!("{0} commit · đang tải thêm", data.commits.len()))),
+        None if first_read.is_some() => String::new(),
+        None => c::muted(&safe(&footer)),
+    };
+    let mut right_lines = vec![if first_read.is_some() { String::new() } else { legend }];
     right_lines.extend(rows);
-    right_lines.push(c::muted(&safe(&footer)));
+    right_lines.push(footer);
     let mut right = panel(
         &crate::render::icons::with_icon(icons.commit, &format!("GIT GRAPH · {}", safe(repo_label))),
         &right_lines,
@@ -696,10 +726,20 @@ pub fn render_graph(
                 };
                 vec![c::bold(&safe(&commit.subject)), c::muted(&format!("{} · {date}", safe(&commit.author))), third]
             }
+            None if first_read.is_some() => Vec::new(),
             None => vec![c::muted(&t!("Chọn commit để xem thông tin.")), String::new(), t!("Tab chuyển sang lịch sử commit.")],
         };
         right = stack_panels(
-            &[right, panel(&crate::render::icons::with_icon(icons.overview, "COMMIT PREVIEW"), &preview, right_size, info_height, false)],
+            &[
+                right,
+                panel(
+                    &crate::render::icons::with_icon(icons.overview, &if icons.decorated { t!("COMMIT ĐANG CHỌN") } else { "COMMIT PREVIEW".to_string() }),
+                    &preview,
+                    right_size,
+                    info_height,
+                    false,
+                ),
+            ],
             browser.focus == 1,
         );
     }

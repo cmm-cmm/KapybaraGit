@@ -78,6 +78,8 @@ pub fn check_connection(cwd: &Path) -> Result<Connection> {
                 }
                 RemoteCheck { name: name.to_string(), online: true, latency_ms, error: None }
             }
+            // Asked to stop: nothing was learned about the remote.
+            Err(error @ crate::Error::Cancelled) => return Err(error),
             Err(error) => RemoteCheck { name: name.to_string(), online: false, latency_ms, error: Some(error.to_string()) },
         });
     }

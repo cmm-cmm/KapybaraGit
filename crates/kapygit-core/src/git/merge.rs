@@ -368,7 +368,8 @@ pub fn predict_step_by_step(plan: &mut MergePlan) -> Result<()> {
 /// [`MERGE_THREADS`] of them merge side by side; the sources of one repository (and worktrees
 /// sharing its object store) still merge in order. If a merge stops the batch anyway, no further
 /// repository starts; those already running finish, so a repository is never left half merged
-/// unless its own merge stopped.
+/// unless its own merge stopped. A request to stop ([`crate::cancel`]) is honoured between two
+/// merges: what was merged stays, and the repository goes back to its branch as after a success.
 pub fn execute_plans(
     plans: &[MergePlan],
     log: &(dyn Fn(&str, &Path) + Sync),
@@ -406,6 +407,10 @@ pub fn execute_plans(
                 if stop.load(Ordering::SeqCst) {
                     return;
                 }
+                if crate::cancel::requested() {
+                    *outcomes[index].lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Err(Error::Cancelled));
+                    return;
+                }
                 let plan = &plans[index];
                 let outcome = merge_plan(plan, fresh.as_ref(), log, protected, return_to_branch, on_conflict);
                 match &outcome {
@@ -421,20 +426,25 @@ pub fn execute_plans(
         work();
     } else {
         std::thread::scope(|scope| {
+            let token = crate::cancel::current();
             for _ in 0..threads {
-                scope.spawn(work);
+                let token = token.clone();
+                scope.spawn(move || crate::cancel::with(token, work));
             }
         });
     }
     let mut skipped = Vec::new();
+    let mut cancelled = false;
     for outcome in outcomes {
         match outcome.into_inner().unwrap_or_else(|poisoned| poisoned.into_inner()) {
             Some(Ok(Some(skip))) => skipped.push(skip),
+            // A merge that failed matters more than the request to stop.
+            Some(Err(Error::Cancelled)) => cancelled = true,
             Some(Err(error)) => return Err(error),
             _ => {}
         }
     }
-    Ok(skipped)
+    if cancelled { Err(Error::Cancelled) } else { Ok(skipped) }
 }
 
 /// How many repositories a batch merges at once.
@@ -493,6 +503,10 @@ fn merge_plan(
         if source.commits == 0 {
             log(&t!("✓ {0} · đã có trong {1}", source.name, plan.target), cwd);
             continue;
+        }
+        if crate::cancel::requested() {
+            go_back()?;
+            return Err(Error::Cancelled);
         }
         log(&format!("{} · merge {} → {}", base_name(cwd), source.name, plan.target), cwd);
         // Merge the verified SHA (not the moving ref) but keep Git's branch-named message.

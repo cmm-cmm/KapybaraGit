@@ -3,6 +3,7 @@
 
 use crate::mouse::{Areas, Hit};
 use crate::render::screen::{canvas, char_width, color as c, fit, surface, width, wrap_text, wrap_words};
+use crate::views::progress::{self, Progress, Stop};
 use kapygit_core::t;
 use kapygit_core::text::{plain, safe};
 use regex::Regex;
@@ -48,6 +49,9 @@ pub struct DialogModel {
     pub folders: Option<FolderList>,
     /// The commit message dialog shows what the commit takes in.
     pub commit: Option<kapygit_core::git::commit_context::CommitContext>,
+    /// The operation this dialog started: it takes the place of the buttons, which would do
+    /// nothing until it ends.
+    pub progress: Option<Progress>,
 }
 
 /// The folder browser under a path field, as read by the application.
@@ -92,6 +96,7 @@ impl DialogModel {
             danger: false,
             folders: None,
             commit: None,
+            progress: None,
         }
     }
 }
@@ -283,6 +288,40 @@ fn emphasis() -> &'static Regex {
     PATTERN.get_or_init(|| Regex::new(r"(?i)(?:→|Branch:|Nhánh đích|Target:|Target branch)").unwrap())
 }
 
+/// A line of dialog text with an icon set: color marks what kind of line it is, so a few things
+/// stand out instead of every line that names a branch. A heading (`api → dev`) is bold, an
+/// arrow or a warning colors its mark, `name  · detail` keeps the detail quiet.
+fn text_line(line: &str) -> String {
+    let line = safe(line);
+    let trimmed = line.trim_start();
+    let indent = &line[..line.len() - trimmed.len()];
+    if trimmed.starts_with('⚠') || trimmed.starts_with('!') {
+        return c::yellow(&line);
+    }
+    let with_detail = |text: &str| match text.split_once(" · ") {
+        Some((name, detail)) => format!("{}{}", name.trim_end(), c::muted(&format!("  · {detail}"))),
+        None => text.to_string(),
+    };
+    for (mark, paint) in [("→ ", c::cyan as c::Paint), ("✓ ", c::green), ("+ ", c::green), ("↑ ", c::green), ("↓ ", c::yellow)] {
+        if let Some(rest) = trimmed.strip_prefix(mark) {
+            return format!("{indent}{}{}", paint(mark), if indent.is_empty() { rest.to_string() } else { with_detail(rest) });
+        }
+    }
+    let heading = line.contains(" → ") && !line.contains(". ") && !line.ends_with('.') && !line.contains(':');
+    if heading && indent.is_empty() {
+        return c::bold(&c::cyan(&line));
+    }
+    // `Label: value`: the value is what one reads the line for.
+    match line.split_once(": ") {
+        Some((label, value))
+            if indent.is_empty() && label.starts_with(char::is_uppercase) && label.chars().count() <= 24 && !label.contains('.') && !value.is_empty() =>
+        {
+            format!("{} {value}", c::muted(&format!("{label}:")))
+        }
+        _ => line,
+    }
+}
+
 /// What a commit takes in, in at most `rows` lines: a title with the file count and line counts,
 /// then the files (change letter, path, +/−), then what is left out or in the way.
 pub fn commit_card(context: &kapygit_core::git::commit_context::CommitContext, inner: usize, rows: usize) -> Vec<String> {
@@ -385,7 +424,7 @@ pub fn render_dialog(
     size: usize,
     height: usize,
     model: &DialogModel,
-    mouse: Option<&mut dyn Areas>,
+    mut mouse: Option<&mut dyn Areas>,
     cache: &mut DialogCache,
 ) -> DialogLayout {
     let dialog_width = 84.min(size.saturating_sub(6));
@@ -452,7 +491,9 @@ pub fn render_dialog(
                 let room = max_height.saturating_sub(intro.len() + model.items.len().min(model.menu_rows) + 9).max(2);
                 content.push(String::new());
                 for line in wrapped.iter().take(room) {
-                    content.push(if line.trim_start().starts_with('!') || line.starts_with('⚠') {
+                    content.push(if icons.decorated {
+                        text_line(line)
+                    } else if line.trim_start().starts_with('!') || line.starts_with('⚠') {
                         c::yellow(line)
                     } else if emphasis().is_match(line) {
                         c::bold(&c::cyan(line))
@@ -473,7 +514,7 @@ pub fn render_dialog(
             }
             list_row = Some(intro.len() + content.len());
             visible_rows = model.menu_rows.min(max_height.saturating_sub(intro.len() + content.len() + 6)).max(1);
-            if !model.lines.is_empty() {
+            if !model.lines.is_empty() || (icons.decorated && model.query.is_none()) {
                 // A few choices under their text: no empty list rows below them.
                 visible_rows = visible_rows.min(model.items.len().max(1));
             }
@@ -511,7 +552,13 @@ pub fn render_dialog(
             visible_rows = model.text_rows.min(max_height.saturating_sub(intro.len() + 7)).max(1);
             offset = model.offset.min(lines.len().saturating_sub(visible_rows));
             for line in lines.iter().skip(offset).take(visible_rows) {
-                content.push(if emphasis().is_match(line) { c::bold(&c::cyan(line)) } else { safe(line) });
+                content.push(if icons.decorated {
+                    text_line(line)
+                } else if emphasis().is_match(line) {
+                    c::bold(&c::cyan(line))
+                } else {
+                    safe(line)
+                });
             }
             if lines.len() > visible_rows {
                 content.push(c::dim(&t!("↑↓ cuộn · {0}–{1}/{2} dòng", offset + 1, lines.len().min(offset + visible_rows), lines.len())));
@@ -537,7 +584,11 @@ pub fn render_dialog(
         button_row.push_str("   ");
         button_row.push_str(&surface(&if model.focus == 2 { c::bold(&c::cyan(&cancel)) } else { c::muted(&cancel) }, if model.focus == 2 { 24 } else { 238 }));
     }
+    if let Some(running) = &model.progress {
+        button_row = progress::line(running, inner);
+    }
     let hint = match model.kind {
+        _ if model.progress.is_some() => String::new(),
         DialogKind::Input if model.folders.is_some() => t!("↑↓ chọn thư mục · Tab / → mở · Enter chọn · Esc / chuột phải hủy"),
         DialogKind::Input => t!("Tab đổi mục · Enter tiếp tục · Esc / chuột phải hủy"),
         DialogKind::Confirm => t!("Enter / y đồng ý · Esc / n hủy · Tab / ←→ chọn nút"),
@@ -571,7 +622,14 @@ pub fn render_dialog(
         }
         lines[y + row] = format!("{}{text}{}", left[y + row], right[y + row]);
     }
-    if let Some(mouse) = mouse {
+    if let (Some(mouse), Some(running)) = (mouse.as_deref_mut(), &model.progress) {
+        // Nothing here takes a click while the work runs, except the key that stops it.
+        mouse.add_area(0, 0, size, height, Some(Hit::Absorb), Some(Hit::Absorb));
+        if running.stop == Stop::Offered {
+            let cells = width(&progress::stop_hint());
+            mouse.add_area(x + 3 + inner - cells, y + 1 + button_index, cells, 1, Some(Hit::Target { name: "op.stop", index: 0 }), None);
+        }
+    } else if let Some(mouse) = mouse {
         mouse.add_area(0, 0, size, height, Some(Hit::Absorb), Some(Hit::Absorb));
         mouse.add_area(x, y, dialog_width, dialog_height, Some(Hit::Absorb), Some(Hit::Target { name: "dialog.scroll", index: 0 }));
         mouse.add_area(x + dialog_width.saturating_sub(5), y + 1, 3, 1, Some(Hit::Target { name: "dialog.cancel", index: 0 }), None);

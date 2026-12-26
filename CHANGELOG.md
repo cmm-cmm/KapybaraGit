@@ -2,6 +2,28 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
+## 2.7.0 · 2026-12-26
+
+- **Một kiểu loading ở mọi nơi:**
+  - Dòng trạng thái, hộp thoại đang mở, dòng repo và khung chưa có dữ liệu dùng chung một spinner và một cách nói. Dòng trạng thái ghi việc đang chạy, thanh tiến độ, `2/4` repo đã xong, repo đang chạy và số giây. Thanh chỉ đi tới, không chạy qua lại.
+  - Khi thao tác chạy qua nhiều repo, từng dòng repo ghi `đang chờ`, `đang fetch`, `xong` hoặc `lỗi`.
+  - Việc xong trong 150 ms không hiện loading, chỉ hiện kết quả, nên màn hình không nháy.
+  - Trang đang đọc ghi "Đang đọc…" thay vì "Repo chưa có commit", "Không có mục phù hợp" hay "(chưa thiết lập)". Bấm phím không làm mất dòng này nữa.
+  - Hộp thoại đã bấm chạy hiện tiến độ ở chỗ hàng nút, thay vì đứng yên.
+- **`Esc` dừng được việc đang chờ mạng:** fetch, đồng bộ, pull all và xem trước merge dừng ngay; merge nhiều nhánh dừng giữa hai lần merge. Phần đã xong được giữ, repo quay về nhánh đang làm, dòng trạng thái ghi `Đã dừng · 2/4 repo đã xong`. Đang push hoặc đang ghi thì không cho dừng giữa chừng.
+- **Kết quả và lỗi nói cùng một kiểu:** xong thì dòng xanh, dừng thì dòng vàng, lỗi thì hộp đỏ có tên thao tác và cách xử lý cho các lỗi hay gặp (mất mạng, sai đăng nhập, repo đang bị khóa, remote có commit mới hơn). Pull all không có gì mới chỉ báo một dòng, không mở hộp thoại.
+- **Giao diện dễ hiểu hơn** (các bộ icon có trang trí; `classic` giữ bố cục cũ):
+  - Khung **REPO ĐANG CHỌN** có dòng gợi ý bước tiếp theo kèm phím: `3 commit mới trên remote · p pull`, `2 nhánh đã chọn có commit mới · m merge vào dev`…
+  - Tiêu đề khung bằng tiếng Việt; góc phải ghi `merge vào dev` thay cho `↳ dev ● LOCAL`; số việc đang chạy chỉ hiện khi có việc.
+  - Menu ngắn cao vừa số mục. Preview merge chỉ tô đậm dòng `repo → đích`.
+  - Settings có dòng giải thích thiết lập đang chọn; thẻ worker và bảng việc ghi bằng lời.
+- **Nhanh và ổn định hơn:**
+  - Mở chương trình là dùng được ngay, trong lúc trạng thái các repo còn đang đọc; repo đang chọn được đọc trước.
+  - Việc chờ mạng chạy riêng, không chiếm worker: fetch 8 repo song song (remote trả lời sau 1 giây) từ 2,2 còn 1,2 giây.
+  - Thoát không chờ remote không trả lời: từ 28,8 giây còn dưới 0,1 giây với 8 repo và remote chậm 10 giây.
+  - Chuyển repo bằng `[` `]`, mở diff, tải lại không khóa phím; kết quả của lần đọc cũ không đè lên lần đọc mới.
+  - Lúc rảnh, chương trình chỉ thức dậy khi có việc.
+
 ## 2.6.0 · 2026-12-23
 
 - **Kiểm tra phiên bản và cập nhật ngay trong Kapybara Git:**

@@ -22,7 +22,17 @@ pub fn downcast<T: Clone + 'static>(output: &Output) -> Option<T> {
 }
 
 fn task(kind: &'static str, roots: Vec<String>, read: bool, read_key: String, work: pool::Work) -> Task {
-    Task { kind, roots, read, read_key, changes_status: true, network: false, priority: 0, work }
+    Task { kind, roots, read, read_key, changes_status: true, network: false, remote: false, cancel: None, priority: 0, work }
+}
+/// A job that waits for a remote while it holds its repositories (see [`Task::remote`]).
+fn remote(mut task: Task) -> Task {
+    task.remote = true;
+    task
+}
+/// A job that stops at its next safe point when asked (see [`crate::cancel`]).
+fn stoppable(mut task: Task) -> Task {
+    task.cancel = Some(crate::cancel::CancelToken::default());
+    task
 }
 fn done<T: Send + Sync + 'static>(value: T) -> crate::Result<Output> {
     Ok(Arc::new(value))
@@ -108,24 +118,25 @@ pub fn check(roots: Vec<String>) -> Task {
     // Network checks yield to status reads so the list appears before slow remotes answer.
     check.priority = -1;
     check.network = true;
-    check
+    stoppable(check)
 }
 
 pub fn fetch(roots: Vec<String>) -> Task {
     let work_roots = roots.clone();
-    task(
+    remote(stoppable(task(
         "fetch",
         roots,
         false,
         String::new(),
         Box::new(move |context| {
             for root in &work_roots {
+                crate::cancel::check()?;
                 git::fetch_remotes(&PathBuf::from(root), &|message| log(context, root, "fetch", None, message))?;
                 log(context, root, "fetch.complete", Some(Level::Success), &t!("Fetch hoàn tất"));
             }
             done(())
         }),
-    )
+    )))
 }
 
 /// Callers check every repo clean first (see [`sync`]), so the fetch starts at once.
@@ -139,7 +150,7 @@ fn sync_one(context: &JobContext, root: &str, import_remote: bool) -> crate::Res
 /// Every repo is checked clean before any is synchronized.
 pub fn sync(roots: Vec<String>, import_remote: bool) -> Task {
     let work_roots = roots.clone();
-    task(
+    remote(stoppable(task(
         "sync",
         roots,
         false,
@@ -149,18 +160,19 @@ pub fn sync(roots: Vec<String>, import_remote: bool) -> Task {
                 git::assert_clean(&PathBuf::from(root))?;
             }
             for root in &work_roots {
+                crate::cancel::check()?;
                 sync_one(context, root, import_remote)?;
             }
             done(())
         }),
-    )
+    )))
 }
 
 /// Pull every remote into local in each repo ([`git::pull_all`]); a branch that cannot move is
 /// reported in its repo's summary and does not stop the others.
 pub fn pull_all(roots: Vec<String>) -> Task {
     let work_roots = roots.clone();
-    task(
+    remote(stoppable(task(
         "pullAll",
         roots,
         false,
@@ -168,6 +180,7 @@ pub fn pull_all(roots: Vec<String>) -> Task {
         Box::new(move |context| {
             let mut summaries: Vec<git::PullSummary> = Vec::new();
             for root in &work_roots {
+                crate::cancel::check()?;
                 let summary = git::pull_all(&PathBuf::from(root), &|message| log(context, root, "pull.all", None, message))?;
                 context.metadata(root, json!({"lastSyncAt": now_iso()}));
                 let level = if summary.skipped.is_empty() { Level::Success } else { Level::Info };
@@ -182,7 +195,7 @@ pub fn pull_all(roots: Vec<String>) -> Task {
             }
             done(summaries)
         }),
-    )
+    )))
 }
 
 #[derive(Clone, Debug, Default)]
@@ -203,7 +216,7 @@ pub struct PrepareRequest {
 /// remote branch (someone else's work) join only with `auto_select_new_branches`.
 pub fn prepare(request: PrepareRequest) -> Task {
     let roots = request.roots.clone();
-    task(
+    remote(stoppable(task(
         "prepare",
         roots,
         false,
@@ -224,6 +237,7 @@ pub fn prepare(request: PrepareRequest) -> Task {
             }
             let mut plans: Vec<MergePlan> = Vec::new();
             for root in &request.roots {
+                crate::cancel::check()?;
                 let path = PathBuf::from(root);
                 let mut chosen: Option<HashSet<String>> = request.selected.get(root).map(|names| names.iter().cloned().collect());
                 let (all, state) = git::merge::plan_merge_with_status(&path, &target_of(root), None, &request.protected)?;
@@ -252,13 +266,13 @@ pub fn prepare(request: PrepareRequest) -> Task {
             }
             done(plans)
         }),
-    )
+    )))
 }
 
 /// Runs the plans; the result is the repositories skipped after a conflict ([`git::OnConflict`]).
 pub fn merge(plans: Vec<MergePlan>, protected: Vec<String>, return_to_branch: bool, on_conflict: git::OnConflict) -> Task {
     let roots = plans.iter().map(|plan| plan.path.to_string_lossy().to_string()).collect();
-    task(
+    stoppable(task(
         "merge",
         roots,
         false,
@@ -273,7 +287,7 @@ pub fn merge(plans: Vec<MergePlan>, protected: Vec<String>, return_to_branch: bo
             let skipped = git::execute_plans(&plans, &on_log, &mut on_complete, &protected, return_to_branch, on_conflict)?;
             done(skipped)
         }),
-    )
+    ))
 }
 
 pub fn abort(root: &str) -> Task {

@@ -13,7 +13,7 @@ Mục tiêu: **mọi phím và click có phản hồi trên màn hình trong 150
 ## Cách làm hiện tại
 
 1. **Mở trang ngay, điền sau** (`flows::show_graph_now`, `open_settings`, `open_inspect`):
-   - Trang hiện ngay với dữ liệu lần trước của repo (`graph_repos`), hoặc khung trống kèm "Đang đọc dữ liệu Git…".
+   - Trang hiện ngay với dữ liệu lần trước của repo (`graph_repos`), hoặc khung ghi "Đang đọc …" (`views::progress::placeholder`).
    - Dữ liệu mới thay vào khi worker xong.
    - Nếu tải lỗi, app quay về trang trước và báo lỗi tại đó.
 2. **Đọc không giữ khóa `busy`** (`flows::run_read`):
@@ -78,6 +78,26 @@ Bản release không nhanh hơn rõ rệt vì thời gian chủ yếu là khởi
 
 Pull, fetch, push, Pull all, kiểm tra kết nối và tình trạng tag trên remote phải đi qua mạng, nên thời gian phụ thuộc remote. Khi đó app:
 
-- hiện trạng thái đang chạy ngay (khoảng 15 ms);
+- hiện tiến độ sau 150 ms (nhanh hơn thì chỉ hiện kết quả, không nháy), dừng được bằng `Esc`;
 - không chặn các trang chỉ đọc;
 - đọc tình trạng remote của trang Tags ở nền, nên danh sách tag local hiện trước.
+
+## Khởi động, mạng và thoát
+
+Đo bản release trên Linux (4 nhân), 40 repo mẫu, cùng một script cho cả hai bản. Git được bọc để mỗi tiến trình chậm thêm 45 ms (như Windows) ở các dòng có ghi, và lệnh mạng trả lời sau thời gian đã ghi.
+
+| Tình huống | 2.6.0 | 2.7.0 |
+|---|---|---|
+| Thẻ Branch có dữ liệu, tính từ khung hình đầu tiên (40 repo, Git +45 ms, remote 1 s) | 1,98 s | 0,38 s |
+| Fetch 8 repo (remote 1 s) | 2,21 s | 1,17 s |
+| `q` khi 8 repo đang chờ remote 10 s | 28,8 s | 0,02 s |
+| Phím di chuyển, 40 repo: trung vị / p95 | 1,2 / 1,7 ms | 1,2 / 1,7 ms |
+| CPU khi rảnh 5 giây | 10–20 ms | 10–20 ms |
+| Bộ nhớ cao nhất | 17,6 MiB | 18,1 MiB |
+
+Cách làm:
+
+- **Luồng mạng riêng** (`jobs::pool`): việc chờ remote không chiếm worker, tối đa 2 × số worker việc cùng lúc.
+- **Khởi động không giữ khóa `busy`:** trạng thái repo đọc ở nền, repo đang chọn trước.
+- **Dừng được** (`core::cancel`): mỗi thao tác có một `CancelToken`; `Esc` và lúc thoát hủy nó. Chỉ `fetch` và `ls-remote` bị dừng giữa chừng; các bước ghi kiểm tra token *trước* khi bắt đầu.
+- **Lượt đọc cũ không đè lượt mới:** mỗi lượt đọc trạng thái nhớ lúc bắt đầu.

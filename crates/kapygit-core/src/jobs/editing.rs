@@ -2,7 +2,7 @@
 //! matching cases of `src/worker.ts`. Reads (same kinds as the TypeScript pool) share one run
 //! per identical request; writes bump the change epoch of their repository.
 
-use super::{Task, done, log, pool, task};
+use super::{Task, done, log, pool, remote as waits_for_remote, stoppable, task};
 use crate::git::custom::{CommandValues, CustomCommand, custom_read as run_custom_read};
 use crate::git::graph::{CommitData, FileDiff, GraphData, read_commit, read_file_diff, read_graph};
 use crate::git::identity::{GitIdentity, IdentityKey, IdentityScope, inherit_global_identity, read_identity, write_identity};
@@ -136,12 +136,17 @@ pub fn operation_apply(root: &str, plan: OperationPlan, protected: Vec<String>) 
 
 pub fn branch_transfer_plan(root: &str, request: BranchTransfer, protected: Vec<String>) -> Task {
     let path = PathBuf::from(root);
-    write("branchTransferPlan", root, Box::new(move |_| done::<BranchTransferPlan>(prepare_branch_transfer(&path, &request, &protected, true)?)))
+    // Planning a pull fetches one branch; planning a push only reads.
+    waits_for_remote(stoppable(write(
+        "branchTransferPlan",
+        root,
+        Box::new(move |_| done::<BranchTransferPlan>(prepare_branch_transfer(&path, &request, &protected, true)?)),
+    )))
 }
 
 pub fn branch_transfer_apply(root: &str, plan: BranchTransferPlan, protected: Vec<String>) -> Task {
     let owned = root.to_string();
-    write(
+    waits_for_remote(write(
         "branchTransferApply",
         root,
         Box::new(move |context| {
@@ -153,7 +158,7 @@ pub fn branch_transfer_apply(root: &str, plan: BranchTransferPlan, protected: Ve
             log(context, &owned, &format!("branch.{kind}"), Some(Level::Success), &t!("Hoàn tất {0} · {1} ↔ {2}", kind, plan.request.branch.name, plan.remote));
             done(())
         }),
-    )
+    ))
 }
 
 /// Completes a pull whose plan fetched moments ago, with no confirmation in between
@@ -256,7 +261,7 @@ pub fn commit_push_plan(root: &str, message: &str, all: bool, protected: Vec<Str
 
 pub fn commit_push_apply(root: &str, plan: crate::git::commit_push::CommitPushPlan, protected: Vec<String>) -> Task {
     let owned = root.to_string();
-    write(
+    waits_for_remote(write(
         "commitPushApply",
         root,
         Box::new(move |context| {
@@ -267,7 +272,7 @@ pub fn commit_push_apply(root: &str, plan: crate::git::commit_push::CommitPushPl
             log(context, &owned, "git.commitPush", Some(Level::Success), &t!("Đã commit và push {0} → {1}", plan.push.request.branch.name, plan.push.remote));
             done(head)
         }),
-    )
+    ))
 }
 
 /// The commits between a tag and the one before it (the Tag tab's `c`).
@@ -297,12 +302,12 @@ pub fn tag_remote_status(root: &str, fresh: bool) -> Task {
     );
     // Network-only read (`ls-remote`): never hold the local repository lock or starve local jobs.
     task.network = true;
-    task
+    stoppable(task)
 }
 
 pub fn tag_delete_remote(root: &str, tag: TagSelection, remote: &str) -> Task {
     let (path, owned, remote) = (PathBuf::from(root), root.to_string(), remote.to_string());
-    write(
+    waits_for_remote(write(
         "tagDeleteRemote",
         root,
         Box::new(move |context| {
@@ -310,12 +315,12 @@ pub fn tag_delete_remote(root: &str, tag: TagSelection, remote: &str) -> Task {
             log(context, &owned, "tag.deleteRemote", Some(Level::Success), &t!("Đã xóa tag {0} trên {1}", tag.name, remote));
             done(())
         }),
-    )
+    ))
 }
 
 pub fn tag_push(root: &str, tag: TagSelection, remote: &str) -> Task {
     let (path, owned, remote) = (PathBuf::from(root), root.to_string(), remote.to_string());
-    write(
+    waits_for_remote(write(
         "tagPush",
         root,
         Box::new(move |context| {
@@ -323,7 +328,7 @@ pub fn tag_push(root: &str, tag: TagSelection, remote: &str) -> Task {
             log(context, &owned, "tag.push", Some(Level::Success), &t!("Đã push tag {0} → {1}", tag.name, remote));
             done(())
         }),
-    )
+    ))
 }
 
 pub fn identity(root: Option<String>) -> Task {

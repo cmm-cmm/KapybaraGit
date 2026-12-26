@@ -7,4 +7,5 @@ pub mod graph;
 pub mod inspect;
 pub mod logs;
 pub mod menu;
+pub mod progress;
 pub mod settings;

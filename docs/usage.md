@@ -43,7 +43,8 @@ The interface is available in **Vietnamese** and **English**. Pick it in Setting
 | `E` (Shift+E) | Chỉ đổi tên hiển thị của repo (tối đa 120 ký tự; để trống = tên thư mục). Dùng được trong Workspace, Branch, menu `o` và Ctrl+P; không đổi tên thư mục hay remote |
 | `g` | Git graph với danh sách branch local/remote; chọn commit để xem file và diff |
 | `O` (Shift+O) | Mở thư mục repo đang chọn bằng trình quản lý tệp của hệ điều hành; dùng được trong Workspace và Branch |
-| `w` | Mở Settings, nơi có thẻ worker (trạng thái, heartbeat, job đang chạy) và bảng JOB QUEUE |
+| `w` | Mở Settings, nơi có thẻ worker (trạng thái, việc đang chạy) và bảng các việc đang chạy, đã xong |
+| `Esc` khi đang chạy | Dừng việc đang chạy, khi dòng trạng thái có `Esc dừng` ([chi tiết](#khi-một-thao-tác-đang-chạy)) |
 | `Enter`, `y` | Đồng ý trong hộp xác nhận (nút chính được chọn sẵn); `Esc` hoặc `n` hủy |
 | `Esc` | Đóng preview/hộp thoại hoặc hủy nhập |
 | `t` | Đổi nhánh đích riêng của repo hiện tại; để trống để kế thừa mặc định `dev` |
@@ -446,13 +447,13 @@ Log mà tiến trình khác ghi vào cùng tệp (một TUI khác, `kapygit ai`,
 
 ## Worker và kết nối Git
 
-Ứng dụng mặc định tạo **một worker thread cho mỗi nhân CPU (2–4)** trong phiên TUI, điều chỉnh được **1–4** trong Settings, nhận các job kiểm tra kết nối, fetch/sync, lập kế hoạch merge, merge, abort, graph, tạo/xóa/push tag, commit, file diff và cấu hình danh tính Git. Các job trên cùng một repo chạy tuần tự; các repo khác nhau có thể được kiểm tra đồng thời. Kiểm tra kết nối (`ls-remote`) không giữ khóa repo và chiếm tối đa *số worker − 1*, nên luôn còn một worker cho thao tác local. Một máy chủ vừa trả lời (trong 2 phút) được coi là online cho các remote khác cùng máy chủ; remote lỗi luôn được kiểm tra riêng. `w` hiển thị thread ID, heartbeat, trạng thái `STARTING`/`IDLE`/`BUSY`/`FAILED`, thời gian chạy, bước hiện tại và trạng thái từng job `QUEUED`/`RUNNING`/`SUCCESS`/`FAILED`.
+Ứng dụng mặc định tạo **một worker thread cho mỗi nhân CPU (2–4)** trong phiên TUI, điều chỉnh được **1–4** trong Settings, nhận các job kiểm tra kết nối, fetch/sync, lập kế hoạch merge, merge, abort, graph, tạo/xóa/push tag, commit, file diff và cấu hình danh tính Git. Các job trên cùng một repo chạy tuần tự; các repo khác nhau có thể được kiểm tra đồng thời. Việc chờ mạng (kiểm tra kết nối, fetch, đồng bộ, pull all, push) chạy trên luồng riêng, tối đa 2 × số worker, nên worker luôn rảnh cho thao tác local. Một máy chủ vừa trả lời (trong 2 phút) được coi là online cho các remote khác cùng máy chủ; remote lỗi luôn được kiểm tra riêng. `w` hiển thị từng worker đang rảnh hay chạy việc gì, và bảng các việc với thời gian chạy, bước hiện tại và kết quả (bộ `classic` ghi thread ID, heartbeat và trạng thái kiểu `IDLE`/`QUEUED` như cũ).
 
 **Worker hiện ngay trong Settings** (không còn thẻ Workers vì worker do ứng dụng tự điều phối):
 
 - Dòng "Số worker" ghi `4 worker · 1 đang chạy · 0 chờ`.
-- Dưới danh sách cài đặt là hàng thẻ worker như màn hình Workers cũ: mỗi thẻ ghi trạng thái, heartbeat, số job đã xong và job đang chạy.
-- Dưới hàng thẻ là bảng **JOB QUEUE**, job mới nhất trước, dùng hết chiều cao còn lại.
+- Dưới danh sách cài đặt là hàng thẻ worker như màn hình Workers cũ: mỗi thẻ ghi trạng thái, việc đang chạy và số việc đã xong.
+- Dưới hàng thẻ là bảng **VIỆC ĐANG CHẠY VÀ ĐÃ XONG** (`JOB QUEUE` ở bộ `classic`), việc mới nhất trước, dùng hết chiều cao còn lại.
 - Cửa sổ quá thấp thì chỉ hiện một dòng tóm tắt cho mỗi worker. `w` ở Workspace mở Settings. `D` vẫn mở bảng chẩn đoán phiên với 30 job gần nhất.
 
 **Chuyển repo trong Stash, Tag và Logs** (giống Branch):
@@ -503,7 +504,24 @@ Trong màn hình job (chỉ còn mở từ các luồng nội bộ), ↑↓/j/k 
 
 Kết nối remote được kiểm tra bằng `git ls-remote`, timeout 15 giây cho mỗi remote. Danh sách hiển thị `online`, `offline`, `local`, `đang kiểm tra` hoặc `lỗi repo`; màn hình `i` cho biết thời điểm kiểm tra và lỗi chi tiết. Đây là kiểm tra quyền đọc remote, không xác nhận quyền push. Tác vụ không yêu cầu đăng nhập qua prompt; dùng credential helper/SSH agent đã cấu hình.
 
-Theo chế độ đã chọn, worker **chỉ chạy trong phiên TUI**. Khi nhấn `q`/`Ctrl+C`, ứng dụng chờ các job đã nhận hoàn tất, lưu metadata/log rồi dừng worker. Bạn có thể dùng `w`, `l`, `i` và điều hướng trong lúc tác vụ đang chạy. Khi một worker bị lỗi bất ngờ, ứng dụng không tự chạy lại thao tác ghi Git.
+Theo chế độ đã chọn, worker **chỉ chạy trong phiên TUI**. Khi nhấn `q`/`Ctrl+C`, ứng dụng dừng các việc dừng được (kiểm tra kết nối, fetch), chờ việc đang ghi hoàn tất, lưu metadata/log rồi dừng worker. Bạn có thể dùng `w`, `l`, `i` và điều hướng trong lúc tác vụ đang chạy. Khi một worker bị lỗi bất ngờ, ứng dụng không tự chạy lại thao tác ghi Git.
+
+## Khi một thao tác đang chạy
+
+Dòng trạng thái ở mọi trang ghi cùng một kiểu:
+
+```text
+⣷ Fetch all  ━━━━━━━━────────  2/4  web, docs  3s                    Esc dừng
+```
+
+- **Trái sang phải:** tên việc, thanh tiến độ, số repo đã xong, repo đang chạy, thời gian. Một repo thì không có thanh.
+- **Dòng repo ở Workspace:** `đang chờ`, `đang fetch`/`đang pull`/`đang merge`, `xong` hoặc `lỗi`. Hộp thoại đang mở hiện cùng dòng này ở chỗ hàng nút.
+- **Trang đang đọc dữ liệu:** khung ghi "Đang đọc …"; bạn vẫn chuyển trang, đổi repo và di chuyển được.
+- **`Esc` (hoặc click `Esc dừng`):**
+  - fetch, đồng bộ, pull all và xem trước merge dừng ngay, nhánh local giữ nguyên;
+  - merge dừng sau nhánh đang merge: phần đã merge được giữ, repo quay về nhánh đang làm;
+  - không có `Esc dừng` nghĩa là đang ở bước không nên cắt ngang (push, ghi nhánh), việc sẽ tự chạy xong.
+- **Kết quả:** dòng xanh `✓` khi xong, dòng vàng `■` khi đã dừng, hộp đỏ khi lỗi. Hộp lỗi ghi tên việc, cách xử lý với các lỗi hay gặp, rồi tới thông báo của Git.
 
 ## Luồng đồng bộ và merge
 

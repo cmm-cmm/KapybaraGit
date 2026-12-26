@@ -1,7 +1,8 @@
 //! Keyboard and mouse handling, ported from `input()`, `dialogKey`, the `*Keys` functions of
 //! `src/cli.ts` and `src/inspect-controller.ts`.
 
-use super::flows::{self, R, run};
+use super::flows::{self, R, run, run_operation};
+use super::progress::Operation;
 use super::*;
 use crate::runtime;
 use kapygit_core::actions::{Context, context_actions, validate_bindings};
@@ -22,7 +23,8 @@ use kapygit_tui::input::Key;
 use kapygit_tui::mouse::{Button, Hit, MouseEvent};
 use kapygit_tui::views::commit::CommitBrowser;
 use kapygit_tui::views::graph::BranchMode;
-use kapygit_tui::views::inspect::{inspect_context, multi_select};
+use kapygit_tui::views::inspect::{InspectBrowser, inspect_context, inspect_title, multi_select};
+use kapygit_tui::views::progress::Loading;
 use kapygit_tui::views::settings::{
     ICONS_ROW, LANGUAGE_ROW, LAST_APP_ROW, Section, SettingsChange, THEME_ROW, VERSION_ROW, next_icons, next_language, next_theme, toggle_row,
 };
@@ -53,9 +55,13 @@ pub fn keyboard_input(app: &Shared, text: Option<String>, key: Key) {
     {
         let mut s = app.s.borrow_mut();
         s.driver_input_revision += 1;
-        s.notice.clear();
         s.last_click.2 = 0;
     }
+    // Esc is offered on the status line and in the open dialog while the work can stop.
+    if name(&key) == "escape" && app.stop_operation() {
+        return;
+    }
+    app.s.borrow_mut().notice.clear();
     let view = frame::background_modal(app.modal());
     app.clear_view_notice(&view);
     spawn_input(app, Box::pin(input(app.clone(), text, key, false, false)));
@@ -81,7 +87,7 @@ fn spawn_input(app: &Shared, future: Fut) {
 fn input_error(app: &Shared, error: &str) {
     let text = error_string(error);
     app.log(&text, LogContext { level: Some(Level::Error), ..LogContext::default() });
-    app.message(&t!("Lỗi"), &text);
+    flows::failure_dialog(app, &t!("Không thực hiện được"), &text);
     app.render();
 }
 
@@ -119,13 +125,18 @@ pub fn mouse_input(app: &Shared, mut event: MouseEvent) {
         let view = frame::background_modal(app.modal());
         app.clear_view_notice(&view);
     }
+    if app.busy() {
+        // One thing can be clicked while an operation runs: the button that stops it.
+        let hit = app.mouse.borrow().hit(&event);
+        if event.scroll == 0 && matches!(hit, Some(Hit::Target { name: "op.stop", .. })) {
+            app.stop_operation();
+        }
+        app.render_urgent();
+        return;
+    }
     if event.button == Button::Right {
         app.s.borrow_mut().last_click.2 = 0;
         spawn_input(app, Box::pin(press_canonical_owned(app.clone(), "Esc".into())));
-        return;
-    }
-    if app.busy() {
-        app.render_urgent();
         return;
     }
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
@@ -986,30 +997,16 @@ async fn input_inner(app: &Shared, mut text: Option<String>, key: Key, canonical
         } else if k == "pagedown" {
             view.borrow_mut().offset += 8;
         } else if t_ == "y" && view.borrow().action.is_some() {
-            let (action, back_to_graph, parent, title, done) = {
+            let (action, back_to_graph, parent, title, done, operation) = {
                 let m = view.borrow();
-                (m.action.clone().unwrap(), m.back_to_graph, m.parent.clone(), m.title.clone(), m.done.clone())
+                (m.action.clone().unwrap(), m.back_to_graph, m.parent.clone(), m.title.clone(), m.done.clone(), m.operation.clone())
             };
             app.set_modal(parent);
-            let finished = Rc::new(Cell::new(false));
-            let flag = finished.clone();
+            // The same feedback for every confirmed write, unless the action opened its own dialog.
+            let operation = operation.map(|operation| operation()).unwrap_or_else(|| Operation::new(title.clone()));
+            let operation = operation.success(done.unwrap_or_else(|| t!("Hoàn tất: {0}", title)));
             let inner = app.clone();
-            run(
-                app,
-                t!("Đang thực thi…"),
-                async move {
-                    action(inner).await?;
-                    flag.set(true);
-                    Ok(())
-                },
-                if back_to_graph { Some(ReturnTo::Graph) } else { None },
-                true,
-            )
-            .await;
-            // Same feedback for every confirmed write, unless the action opened its own dialog.
-            if finished.get() && interaction_dialog(app).is_none() {
-                app.notify(&done.unwrap_or_else(|| t!("Hoàn tất: {0}", title)), NoticeLevel::Success);
-            }
+            run_operation(app, operation, async move { action(inner).await }, if back_to_graph { Some(ReturnTo::Graph) } else { None }, true).await;
         }
         app.render();
         return Ok(());
@@ -1038,7 +1035,7 @@ async fn open_folder(app: &Shared) {
     let inner = app.clone();
     run(
         app,
-        t!("Đang mở thư mục repo…"),
+        t!("Mở thư mục repo"),
         async move {
             let app = inner;
             let shell = Rc::new(Cell::new(false));
@@ -1129,7 +1126,7 @@ fn custom_command(app: &Shared) {
                         let inner = app.clone();
                         run(
                             &app,
-                            t!("Đang đọc Git…"),
+                            safe(&command.name),
                             async move {
                                 let app = inner;
                                 let graph = app.graph();
@@ -1428,9 +1425,10 @@ async fn workspace_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
         }
     } else if t_ == "r" {
         let inner = app.clone();
-        run(
+        let operation = Operation::new(t!("Đọc lại trạng thái")).over(&app.config().repos, "status").success(t!("Đã đọc lại trạng thái"));
+        run_operation(
             app,
-            t!("Đọc trạng thái Git…"),
+            operation,
             async move {
                 flows::refresh(&inner, false, None).await;
                 Ok(())
@@ -1462,12 +1460,15 @@ async fn workspace_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
         flows::open_settings(app).await;
     } else if t_ == "F" {
         let inner = app.clone();
-        run(app, "Fetch all repositories…".into(), async move { flows::fetch_all_repos(&inner).await }, None, true).await;
+        let operation = Operation::new("Fetch all").over(&app.config().repos, "fetch").success(t!("Đã fetch {0} repo", app.config().repos.len()));
+        run_operation(app, operation, async move { flows::fetch_all_repos(&inner).await }, None, true).await;
     } else if t_ == "f" && root.is_some() {
         let (inner, root) = (app.clone(), root.clone().unwrap());
-        run(
+        let operation =
+            Operation::new(t!("Đồng bộ · {0}", app.label(&root))).over(std::slice::from_ref(&root), "sync").success(t!("Đã đồng bộ {0}", app.label(&root)));
+        run_operation(
             app,
-            t!("Worker đang fetch + fast-forward…"),
+            operation,
             async move {
                 let import = inner.config().import_remote_branches != Some(false);
                 inner.work(jobs::sync(vec![root], import)).await?;
@@ -1480,13 +1481,13 @@ async fn workspace_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
         .await;
     } else if t_ == "m" && root.is_some() {
         let root = root.clone().unwrap();
-        merge_with_target(app, vec![root], false, Vec::new(), t!("Đồng bộ + lập kế hoạch merge…"));
+        merge_with_target(app, vec![root], false, Vec::new(), t!("Đồng bộ và xem trước merge"));
     } else if t_ == "b" {
         let roots: Vec<String> = {
             let s = app.s.borrow();
             s.config.repos.iter().filter(|r| s.checked.contains(*r)).cloned().collect()
         };
-        merge_with_target(app, roots, false, Vec::new(), t!("Đồng bộ batch + lập kế hoạch…"));
+        merge_with_target(app, roots, false, Vec::new(), t!("Đồng bộ và xem trước merge"));
     } else if t_ == "B" {
         // Repos added by starting inside their folder stay out of Merge all until checked once.
         // An unchecked repo stays out too, whether or not its mark was saved yet.
@@ -1499,7 +1500,7 @@ async fn workspace_keys(app: &Shared, text: &Option<String>, key: &Key) -> R {
             .cloned()
             .collect();
         let roots: Vec<String> = config.repos.iter().filter(|r| !skipped.contains(r)).cloned().collect();
-        merge_with_target(app, roots, true, skipped, t!("Đồng bộ toàn bộ danh sách + lập kế hoạch…"));
+        merge_with_target(app, roots, true, skipped, t!("Đồng bộ và xem trước merge"));
     } else if t_ == "x" && root.is_some() {
         let root = root.clone().unwrap();
         let action_root = root.clone();
@@ -1965,7 +1966,7 @@ async fn submit(app: &Shared, p: &PromptRef) -> R {
             let graph = kind_of(&app.modal()) == Some(ModalKind::Graph);
             run(
                 app,
-                t!("Đổi tên hiển thị…"),
+                t!("Đổi tên hiển thị"),
                 async move {
                     if !inner.config().repos.contains(&r) {
                         return Err(t!("Repo chưa được thêm vào quản lý."));
@@ -1997,7 +1998,7 @@ async fn submit(app: &Shared, p: &PromptRef) -> R {
             let (inner, r) = (app.clone(), root.clone());
             run(
                 app,
-                t!("Lưu cấu hình…"),
+                t!("Lưu cấu hình"),
                 async move {
                     let key = r.clone();
                     flows::persist(&inner, move |current| {
@@ -2042,7 +2043,7 @@ async fn submit(app: &Shared, p: &PromptRef) -> R {
             let inner = app.clone();
             run(
                 app,
-                t!("Lưu nhánh bảo vệ…"),
+                t!("Lưu nhánh bảo vệ"),
                 async move {
                     let parts: Vec<String> = value.split(|c: char| c.is_whitespace() || c == ',' || c == ';').map(str::to_string).collect();
                     let names = protected_branch_names(&parts);
@@ -2082,7 +2083,7 @@ async fn submit(app: &Shared, p: &PromptRef) -> R {
             let inner = app.clone();
             run(
                 app,
-                t!("Lưu {0} ({1})…", identity_key.as_str(), scope.as_str()),
+                t!("Lưu {0} ({1})", identity_key.as_str(), scope.as_str()),
                 async move {
                     let data =
                         inner.work_as::<GitIdentity>(editing::config_set(root.clone(), scope, identity_key, &value, inner.config().repos.clone()), 1).await?;
@@ -2112,7 +2113,7 @@ async fn submit(app: &Shared, p: &PromptRef) -> R {
             let settings_page = kind_of(&app.modal()) == Some(ModalKind::Settings);
             run(
                 app,
-                t!("Lưu cấu hình…"),
+                t!("Lưu cấu hình"),
                 async move {
                     let app = inner;
                     match kind {
@@ -2564,7 +2565,7 @@ async fn commit_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: 
                 let inner = app.clone();
                 run(
                     app,
-                    t!("Đang mở difftool…"),
+                    t!("Mở difftool"),
                     async move {
                         flows::with_external_terminal(&inner, || kapygit_core::tools::external_diff(&root, &from, &sha, &file).map_err(|e| e.to_string())).await
                     },
@@ -2629,9 +2630,14 @@ async fn commit_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: 
     Ok(())
 }
 
-/// Keys on the Branch page (branch list and Git graph).
-fn loading_more_notice() -> String {
-    t!("Đang tải thêm commit…")
+/// Reads a longer history of `root`; the graph's own footer says so meanwhile.
+async fn load_more(app: &Shared, browser: &Rc<RefCell<GraphBrowser>>, root: String, reference: Option<String>, limit: usize) {
+    if browser.borrow().loading_more.is_some() {
+        return;
+    }
+    browser.borrow_mut().loading_more = Some(Loading::start());
+    flows::load_graph(app, root, reference, limit, true, false).await;
+    browser.borrow_mut().loading_more = None;
 }
 
 /// Selects the tip of `branch` in the whole-repository graph, loading up to 1,000 commits to
@@ -2644,8 +2650,7 @@ async fn show_branch_tip(app: &Shared, browser: &Rc<RefCell<GraphBrowser>>, root
         (d.limit, d.limited)
     };
     if found.is_none() && limited && limit < 1000 {
-        browser.borrow_mut().notice = loading_more_notice();
-        flows::load_graph(app, root, None, 1000, true, false).await;
+        load_more(app, browser, root, None, 1000).await;
         found = find(browser);
     }
     let mut b = browser.borrow_mut();
@@ -2660,18 +2665,18 @@ async fn show_branch_tip(app: &Shared, browser: &Rc<RefCell<GraphBrowser>>, root
 }
 
 /// Moving onto the last loaded commit loads more history, as `+` does, so scrolling does not
-/// stop at 200 commits. Once per load: the notice marks a load still running.
+/// stop at 200 commits.
 async fn load_more_at_end(app: &Shared, browser: &Rc<RefCell<GraphBrowser>>, root: String, reference: Option<String>, limit: usize, limited: bool) {
     let at_end = {
         let b = browser.borrow();
-        b.focus == 1 && b.commit_cursor + 1 >= b.data.commits.len() && !b.data.commits.is_empty() && b.notice != loading_more_notice()
+        b.focus == 1 && b.commit_cursor + 1 >= b.data.commits.len() && !b.data.commits.is_empty()
     };
     if at_end && limited && limit < 1000 {
-        browser.borrow_mut().notice = loading_more_notice();
-        flows::load_graph(app, root, reference, (limit * 2).min(1000), true, false).await;
+        load_more(app, browser, root, reference, (limit * 2).min(1000)).await;
     }
 }
 
+/// Keys on the Branch page (branch list and Git graph).
 async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &Key) -> R {
     let Some(browser) = app.graph() else { return Ok(()) };
     let t_ = s(text);
@@ -2818,7 +2823,7 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
         let inner = app.clone();
         run(
             app,
-            t!("Đọc upstream / worktree…"),
+            t!("Đọc thông tin branch"),
             async move {
                 let trees = inner.work_as::<Vec<WorktreeInfo>>(editing::worktree_info(&root), 1).await?;
                 if revision == inner.view_revision() {
@@ -2866,7 +2871,7 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
                 let b = browser.clone();
                 run(
                     app,
-                    t!("Sao chép…"),
+                    t!("Sao chép"),
                     async move {
                         kapygit_core::tools::copy_text(&value).map_err(|e| e.to_string())?;
                         b.borrow_mut().notice = t!("Đã sao chép {0} vào clipboard.", value);
@@ -2885,7 +2890,7 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
             Some(branch) => {
                 run(
                     app,
-                    t!("Mở trang Pull Request…"),
+                    t!("Mở trang Pull Request"),
                     async move {
                         let url = kapygit_core::tools::pull_request_url(Path::new(&root), &branch.name).map_err(|e| e.to_string())?;
                         kapygit_core::tools::open_url(&url).map_err(|e| e.to_string())
@@ -3121,7 +3126,7 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
             let from = marked.1;
             run(
                 app,
-                t!("Đang so sánh hai ref…"),
+                t!("So sánh hai ref"),
                 async move {
                     let result = inner.work_as::<kapygit_core::git::inspect::Comparison>(editing::compare(&root, &from, &sha), 1).await?;
                     if revision != inner.view_revision() {
@@ -3150,8 +3155,7 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
         }
     } else if t_ == "+" || t_ == "=" {
         if limited && limit < 1000 {
-            browser.borrow_mut().notice = loading_more_notice();
-            flows::load_graph(app, root, reference, (limit * 2).min(1000), true, false).await;
+            load_more(app, &browser, root, reference, (limit * 2).min(1000)).await;
         } else {
             browser.borrow_mut().notice = if limited {
                 t!("Đang hiển thị giới hạn 1.000 commit. Chọn branch để thu hẹp lịch sử.")
@@ -3221,6 +3225,30 @@ async fn graph_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key: &
     let _ = BranchMode::All;
     app.render();
     Ok(())
+}
+
+/// Reads the text of the details panel for item `id`. The list stays usable meanwhile: a text
+/// that arrives after the cursor moved on, or after a newer read, is dropped.
+async fn read_preview(app: &Shared, browser: &Rc<RefCell<InspectBrowser>>, label: String, id: &str, task: jobs::Task) {
+    let mark = Loading::start();
+    browser.borrow_mut().loading_preview = Some(mark);
+    let (inner, b, id) = (app.clone(), browser.clone(), id.to_string());
+    flows::run_read(app, label, async move {
+        let text = inner.work_as::<String>(task, 1).await;
+        let mut b = b.borrow_mut();
+        if b.loading_preview != Some(mark) {
+            return Ok(());
+        }
+        b.loading_preview = None;
+        let selected = b.selected().map(|item| item.id);
+        if selected.as_deref() == Some(id.as_str()) {
+            b.preview = text?;
+            b.offset = 0;
+            b.focus = 1;
+        }
+        Ok(())
+    })
+    .await;
 }
 
 /// Keys in an inspector, ported from `src/inspect-controller.ts`.
@@ -3327,31 +3355,23 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
         }
     };
     if t_ == "r" {
-        let (inner, f) = (app.clone(), refresh.clone());
-        run(app, t!("Đang tải lại…"), async move { f(inner).await }, None, false).await;
+        let (inner, f, b) = (app.clone(), refresh.clone(), browser.clone());
+        let mark = Loading::start();
+        b.borrow_mut().loading = Some(mark);
+        flows::run_read(app, t!("Đọc lại {0}", inspect_title(kind).to_lowercase()), async move { f(inner).await }).await;
+        let mut b = b.borrow_mut();
+        if b.loading == Some(mark) {
+            b.loading = None;
+        }
         return Ok(());
     }
     if k == "return"
         && let Some(item) = item.clone()
     {
         if matches!(kind, InspectKind::Working | InspectKind::Stash | InspectKind::Conflicts) {
-            let (inner, b, r) = (app.clone(), browser.clone(), root.clone());
-            run(
-                app,
-                t!("Đang đọc diff…"),
-                async move {
-                    let staged = b.borrow().staged;
-                    let preview = inner.work_as::<String>(editing::inspect_diff(&r, kind, &item.id, item.sha.clone(), staged), 1).await?;
-                    let mut b = b.borrow_mut();
-                    b.preview = preview;
-                    b.offset = 0;
-                    b.focus = 1;
-                    Ok(())
-                },
-                None,
-                false,
-            )
-            .await;
+            let staged = browser.borrow().staged;
+            let task = editing::inspect_diff(&root, kind, &item.id, item.sha.clone(), staged);
+            read_preview(app, &browser, t!("Đọc diff · {0}", safe(&item.label)), &item.id, task).await;
         } else if kind == InspectKind::Worktrees && item.path.is_some() {
             open_repo(app, item.path.clone().unwrap()).await;
         } else if kind == InspectKind::Submodules && item.path.is_some() {
@@ -3383,16 +3403,8 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
             let position = b.data.items.iter().position(|i| i.id == item.id);
             position.and_then(|index| b.data.items.get(index + 1)).map(|i| i.id.clone())
         };
-        let (inner, b, r) = (app.clone(), browser.clone(), root.clone());
-        flows::run_read(app, async move {
-            let text = inner.work_as::<String>(editing::tag_changes(&r, &item.id, previous), 1).await?;
-            let mut b = b.borrow_mut();
-            b.preview = text;
-            b.offset = 0;
-            b.focus = 1;
-            Ok(())
-        })
-        .await;
+        let task = editing::tag_changes(&root, &item.id, previous);
+        read_preview(app, &browser, t!("Đọc thay đổi của tag {0}", safe(&item.id)), &item.id, task).await;
         return Ok(());
     }
     if kind == InspectKind::Tags && t_ == "n" {
@@ -3400,7 +3412,7 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
         let (inner, r) = (app.clone(), root.clone());
         run(
             app,
-            t!("Đọc HEAD…"),
+            t!("Đọc commit đang mở"),
             async move {
                 let sha = inner.work_as::<String>(editing::head_sha(&r), 1).await?;
                 inner.set_prompt(Some(Prompt { root: Some(r.clone()), sha: Some(sha), ..prompt("tag-name", t!("Tên tag mới ở HEAD:"), "") }));
@@ -3512,7 +3524,7 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
                 let (inner, b, r) = (app.clone(), browser.clone(), root.clone());
                 run(
                     app,
-                    t!("Đang mở editor…"),
+                    t!("Mở editor"),
                     async move {
                         let protected = inner.protected();
                         flows::with_external_terminal(&inner, || kapygit_core::tools::open_editor(Path::new(&r), &file, &protected).map_err(|e| e.to_string()))
@@ -3613,7 +3625,7 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
             "h" if item.as_ref().is_some_and(|i| i.path.is_some()) => {
                 let name = item.unwrap().path.unwrap();
                 let (inner, b, r) = (app.clone(), browser.clone(), root.clone());
-                run(app, t!("Đang đọc hunk…"), async move { hunk_menu(&inner, &b, r, name).await }, None, false).await;
+                run(app, t!("Đọc các đoạn thay đổi"), async move { hunk_menu(&inner, &b, r, name).await }, None, false).await;
             }
             _ => {}
         }
@@ -3741,7 +3753,7 @@ async fn inspect_keys(app: &Shared, view: &ModalRef, text: &Option<String>, key:
             let (inner, r, f) = (app.clone(), root.clone(), refresh.clone());
             run(
                 app,
-                t!("Đọc remote…"),
+                t!("Đọc danh sách remote"),
                 async move {
                     let remotes = inner.work_as::<Vec<TagRemote>>(editing::tag_remotes(&r), 1).await?;
                     if remotes.is_empty() {
@@ -3803,7 +3815,7 @@ async fn open_repo(app: &Shared, location: String) {
     let (inner, dest) = (app.clone(), destination.clone());
     run(
         app,
-        t!("Mở repository…"),
+        t!("Mở repository"),
         async move {
             flows::add_repos(&inner, vec![location.clone()], true).await?;
             *dest.borrow_mut() = Some(kapygit_core::git::paths::repository(Path::new(&location)).map_err(|e| e.to_string())?.to_string_lossy().into_owned());

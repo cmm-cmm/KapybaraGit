@@ -70,21 +70,30 @@ pub fn write_generation() -> u64 {
     WRITES.load(Ordering::SeqCst)
 }
 
+/// The Git command in `args`, past the options before it, and the arguments after it.
+fn command_of<'a>(args: &[&'a str]) -> Option<(&'a str, Vec<&'a str>)> {
+    let mut rest = args.iter().copied();
+    loop {
+        match rest.next()? {
+            "-c" | "-C" => {
+                rest.next();
+            }
+            arg if arg.starts_with('-') => {}
+            command => return Some((command, rest.collect())),
+        }
+    }
+}
+
+/// Whether a running `args` may be stopped half way ([`crate::cancel`]): only the commands that
+/// wait for a remote. Git fetches into temporary files and moves the refs last, one by one.
+fn stoppable(args: &[&str]) -> bool {
+    matches!(command_of(args), Some(("fetch" | "ls-remote", _)))
+}
+
 /// Whether `args` may change a repository. Only commands known to read count as reads; anything
 /// else (and any form not recognized below) counts as a write.
 pub fn may_write(args: &[&str]) -> bool {
-    let mut rest = args.iter().copied();
-    let command = loop {
-        match rest.next() {
-            Some("-c" | "-C") => {
-                rest.next();
-            }
-            Some(arg) if arg.starts_with('-') => {}
-            Some(arg) => break arg,
-            None => return true,
-        }
-    };
-    let next: Vec<&str> = rest.collect();
+    let Some((command, next)) = command_of(args) else { return true };
     let first = next.first().copied().unwrap_or("");
     match command {
         "status" | "for-each-ref" | "rev-parse" | "log" | "show" | "diff" | "diff-tree" | "diff-index" | "diff-files" | "describe" | "cat-file"
@@ -150,25 +159,35 @@ fn run_once(cwd: &Path, args: &[&str], options: &GitOptions) -> Result<String> {
         });
     }
     let too_large = Arc::new(AtomicBool::new(false));
+    let moving_refs = Arc::new(AtomicBool::new(false));
+    let cancel = if stoppable(args) { crate::cancel::current() } else { None };
     let stdout = child.stdout.take().expect("stdout is piped");
     let stderr = child.stderr.take().expect("stderr is piped");
-    let (limit, overflow, flag) = (options.max_output, options.overflow, too_large.clone());
+    let (limit, overflow, flag, moving) = (options.max_output, options.overflow, too_large.clone(), moving_refs.clone());
     let (out_sender, out_receiver) = mpsc::channel();
     let (err_sender, err_receiver) = mpsc::channel();
     thread::spawn(move || {
-        let _ = out_sender.send(collect(stdout, limit, overflow, Some(flag)));
+        let _ = out_sender.send(collect(stdout, limit, overflow, Some(flag), None));
     });
     thread::spawn(move || {
-        let _ = err_sender.send(collect(stderr, limit, Overflow::Tail, None));
+        let _ = err_sender.send(collect(stderr, limit, Overflow::Tail, None, Some(moving)));
     });
 
     // Poll with a short, growing interval: most Git reads finish in a few milliseconds.
     let deadline = started + options.timeout;
     let mut pause = Duration::from_micros(200);
     let mut timed_out = false;
+    let mut cancelled = false;
     let status = loop {
         if let Some(status) = child.try_wait()? {
             break Some(status);
+        }
+        // Windows can only end Git at once, which could leave a ref locked: once Git writes refs
+        // (a matter of milliseconds) it is left to finish.
+        if cancel.as_ref().is_some_and(crate::cancel::CancelToken::is_cancelled) && !(cfg!(windows) && moving_refs.load(Ordering::Relaxed)) {
+            cancelled = true;
+            stop_gently(&mut child);
+            break None;
         }
         if too_large.load(Ordering::Relaxed) || Instant::now() >= deadline {
             timed_out = !too_large.load(Ordering::Relaxed);
@@ -213,6 +232,9 @@ fn run_once(cwd: &Path, args: &[&str], options: &GitOptions) -> Result<String> {
         let (count, failed, total) = local.get();
         local.set((count + 1, failed + u64::from(!success), total + micros));
     });
+    if cancelled {
+        return Err(Error::Cancelled);
+    }
     if too_large.load(Ordering::Relaxed) {
         return Err(Error::Git {
             args: owned, output: t!("Nội dung vượt giới hạn hiển thị. Chọn phạm vi nhỏ hơn hoặc xem file bằng Git."), code
@@ -336,6 +358,25 @@ fn received(receiver: &mpsc::Receiver<String>, until: Instant) -> Option<String>
     }
 }
 
+/// Asks Git to end, so that it removes its lock and temporary files, and stops it if it does not.
+#[cfg(unix)]
+fn stop_gently(child: &mut std::process::Child) {
+    signal_group(child.id(), SIGTERM);
+    let until = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < until {
+        if matches!(child.try_wait(), Ok(Some(_))) {
+            return;
+        }
+        thread::sleep(Duration::from_millis(2));
+    }
+    stop_tree(child);
+}
+
+#[cfg(not(unix))]
+fn stop_gently(child: &mut std::process::Child) {
+    stop_tree(child);
+}
+
 /// Stops Git and every process it started, then reaps Git.
 fn stop_tree(child: &mut std::process::Child) {
     stop_group(child.id());
@@ -346,14 +387,23 @@ fn stop_tree(child: &mut std::process::Child) {
 /// Stops the processes Git started: its process group on Unix, its process tree on Windows.
 #[cfg(unix)]
 fn stop_group(pid: u32) {
+    signal_group(pid, SIGKILL);
+}
+
+#[cfg(unix)]
+const SIGKILL: i32 = 9;
+#[cfg(unix)]
+const SIGTERM: i32 = 15;
+
+#[cfg(unix)]
+fn signal_group(pid: u32, signal: i32) {
     unsafe extern "C" {
         fn kill(pid: i32, signal: i32) -> i32;
     }
-    const SIGKILL: i32 = 9;
     if let Ok(pid) = i32::try_from(pid) {
         // SAFETY: `kill` takes no pointers; a negative pid names the group Git leads (`process_group(0)`).
         unsafe {
-            kill(-pid, SIGKILL);
+            kill(-pid, signal);
         }
     }
 }
@@ -373,7 +423,8 @@ fn stop_group(pid: u32) {
 #[cfg(not(any(unix, windows)))]
 fn stop_group(_pid: u32) {}
 
-fn collect(mut source: impl Read, limit: usize, overflow: Overflow, flag: Option<Arc<AtomicBool>>) -> String {
+/// Reads `source` to its end. `moving_refs` is set once the text says that a fetch writes refs.
+fn collect(mut source: impl Read, limit: usize, overflow: Overflow, flag: Option<Arc<AtomicBool>>, moving_refs: Option<Arc<AtomicBool>>) -> String {
     let mut kept: Vec<u8> = Vec::new();
     let mut buffer = [0u8; 64 * 1024];
     loop {
@@ -389,6 +440,11 @@ fn collect(mut source: impl Read, limit: usize, overflow: Overflow, flag: Option
             continue;
         }
         kept.extend_from_slice(&buffer[..read]);
+        if let Some(moving_refs) = &moving_refs
+            && kept.windows(5).any(|text| text == b"From ")
+        {
+            moving_refs.store(true, Ordering::Relaxed);
+        }
         if overflow == Overflow::Tail && kept.len() > limit * 2 {
             let cut = kept.len() - limit;
             kept.drain(..cut);
@@ -433,8 +489,9 @@ impl<T> Counted<'_, T> {
 
 /// Runs `work` on a thread of `scope`, counting its Git commands for whoever joins it.
 pub fn spawn<'scope, 'env, T: Send + 'scope>(scope: &'scope std::thread::Scope<'scope, 'env>, work: impl FnOnce() -> T + Send + 'scope) -> Counted<'scope, T> {
+    let token = crate::cancel::current();
     Counted(scope.spawn(move || {
-        let value = work();
+        let value = crate::cancel::with(token, work);
         (value, LOCAL.with(|local| local.replace((0, 0, 0))))
     }))
 }
@@ -546,6 +603,46 @@ mod tests {
         let error = run(&dir, &["-c", "alias.audit-bg=!sleep 3 & echo started", "audit-bg"], &options).unwrap_err();
         assert!(error.to_string().contains("timeout"), "{error}");
         assert!(started.elapsed() < Duration::from_millis(1500), "waited {:?}", started.elapsed());
+    }
+
+    #[test]
+    fn only_commands_that_wait_for_a_remote_can_be_stopped() {
+        assert!(stoppable(&["fetch", "--all"]) && stoppable(&["-c", "a.b=c", "ls-remote", "origin"]));
+        for args in [&["push", "origin"][..], &["merge", "x"], &["update-ref", "--stdin"], &["status"], &[]] {
+            assert!(!stoppable(args), "{args:?}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_stopped_fetch_ends_at_once_and_leaves_no_lock() {
+        let dir = std::env::temp_dir().join(format!("kapygit-stop-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        git(&dir, &["init", "-q", "."]).unwrap();
+        // A remote that never answers.
+        git(&dir, &["config", "remote.slow.url", "ext::sleep 20"]).unwrap();
+        git(&dir, &["config", "protocol.ext.allow", "always"]).unwrap();
+        let token = crate::cancel::CancelToken::default();
+        let started = Instant::now();
+        let result = std::thread::scope(|scope| {
+            let stop = token.clone();
+            scope.spawn(move || {
+                thread::sleep(Duration::from_millis(200));
+                stop.cancel();
+            });
+            crate::cancel::with(Some(token.clone()), || git(&dir, &["fetch", "slow"]))
+        });
+        assert_eq!(result, Err(Error::Cancelled));
+        assert!(started.elapsed() < Duration::from_secs(5), "waited {:?}", started.elapsed());
+        // A command that is not a fetch still runs with the same token.
+        assert!(crate::cancel::with(Some(token), || git(&dir, &["status"])).is_ok());
+        let locks: Vec<_> = std::fs::read_dir(dir.join(".git"))
+            .unwrap()
+            .filter_map(|entry| entry.ok())
+            .filter(|entry| entry.file_name().to_string_lossy().ends_with(".lock"))
+            .collect();
+        assert!(locks.is_empty(), "{locks:?}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

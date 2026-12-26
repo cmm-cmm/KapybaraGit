@@ -2,6 +2,7 @@
 //! footer buttons and the open dialog; terminal output or a test-driver JSON frame.
 
 use super::keys::{interaction_dialog, sync_dialog};
+use super::progress::{RepoWork, step_name};
 use super::*;
 use kapygit_core::actions::{Context, action_buttons, context_actions};
 use kapygit_core::config::repo_info;
@@ -19,6 +20,7 @@ use kapygit_tui::views::dialog::{DialogKind, DialogModel, FolderList, FolderRow,
 use kapygit_tui::views::graph::{RepoSwitch, render_graph, render_repo_switcher, render_repo_switcher_with};
 use kapygit_tui::views::inspect::{inspect_buttons, inspect_title, multi_select, render_inspect};
 use kapygit_tui::views::logs::render_logs;
+use kapygit_tui::views::progress::{self, Stop};
 use kapygit_tui::views::settings::{Section, render_settings};
 use serde_json::json;
 
@@ -320,6 +322,44 @@ impl Areas for Body<'_> {
     }
 }
 
+/// What to do next in the repository in front, with its key: the one thing its state asks for.
+/// `None` while it is read, and while a stopped merge says its own next step.
+fn next_step(app: &Shared, root: &str, target: &str, room: usize) -> Option<String> {
+    let s = app.s.borrow();
+    let snapshot = s.snapshots.get(root)?.clone();
+    if !snapshot.operation.is_empty() || s.errors.contains_key(root) {
+        return None;
+    }
+    let current = snapshot.branches.iter().find(|branch| branch.current);
+    let (behind, ahead) = current.map(|branch| (branch.behind, branch.ahead)).unwrap_or_default();
+    let protected = s.config.protected();
+    let sources: Vec<&str> = snapshot
+        .branches
+        .iter()
+        .filter(|branch| !branch.merged && branch.name != target && !is_protected_branch(&branch.name, &protected))
+        .map(|branch| branch.name.as_str())
+        .collect();
+    let picked = s.selected.get(root).map(|picks| sources.iter().filter(|name| picks.contains(**name)).count()).unwrap_or(0);
+    let icons = kapygit_tui::render::icons::icons();
+    let (paint, text, key, act): (c::Paint, String, &str, String) = if behind > 0 && ahead > 0 {
+        (c::yellow, t!("{0} và remote đã tách nhau: {1}{2} {3}{4}", safe(&snapshot.branch), icons.ahead, ahead, icons.behind, behind), "p", t!("chọn cách gộp"))
+    } else if behind > 0 {
+        (c::yellow, t!("{0} commit mới trên remote", behind), "p", "pull".into())
+    } else if picked > 0 {
+        (c::cyan, t!("{0} nhánh đã chọn có commit mới", picked), "m", t!("merge vào {0}", safe(target)))
+    } else if snapshot.dirty > 0 {
+        (c::yellow, t!("{0} thay đổi chưa commit", snapshot.dirty), "K", "commit".into())
+    } else if ahead > 0 {
+        (c::green, t!("{0} commit chưa push", ahead), "P", "push".into())
+    } else if !sources.is_empty() {
+        (c::cyan, t!("{0} nhánh có commit chưa vào {1}", sources.len(), safe(target)), "Tab", t!("chọn nhánh"))
+    } else {
+        return Some(format!("{} {}", c::green(icons.clean), c::muted(&t!("Sạch, không còn việc gì cần làm"))));
+    };
+    let arrow = if icons.is_ascii() { ">" } else { "→" };
+    Some(align(&format!("{} {text}", paint(arrow)), &format!("{} {}", c::bold(&c::cyan(key)), c::muted(&act)), room))
+}
+
 fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_height: usize, running: &HashSet<String>) -> Vec<String> {
     flows::prefetch_graph(app);
     let left_size = panel_width(size, 0.37, 28, None);
@@ -355,6 +395,7 @@ fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_he
     let count = (content_height.saturating_sub(4) / per_row).max(1);
     let position = shown.iter().position(|&i| i == repo_cursor).unwrap_or(0);
     let range = app.s.borrow_mut().repo_viewport.show(shown.len(), position, count);
+    let decorated_rows = kapygit_tui::render::icons::icons().decorated;
     let mut repo_lines: Vec<String> = Vec::new();
     for (row, position) in range.enumerate() {
         let index = shown[position];
@@ -362,7 +403,15 @@ fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_he
         let y = 2 + row * per_row;
         mouse.add_area(2, y, left_size.saturating_sub(4), per_row, Some(Hit::Row { list: "ws-repos", index }), None);
         mouse.add_area(4, y, 3, 1, Some(Hit::Target { name: "ws-repo-check", index }), None);
-        let (text, color) = app.connection(root, Some(running));
+        // While an operation runs over the list, each row says where it stands instead.
+        let (text, color): (String, c::Paint) = match app.repo_work(root) {
+            Some((RepoWork::Running, step)) => (format!("{} {}", progress::spinner(), step_name(step)), c::cyan),
+            Some((RepoWork::Waiting, _)) => (t!("đang chờ"), c::muted),
+            Some((RepoWork::Done, _)) => (t!("xong"), c::green),
+            Some((RepoWork::Failed, _)) => (t!("lỗi"), c::red),
+            None if double_rows && decorated_rows && running.contains(root) => (format!("{} {}", progress::spinner(), t!("đang kiểm tra")), c::cyan),
+            None => app.connection(root, Some(running)),
+        };
         let s = app.s.borrow();
         let label = kapygit_tui::views::common::ConnectionLabel { text, color };
         repo_lines.extend(repository_rows(
@@ -419,6 +468,8 @@ fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_he
     let snapshot = current.as_ref().and_then(|r| app.s.borrow().snapshots.get(r).cloned());
     let protected = config.protected();
     let target = app.target_for(None);
+    let unread_error = current.as_ref().is_some_and(|root| app.s.borrow().errors.contains_key(root));
+    let current_label = current.as_ref().map(|root| app.label(root)).unwrap_or_default();
     let mut branch_lines = vec![
         match &snapshot {
             Some(s) => {
@@ -449,9 +500,13 @@ fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_he
                     paint(&state)
                 )
             }
+            // Being read for the first time: the panel says so instead of asking for a repository.
+            None if current.is_some() && !unread_error => {
+                format!("{} {}", c::cyan(progress::spinner()), c::muted(&t!("Đang đọc nhánh của {0}", current_label)))
+            }
             None => c::muted(&t!("Chọn repo để xem nhánh")),
         },
-        c::dim(&t!("   CHỌN  NHÁNH NGUỒN")),
+        if snapshot.is_none() && kapygit_tui::render::icons::icons().decorated { String::new() } else { c::dim(&t!("   CHỌN  NHÁNH NGUỒN")) },
     ];
     let list = app.branches();
     // Branches the target already contains come last; with icons a divider row says where they
@@ -503,12 +558,13 @@ fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_he
     } else {
         t!("{0}/{1} nhánh được chọn · {2} có commit mới", selected_count, list.len(), pending)
     };
-    branch_lines.push(if kapygit_tui::render::icons::icons().decorated {
-        kapygit_tui::views::common::status_and_keys(
-            &format!("{}   {}", c::violet(&format!("↳ {}", safe(&target))), c::muted(&counts)),
-            &[("m", "merge".to_string())],
-            right_size.saturating_sub(4),
-        )
+    branch_lines.push(if decorated && snapshot.is_none() {
+        String::new()
+    } else if decorated {
+        let room = right_size.saturating_sub(4);
+        let keys = [("Space", t!("chọn")), ("m", "merge".to_string())];
+        let both = kapygit_tui::render::screen::width(&counts) + kapygit_tui::render::screen::width(&kapygit_tui::views::common::hint_keys(&keys)) < room;
+        kapygit_tui::views::common::status_and_keys(&c::muted(&counts), if both { &keys } else { &keys[1..] }, room)
     } else {
         t!("{0}   {1}  {2}", c::violet(&format!("↳ {}", safe(&target))), c::muted(&counts), c::cyan("m merge"))
     });
@@ -529,15 +585,15 @@ fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_he
         }
     }
     let filter = app.s.borrow().repo_filter.clone();
-    let title = if filter == RepoFilter::All {
-        "REPOSITORIES".to_string()
-    } else {
-        format!("REPOSITORIES · {} {}/{}", filter.label(), shown.len(), config.repos.len())
-    };
+    let name = if decorated { t!("REPO TRONG WORKSPACE") } else { "REPOSITORIES".to_string() };
+    let title = if filter == RepoFilter::All { name } else { format!("{name} · {} {}/{}", filter.label(), shown.len(), config.repos.len()) };
     let icons = kapygit_tui::render::icons::icons();
     let left = panel(&kapygit_tui::render::icons::with_icon(icons.workspace, &title), &repo_lines, left_size, content_height, pane == 0);
     let mut right = panel(
-        &kapygit_tui::render::icons::with_icon(icons.branch, &format!("BRANCHES → {}", safe(&target))),
+        &kapygit_tui::render::icons::with_icon(
+            icons.branch,
+            &if decorated { t!("NHÁNH NGUỒN · merge vào {0}", safe(&target)) } else { format!("BRANCHES → {}", safe(&target)) },
+        ),
         &branch_lines,
         right_size,
         branch_height,
@@ -548,6 +604,7 @@ fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_he
             Some(root) => {
                 let info = repo_info(&config, root);
                 let (text, color) = app.connection(root, Some(running));
+                let next = decorated.then(|| next_step(app, root, &target, right_size.saturating_sub(4))).flatten();
                 let detail = [info.group.as_ref().map(|g| t!("nhóm {0}", g)), Some(info.notes.clone()).filter(|n| !n.is_empty())]
                     .into_iter()
                     .flatten()
@@ -556,11 +613,29 @@ fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_he
                 vec![
                     align(
                         &c::bold(&app.label(root)),
-                        &color(&format!("{} {text}", if text == "offline" { icons.offline } else { icons.online })),
+                        &color(&format!(
+                            "{} {text}",
+                            if decorated && running.contains(root) {
+                                progress::spinner()
+                            } else if text == "offline" {
+                                icons.offline
+                            } else {
+                                icons.online
+                            }
+                        )),
                         right_size.saturating_sub(4),
                     ),
-                    c::dim(&short_path(root, right_size.saturating_sub(4), &flows::home())),
-                    safe(&if detail.is_empty() { t!("e: thêm tên, ghi chú và nhóm cho repo") } else { detail }),
+                    match (&next, detail.is_empty()) {
+                        // The next step takes the row of the notes, which join the path.
+                        (Some(_), false) => {
+                            let room = right_size.saturating_sub(4);
+                            let notes = fit(&safe(&detail), kapygit_tui::render::screen::width(&safe(&detail)).min(room / 2));
+                            let path = short_path(root, room.saturating_sub(kapygit_tui::render::screen::width(&notes) + 2), &flows::home());
+                            align(&c::dim(&path), &c::muted(&notes), room)
+                        }
+                        _ => c::dim(&short_path(root, right_size.saturating_sub(4), &flows::home())),
+                    },
+                    next.unwrap_or_else(|| safe(&if detail.is_empty() { t!("e: thêm tên, ghi chú và nhóm cho repo") } else { detail })),
                     match app.s.borrow().snapshots.get(root).filter(|s| !s.operation.is_empty() && icons.decorated) {
                         // Where a stopped merge stands and the two keys that move it on.
                         Some(s) => format!(
@@ -577,7 +652,7 @@ fn render_workspace(app: &Shared, mouse: &mut dyn Areas, size: usize, content_he
             None => vec![t!("Thêm repo để bắt đầu"), t!("Danh sách và log được tự động lưu."), String::new(), t!("a thêm repo · s quét thư mục")],
         };
         let overview = panel(
-            &kapygit_tui::render::icons::with_icon(icons.overview, "REPO OVERVIEW"),
+            &kapygit_tui::render::icons::with_icon(icons.overview, &if decorated { t!("REPO ĐANG CHỌN") } else { "REPO OVERVIEW".to_string() }),
             &info_lines,
             right_size,
             if show_details { 7 } else { content_height },
@@ -702,6 +777,11 @@ fn footer_buttons(app: &Shared, view: &Option<ModalRef>) -> Vec<Button> {
                 (key, label)
             }
         })
+        .map(|(key, label)| match (kapygit_tui::render::icons::icons().decorated, key.as_str(), label.as_str()) {
+            (true, "Enter", "Overview") => (key, t!("chi tiết repo")),
+            (true, "?", "help") => (key, t!("trợ giúp")),
+            _ => (key, label),
+        })
         .map(|(key, label)| match available.iter().find(|a| a.key == key) {
             Some(action) => (app.effective_key(action), label),
             None => (key, label),
@@ -713,8 +793,6 @@ pub fn status_line(app: &Shared, view: &Option<ModalRef>, activity_rows: usize, 
     let s = app.s.borrow();
     let shown_notice = if !s.notice.is_empty() { s.notice.clone() } else { String::new() };
     let level = if !s.notice.is_empty() { s.notice_level } else { NoticeLevel::Info };
-    let busy = s.busy.clone();
-    let (shutting_down, quit_pending, ignored, frame) = (s.shutting_down, s.quit_pending, s.ignored_key.clone(), s.frame);
     drop(s);
     let shown_notice = if shown_notice.is_empty() { app.view_notice(view) } else { shown_notice };
     let kind = kind_of(view);
@@ -728,19 +806,19 @@ pub fn status_line(app: &Shared, view: &Option<ModalRef>, activity_rows: usize, 
     let snapshot = status_root.as_ref().and_then(|r| app.s.borrow().snapshots.get(r).cloned());
     let latest = if activity_rows > 0 || kind == Some(ModalKind::Logs) { None } else { app.journal.borrow().entries.last().cloned() };
     mouse.add(0, footer_y, size, if latest.is_some() { 1 } else { 0 }, Some(Hit::Key("5".into())), None);
-    if !busy.is_empty() || shutting_down {
-        let frames = kapygit_tui::render::icons::icons().spinner;
-        let spinner = frames[(frame as usize) % frames.len()];
-        let text = if busy.is_empty() { t!("Đang dừng worker và lưu log…") } else { busy };
-        let pending = if quit_pending { t!(" · sẽ thoát sau tác vụ") } else { String::new() };
-        let ignored = if ignored.is_empty() { String::new() } else { t!(" · đang bận, chưa nhận phím {0}", ignored) };
-        return c::yellow(&t!("{0} {1}{2}{3}", spinner, text, pending, ignored));
+    if let Some(running) = app.progress() {
+        if running.stop == Stop::Offered {
+            let cells = kapygit_tui::render::screen::width(&progress::stop_hint());
+            mouse.add(size.saturating_sub(cells + 1), footer_y, cells, 1, Some(Hit::Target { name: "op.stop", index: 0 }), None);
+        }
+        return progress::line(&running, size.saturating_sub(2));
     }
     if !shown_notice.is_empty() {
         let (paint, mark): (c::Paint, &str) = match level {
             NoticeLevel::Success => (c::green, "✓"),
             NoticeLevel::Error => (c::red, "!"),
             NoticeLevel::Info => (c::cyan, "›"),
+            NoticeLevel::Stopped => (c::yellow, if kapygit_tui::render::icons::icons().is_ascii() { "!" } else { "■" }),
         };
         return paint(&format!("{mark} {}", safe(&shown_notice)));
     }
@@ -854,7 +932,8 @@ pub fn render_now(app: &Shared) {
     let config = app.config();
     let backdrop_key = {
         let s = app.s.borrow();
-        format!("{cols}:{rows}:{}:{:?}:{:?}:{}:{}", canvas(), config.side_panel_percent, config.wrap_diff, s.busy, s.shutting_down)
+        let steps = s.running.as_ref().map(|running| (running.since.shows(), running.started.len(), running.finished.len()));
+        format!("{cols}:{rows}:{}:{:?}:{:?}:{}:{}:{steps:?}", canvas(), config.side_panel_percent, config.wrap_diff, s.busy, s.shutting_down)
     };
     let cached = {
         let s = app.s.borrow();
@@ -1048,17 +1127,17 @@ pub fn render_now(app: &Shared) {
                     .map(|b| {
                         // The settings first (every row when there is room), then the worker cards of
                         // the former Workers page, then the latest tasks while rows remain.
-                        const SETTINGS: usize = 20;
+                        let settings_rows: usize = if kapygit_tui::render::icons::icons().decorated { 21 } else { 20 };
                         const CARDS: usize = 6;
                         b.borrow_mut().workers = workers_summary(app);
                         b.borrow_mut().version = super::update::settings_state(app);
                         let workers = app.pool.workers();
-                        let settings_height = if content_height >= 11 + CARDS { SETTINGS.min(content_height - CARDS) } else { content_height };
+                        let settings_height = if content_height >= 11 + CARDS { settings_rows.min(content_height - CARDS) } else { content_height };
                         let room = content_height - settings_height;
                         b.borrow_mut().worker_lines = if room >= CARDS { Vec::new() } else { worker_lines(app) };
                         let mut lines = render_settings(&mut b.borrow_mut(), size, settings_height, &app.git_version, Some(&mut body_mouse));
                         if room >= CARDS {
-                            lines.extend(kapygit_tui::views::common::worker_cards(&workers, size, kapygit_core::time::now_millis()));
+                            lines.extend(kapygit_tui::views::common::worker_cards(&workers, &jobs, size, kapygit_core::time::now_millis()));
                             let jobs_height = room - CARDS;
                             if jobs_height >= 4 {
                                 lines.extend(kapygit_tui::views::common::job_table(&jobs, size, jobs_height, &label, kapygit_core::time::now_millis()));
@@ -1104,6 +1183,11 @@ pub fn render_now(app: &Shared) {
             let status = status_line(app, &view, activity_rows.len(), &mut map, footer_y, size);
             let mut footer_mouse = Body { map: &mut map, y: footer_y + 1 + separator };
             let mut buttons = flow_buttons(&actions, size, Some(&mut footer_mouse));
+            // Keys wait while an operation runs: they step back, and Esc on the status line is the
+            // one that works.
+            if separator > 0 && app.busy() && app.progress().is_some() {
+                buttons = buttons.iter().map(|row| c::dim(&plain(row))).collect();
+            }
             while buttons.len() < menu_height {
                 buttons.push(String::new());
             }
@@ -1123,7 +1207,8 @@ pub fn render_now(app: &Shared) {
     let mut dialog = None;
     if interaction_dialog(app).is_some() {
         map = MouseMap::new();
-        let model = dialog_model(app);
+        let mut model = dialog_model(app);
+        model.progress = app.progress().filter(|_| app.busy());
         let layout = {
             let mut s = app.s.borrow_mut();
             render_dialog(&output, size, rows - 1, &model, Some(&mut map), &mut s.dialog_cache)

@@ -389,7 +389,11 @@ pub fn repository_rows(
     };
     let line = format!("{prefix}{}", align(&safe(name), &right, size.saturating_sub(width(&prefix))));
     let mut result = vec![if active { surface(&line, 24) } else { line }];
-    if expanded {
+    if expanded && crate::render::icons::icons().decorated && snapshot.is_none() && !error {
+        // Nothing is known yet: one thing to say, not a connection next to a cut-off sentence.
+        let doing = format!("{} {}", c::cyan(crate::views::progress::spinner()), c::muted(&detail));
+        result.push(fit(&format!("      {doing}"), size));
+    } else if expanded {
         // A merge or rebase waiting on the user stands out from the quiet branch name.
         let busy = crate::render::icons::icons().decorated && snapshot.is_some_and(|s| !s.operation.is_empty());
         let detail = if busy { c::red(&safe(&detail)) } else { c::muted(&safe(&detail)) };
@@ -480,10 +484,19 @@ fn compact_stats_within(state: &HeaderState, room: usize) -> String {
     let running = state.active > 0 || state.queued > 0;
     let busy: c::Paint = if running { c::yellow } else { c::muted };
     let checked = c::muted(&t!("{0} chọn", state.checked));
-    let jobs = busy(&t!("{0} chạy/{1} chờ", state.active, state.queued));
+    let decorated = crate::render::icons::icons().decorated;
+    // Icon sets say it in words, and only while something runs.
+    let jobs = if !decorated {
+        busy(&t!("{0} chạy/{1} chờ", state.active, state.queued))
+    } else if state.queued > 0 {
+        c::cyan(&format!("{} {}", crate::views::progress::spinner(), t!("{0} việc, {1} chờ", state.active, state.queued)))
+    } else {
+        c::cyan(&format!("{} {}", crate::views::progress::spinner(), t!("{0} việc", state.active)))
+    };
     let base = [c::cyan(&format!("{} repo", state.repos)), c::green(&format!("{} online", state.online))];
     let kept = if running { &jobs } else { &checked };
-    let candidates: [Vec<&String>; 3] = [vec![&base[0], &base[1], &checked, &jobs], vec![&base[0], &base[1], kept], vec![&base[0], &base[1]]];
+    let full = if decorated && !running { vec![&base[0], &base[1], &checked] } else { vec![&base[0], &base[1], &checked, &jobs] };
+    let candidates: [Vec<&String>; 3] = [full, vec![&base[0], &base[1], kept], vec![&base[0], &base[1]]];
     let join = |parts: &Vec<&String>| parts.iter().map(|part| part.as_str()).collect::<Vec<_>>().join(&dot);
     candidates.iter().map(join).find(|text| width(text) <= room).unwrap_or_else(|| join(&candidates[2]))
 }
@@ -524,7 +537,12 @@ pub fn header(size: usize, compact: bool, state: &HeaderState, mouse: Option<&mu
         }
         _ => String::new(),
     };
-    let line = align(&brand, &format!("{agent}{}  {} {}", c::violet(&format!("↳ {}", safe(&state.target))), c::green("●"), c::muted("LOCAL")), size);
+    let target = if icons.decorated {
+        format!("{} {} ", c::muted(&t!("merge vào")), c::bold(&c::violet(&safe(&state.target))))
+    } else {
+        format!("{}  {} {}", c::violet(&format!("↳ {}", safe(&state.target))), c::green("●"), c::muted("LOCAL"))
+    };
+    let line = align(&brand, &format!("{agent}{target}"), size);
     let tabs = [
         (Page::Workspace, "1", with_icon(icons.workspace, "Workspace")),
         (Page::Graph, "2", with_icon(icons.branch, "Branch")),
@@ -568,24 +586,22 @@ pub fn header(size: usize, compact: bool, state: &HeaderState, mouse: Option<&mu
     }
     let widths: Vec<usize> = (0..4).map(|i| (size.saturating_sub(3)) / 4 + usize::from(i < (size.saturating_sub(3)) % 4)).collect();
     let pad2 = |n: usize| format!("{n:02}");
+    let titles = if icons.decorated {
+        ["WORKSPACE".to_string(), t!("KẾT NỐI REMOTE"), t!("ĐÍCH MERGE"), "WORKER".to_string()]
+    } else {
+        ["WORKSPACE", "GIT CONNECTION", "MERGE TARGET", "SESSION WORKERS"].map(str::to_string)
+    };
+    let (repos, online, target) = if icons.decorated {
+        (format!("{} repo", state.repos), format!("{}/{} online", state.online, state.repos), safe(&state.target))
+    } else {
+        (format!("{} repositories", pad2(state.repos)), format!("{} / {} online", pad2(state.online), pad2(state.repos)), format!("↳ {}", safe(&state.target)))
+    };
     let cards = vec![
+        panel(&titles[0], &[c::bold(&c::cyan(&repos)), c::muted(&t!("{0} đã chọn · {1} sạch", state.checked, state.clean))], widths[0], 5, false),
+        panel(&titles[1], &[c::bold(&c::green(&online)), c::muted(&t!("c repo · C tất cả"))], widths[1], 5, false),
+        panel(&titles[2], &[c::bold(&c::violet(&target)), c::muted(&t!("m từng repo · B tất cả"))], widths[2], 5, false),
         panel(
-            "WORKSPACE",
-            &[c::bold(&c::cyan(&format!("{} repositories", pad2(state.repos)))), c::muted(&t!("{0} đã chọn · {1} sạch", state.checked, state.clean))],
-            widths[0],
-            5,
-            false,
-        ),
-        panel(
-            "GIT CONNECTION",
-            &[c::bold(&c::green(&format!("{} / {} online", pad2(state.online), pad2(state.repos)))), c::muted(&t!("c repo · C tất cả"))],
-            widths[1],
-            5,
-            false,
-        ),
-        panel("MERGE TARGET", &[c::bold(&c::violet(&format!("↳ {}", safe(&state.target)))), c::muted(&t!("m từng repo · B tất cả"))], widths[2], 5, false),
-        panel(
-            "SESSION WORKERS",
+            &titles[3],
             &[c::bold(&c::blue(&t!("{0} worker hoạt động", state.workers))), c::muted(&t!("{0} đang chạy · {1} chờ", state.active, state.queued))],
             widths[3],
             5,
@@ -649,7 +665,12 @@ pub fn activity(entries: &[LogEntry], size: usize, height: usize, label: &dyn Fn
     if rows.is_empty() {
         rows.push(c::muted(&t!("Chưa có tác vụ. Nhấn a để thêm repo đầu tiên.")));
     }
-    let title = if error.is_empty() { "ACTIVITY".to_string() } else { t!("ACTIVITY · LỖI GHI LOG") };
+    let title = match (error.is_empty(), crate::render::icons::icons().decorated) {
+        (true, true) => t!("HOẠT ĐỘNG GẦN ĐÂY"),
+        (true, false) => "ACTIVITY".to_string(),
+        (false, true) => t!("HOẠT ĐỘNG GẦN ĐÂY · LỖI GHI LOG"),
+        (false, false) => t!("ACTIVITY · LỖI GHI LOG"),
+    };
     panel(&with_icon(crate::render::icons::icons().activity, &title), &rows, size, height, false)
 }
 
@@ -692,13 +713,13 @@ pub fn worker_view(
     let summary_height = if height >= 15 && !workers.is_empty() { 6 } else { 0 };
     let mut out: Vec<String> = Vec::new();
     if summary_height > 0 {
-        out.extend(worker_cards(workers, size, now));
+        out.extend(worker_cards(workers, jobs, size, now));
     }
     worker_jobs(out, jobs, size, height, summary_height, offset, label, mouse, cursor, now)
 }
 
 /// One card per worker side by side, six rows: state, heartbeat and finished tasks, current job.
-pub fn worker_cards(workers: &[WorkerStatus], size: usize, now: i64) -> Vec<String> {
+pub fn worker_cards(workers: &[WorkerStatus], jobs: &[Job], size: usize, now: i64) -> Vec<String> {
     let summary_height = 6;
     let mut out: Vec<String> = Vec::new();
     if !workers.is_empty() {
@@ -716,6 +737,23 @@ pub fn worker_cards(workers: &[WorkerStatus], size: usize, now: i64) -> Vec<Stri
                     WorkerState::Busy => c::yellow,
                     _ => c::green,
                 };
+                if crate::render::icons::icons().decorated {
+                    let doing = w.job.as_ref().and_then(|id| jobs.iter().find(|job| &job.id == id));
+                    let (tint, state): (c::Paint, String) = match w.status {
+                        WorkerState::Busy => (c::cyan, format!("{} {}", crate::views::progress::spinner(), t!("đang chạy"))),
+                        WorkerState::Idle => (c::green, with_icon(crate::render::icons::icons().online, &t!("rảnh"))),
+                        WorkerState::Starting => (c::muted, t!("đang khởi động")),
+                        WorkerState::Stopped => (c::muted, t!("đã dừng")),
+                        WorkerState::Failed => (c::red, with_icon(crate::render::icons::icons().failure, &t!("lỗi"))),
+                    };
+                    let what = match doing {
+                        Some(job) => job_name(job.kind),
+                        None if w.retiring => t!("Dừng sau việc này"),
+                        None => t!("Chờ việc mới"),
+                    };
+                    let lines = [tint(&c::bold(&state)), what, c::muted(&t!("{0} việc đã xong", w.completed))];
+                    return panel(&t!("WORKER {0}", w.number), &lines, length, summary_height, w.status == WorkerState::Busy);
+                }
                 panel(
                     &format!("WORKER {} · T{}", w.number, w.thread_id),
                     &[
@@ -743,6 +781,31 @@ pub fn worker_cards(workers: &[WorkerStatus], size: usize, now: i64) -> Vec<Stri
         out.extend(join_columns(&cards, " "));
     }
     out
+}
+
+/// What a job does, in words, for the worker cards and the job table of the icon sets.
+pub fn job_name(kind: &str) -> String {
+    match kind {
+        "check" => t!("Kiểm tra kết nối"),
+        "status" | "mergeState" => t!("Đọc trạng thái"),
+        "fetch" => "Fetch".into(),
+        "sync" => t!("Đồng bộ"),
+        "pullAll" => "Pull all".into(),
+        "prepare" => t!("Đồng bộ, xem trước merge"),
+        "merge" => "Merge".into(),
+        "abort" => t!("Hủy merge"),
+        "graph" => t!("Đọc Git graph"),
+        "commit" | "diff" | "compare" | "compareDiff" | "inspectDiff" | "hunks" => t!("Đọc thay đổi"),
+        "inspect" | "commitContext" | "workingPaths" | "recentSubjects" | "worktreeInfo" | "headSha" | "customRead" | "clean" => t!("Đọc dữ liệu Git"),
+        "tagChanges" | "tagRemotes" | "tagRemoteStatus" => t!("Đọc tag"),
+        "tagCreate" | "tagDelete" | "tagDeleteRemote" | "tagPush" => t!("Cập nhật tag"),
+        "branchCreate" | "branchRename" | "branchDelete" => t!("Cập nhật branch"),
+        "branchTransferPlan" | "commitPushPlan" | "operationPlan" => t!("Chuẩn bị thao tác"),
+        "branchTransferApply" | "commitPushApply" => "Pull / push".into(),
+        "operationApply" => t!("Thực hiện thao tác"),
+        "identity" | "configSet" | "configInherit" => t!("Danh tính Git"),
+        other => other.to_string(),
+    }
 }
 
 /// The heartbeat line of a worker card: the long form, then shorter ones (`form` 0 to 2).
@@ -809,12 +872,21 @@ fn worker_jobs(
                 JobStatus::Running => icons.running,
                 JobStatus::Queued => icons.queued,
             };
-            let status = if !icons.decorated { fit(status_name(job.status), 8) } else { fit(&format!("{icon} {}", status_name(job.status)), 10) };
+            let status_text = match job.status {
+                JobStatus::Failed => t!("lỗi"),
+                JobStatus::Success => t!("xong"),
+                JobStatus::Running => t!("đang chạy"),
+                JobStatus::Queued => t!("đang chờ"),
+            };
+            let status = if !icons.decorated { fit(status_name(job.status), 8) } else { fit(&format!("{icon} {status_text}"), 11) };
+            let kind = if icons.decorated { fit(&job_name(job.kind), 25) } else { fit(job.kind, 9) };
+            // Work that waits for a remote runs beside the workers, on threads of its own.
+            let worker = if job.worker.is_some_and(|n| n > kapygit_core::jobs::pool::NETWORK_THREADS) { t!("mạng") } else { worker };
             let text = format!(
                 "{} {} {} {} {}  {}",
                 if index == cursor { "›" } else { " " },
                 tint(&status),
-                c::blue(&fit(job.kind, 9)),
+                c::blue(&kind),
                 fit(&roots, 10.max(size / 5)),
                 c::dim(&format!("{worker} {}s", to_fixed(seconds, 1))),
                 safe(&job.message)
@@ -833,7 +905,8 @@ fn worker_jobs(
     let queued = jobs.iter().filter(|job| job.status == JobStatus::Queued).count();
     let mut lines = vec![c::muted(&t!("{0} đang chạy · {1} đang chờ · worker trong phiên TUI", running, queued))];
     lines.extend(rows);
-    out.extend(panel(&with_icon(crate::render::icons::icons().workers, "JOB QUEUE"), &lines, size, table_height, true));
+    let title = if crate::render::icons::icons().decorated { t!("VIỆC ĐANG CHẠY VÀ ĐÃ XONG") } else { "JOB QUEUE".to_string() };
+    out.extend(panel(&with_icon(crate::render::icons::icons().workers, &title), &lines, size, table_height, true));
     out
 }
 

@@ -48,6 +48,9 @@ pub enum LoopEvent {
     Exit,
 }
 
+/// How often an indicator of running work moves.
+const TICK: Duration = Duration::from_millis(100);
+
 static EXIT_CODE: AtomicI32 = AtomicI32::new(0);
 pub fn set_exit_code(code: i32) {
     EXIT_CODE.store(code, Ordering::SeqCst);
@@ -271,6 +274,8 @@ fn main() {
         branch_cursor: 0,
         pane: 0,
         busy: String::new(),
+        running: None,
+        reading: Vec::new(),
         frame: 0,
         repo_viewport: Default::default(),
         branch_viewport: Default::default(),
@@ -323,6 +328,7 @@ fn main() {
         last_fetch: Instant::now(),
         background_reading: false,
         changed_roots: Default::default(),
+        first_reads: None,
     };
     let cache_file = file.clone();
     let update = app::update::UpdateState::at_start(&file, state.config.check_updates != Some(false));
@@ -344,6 +350,7 @@ fn main() {
         config_lock: futures::lock::Mutex::new(()),
         metadata_lock: futures::lock::Mutex::new(()),
         wake: sender.clone(),
+        closing: Default::default(),
         size: Cell::new(terminal::size(test_driver)),
         branch_cache: RefCell::new(None),
         branch_cache_snapshot: RefCell::new(None),
@@ -353,6 +360,9 @@ fn main() {
         update: RefCell::new(update),
     });
     kapygit_tui::views::common::set_app_version(version);
+    if test_driver {
+        kapygit_tui::views::progress::set_patience(Duration::ZERO);
+    }
     {
         // A task that panics is dropped; the application says so and stays usable.
         let app = app.clone();
@@ -414,8 +424,11 @@ fn main() {
             break;
         }
         let now = Instant::now();
-        let mut deadline = last_tick + Duration::from_millis(140);
-        deadline = deadline.min(last_refresh_tick + Duration::from_secs(1));
+        let mut deadline = last_refresh_tick + Duration::from_secs(1);
+        // Nothing moves on screen while idle: the loop then wakes for events and timers only.
+        if animating(&app) {
+            deadline = deadline.min(last_tick + TICK);
+        }
         deadline = deadline.min(last_size_check + Duration::from_millis(250));
         if let Some(timer) = runtime::next_timer() {
             deadline = deadline.min(timer);
@@ -459,17 +472,13 @@ fn main() {
                 dispatch(&app, event);
             }
         }
-        if now.duration_since(last_tick) >= Duration::from_millis(140) {
+        if now.duration_since(last_tick) >= TICK {
             last_tick = now;
-            let animate = {
-                let s = app.s.borrow();
-                !s.busy.is_empty()
-                    || s.shutting_down
-                    || app.pool.has_work()
-                    || s.modal.as_ref().is_some_and(|m| m.borrow().kind == Some(app::ModalKind::Workers))
-            };
-            if animate {
-                app.s.borrow_mut().frame += 1;
+            if animating(&app) {
+                let mut s = app.s.borrow_mut();
+                s.frame += 1;
+                kapygit_tui::views::progress::set_frame(s.frame);
+                drop(s);
                 app.render_requested.set(true);
             }
         }
@@ -500,12 +509,25 @@ fn main() {
     std::process::exit(EXIT_CODE.load(Ordering::SeqCst));
 }
 
+/// Whether something on screen moves by itself: a spinner, a count of seconds, the worker page.
+fn animating(app: &app::Shared) -> bool {
+    let s = app.s.borrow();
+    !s.busy.is_empty()
+        || s.shutting_down
+        || !s.reading.is_empty()
+        || app.pool.has_work()
+        || s.modal.as_ref().is_some_and(|m| m.borrow().kind == Some(app::ModalKind::Workers))
+}
+
 /// After a caught panic: nothing stays busy, the user sees what happened, and a quit asked for
 /// meanwhile still happens.
 fn recover(app: &app::Shared, message: &str) {
     let quit = {
         let mut s = app.s.borrow_mut();
         s.busy.clear();
+        s.running = None;
+        s.reading.clear();
+        s.first_reads = None;
         s.quit_pending && !s.shutting_down
     };
     app.activity.set(0);
@@ -550,8 +572,19 @@ fn dispatch_event(app: &app::Shared, event: InputEvent) {
 
 fn pool_event(app: &app::Shared, event: PoolEvent) {
     match event {
-        PoolEvent::Log { message, context, .. } => app.log(&message, context),
-        PoolEvent::Metadata { repo, patch } => flows::metadata_event(app, repo, patch),
+        PoolEvent::Log { message, context, .. } => {
+            if let Some(repo) = &context.repo {
+                app.repo_started(repo);
+            }
+            app.log(&message, context)
+        }
+        PoolEvent::Metadata { repo, patch } => {
+            // A batch merge is one job: each repository reports its end here.
+            if patch.get("lastMergeAt").is_some() {
+                app.repo_finished(&repo, true);
+            }
+            flows::metadata_event(app, repo, patch)
+        }
         PoolEvent::Finished { id, result } => runtime::job_finished(&id, result),
         PoolEvent::Changed => app.render(),
     }
