@@ -43,7 +43,8 @@ docs/               hướng dẫn, phím, AI, kiến trúc, hiệu năng, khác
 | `config` | Cấu hình: kiểu dữ liệu, kiểm tra hợp lệ, lưu nguyên khối và gộp thay đổi của phiên khác |
 | `update` | Phiên bản mới nhất (tag qua `git ls-remote`), nhận ra cách cài từ vị trí file chạy, lập kế hoạch và cập nhật: npm, hoặc tải gói phát hành + SHA-256 + thay file chạy |
 | `journal` | Log JSONL xoay vòng, che thông tin nhạy cảm |
-| `jobs` | Worker pool: xếp hàng theo repo / thư mục Git chung, ưu tiên, gộp lần đọc trùng, epoch thay đổi |
+| `jobs` | Worker pool: xếp hàng theo repo / thư mục Git chung, ưu tiên, gộp lần đọc trùng, epoch thay đổi; luồng riêng cho việc chờ mạng |
+| `cancel` | `CancelToken`: yêu cầu dừng, đi theo luồng; `runner` dừng `fetch`/`ls-remote`, các bước ghi hỏi trước khi bắt đầu |
 | `i18n` | Ngôn ngữ hiển thị, `t!()` |
 | `time` | Thời gian RFC 3339 không cần thư viện ngoài |
 
@@ -56,6 +57,7 @@ docs/               hướng dẫn, phím, AI, kiến trúc, hiệu năng, khác
 | `input` | Giải mã byte bàn phím/chuột (CSI, SS3, SGR mouse, Esc có thời gian chờ) thành phím |
 | `mouse` | Vùng click/cuộn; mỗi vùng mang một `Hit` (dữ liệu) để ứng dụng thực hiện |
 | `views::common` | Header, tab, footer, dòng repo/branch, overview |
+| `views::progress` | Cách hiện việc đang chạy, dùng ở mọi nơi: spinner, thanh, dòng trạng thái, khung đang đọc |
 | `views::dialog` | Dialog nhập liệu, xác nhận, menu, thông báo; giữ chuột khi đang mở |
 | `views::logs` | Trang Logs: bộ lọc, LIVE/tạm dừng, bảng log |
 | `views::graph` / `views::commit` | Branch: danh sách nhánh, Git graph, thanh chọn repo; chi tiết commit và diff |
@@ -67,11 +69,11 @@ docs/               hướng dẫn, phím, AI, kiến trúc, hiệu năng, khác
 
 | Module | Trách nhiệm |
 | --- | --- |
-| `app` | Trạng thái ứng dụng, luồng thao tác (`flows`), xử lý phím (`keys`), dựng khung hình (`frame`) |
+| `app` | Trạng thái ứng dụng, luồng thao tác (`flows`; `run_operation` cho thao tác giữ khóa, `run_read` cho trang đọc), tiến độ và cách dừng (`progress`), xử lý phím (`keys`), dựng khung hình (`frame`) |
 | `agent` | `kapygit ai` và `kapygit mcp`: bảng lệnh (`catalog`), thực thi, cài cho MCP client (`clients`), hướng dẫn và skill (`guide`) |
 | `crash` / `terminal` / `watch` / `runtime` | Bắt panic và trả terminal về bình thường; raw mode và luồng đọc stdin; theo dõi `.git`; executor cục bộ |
 
-Mọi lỗi dùng `core::Error`: `Git` (lệnh thất bại, kèm output), `Refused` (một lớp bảo vệ từ chối, thông điệp đã dịch), `Io`.
+Mọi lỗi dùng `core::Error`: `Git` (lệnh thất bại, kèm output), `Refused` (một lớp bảo vệ từ chối, thông điệp đã dịch), `Io`, `Cancelled` (người dùng dừng). `error::advice` đổi lỗi Git hay gặp thành việc cần làm.
 
 ## Quy tắc bảo trì
 

@@ -3,6 +3,7 @@
 
 use crate::mouse::{Areas, Hit};
 use crate::render::screen::{ListViewport, align, color as c, fit, format_time, join_columns, panel, panel_width, surface};
+use crate::views::progress::{Loading, placeholder, spinner};
 use kapygit_core::actions::{Context, context_actions, text};
 use kapygit_core::git::inspect::{InspectData, InspectItem, InspectKind, LineCount, WorkingChange, WorkingGroup};
 use kapygit_core::search::Matcher;
@@ -71,6 +72,10 @@ pub struct InspectBrowser {
     pub focus: usize,
     pub preview: String,
     pub notice: String,
+    /// The read of this page under way; without data yet, the panels say so instead of "empty".
+    pub loading: Option<Loading>,
+    /// A diff or a tag's changes being read for the details panel.
+    pub loading_preview: Option<Loading>,
     pub staged: bool,
     pub checked: BTreeSet<String>,
     pub viewport: ListViewport,
@@ -88,11 +93,17 @@ impl InspectBrowser {
             focus: 0,
             preview: String::new(),
             notice: String::new(),
+            loading: None,
+            loading_preview: None,
             staged: false,
             checked: BTreeSet::new(),
             viewport: ListViewport::default(),
             remote_tags: None,
         }
+    }
+    /// The first read is under way: there is nothing to show or to act on yet.
+    pub fn first_read(&self) -> Option<Loading> {
+        self.loading.filter(|_| self.data.read_at.is_empty())
     }
     pub fn items(&self) -> Vec<InspectItem> {
         self.filtered().into_iter().map(|index| self.data.items[index].clone()).collect()
@@ -243,7 +254,7 @@ fn summary_parts(items: &[InspectItem], counts: bool) -> String {
 /// Where a tag is on the remotes: `✓ origin`, `≠ origin` (another object), `chỉ local`, or `…`
 /// while the remotes are read.
 fn tag_remote_mark(browser: &InspectBrowser, item: &InspectItem) -> String {
-    let Some(remotes) = &browser.remote_tags else { return c::dim("…") };
+    let Some(remotes) = &browser.remote_tags else { return c::cyan(spinner()) };
     let object = item.object_sha.clone().unwrap_or_default();
     let mut marks = Vec::new();
     for remote in remotes.iter().filter(|remote| remote.error.is_none()) {
@@ -281,7 +292,7 @@ fn tag_remote_lines(browser: &InspectBrowser, item: &InspectItem) -> Vec<String>
 /// `12 tag · 3 chỉ local` for the Tags page.
 fn tag_summary(browser: &InspectBrowser) -> String {
     let count = browser.data.items.len();
-    let Some(remotes) = &browser.remote_tags else { return t!("{0} tag · đang đọc remote…", count) };
+    let Some(remotes) = &browser.remote_tags else { return format!("{} {}", spinner(), t!("{0} tag · đang đọc remote", count)) };
     let local = browser.data.items.iter().filter(|item| !remotes.iter().any(|remote| remote.tags.contains_key(&item.id))).count();
     let summary = if remotes.is_empty() { t!("{0} tag · chưa có remote", count) } else { t!("{0} tag · {1} chỉ local", count, local) };
     summary + &tag_legend(browser)
@@ -407,7 +418,7 @@ fn tag_details(browser: &InspectBrowser, item: &InspectItem, info: &kapygit_core
     out.push(String::new());
     out.push(section("REMOTE"));
     match &browser.remote_tags {
-        None => out.push(format!("  {}", c::dim(&t!("Đang đọc tag trên remote…")))),
+        None => out.push(format!("  {} {}", c::cyan(spinner()), c::muted(&t!("Đang đọc tag trên remote")))),
         Some(remotes) if remotes.is_empty() => out.push(format!("  {}", c::muted(&t!("Repo chưa có remote.")))),
         Some(remotes) => {
             let object = item.object_sha.clone().unwrap_or_default();
@@ -628,7 +639,10 @@ pub fn render_inspect(browser: &mut InspectBrowser, size: usize, height: usize, 
             rows.push(if index == browser.cursor { surface(&fit(&line, inner), 24) } else { line });
         }
         if rows.is_empty() {
-            rows.push(c::muted(text("noMatches")));
+            rows.push(match browser.first_read() {
+                Some(loading) => placeholder(loading, &t!("Đang đọc {0}", inspect_title(browser.data.kind).to_lowercase())),
+                None => c::muted(text("noMatches")),
+            });
         }
         while rows.len() < count {
             rows.push(String::new());
@@ -656,6 +670,7 @@ pub fn render_inspect(browser: &mut InspectBrowser, size: usize, height: usize, 
                     lines.iter().map(|line| style_preview(line)).collect()
                 }
                 Some(item) => item.lines.iter().map(|line| style_preview(line)).collect(),
+                None if browser.first_read().is_some() => Vec::new(),
                 None if decorated && browser.data.kind == InspectKind::Stash && browser.notice.is_empty() => {
                     stash_empty(&browser.data, right.saturating_sub(4))
                 }
@@ -667,11 +682,19 @@ pub fn render_inspect(browser: &mut InspectBrowser, size: usize, height: usize, 
         while preview.len() < height.saturating_sub(4) {
             preview.push(String::new());
         }
-        let heading = if browser.query.is_empty() { t!("{0} · / tìm", browser.data.branch) } else { t!("Tìm: {0}", browser.query) };
+        let heading = if browser.first_read().is_some() {
+            String::new()
+        } else if browser.query.is_empty() {
+            t!("{0} · / tìm", browser.data.branch)
+        } else {
+            t!("Tìm: {0}", browser.query)
+        };
         let mut left_lines = vec![c::muted(&heading)];
         left_lines.extend(rows);
         let chosen = if browser.checked.is_empty() { String::new() } else { t!(" · {0} chọn", browser.checked.len()) };
-        if browser.data.kind == InspectKind::Tags && crate::render::icons::icons().decorated {
+        if browser.first_read().is_some() {
+            left_lines.push(String::new());
+        } else if browser.data.kind == InspectKind::Tags && crate::render::icons::icons().decorated {
             left_lines.push(c::dim(&tag_summary(browser)));
         } else if grouped {
             left_lines.push(format!(
@@ -683,7 +706,11 @@ pub fn render_inspect(browser: &mut InspectBrowser, size: usize, height: usize, 
             left_lines.push(c::dim(&t!("{0}/{1} mục{2}", items.len(), browser.data.items.len(), chosen)));
         }
         let read_at = parse_iso(&browser.data.read_at).map(format_time).unwrap_or_default();
-        let mut right_lines = vec![c::muted(&t!("Đọc lúc {0} · Tab đổi cột", read_at))];
+        let mut right_lines = vec![match browser.loading_preview.or(browser.loading) {
+            Some(_) if browser.first_read().is_some() => String::new(),
+            Some(loading) if loading.shows() => placeholder(loading, &t!("Đang đọc")),
+            _ => c::muted(&t!("Đọc lúc {0} · Tab đổi cột", read_at)),
+        }];
         right_lines.extend(preview);
         (left_lines, right_lines, browser.data.kind, browser.focus, clamped_offset)
     };

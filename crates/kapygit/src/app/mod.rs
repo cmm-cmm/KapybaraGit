@@ -12,6 +12,7 @@
 pub mod flows;
 pub mod frame;
 pub mod keys;
+pub mod progress;
 pub mod update;
 
 use crate::runtime;
@@ -144,6 +145,8 @@ pub struct Modal {
     pub about_app: bool,
     /// A menu whose choice writes: Enter is ignored right after it opens, as in a confirmation.
     pub guard: bool,
+    /// How a confirmed action shows while it runs; without it, its title names it.
+    pub operation: Option<Rc<dyn Fn() -> progress::Operation>>,
 }
 pub type ModalRef = Rc<RefCell<Modal>>;
 
@@ -291,6 +294,8 @@ pub enum NoticeLevel {
     Info,
     Success,
     Error,
+    /// The user stopped an operation.
+    Stopped,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -322,6 +327,10 @@ pub struct State {
     pub branch_cursor: usize,
     pub pane: usize,
     pub busy: String,
+    /// The operation behind `busy`: its progress and how it stops.
+    pub running: Option<progress::Running>,
+    /// What pages are reading right now: an id, what it is and since when.
+    pub reading: Vec<(u64, String, kapygit_tui::views::progress::Loading)>,
     pub frame: u64,
     pub repo_viewport: kapygit_tui::render::screen::ListViewport,
     pub branch_viewport: kapygit_tui::render::screen::ListViewport,
@@ -383,6 +392,8 @@ pub struct State {
     pub focused: bool,
     pub last_fetch: std::time::Instant,
     pub background_reading: bool,
+    /// The first read of every repository after the start: how many are read, of how many.
+    pub first_reads: Option<(usize, usize)>,
     /// Repositories the file watcher saw change, with the time of the latest change, waiting
     /// for a quiet moment to be read.
     pub changed_roots: BTreeMap<String, std::time::Instant>,
@@ -414,6 +425,8 @@ pub struct App {
     pub config_lock: futures::lock::Mutex<()>,
     pub metadata_lock: futures::lock::Mutex<()>,
     pub wake: Sender<crate::LoopEvent>,
+    /// Stops what waits for a remote in the background (connection checks) when the app quits.
+    pub closing: kapygit_core::cancel::CancelToken,
     pub size: Cell<(usize, usize)>,
     /// [`App::branches`] for (snapshot address, target), and the snapshot that address belongs to.
     pub branch_cache: RefCell<Option<BranchCache>>,
@@ -601,8 +614,33 @@ impl App {
         if connection.remotes.iter().all(|r| r.online) { ("online".into(), c::green) } else { ("offline".into(), c::red) }
     }
 
-    pub async fn work(&self, task: Task) -> Result<Output, String> {
-        runtime::run_job(&self.pool, task).await
+    /// Submits a job and waits for it. While an operation runs, its jobs count towards its
+    /// progress and stop with it.
+    pub async fn work(&self, mut task: Task) -> Result<Output, String> {
+        let stoppable = task.cancel.is_some();
+        let step = {
+            let mut s = self.s.borrow_mut();
+            // A connection check belongs to the app, not to the operation that happens to run.
+            let running = s.running.as_mut().filter(|_| !task.network);
+            if stoppable {
+                task.cancel = Some(running.as_ref().map(|running| running.token.clone()).unwrap_or_else(|| self.closing.clone()));
+            }
+            running.map(|running| {
+                running.stoppable += usize::from(stoppable);
+                (task.roots.len() == 1 && task.kind == running.step).then(|| task.roots[0].clone())
+            })
+        };
+        let result = runtime::run_job(&self.pool, task).await;
+        if let Some(step) = step {
+            if stoppable && let Some(running) = self.s.borrow_mut().running.as_mut() {
+                running.stoppable = running.stoppable.saturating_sub(1);
+            }
+            let cancelled = result.as_ref().is_err_and(|error| *error == kapygit_core::Error::Cancelled.to_string());
+            if let Some(root) = step.filter(|_| !cancelled) {
+                self.repo_finished(&root, result.is_ok());
+            }
+        }
+        result
     }
     pub async fn work_as<T: Clone + 'static>(&self, mut task: Task, priority: i32) -> Result<T, String> {
         task.priority = priority;

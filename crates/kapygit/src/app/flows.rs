@@ -1,5 +1,7 @@
 //! Asynchronous flows of the application, in the order of `src/cli.ts`.
 
+use super::keys::interaction_dialog;
+use super::progress::{Operation, Running};
 use super::*;
 use crate::runtime::{self, sleep};
 use kapygit_core::actions::{Context, context_actions, disabled_reason};
@@ -30,6 +32,7 @@ use kapygit_tui::render::screen::{RenderingOptions, set_rendering, short_path};
 use kapygit_tui::views::common::Page;
 use kapygit_tui::views::inspect::inspect_title;
 use kapygit_tui::views::menu::{self, MenuEntry};
+use kapygit_tui::views::progress::Loading;
 use kapygit_tui::views::settings::{AppSettings, SettingsBrowser, Toggle};
 use serde_json::Value;
 use std::path::Path;
@@ -352,22 +355,20 @@ fn show_graph_now(app: &Shared, root: &str, reference: &Option<String>, limit: u
             Rc::new(RefCell::new(GraphBrowser::new(data)))
         }
     };
-    browser.borrow_mut().notice = loading_notice();
+    // Marked before the first frame: an empty page never reads as an empty repository.
+    browser.borrow_mut().loading = Some(Loading::start());
     app.s.borrow_mut().graph = Some(browser);
     app.set_modal(Some(screen(ModalKind::Graph)));
     app.render();
-}
-
-/// The notice a page shows while its data loads; cleared when the data arrives.
-fn loading_notice() -> String {
-    t!("Đang đọc dữ liệu Git…")
 }
 
 pub async fn load_graph(app: &Shared, root: String, reference: Option<String>, limit: usize, preserve_commit: bool, fresh: bool) {
     show_graph_now(app, &root, &reference, limit, fresh);
     let revision = app.bump_revision();
     let flow_app = app.clone();
-    run_read(app, async move {
+    let loading = app.graph().filter(|g| g.borrow().data.root.to_string_lossy() == root).map(|browser| graph_loading(&browser));
+    run_read(app, t!("Đọc Git graph · {0}", app.label(&root)), async move {
+        let _loading = loading;
         let app = flow_app;
         let file_path = app.graph().filter(|g| g.borrow().data.root.to_string_lossy() == root && !fresh).and_then(|g| g.borrow().data.file_path.clone());
         // The repo bar shows this repo's status: read it alongside the graph.
@@ -379,7 +380,7 @@ pub async fn load_graph(app: &Shared, root: String, reference: Option<String>, l
             Ok(data) => data,
             Err(error) => {
                 // Leave a placeholder page for where it was opened from, so the error is shown there.
-                if revision == app.view_revision() && app.graph().is_some_and(|g| g.borrow().notice == loading_notice()) {
+                if revision == app.view_revision() && app.graph().is_some_and(|g| g.borrow().data.read_at.is_empty()) {
                     app.s.borrow_mut().graph = None;
                     app.set_modal(None);
                 }
@@ -393,11 +394,7 @@ pub async fn load_graph(app: &Shared, root: String, reference: Option<String>, l
         let existing = app.graph().filter(|g| g.borrow().data.root.to_string_lossy() == root && (!fresh || g.borrow().data.read_at.is_empty()));
         match existing {
             Some(browser) => {
-                let mut browser = browser.borrow_mut();
-                browser.replace(data, preserve_commit);
-                if browser.notice == loading_notice() {
-                    browser.notice.clear();
-                }
+                browser.borrow_mut().replace(data, preserve_commit);
             }
             None => app.s.borrow_mut().graph = Some(Rc::new(RefCell::new(GraphBrowser::new(data)))),
         }
@@ -423,50 +420,56 @@ pub async fn switch_graph_repo(app: &Shared, root: String) {
     }
     let revision = app.bump_revision();
     let cached = app.s.borrow().graph_repos.get(&root).cloned();
+    let (reference, limit, file_path) = cached
+        .as_ref()
+        .map(|c| {
+            let d = &c.borrow().data;
+            (d.reference.clone(), d.limit, d.file_path.clone())
+        })
+        .unwrap_or((None, 200, None));
+    // The page moves to the repository at once, with its last graph if there is one: stepping
+    // through several with [ and ] never waits for Git, and only the last one is drawn.
+    let browser = cached.unwrap_or_else(|| {
+        let data = GraphData { root: std::path::PathBuf::from(&root), reference: reference.clone(), limit, ..GraphData::default() };
+        Rc::new(RefCell::new(GraphBrowser::new(data)))
+    });
+    let loading = graph_loading(&browser);
+    let previous = {
+        let mut s = app.s.borrow_mut();
+        let previous = (s.graph.replace(browser.clone()), s.repo_cursor);
+        s.graph_repos.insert(root.clone(), browser.clone());
+        s.repo_cursor = s.config.repos.iter().position(|r| *r == root).unwrap_or(0);
+        s.branch_cursor = 0;
+        s.comparison = None;
+        s.marked_ref = None;
+        s.modal = Some(screen(ModalKind::Graph));
+        previous
+    };
+    save_context_soon(app);
+    app.render();
     let flow_app = app.clone();
-    run(
-        app,
-        t!("Đang chuyển repository…"),
-        async move {
-            let app = flow_app;
-            let (reference, limit, file_path) = cached
-                .as_ref()
-                .map(|c| {
-                    let d = &c.borrow().data;
-                    (d.reference.clone(), d.limit, d.file_path.clone())
-                })
-                .unwrap_or((None, 200, None));
-            let graph = app.work_as::<GraphData>(editing::graph(&root, reference, limit, file_path), 1);
-            // The repo bar status refreshes on its own: the graph does not wait for it.
-            refresh_soon(&app, &root);
-            let data = graph.await;
-            let data = data?;
-            if revision != app.view_revision() || !app.config().repos.contains(&root) {
-                return Ok(());
-            }
-            let browser = match cached {
-                Some(cached) => {
-                    cached.borrow_mut().replace(data, true);
-                    cached
-                }
-                None => Rc::new(RefCell::new(GraphBrowser::new(data))),
-            };
-            {
+    run_read(app, t!("Đọc Git graph · {0}", app.label(&root)), async move {
+        let _loading = loading;
+        let app = flow_app;
+        let graph = app.work_as::<GraphData>(editing::graph(&root, reference, limit, file_path), 1);
+        // The repo bar status refreshes on its own: the graph does not wait for it.
+        refresh_soon(&app, &root);
+        match graph.await {
+            Ok(data) => browser.borrow_mut().replace(data, true),
+            Err(error) => {
                 let mut s = app.s.borrow_mut();
-                s.graph = Some(browser.clone());
-                s.graph_repos.insert(root.clone(), browser);
-                s.repo_cursor = s.config.repos.iter().position(|r| *r == root).unwrap_or(0);
-                s.branch_cursor = 0;
-                s.comparison = None;
-                s.marked_ref = None;
-                s.modal = Some(screen(ModalKind::Graph));
+                if browser.borrow().data.read_at.is_empty() {
+                    s.graph_repos.remove(&root);
+                    // Nothing to show for it: back to the repository shown before, with the reason.
+                    if revision == s.view_revision {
+                        (s.graph, s.repo_cursor) = previous;
+                    }
+                }
+                return Err(error);
             }
-            save_context_soon(&app);
-            Ok(())
-        },
-        Some(ReturnTo::Graph),
-        false,
-    )
+        }
+        Ok(())
+    })
     .await;
 }
 
@@ -844,7 +847,7 @@ pub async fn transfer_branch(
                     let (preview, name) = (preview.clone(), name.clone());
                     async move {
                         let inner = app.clone();
-                        run(&app, t!("Đọc đích push…"), async move { preview(inner, Some(name)).await }, return_to, false).await;
+                        run(&app, t!("Chuẩn bị push lên {0}", name), async move { preview(inner, Some(name)).await }, return_to, false).await;
                         Ok(())
                     }
                 }),
@@ -948,9 +951,10 @@ pub async fn pull_all(app: &Shared, roots: Vec<String>, reload: Reload, return_t
         return;
     }
     let inner = app.clone();
-    run(
+    let operation = Operation::new(if roots.len() == 1 { t!("Pull all · {0}", app.label(&roots[0])) } else { t!("Pull all") }).over(&roots, "pullAll");
+    run_operation(
         app,
-        t!("Đang pull all · {0} repo…", roots.len()),
+        operation,
         async move {
             let revision = inner.view_revision();
             // Run each repository in its own job so workers pull them in parallel and one failing
@@ -970,9 +974,38 @@ pub async fn pull_all(app: &Shared, roots: Vec<String>, reload: Reload, return_t
             }
             wait_metadata(&inner).await;
             reload(inner.clone()).await?;
+            // Every repository failed or was asked to stop: that is the result, not a report.
+            if summaries.is_empty()
+                && let Some((_, error)) = failures.first()
+            {
+                return Err(if failures.len() == 1 {
+                    error.clone()
+                } else {
+                    failures.iter().map(|(root, error)| format!("{}: {error}", inner.label(root))).collect::<Vec<_>>().join("\n")
+                });
+            }
+            let stopped = kapygit_core::Error::Cancelled.to_string();
+            let halted = failures.iter().any(|(_, error)| *error == stopped);
+            failures.retain(|(_, error)| *error != stopped);
+            let moved = summaries.iter().any(|summary| !summary.updated.is_empty() || !summary.created.is_empty() || !summary.skipped.is_empty());
+            if !moved && failures.is_empty() {
+                // Nothing changed: a line says it, no dialog to close.
+                if halted {
+                    return Err(stopped);
+                }
+                let branches: usize = summaries.iter().map(|summary| summary.up_to_date).sum();
+                inner.notify(&t!("Pull all: {0} repo, {1} nhánh đều đã mới nhất", summaries.len(), branches), NoticeLevel::Success);
+                return Ok(());
+            }
             if revision == inner.view_revision() {
                 let skipped = summaries.iter().any(|summary| !summary.skipped.is_empty()) || !failures.is_empty();
-                let title = if skipped { t!("PULL ALL · CÓ NHÁNH BỊ BỎ QUA") } else { t!("PULL ALL HOÀN TẤT") };
+                let title = if halted {
+                    t!("PULL ALL · ĐÃ DỪNG GIỮA CHỪNG")
+                } else if skipped {
+                    t!("PULL ALL · CÓ NHÁNH BỊ BỎ QUA")
+                } else {
+                    t!("PULL ALL HOÀN TẤT")
+                };
                 let mut body = pull_all_report(&inner, &summaries);
                 for (root, error) in &failures {
                     if !body.is_empty() {
@@ -1076,7 +1109,7 @@ pub async fn transfer_graph_branch(app: &Shared, kind: TransferKind) {
     let flow_app = app.clone();
     run(
         app,
-        t!("Chuẩn bị {0} branch…", name),
+        t!("Chuẩn bị {0} · {1}", name, branch.name),
         async move { transfer_branch(&flow_app, kind, root, branch, parent, reload, Some(ReturnTo::Graph)).await },
         Some(ReturnTo::Graph),
         false,
@@ -1142,7 +1175,7 @@ async fn select_graph_tag(app: &Shared, root: String, tag: GraphTag, delete: boo
     let flow_app = app.clone();
     run(
         app,
-        t!("Đang đọc remote để push tag…"),
+        t!("Đọc remote"),
         async move {
             let app = flow_app;
             let remotes = app.work_as::<Vec<TagRemote>>(editing::tag_remotes(&root), 1).await?;
@@ -1226,7 +1259,7 @@ pub async fn transfer_workspace_branch(app: &Shared, kind: TransferKind) {
         return;
     };
     let flow_app = app.clone();
-    let title = t!("Chuẩn bị {0} · {1}…", label, name);
+    let title = t!("Chuẩn bị {0} · {1}", label, name);
     run(
         app,
         title,
@@ -1254,13 +1287,16 @@ pub async fn load_commit(app: &Shared, root: String, sha: String) {
     let revision = app.view_revision();
     let parent = app.modal();
     let flow_app = app.clone();
-    run_read(app, async move {
+    run_read(app, t!("Đọc commit {0}", sha.chars().take(8).collect::<String>()), async move {
         let app = flow_app;
         let data = app.work_as::<CommitData>(editing::commit(&root, &sha), 1).await?;
         if revision != app.view_revision() {
             return Ok(());
         }
         let browser = Rc::new(RefCell::new(CommitBrowser::new(data.clone())));
+        if !data.files.is_empty() {
+            browser.borrow_mut().loading = Some((0, Loading::start()));
+        }
         {
             let mut s = app.s.borrow_mut();
             s.comparison = None;
@@ -1269,9 +1305,14 @@ pub async fn load_commit(app: &Shared, root: String, sha: String) {
         }
         app.render();
         if !data.files.is_empty() {
-            match app.work_as::<FileDiff>(editing::diff(&root, &sha, 0, false), 1).await {
-                Ok(diff) => browser.borrow_mut().load(0, diff),
-                Err(error) => browser.borrow_mut().fail(0, &error),
+            let diff = app.work_as::<FileDiff>(editing::diff(&root, &sha, 0, false), 1).await;
+            let mut browser = browser.borrow_mut();
+            // Another file was opened meanwhile: that one stays.
+            if browser.loading.is_some_and(|(index, _)| index == 0) {
+                match diff {
+                    Ok(diff) => browser.load(0, diff),
+                    Err(error) => browser.fail(0, &error),
+                }
             }
         }
         Ok(())
@@ -1279,34 +1320,34 @@ pub async fn load_commit(app: &Shared, root: String, sha: String) {
     .await;
 }
 
+/// Reads the diff of file `index` into the commit page. The list stays usable meanwhile; when
+/// several files are opened in a row, the last one asked for is the one shown.
 pub async fn load_commit_file(app: &Shared, index: usize) {
     let Some(browser) = app.commit_browser() else { return };
-    let revision = app.view_revision();
-    let parent = app.modal();
+    let mark = Loading::start();
+    let (root, sha, word, name) = {
+        let mut b = browser.borrow_mut();
+        b.loading = Some((index, mark));
+        let name = b.data.files.get(index).map(|file| file.path.clone()).unwrap_or_default();
+        (b.data.root.to_string_lossy().into_owned(), b.data.sha.clone(), b.word, name)
+    };
+    let comparison = app.s.borrow().comparison.clone();
     let flow_app = app.clone();
-    run(
-        app,
-        t!("Worker đang đọc diff của file…"),
-        async move {
-            let app = flow_app;
-            let (root, sha, word) = {
-                let b = browser.borrow();
-                (b.data.root.to_string_lossy().into_owned(), b.data.sha.clone(), b.word)
-            };
-            let comparison = app.s.borrow().comparison.clone();
-            let diff = match comparison {
-                Some(comparison) => app.work_as::<FileDiff>(editing::compare_diff(&root, comparison, index, word), 1).await?,
-                None => app.work_as::<FileDiff>(editing::diff(&root, &sha, index, word), 1).await?,
-            };
-            browser.borrow_mut().load(index, diff);
-            if revision == app.view_revision() {
-                app.set_modal(parent.or_else(|| Some(screen(ModalKind::Commit))));
+    run_read(app, t!("Đọc diff · {0}", safe(&name)), async move {
+        let task = match comparison {
+            Some(comparison) => editing::compare_diff(&root, comparison, index, word),
+            None => editing::diff(&root, &sha, index, word),
+        };
+        let diff = flow_app.work_as::<FileDiff>(task, 1).await;
+        let mut browser = browser.borrow_mut();
+        if browser.loading == Some((index, mark)) {
+            match diff {
+                Ok(diff) => browser.load(index, diff),
+                Err(error) => browser.fail(index, &error),
             }
-            Ok(())
-        },
-        Some(ReturnTo::Commit),
-        true,
-    )
+        }
+        Ok(())
+    })
     .await;
 }
 
@@ -1354,7 +1395,7 @@ async fn open_inspect_page(app: &Shared, view: InspectKind, root: Option<String>
         working: Vec::new(),
     };
     let browser = Rc::new(RefCell::new(InspectBrowser::new(empty)));
-    browser.borrow_mut().notice = loading_notice();
+    let loading = inspect_loading(&browser);
     let parent = if main_page.is_some() { None } else { parent };
     let page = modal(Modal {
         title: inspect_title(view).into(),
@@ -1373,7 +1414,8 @@ async fn open_inspect_page(app: &Shared, view: InspectKind, root: Option<String>
     }
     app.render();
     let flow_app = app.clone();
-    run_read(app, async move {
+    run_read(app, t!("Đọc {0} · {1}", inspect_title(view).to_lowercase(), app.label(&root)), async move {
+        let _loading = loading;
         let app = flow_app;
         let data = app.work_as::<InspectData>(editing::inspect(&root, view), 1);
         let data = match data.await {
@@ -1389,13 +1431,7 @@ async fn open_inspect_page(app: &Shared, view: InspectKind, root: Option<String>
         if revision != app.view_revision() {
             return Ok(());
         }
-        {
-            let mut browser = browser.borrow_mut();
-            browser.replace(data);
-            if browser.notice == loading_notice() {
-                browser.notice.clear();
-            }
-        }
+        browser.borrow_mut().replace(data);
         if view == InspectKind::Tags {
             load_tag_remotes(&app, &browser, &root, false);
         }
@@ -1523,7 +1559,7 @@ pub async fn preview_operation(app: &Shared, operation: GitOperation, root: Stri
     let flow_app = app.clone();
     run(
         app,
-        t!("Đọc Git và lập preview…"),
+        t!("Chuẩn bị {0}", operation_verb(&operation).to_lowercase()),
         async move {
             let app = flow_app;
             let plan = app.work_as::<OperationPlan>(editing::operation_plan(&root, operation.clone(), app.protected()), 1).await?;
@@ -1616,7 +1652,7 @@ pub fn stash_save_menu(app: &Shared, root: String, branch: &str, files: &[String
 /// Without `files` the work tree is read first; a clean one says so instead of a dialog.
 pub async fn quick_stash(app: &Shared, root: String, branch: Option<String>, files: Option<Vec<String>>) {
     let inner = app.clone();
-    run_read(app, async move {
+    run_read(app, t!("Đọc thay đổi · {0}", app.label(&root)), async move {
         let app = inner;
         let files = match files {
             Some(files) => files,
@@ -1641,7 +1677,7 @@ pub async fn quick_stash(app: &Shared, root: String, branch: Option<String>, fil
 /// takes in already read (a clean work tree says so instead).
 pub async fn quick_commit(app: &Shared, root: String) {
     let inner = app.clone();
-    run_read(app, async move {
+    run_read(app, t!("Đọc thay đổi · {0}", app.label(&root)), async move {
         let app = inner;
         let context = app.work_as::<CommitContext>(editing::commit_context(&root), 1).await?;
         if context.files.is_empty() {
@@ -1768,7 +1804,7 @@ pub async fn preview_commit_push(app: &Shared, operation: GitOperation, root: St
     let flow_app = app.clone();
     run(
         app,
-        t!("Đọc Git và lập preview…"),
+        t!("Chuẩn bị commit và push"),
         async move {
             let app = flow_app;
             let plan = app.work_as::<CommitPushPlan>(editing::commit_push_plan(&root, &message, all, app.protected()), 1).await?;
@@ -2201,7 +2237,7 @@ pub fn advanced_settings(app: &Shared) {
                                 let inner = app.clone();
                                 run(
                                     &app,
-                                    t!("Lưu thiết lập…"),
+                                    t!("Lưu thiết lập"),
                                     async move {
                                         let number: f64 = value.trim().parse().unwrap_or(f64::NAN);
                                         persist(&inner, move |current| {
@@ -2367,21 +2403,30 @@ pub async fn open_settings(app: &Shared) {
     if browser.borrow().data.root.as_deref().map(canonical_text) != root.as_deref().map(canonical_text) {
         browser.borrow_mut().data = GitIdentity { root: root.clone(), ..GitIdentity::default() };
     }
-    browser.borrow_mut().notice = loading_notice();
+    let mark = Loading::start();
+    browser.borrow_mut().loading = Some(mark);
+    browser.borrow_mut().notice.clear();
     configure_settings(app);
     app.set_modal(Some(screen(ModalKind::Settings)));
     app.render();
     let revision = app.view_revision();
     let flow_app = app.clone();
-    run_read(app, async move {
+    run_read(app, t!("Đọc danh tính Git"), async move {
         let app = flow_app;
-        let data = app.work_as::<GitIdentity>(editing::identity(app.current()), 1).await?;
+        let data = app.work_as::<GitIdentity>(editing::identity(app.current()), 1).await;
+        if let Some(browser) = app.settings().filter(|browser| browser.borrow().loading == Some(mark)) {
+            browser.borrow_mut().loading = None;
+        }
+        let data = data?;
         if revision != app.view_revision() {
             return Ok(());
         }
         if let Some(browser) = app.settings() {
             let mut browser = browser.borrow_mut();
-            browser.notice = data.local_error.clone().unwrap_or_default();
+            // Only a failure is news: a notice about a setting changed meanwhile stays.
+            if let Some(error) = &data.local_error {
+                browser.notice = error.clone();
+            }
             if data.local.is_none() {
                 browser.scope = IdentityScope::Global;
             }
@@ -2427,7 +2472,7 @@ pub async fn set_worker_count(app: &Shared, size: f64) {
     let flow_app = app.clone();
     run(
         app,
-        t!("Lưu số worker…"),
+        t!("Lưu số worker"),
         async move {
             let app = flow_app;
             if size.fract() != 0.0 || !(1.0..=4.0).contains(&size) {
@@ -3025,20 +3070,30 @@ pub async fn refresh(app: &Shared, background: bool, only: Option<Vec<String>>) 
         .into_iter()
         .map(|root| {
             let app = app.clone();
+            // The repository in front is read before the others.
+            let first = Some(&root) == current.as_ref();
             Box::pin(async move {
                 let epoch = app.pool.change_epoch(&root);
+                let started = std::time::Instant::now();
                 {
                     let mut s = app.s.borrow_mut();
                     s.status_reads += 1;
-                    s.status_read_started.insert(root.clone(), std::time::Instant::now());
+                    s.status_read_started.insert(root.clone(), started);
                 }
                 let read_target = app.target_for(Some(&root));
-                let result = app.work_as::<RepoStatus>(jobs::status(&root, &read_target), if background { -1 } else { 1 }).await;
+                let result = app.work_as::<RepoStatus>(jobs::status(&root, &read_target), if background { -1 } else { i32::from(first) }).await;
                 if !app.config().repos.contains(&root) {
                     return;
                 }
                 let target = app.target_for(Some(&root));
                 let mut s = app.s.borrow_mut();
+                if let Some((done, _)) = &mut s.first_reads {
+                    *done += 1;
+                }
+                // A read asked for later knows more: an older one that ends after it changes nothing.
+                if s.status_read_started.get(&root).is_some_and(|latest| *latest > started) {
+                    return;
+                }
                 s.read_epochs.insert(root.clone(), epoch);
                 match result {
                     Ok(snapshot) => {
@@ -3085,63 +3140,164 @@ pub async fn refresh(app: &Shared, background: bool, only: Option<Vec<String>>) 
     app.render();
 }
 
-/// Runs `action` with the busy indicator; errors become a dialog (or the form's error line).
-/// Like [`run`] for reading what a page shows. It does not hold the busy lock, so keys keep
-/// working while Git answers (each Git process costs 40–80 ms on Windows); a newer navigation
-/// makes the late result a no-op through the revision checks of `action`.
-pub async fn run_read(app: &Shared, action: impl Future<Output = R>) {
+/// Removes a read from the list of running reads when it ends, however it ends.
+struct ReadGuard(Shared, u64);
+impl Drop for ReadGuard {
+    fn drop(&mut self) {
+        self.0.s.borrow_mut().reading.retain(|(id, _, _)| *id != self.1);
+        self.0.render();
+    }
+}
+
+/// Marks a page as loading until the read behind it ends, however it ends. The mark belongs to
+/// one read: an older one that ends late leaves the mark of a newer one alone.
+struct LoadingGuard<F: Fn(Option<Loading>, Loading)>(F, Loading);
+impl<F: Fn(Option<Loading>, Loading)> LoadingGuard<F> {
+    fn new(set: F) -> LoadingGuard<F> {
+        let mark = Loading::start();
+        set(Some(mark), mark);
+        LoadingGuard(set, mark)
+    }
+}
+impl<F: Fn(Option<Loading>, Loading)> Drop for LoadingGuard<F> {
+    fn drop(&mut self) {
+        (self.0)(None, self.1);
+    }
+}
+fn graph_loading(browser: &Rc<RefCell<GraphBrowser>>) -> LoadingGuard<impl Fn(Option<Loading>, Loading) + use<>> {
+    let browser = browser.clone();
+    LoadingGuard::new(move |value, mark| {
+        let mut browser = browser.borrow_mut();
+        if value.is_some() || browser.loading == Some(mark) {
+            browser.loading = value;
+        }
+    })
+}
+fn inspect_loading(browser: &Rc<RefCell<InspectBrowser>>) -> LoadingGuard<impl Fn(Option<Loading>, Loading) + use<>> {
+    let browser = browser.clone();
+    LoadingGuard::new(move |value, mark| {
+        let mut browser = browser.borrow_mut();
+        if value.is_some() || browser.loading == Some(mark) {
+            browser.loading = value;
+        }
+    })
+}
+
+/// Reads what a page shows, named by `label` on the status line while it takes long enough to
+/// notice. It does not hold the busy lock, so keys keep working while Git answers (each Git
+/// process costs 40–80 ms on Windows); a newer navigation makes the late result a no-op through
+/// the revision checks of `action`.
+pub async fn run_read(app: &Shared, label: String, action: impl Future<Output = R>) {
     let revision = app.view_revision();
+    let guard = {
+        let mut s = app.s.borrow_mut();
+        let id = s.reading.iter().map(|(id, _, _)| id + 1).max().unwrap_or(0);
+        s.reading.push((id, label.clone(), Loading::start()));
+        ReadGuard(app.clone(), id)
+    };
     app.activity.set(app.activity.get() + 1);
     let result = action.await;
-    app.activity.set(app.activity.get() - 1);
+    app.activity.set(app.activity.get().saturating_sub(1));
+    drop(guard);
     if let Err(text) = result {
         app.log(&t!("Lỗi: {0}", text), LogContext::action("operation").level(Level::Error));
         if revision == app.view_revision() {
-            app.message(&t!("Đã dừng · xem chi tiết"), &text);
+            failure_dialog(app, &label, &text);
         }
     }
-    app.render();
 }
 
+/// How every failed operation is reported: what did not finish, what to do about it when that is
+/// known, then what Git said.
+pub fn failure_dialog(app: &Shared, label: &str, text: &str) {
+    let text = redact(text);
+    let mut lines: Vec<String> = Vec::new();
+    if let Some(advice) = kapygit_core::error::advice(&text) {
+        lines.extend([format!("→ {advice}"), String::new()]);
+    }
+    lines.extend(text.split('\n').map(str::to_string));
+    lines.extend([String::new(), t!("Chi tiết trong Logs (5).")]);
+    let parent = app.modal();
+    app.set_modal(Some(modal(Modal { title: label.into(), heading: Some(t!("CHƯA HOÀN TẤT")), danger: Some(true), lines, parent, ..Modal::default() })));
+}
+
+/// [`run_operation`] for one that needs only a name.
 pub async fn run(app: &Shared, label: String, action: impl Future<Output = R>, return_to: Option<ReturnTo>, refresh_repos: bool) {
+    run_operation(app, Operation::new(label), action, return_to, refresh_repos).await
+}
+
+/// Runs an operation that holds the busy lock: one at a time, with its progress on the status
+/// line, in an open dialog and on the rows of its repositories. It always ends the same way: a
+/// green line, a red dialog (or the form's error line), or a yellow line when it was stopped.
+pub async fn run_operation(app: &Shared, operation: Operation, action: impl Future<Output = R>, return_to: Option<ReturnTo>, refresh_repos: bool) {
     if app.busy() {
         return;
     }
     let revision = app.view_revision();
     let parent = app.modal();
     let form = app.s.borrow().active_form.clone();
-    app.s.borrow_mut().busy = label;
+    let started = std::time::Instant::now();
+    {
+        let mut s = app.s.borrow_mut();
+        s.busy = operation.label.clone();
+        s.running = Some(Running::new(&operation));
+    }
     app.render();
     app.activity.set(app.activity.get() + 1);
     let result = action.await;
-    app.activity.set(app.activity.get() - 1);
-    if let Err(text) = result {
-        app.log(&t!("Lỗi: {0}", text), LogContext::action("operation").level(Level::Error));
-        if revision == app.view_revision() {
-            match form {
-                Some(form) => {
-                    let mut s = app.s.borrow_mut();
-                    s.modal = form.parent.clone();
-                    form.prompt.borrow_mut().error = Some(redact(&text));
-                    s.prompt = Some(form.prompt.clone());
-                    s.dialog_focus = 0;
-                }
-                None => {
-                    app.message(&t!("Đã dừng · xem chi tiết"), &text);
-                    if let Some(m) = app.modal() {
-                        let mut m = m.borrow_mut();
-                        m.parent = parent;
-                        match return_to {
-                            Some(ReturnTo::Graph) => m.back_to_graph = true,
-                            Some(ReturnTo::Commit) => m.back_to_commit = true,
-                            Some(ReturnTo::Settings) => m.back_to_settings = true,
-                            None => {}
+    app.activity.set(app.activity.get().saturating_sub(1));
+    let (stopped, done, failed) =
+        app.s.borrow().running.as_ref().map(|running| (running.stopping && result.is_err(), running.finished.len(), running.failed())).unwrap_or_default();
+    let outcome = match result {
+        Ok(()) => {
+            let seconds = started.elapsed().as_secs();
+            let quiet = app.s.borrow().notice.is_empty() && interaction_dialog(app).is_none() && revision == app.view_revision();
+            operation.success.filter(|_| quiet).map(|text| (if seconds > 0 { format!("{text} · {seconds}s") } else { text }, NoticeLevel::Success))
+        }
+        Err(_) if stopped => {
+            // What finished stays finished: the count says how much that is.
+            let mut text = t!("Đã dừng: {0}", operation.label);
+            if operation.roots.len() > 1 {
+                text += &t!(" · {0}/{1} repo đã xong", done - failed, operation.roots.len());
+            }
+            if failed > 0 {
+                text += &t!(" · {0} repo lỗi, xem Logs (5)", failed);
+            }
+            app.log(&text, LogContext::action("operation.stopped"));
+            Some((text, if failed > 0 { NoticeLevel::Error } else { NoticeLevel::Stopped }))
+        }
+        Err(text) => {
+            app.log(&t!("Lỗi: {0}", text), LogContext::action("operation").level(Level::Error));
+            if revision != app.view_revision() {
+                // Another dialog or page is in front: say so there instead of only in the log.
+                Some((t!("{0}: chưa hoàn tất, xem Logs (5)", operation.label), NoticeLevel::Error))
+            } else {
+                match form {
+                    Some(form) => {
+                        let mut s = app.s.borrow_mut();
+                        s.modal = form.parent.clone();
+                        form.prompt.borrow_mut().error = Some(redact(&text));
+                        s.prompt = Some(form.prompt.clone());
+                        s.dialog_focus = 0;
+                    }
+                    None => {
+                        failure_dialog(app, &operation.label, &text);
+                        if let Some(m) = app.modal() {
+                            let mut m = m.borrow_mut();
+                            m.parent = parent;
+                            match return_to {
+                                Some(ReturnTo::Graph) => m.back_to_graph = true,
+                                Some(ReturnTo::Commit) => m.back_to_commit = true,
+                                Some(ReturnTo::Settings) => m.back_to_settings = true,
+                                None => {}
+                            }
                         }
                     }
                 }
+                None
             }
         }
-    }
+    };
     // Read-only screens and actions that already reloaded their repos skip the status pass.
     if refresh_repos {
         let _ = refresh_stale(app).await;
@@ -3149,7 +3305,11 @@ pub async fn run(app: &Shared, label: String, action: impl Future<Output = R>, r
     {
         let mut s = app.s.borrow_mut();
         s.busy.clear();
+        s.running = None;
         s.ignored_key.clear();
+    }
+    if let Some((text, level)) = outcome {
+        app.notify(&text, level);
     }
     app.render();
     if app.s.borrow().quit_pending {
@@ -3308,7 +3468,8 @@ pub fn choose_target(app: &Shared, roots: Vec<String>, merge_all: bool, skipped:
             let (roots, skipped, label, target) = (roots.clone(), skipped.clone(), label.clone(), target.clone());
             async move {
                 let inner = app.clone();
-                run(&app, label, async move { prepare(&inner, roots, merge_all, skipped, target).await }, None, true).await;
+                let operation = Operation::new(label).over(&roots, "prepare");
+                run_operation(&app, operation, async move { prepare(&inner, roots, merge_all, skipped, target).await }, None, true).await;
                 Ok(())
             }
         })
@@ -3441,6 +3602,16 @@ pub struct MergeBatch {
     pub target: Option<String>,
 }
 
+/// The merge of `plans` as the status line and the repository rows follow it.
+pub fn merge_operation(plans: &[MergePlan]) -> Operation {
+    let roots: Vec<String> = plans.iter().map(|plan| plan.path.to_string_lossy().into_owned()).collect();
+    let label = match plans {
+        [plan] => t!("Merge vào {0} · {1}", plan.target, kapygit_core::config::repo_label(&plan.path)),
+        _ => t!("Merge {0} repo", plans.len()),
+    };
+    Operation::new(label).over(&roots, "merge")
+}
+
 /// The merge preview with its confirmation; `y` runs the merge (no conflict predicted).
 fn merge_confirmation(app: &Shared, plans: Vec<MergePlan>, batch: MergeBatch, skipped_names: Vec<String>) {
     let config = app.config();
@@ -3451,6 +3622,10 @@ fn merge_confirmation(app: &Shared, plans: Vec<MergePlan>, batch: MergeBatch, sk
         lines,
         confirm: true,
         primary: Some("Merge".into()),
+        operation: Some(Rc::new({
+            let plans = plans.clone();
+            move || merge_operation(&plans)
+        })),
         action: Some(act(move |app| {
             let (plans, batch) = (plans.clone(), batch.clone());
             async move { run_merge(&app, plans, batch, OnConflict::Stop, Vec::new()).await }
@@ -3522,7 +3697,8 @@ fn conflict_choice(app: &Shared, plans: Vec<MergePlan>, batch: MergeBatch, skipp
                     }
                     app.set_modal(None);
                     let inner = app.clone();
-                    run(&app, t!("Đang merge…"), async move { run_merge(&inner, plans, batch, on_conflict, left_out).await }, None, true).await;
+                    let operation = merge_operation(&plans);
+                    run_operation(&app, operation, async move { run_merge(&inner, plans, batch, on_conflict, left_out).await }, None, true).await;
                     Ok(())
                 }
             }),
@@ -3564,6 +3740,7 @@ async fn run_merge(app: &Shared, plans: Vec<MergePlan>, batch: MergeBatch, on_co
             let roots: Vec<String> = plans.iter().map(|plan| plan.path.to_string_lossy().into_owned()).collect();
             let stopped = app.work_as::<Vec<MergeInProgress>>(jobs::merge_state(roots), 1).await.unwrap_or_default();
             if stopped.is_empty() {
+                wait_metadata(app).await;
                 return Err(text);
             }
             wait_metadata(app).await;
@@ -3799,8 +3976,16 @@ pub fn after_merge_step(app: &Shared, owner: Option<ModalRef>, root: String, ope
                         app.s.borrow_mut().merge_resume = None;
                         app.set_modal(None);
                         let inner = app.clone();
-                        let label = t!("Đồng bộ + lập kế hoạch merge…");
-                        run(&app, label, async move { prepare(&inner, batch.roots, batch.merge_all, Vec::new(), batch.target).await }, None, true).await;
+                        let label = t!("Đồng bộ và xem trước merge");
+                        let operation = Operation::new(label).over(&batch.roots, "prepare");
+                        run_operation(
+                            &app,
+                            operation,
+                            async move { prepare(&inner, batch.roots, batch.merge_all, Vec::new(), batch.target).await },
+                            None,
+                            true,
+                        )
+                        .await;
                         Ok(())
                     }
                 }),
@@ -3920,6 +4105,8 @@ pub fn request_quit(app: &Shared) {
         }
     }
     app.s.borrow_mut().quit_pending = true;
+    // What can stop safely stops now; a merge or a push under way still ends first.
+    app.stop_operation();
     if app.busy() {
         app.log(&t!("Sẽ thoát sau tác vụ và dừng worker trong phiên."), LogContext::default());
     } else {
@@ -3934,6 +4121,8 @@ pub async fn shutdown(app: &Shared) {
     }
     app.s.borrow_mut().shutting_down = true;
     app.pool.begin_closing();
+    // Connection checks still waiting for a slow or missing remote must not hold the exit.
+    app.closing.cancel();
     app.render();
     app.s.borrow_mut().context_timer += 1;
     while app.pool.has_work() {
@@ -3973,7 +4162,7 @@ pub async fn startup(app: &Shared, args: crate::args::CliArguments, start_direct
     let flow_args = args.clone();
     run(
         app,
-        t!("Mở workspace…"),
+        t!("Mở workspace"),
         async move {
             let app = flow_app;
             let args = flow_args;
@@ -4021,7 +4210,7 @@ pub async fn startup(app: &Shared, args: crate::args::CliArguments, start_direct
             Ok(())
         },
         None,
-        true,
+        false,
     )
     .await;
     let stopped = {
@@ -4030,6 +4219,28 @@ pub async fn startup(app: &Shared, args: crate::args::CliArguments, start_direct
     };
     if stopped {
         return;
+    }
+    // Every page opens and every key works while the repositories are read, one row at a time.
+    let stale = stale_roots(app);
+    if !stale.is_empty() {
+        {
+            let mut s = app.s.borrow_mut();
+            s.first_reads = Some((0, stale.len()));
+            s.background_reading = true;
+        }
+        let inner = app.clone();
+        app.activity.set(app.activity.get() + 1);
+        runtime::spawn(async move {
+            let _reading = BackgroundReadGuard(inner.clone());
+            let reader = inner.clone();
+            run_read(&inner, t!("Đọc trạng thái repo"), async move {
+                refresh(&reader, false, Some(stale)).await;
+                Ok(())
+            })
+            .await;
+            inner.s.borrow_mut().first_reads = None;
+            inner.activity.set(inner.activity.get().saturating_sub(1));
+        });
     }
     let root = start_root.borrow().clone();
     if args.logs {

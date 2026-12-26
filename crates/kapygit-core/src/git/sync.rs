@@ -31,6 +31,7 @@ pub fn fetch_remotes(cwd: &Path, log: Log) -> Result<()> {
         let (specs, skip) = settings.get(remote).cloned().unwrap_or_default();
         let wildcard = format!("refs/heads/*:refs/remotes/{remote}/*");
         let full = specs.iter().any(|spec| spec.trim_start_matches('+') == wildcard);
+        crate::cancel::check()?;
         if skip || specs.iter().any(|spec| spec.starts_with('^')) || !full {
             log(&t!("{0} · fetch toàn bộ nhánh (bổ sung refspec)", remote));
             long(&["fetch", "--prune", "--", remote, &format!("+{wildcard}")], cwd)?;
@@ -321,6 +322,8 @@ pub fn synchronize(cwd: &Path, log: Log, import_remote: bool) -> Result<()> {
 /// The tree is checked again after the fetch, by the same `git status` that lists the branches.
 pub fn synchronize_checked(cwd: &Path, log: Log, import_remote: bool) -> Result<()> {
     fetch_remotes(cwd, log)?;
+    // Only remote refs moved so far: the last point where stopping leaves local branches alone.
+    crate::cancel::check()?;
     let mut skipped = Vec::new();
     let mut problems = Problems { strict: true, skipped: &mut skipped };
     let collected = collect(cwd, log, import_remote, &mut problems)?;
@@ -335,6 +338,7 @@ pub fn synchronize_checked(cwd: &Path, log: Log, import_remote: bool) -> Result<
 /// changes…) is skipped and reported instead of stopping the rest. Never merges or resets.
 pub fn pull_all(cwd: &Path, log: Log) -> Result<PullSummary> {
     fetch_remotes(cwd, log)?;
+    crate::cancel::check()?;
     let mut skipped = Vec::new();
     let mut problems = Problems { strict: false, skipped: &mut skipped };
     let collected = collect(cwd, log, true, &mut problems)?;

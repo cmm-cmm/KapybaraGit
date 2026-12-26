@@ -67,6 +67,7 @@ impl From<kapygit_core::Error> for Failure {
             kapygit_core::Error::Git { .. } => "git",
             kapygit_core::Error::Refused(_) => "refused",
             kapygit_core::Error::Io(_) => "io",
+            kapygit_core::Error::Cancelled => "cancelled",
         };
         Failure::new(kind, error.to_string())
     }

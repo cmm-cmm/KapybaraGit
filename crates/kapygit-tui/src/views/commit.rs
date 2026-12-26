@@ -3,6 +3,7 @@
 
 use crate::mouse::{Areas, Hit};
 use crate::render::screen::{ListViewport, color as c, fit, join_columns, panel, panel_width, rendering, surface, wrap_text};
+use crate::views::progress::{Loading, placeholder, spinner};
 use kapygit_core::git::graph::{ChangedFile, CommitData, DiffKind, DiffLine, FileDiff};
 use kapygit_core::t;
 use kapygit_core::text::safe;
@@ -27,6 +28,8 @@ pub struct CommitBrowser {
     pub diff_query: String,
     pub notice: String,
     pub error: String,
+    /// The file whose diff is being read: an index into `data.files`.
+    pub loading: Option<(usize, Loading)>,
     pub word: bool,
     pub viewport: ListViewport,
     wrap_cache: Option<(usize, Vec<WrappedRow>)>,
@@ -48,6 +51,7 @@ impl CommitBrowser {
             diff_query: String::new(),
             notice: String::new(),
             error: String::new(),
+            loading: None,
             word: false,
             viewport: ListViewport::default(),
             wrap_cache: None,
@@ -75,6 +79,7 @@ impl CommitBrowser {
         self.loaded_index = Some(index);
         self.offset = diff.lines.iter().position(|line| line.kind == DiffKind::Hunk).unwrap_or(0);
         self.diff = Some(diff);
+        self.loading = None;
         self.horizontal = 0;
         self.notice.clear();
         self.error.clear();
@@ -82,6 +87,7 @@ impl CommitBrowser {
     pub fn fail(&mut self, index: usize, error: &str) {
         self.loaded_index = Some(index);
         self.diff = None;
+        self.loading = None;
         self.wrap_cache = None;
         self.error = error.to_string();
         self.offset = 0;
@@ -250,6 +256,7 @@ pub fn render_commit(browser: &mut CommitBrowser, size: usize, height: usize, mo
         );
     }
     let visible = browser.files();
+    let reading = browser.loading.filter(|(_, since)| since.shows()).map(|(index, _)| index);
     browser.file_cursor = browser.file_cursor.min(visible.len().saturating_sub(1));
     let range = browser.viewport.show(visible.len(), browser.file_cursor, count);
     let mut files: Vec<String> = Vec::new();
@@ -268,7 +275,13 @@ pub fn render_commit(browser: &mut CommitBrowser, size: usize, height: usize, mo
         let line = format!(
             "{} {} {} {}",
             if index == browser.file_cursor { "›" } else { " " },
-            if Some(*data_index) == browser.loaded_index { "●" } else { "○" },
+            if Some(*data_index) == reading {
+                spinner()
+            } else if Some(*data_index) == browser.loaded_index {
+                "●"
+            } else {
+                "○"
+            },
             tint(&status),
             safe(&file.path)
         );
@@ -303,6 +316,8 @@ pub fn render_commit(browser: &mut CommitBrowser, size: usize, height: usize, mo
     if rows.is_empty() {
         rows.push(if !browser.error.is_empty() {
             c::red(&browser.error)
+        } else if let Some((_, since)) = browser.loading {
+            placeholder(since, &t!("Đang đọc diff"))
         } else {
             c::muted(&if browser.data.files.is_empty() {
                 t!("Không có diff trong commit này.")
@@ -319,6 +334,8 @@ pub fn render_commit(browser: &mut CommitBrowser, size: usize, height: usize, mo
     } else if let Some(diff) = &browser.diff {
         let kind = if diff.binary { c::yellow(&t!("BINARY · không có diff văn bản")) } else { c::dim(&t!("dòng cũ │ dòng mới · nội dung")) };
         t!("{0} {1}  {2}", c::green(&format!("+{}", diff.additions)), c::red(&format!("−{}", diff.deletions)), kind)
+    } else if browser.loading.is_some() {
+        String::new()
     } else {
         c::dim(&t!("Chọn file ở cột bên trái"))
     };

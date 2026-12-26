@@ -142,7 +142,7 @@ pub async fn check_and_offer(app: &Shared) {
     let flow = app.clone();
     run(
         app,
-        t!("Đang kiểm tra bản mới…"),
+        t!("Kiểm tra bản mới"),
         async move {
             let app = flow;
             let asked = source.clone();
@@ -295,7 +295,7 @@ fn offer_quit(app: &Shared, version: Version) {
         parent,
         confirm: true,
         primary: Some(t!("Thoát")),
-        done: Some(t!("Đang dừng worker và lưu log…")),
+        done: Some(t!("Đang thoát, chờ worker dừng và lưu log")),
         action: Some(act(|app| async move {
             super::flows::request_quit(&app);
             Ok(())

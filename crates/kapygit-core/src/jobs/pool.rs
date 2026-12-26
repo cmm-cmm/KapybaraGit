@@ -3,6 +3,7 @@
 //! a higher priority lets a job pass others that do not share its repos. Identical reads within
 //! one change epoch share a single run.
 
+use crate::cancel::{self, CancelToken};
 use crate::error::Error;
 use crate::git::runner::take_thread_metrics;
 use crate::journal::LogContext;
@@ -48,6 +49,13 @@ pub struct Task {
     /// Only talks to remotes (connection checks): takes no repository lock, and at most
     /// `workers - 1` such jobs run at once so one worker always stays free for local work.
     pub network: bool,
+    /// Spends its time waiting for a remote but writes the repository (fetch, pull, push): it
+    /// takes the repository lock and runs on a network thread, so slow remotes never hold the
+    /// workers that read what the pages show.
+    pub remote: bool,
+    /// Set by jobs that stop at a safe point when asked ([`crate::cancel`]); whoever submits the
+    /// job may put the token of a larger operation here.
+    pub cancel: Option<CancelToken>,
     pub priority: i32,
     pub work: Work,
 }
@@ -121,11 +129,25 @@ struct Pending {
     roots: Vec<String>,
     priority: i32,
     network: bool,
+    remote: bool,
+    cancel: Option<CancelToken>,
+}
+
+/// What a thread receives: the job's id, its work and the token that stops it.
+type Assignment = (String, Work, Option<CancelToken>);
+
+/// Network threads are numbered from here, apart from the workers the user counts.
+pub const NETWORK_THREADS: usize = 100;
+
+/// Threads for jobs that wait for remotes. They cost next to nothing while they wait, so there are
+/// twice as many as workers: 2 to 8, few enough for a server that limits connections per client.
+fn network_threads(workers: usize) -> usize {
+    workers * 2
 }
 
 struct Slot {
     status: WorkerStatus,
-    sender: Sender<(String, Work)>,
+    sender: Sender<Assignment>,
     pending: Option<String>,
 }
 
@@ -166,7 +188,7 @@ impl WorkerPool {
             next_id: 0,
         };
         let pool = WorkerPool { inner: Arc::new((Mutex::new(inner), Condvar::new())), events };
-        for number in 1..=size {
+        for number in numbers(size) {
             pool.start(number);
         }
         Ok(pool)
@@ -182,8 +204,14 @@ impl WorkerPool {
     pub fn jobs(&self) -> Vec<Job> {
         self.lock().jobs.clone()
     }
+    /// The workers the user counts, without the network threads.
     pub fn workers(&self) -> Vec<WorkerStatus> {
-        self.lock().slots.iter().map(|slot| slot.status.clone()).collect()
+        self.lock().slots.iter().filter(|slot| slot.status.number < NETWORK_THREADS).map(|slot| slot.status.clone()).collect()
+    }
+    /// Kind and repositories of each running job.
+    pub fn running(&self) -> Vec<(&'static str, Vec<String>)> {
+        let inner = self.lock();
+        inner.jobs.iter().filter(|job| job.status == JobStatus::Running).map(|job| (job.kind, job.roots.clone())).collect()
     }
     pub fn has_work(&self) -> bool {
         let inner = self.lock();
@@ -219,7 +247,7 @@ impl WorkerPool {
     }
 
     fn start(&self, number: usize) {
-        let (sender, receiver) = channel::<(String, Work)>();
+        let (sender, receiver) = channel::<Assignment>();
         let handle_inner = self.inner.clone();
         let events = self.events.clone();
         let handle = thread::Builder::new()
@@ -240,9 +268,9 @@ impl WorkerPool {
             }
             inner.count = size;
             for slot in &mut inner.slots {
-                slot.status.retiring = slot.status.number > size;
+                slot.status.retiring = !numbers(size).any(|number| number == slot.status.number);
             }
-            (1..=size).filter(|number| !inner.slots.iter().any(|slot| slot.status.number == *number)).collect()
+            numbers(size).filter(|number| !inner.slots.iter().any(|slot| slot.status.number == *number)).collect()
         };
         for number in missing {
             self.start(number);
@@ -326,7 +354,15 @@ impl WorkerPool {
             if read {
                 inner.reads.insert(read_key, id.clone());
             }
-            inner.queue.push(Pending { job_index_id: id.clone(), work: Some(task.work), roots: task.roots, priority: task.priority, network: task.network });
+            inner.queue.push(Pending {
+                job_index_id: id.clone(),
+                work: Some(task.work),
+                roots: task.roots,
+                priority: task.priority,
+                network: task.network,
+                remote: task.remote,
+                cancel: task.cancel,
+            });
             id
         };
         schedule(&self.inner, &self.events);
@@ -360,6 +396,11 @@ impl WorkerPool {
     }
 }
 
+/// The threads of a pool of `size` workers: the workers, then the network threads.
+fn numbers(size: usize) -> impl Iterator<Item = usize> {
+    (1..=size).chain((1..=network_threads(size)).map(|index| NETWORK_THREADS + index))
+}
+
 fn validate_size(size: usize) -> crate::Result<()> {
     if !(1..=4).contains(&size) {
         return Err(Error::refused(t!("Số worker phải là số nguyên từ 1 đến 4.")));
@@ -376,7 +417,7 @@ fn schedule(shared: &Arc<(Mutex<Inner>, Condvar)>, events: &Arc<dyn Fn(PoolEvent
     let mut inner = lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     // Retire idle workers above the configured count.
     let count = inner.count;
-    inner.slots.retain(|slot| !(slot.status.number > count && slot.pending.is_none()));
+    inner.slots.retain(|slot| slot.pending.is_some() || numbers(count).any(|number| number == slot.status.number));
     let mut occupied: HashSet<String> = HashSet::new();
     let mut network_running = 0;
     for slot in &inner.slots {
@@ -389,25 +430,26 @@ fn schedule(shared: &Arc<(Mutex<Inner>, Condvar)>, events: &Arc<dyn Fn(PoolEvent
         }
     }
     let network_limit = inner.count.saturating_sub(1).max(1);
-    let mut assignments: Vec<(usize, String, Work)> = Vec::new();
+    let mut assignments: Vec<(usize, Assignment)> = Vec::new();
     for slot_index in 0..inner.slots.len() {
         let slot = &inner.slots[slot_index];
         if slot.pending.is_some() || slot.status.retiring || slot.status.status != WorkerState::Idle {
             continue;
         }
+        let waits_for_remotes = slot.status.number > NETWORK_THREADS;
         let mut best: Option<usize> = None;
         let mut earlier: HashSet<String> = HashSet::new();
         for (index, task) in inner.queue.iter().enumerate() {
             if task.network {
                 // Remote checks change nothing locally: they need no lock and block no one.
-                if network_running < network_limit && best.map(|current| task.priority > inner.queue[current].priority).unwrap_or(true) {
+                if waits_for_remotes && network_running < network_limit && best.map(|current| task.priority > inner.queue[current].priority).unwrap_or(true) {
                     best = Some(index);
                 }
                 continue;
             }
             let keys = lock_keys(&inner, &task.roots);
             let free = keys.iter().all(|key| !occupied.contains(key) && !earlier.contains(key));
-            if free && best.map(|current| task.priority > inner.queue[current].priority).unwrap_or(true) {
+            if free && task.remote == waits_for_remotes && best.map(|current| task.priority > inner.queue[current].priority).unwrap_or(true) {
                 best = Some(index);
             }
             earlier.extend(keys);
@@ -432,10 +474,10 @@ fn schedule(shared: &Arc<(Mutex<Inner>, Condvar)>, events: &Arc<dyn Fn(PoolEvent
         slot.pending = Some(id.clone());
         slot.status.status = WorkerState::Busy;
         slot.status.job = Some(id.clone());
-        assignments.push((slot_index, id, task.work.take().expect("work")));
+        assignments.push((slot_index, (id, task.work.take().expect("work"), task.cancel)));
     }
-    for (slot_index, id, work) in assignments {
-        let _ = inner.slots[slot_index].sender.send((id, work));
+    for (slot_index, assignment) in assignments {
+        let _ = inner.slots[slot_index].sender.send(assignment);
     }
     if inner.queue.is_empty() && inner.slots.iter().all(|slot| slot.pending.is_none()) {
         condvar.notify_all();
@@ -444,9 +486,12 @@ fn schedule(shared: &Arc<(Mutex<Inner>, Condvar)>, events: &Arc<dyn Fn(PoolEvent
     let _ = events;
 }
 
-fn worker_loop(number: usize, receiver: Receiver<(String, Work)>, shared: Arc<(Mutex<Inner>, Condvar)>, events: Arc<dyn Fn(PoolEvent) + Send + Sync>) {
+fn worker_loop(number: usize, receiver: Receiver<Assignment>, shared: Arc<(Mutex<Inner>, Condvar)>, events: Arc<dyn Fn(PoolEvent) + Send + Sync>) {
     loop {
-        let (id, work) = match receiver.recv_timeout(Duration::from_secs(1)) {
+        // A worker shows its heartbeat once a second; a network thread just waits.
+        let received =
+            if number > NETWORK_THREADS { receiver.recv().map_err(|_| RecvTimeoutError::Disconnected) } else { receiver.recv_timeout(Duration::from_secs(1)) };
+        let (id, work, token) = match received {
             Ok(task) => task,
             Err(RecvTimeoutError::Timeout) => {
                 let mut inner = shared.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -460,7 +505,11 @@ fn worker_loop(number: usize, receiver: Receiver<(String, Work)>, shared: Arc<(M
         };
         take_thread_metrics();
         let context = JobContext { events: events.clone(), job: id.clone() };
-        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(&context)));
+        // One that was asked to stop while it waited in the queue never starts.
+        let stopped = token.as_ref().is_some_and(CancelToken::is_cancelled);
+        let outcome =
+            if stopped { Ok(Err(Error::Cancelled)) } else { std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cancel::with(token, || work(&context)))) };
+        let cancelled = matches!(outcome, Ok(Err(Error::Cancelled)));
         let (commands, failed, git_ms) = take_thread_metrics();
         let result: JobResult = match outcome {
             Ok(Ok(output)) => Ok(output),
@@ -482,7 +531,10 @@ fn worker_loop(number: usize, receiver: Receiver<(String, Work)>, shared: Arc<(M
                     Ok(_) => t!("Hoàn tất"),
                     Err(error) => error.clone(),
                 };
-                if let Err(error) = &result {
+                // Stopping on request is no failure: the operation says so itself.
+                if let Err(error) = &result
+                    && !cancelled
+                {
                     let repo = if job.roots.len() == 1 { Some(job.roots[0].clone()) } else { None };
                     log_failure =
                         Some((error.clone(), LogContext { repo, action: Some(format!("{}.failed", job.kind)), level: Some(crate::journal::Level::Error) }));
@@ -529,6 +581,8 @@ mod tests {
             read_key: format!("{kind}{root}"),
             changes_status: true,
             network: false,
+            remote: false,
+            cancel: None,
             priority: 0,
             work: Box::new(move |_| {
                 thread::sleep(Duration::from_millis(millis));
@@ -574,6 +628,53 @@ mod tests {
     }
 
     #[test]
+    fn slow_remotes_run_side_by_side_and_leave_every_worker_to_local_work() {
+        let (pool, finished) = pool(1);
+        let order = Arc::new(Mutex::new(Vec::new()));
+        let remote = |kind: &'static str, root: &str| Task { remote: true, ..sleeper(kind, root, 300, false, order.clone()) };
+        let start = Instant::now();
+        pool.submit(remote("fetch-a", "/a")).unwrap();
+        pool.submit(remote("fetch-b", "/b")).unwrap();
+        pool.submit(sleeper("read-c", "/c", 10, false, order.clone())).unwrap();
+        // The repository being fetched stays locked for writes.
+        pool.submit(sleeper("write-a", "/a", 1, false, order.clone())).unwrap();
+        for _ in 0..4 {
+            let _ = finished.recv_timeout(Duration::from_secs(5)).unwrap();
+        }
+        assert!(start.elapsed() < Duration::from_millis(580), "the fetches waited for each other: {:?}", start.elapsed());
+        let order = order.lock().unwrap().clone();
+        assert_eq!(order[0], "read-c", "local work did not wait for the remotes: {order:?}");
+        assert!(order.iter().position(|kind| *kind == "fetch-a") < order.iter().position(|kind| *kind == "write-a"), "{order:?}");
+        assert_eq!(pool.workers().len(), 1, "network threads are not counted as workers");
+    }
+
+    #[test]
+    fn a_cancelled_job_never_starts_and_is_not_logged_as_an_error() {
+        let (sender, receiver) = channel();
+        let sender = Mutex::new(sender);
+        let logged = Arc::new(AtomicUsize::new(0));
+        let count = logged.clone();
+        let events: Arc<dyn Fn(PoolEvent) + Send + Sync> = Arc::new(move |event| match event {
+            PoolEvent::Finished { id, result } => sender.lock().unwrap().send((id, result)).unwrap(),
+            PoolEvent::Log { .. } => {
+                count.fetch_add(1, Ordering::SeqCst);
+            }
+            _ => {}
+        });
+        let pool = WorkerPool::new(1, events).unwrap();
+        let order = Arc::new(Mutex::new(Vec::new()));
+        let token = CancelToken::default();
+        pool.submit(sleeper("first", "/a", 80, false, order.clone())).unwrap();
+        let waiting = pool.submit(Task { cancel: Some(token.clone()), ..sleeper("second", "/a", 1, false, order.clone()) }).unwrap();
+        token.cancel();
+        let results: HashMap<String, JobResult> = (0..2).map(|_| receiver.recv_timeout(Duration::from_secs(5)).unwrap()).collect();
+        assert_eq!(results[&waiting].as_ref().err().cloned(), Some(Error::Cancelled.to_string()));
+        assert_eq!(*order.lock().unwrap(), vec!["first"]);
+        pool.wait_idle();
+        assert_eq!(logged.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
     fn identical_reads_share_one_run_and_writes_start_a_new_epoch() {
         let (pool, finished) = pool(1);
         let runs = Arc::new(AtomicUsize::new(0));
@@ -584,6 +685,8 @@ mod tests {
             read_key: "/r".into(),
             changes_status: false,
             network: false,
+            remote: false,
+            cancel: None,
             priority: 0,
             work: Box::new(move |_| {
                 thread::sleep(Duration::from_millis(50));
@@ -617,6 +720,8 @@ mod tests {
             read_key: "all\u{0}200".into(),
             changes_status: false,
             network: false,
+            remote: false,
+            cancel: None,
             priority: 0,
             work: Box::new({
                 let root = root.to_string();
@@ -653,6 +758,8 @@ mod tests {
             read_key: String::new(),
             changes_status: true,
             network: false,
+            remote: false,
+            cancel: None,
             priority: 5,
             work: Box::new(|_| Err(Error::refused("nope"))),
         };

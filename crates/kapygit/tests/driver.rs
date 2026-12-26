@@ -240,7 +240,8 @@ fn the_unicode_icon_set_draws_boxes_tabs_and_states() {
     let frame = app.wait("the Workspace with icons", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "topic"));
     let all = lines(&frame).join("\n");
     // At 110 columns every tab keeps its name: the optional counts make room first.
-    for expected in ["1 ⌂ Workspace", "2 ⎇ Branch", "6 ☼ Settings", "╭", "╰", "⌂ REPOSITORIES", "⎇ BRANCHES", "[■]", "✎ repo"] {
+    for expected in ["1 ⌂ Workspace", "2 ⎇ Branch", "6 ☼ Settings", "╭", "╰", "⌂ REPO TRONG WORKSPACE", "⎇ NHÁNH NGUỒN · merge vào dev", "[■]", "✎ repo"]
+    {
         assert!(all.contains(expected), "missing {expected:?} in:\n{all}");
     }
     // The box no longer repeats the ✓ that marks a clean repository next to it.
@@ -1391,9 +1392,9 @@ fn activity_click_opens_logs_and_stash_tag_settings_chrome_stay_aligned() {
     git(root, &["stash", "push", "-q", "-m", "wip stash"]);
 
     let mut app = App::start_with(&fixture.config, &fixture.dir.0, &[("KAPYGIT_TEST_COLS", "100"), ("KAPYGIT_TEST_ROWS", "30"), ("KAPYGIT_ICONS", "unicode")]);
-    let ws = app.wait("the Workspace with Activity", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "ACTIVITY"));
+    let ws = app.wait("the Workspace with Activity", |f| !f["busy"].as_bool().unwrap_or(true) && shows(f, "HOẠT ĐỘNG GẦN ĐÂY"));
     // Clicking the Activity panel opens Logs (5), not Stash (3).
-    let act_y = lines(&ws).iter().position(|line| line.contains("ACTIVITY")).expect("Activity row");
+    let act_y = lines(&ws).iter().position(|line| line.contains("HOẠT ĐỘNG GẦN ĐÂY")).expect("Activity row");
     app.send(&format!("\x1b[<0;10;{}M", act_y + 2));
     app.wait("Logs from Activity click", |f| f["page"] == "logs" && !f["busy"].as_bool().unwrap_or(true));
 
@@ -1591,5 +1592,104 @@ fn a_copy_built_from_source_gets_the_command_and_a_saved_check_is_not_repeated()
     std::fs::remove_dir_all(&release.source).unwrap();
     let mut app = start();
     app.wait("the saved mark", |f| shows(f, &format!("↑ {NEW}")));
+    assert_eq!(app.quit(), 0);
+}
+
+/// A repository whose remote `origin` is `url`.
+#[cfg(unix)]
+fn repository_with_remote(root: &Path, url: &str) {
+    std::fs::create_dir_all(root).unwrap();
+    git(root, &["init", "-q", "--initial-branch=dev"]);
+    std::fs::write(root.join("a.txt"), "base\n").unwrap();
+    git(root, &["add", "a.txt"]);
+    git(root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]);
+    git(root, &["remote", "add", "origin", url]);
+    git(root, &["config", "protocol.ext.allow", "always"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_slow_fetch_shows_how_far_it_is_stops_with_esc_and_does_not_hold_the_exit() {
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-stop-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let (bare, fast, slow) = (dir.0.join("bare.git"), dir.0.join("fast"), dir.0.join("slow"));
+    std::fs::create_dir_all(&dir.0).unwrap();
+    git(&dir.0, &["init", "-q", "--bare", bare.to_str().unwrap()]);
+    repository_with_remote(&fast, bare.to_str().unwrap());
+    // This remote takes the connection and never answers.
+    repository_with_remote(&slow, "ext::sleep 60");
+    let config = dir.0.join("config.json");
+    let repos = format!("\"{}\",\"{}\"", fast.display(), slow.display());
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":[{repos}]}}"#)).unwrap();
+
+    let mut app = App::start_with(&config, &dir.0, &[("KAPYGIT_ICONS", "unicode")]);
+    // The connection check of `slow` is still waiting: nothing else waits for it.
+    app.wait("both repositories", |f| shows(f, "Sẵn sàng") && !shows(f, "đang đọc trạng thái"));
+    app.send("F");
+    let frame = app.wait("one of two repositories fetched", |f| shows(f, "Fetch mọi repo") && shows(f, "1/2") && shows(f, "đang fetch"));
+    let status = row(&frame, "Fetch mọi repo");
+    assert!(status.contains("slow") && status.trim_end().ends_with("Esc dừng"), "{status}");
+    assert!(shows(&frame, "xong"), "{}", lines(&frame).join("\n"));
+    // A key that has to wait says so and leaves the progress in place.
+    app.send("m");
+    let frame = app.wait("the ignored key", |f| shows(f, "chưa nhận phím m"));
+    assert!(row(&frame, "Fetch mọi repo").contains("1/2"), "{}", lines(&frame).join("\n"));
+    let asked = Instant::now();
+    app.send("\x1b");
+    app.wait("the stopped fetch", |f| shows(f, "■ Đã dừng: Fetch mọi repo · 1/2 repo đã xong"));
+    assert!(asked.elapsed() < Duration::from_secs(5), "stopped after {:?}", asked.elapsed());
+    // Usable at once, and leaving does not wait for the remote that never answers.
+    app.send("2");
+    app.wait("the Branch page", |f| f["view"] == "graph" && shows(f, "base"));
+    let left = Instant::now();
+    assert_eq!(app.quit(), 0);
+    assert!(left.elapsed() < Duration::from_secs(5), "left after {:?}", left.elapsed());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_page_says_it_is_reading_until_git_answers_whatever_key_is_pressed() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = Temp(std::env::temp_dir().join(format!("kapygit-driver-loading-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    let root = dir.0.join("repo");
+    std::fs::create_dir_all(&root).unwrap();
+    git(&root, &["init", "-q", "--initial-branch=dev"]);
+    std::fs::write(root.join("a.txt"), "base\n").unwrap();
+    git(&root, &["add", "a.txt"]);
+    git(&root, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "the only commit"]);
+    std::fs::write(root.join("a.txt"), "stashed\n").unwrap();
+    git(&root, &["stash", "push", "-q", "-m", "the only stash"]);
+    // A Git that takes its time, as on Windows with a virus scanner.
+    let bin = dir.0.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let real = Command::new("sh").args(["-c", "command -v git"]).output().unwrap();
+    let real = String::from_utf8_lossy(&real.stdout).trim().to_string();
+    std::fs::write(bin.join("git"), format!("#!/bin/sh\nsleep 0.4\nexec '{real}' \"$@\"\n")).unwrap();
+    std::fs::set_permissions(bin.join("git"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+    let config = dir.0.join("config.json");
+    std::fs::write(&config, format!(r#"{{"version":1,"target":"dev","refreshSeconds":0,"repos":["{}"]}}"#, root.display())).unwrap();
+
+    let mut app = App::start_with(&config, &dir.0, &[("KAPYGIT_ICONS", "unicode"), ("PATH", &path)]);
+    // Page keys work while the repositories are still being read.
+    app.wait("the first frames", |f| shows(f, "Đọc trạng thái repo"));
+    app.send("2");
+    app.wait("the graph being read", |f| f["view"] == "graph" && shows(f, "Đang đọc lịch sử commit") && shows(f, "Đọc Git graph · repo"));
+    app.send("\tjk");
+    // Until the commits are there, every frame says they are being read, never that there are none.
+    app.wait("the commits", |f| {
+        assert!(!shows(f, "Repo chưa có commit") && !shows(f, "0 commit"), "{}", lines(f).join("\n"));
+        let done = shows(f, "the only commit");
+        assert!(done || shows(f, "Đang đọc lịch sử commit"), "{}", lines(f).join("\n"));
+        done
+    });
+    app.send("3");
+    app.wait("the stashes being read", |f| shows(f, "Đang đọc stash"));
+    app.send("j");
+    app.wait("the stash", |f| {
+        assert!(!shows(f, "Chưa có stash nào") && !shows(f, "Không có mục phù hợp"), "{}", lines(f).join("\n"));
+        shows(f, "the only stash")
+    });
     assert_eq!(app.quit(), 0);
 }

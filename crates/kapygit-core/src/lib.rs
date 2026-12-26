@@ -2,6 +2,7 @@
 //! Nothing here draws on the terminal; the `kapygit-tui` crate renders, `kapygit` wires them.
 
 pub mod actions;
+pub mod cancel;
 pub mod config;
 pub mod error;
 pub mod folders;

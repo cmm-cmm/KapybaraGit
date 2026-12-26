@@ -504,3 +504,48 @@ fn branches_checked_out_in_another_worktree_are_protected_for_sync_and_merge() {
     run(&f.seed, &["push"]);
     assert!(synchronize(&f.local, &quiet, true).unwrap_err().to_string().contains("worktree"));
 }
+
+#[test]
+fn stopping_a_merge_keeps_what_was_merged_and_goes_back_to_the_branch() {
+    use kapygit_core::cancel::{self, CancelToken};
+    let f = fixture();
+    for name in ["feature/a", "feature/b"] {
+        run(&f.local, &["switch", "-c", name, "dev"]);
+        commit(&f.local, &format!("{}.txt", &name[8..]), "new\n");
+    }
+    run(&f.local, &["switch", "-c", "work", "dev"]);
+    let plan = plan_merge(&f.local, "dev", Some(&set(&["feature/a", "feature/b"])), &[]).unwrap();
+    let token = CancelToken::default();
+    let stop = token.clone();
+    // Asked to stop while the first of two branches merges.
+    let log = move |message: &str, _: &std::path::Path| {
+        if message.contains("merge feature/a") {
+            stop.cancel();
+        }
+    };
+    let result = cancel::with(Some(token), || execute_plans(std::slice::from_ref(&plan), &log, &mut |_| {}, &[], true, OnConflict::Stop));
+    assert!(matches!(result, Err(Error::Cancelled)), "{result:?}");
+    let state = status(&f.local).unwrap();
+    assert_eq!((state.branch.as_str(), state.operation.as_str(), state.dirty), ("work", "", 0));
+    let merged = run(&f.local, &["branch", "--merged", "dev", "--format=%(refname:short)"]);
+    assert!(merged.lines().any(|name| name == "feature/a") && !merged.lines().any(|name| name == "feature/b"), "{merged}");
+    // The rest merges later as if nothing had happened.
+    execute(&[plan_merge(&f.local, "dev", Some(&set(&["feature/a", "feature/b"])), &[]).unwrap()], true).unwrap();
+    assert!(run(&f.local, &["ls-tree", "--name-only", "dev"]).contains("b.txt"));
+}
+
+#[test]
+fn stopping_a_sync_moves_no_local_branch() {
+    use kapygit_core::cancel::{self, CancelToken};
+    let f = fixture();
+    let before = run(&f.local, &["rev-parse", "dev"]);
+    commit(&f.seed, "later.txt", "later\n");
+    run(&f.seed, &["push"]);
+    let token = CancelToken::default();
+    let stop = token.clone();
+    let result = cancel::with(Some(token), || synchronize(&f.local, &move |_: &str| stop.cancel(), true));
+    assert!(matches!(result, Err(Error::Cancelled)), "{result:?}");
+    assert_eq!(run(&f.local, &["rev-parse", "dev"]), before);
+    synchronize(&f.local, &quiet, true).unwrap();
+    assert_ne!(run(&f.local, &["rev-parse", "dev"]), before);
+}
