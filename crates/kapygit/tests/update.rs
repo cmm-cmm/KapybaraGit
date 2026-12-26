@@ -7,7 +7,7 @@ mod support;
 use serde_json::Value;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use support::{NEW, Release, leftovers, version_of};
+use support::{NEW, Release, leftovers, place, version_of};
 
 const RUNNING: &str = env!("CARGO_PKG_VERSION");
 
@@ -51,7 +51,7 @@ fn a_downloaded_copy_checks_asks_and_replaces_itself() {
         assert_eq!(leftovers(folder).len(), 1);
     }
     // Back to a build that knows about updates: any later run cleans up.
-    std::fs::copy(env!("CARGO_BIN_EXE_kapygit"), &exe).unwrap();
+    place(Path::new(env!("CARGO_BIN_EXE_kapygit")), &exe);
     assert_eq!(kapygit(&release, &exe, None, &["update", "--check"]).0, 0);
     assert_eq!(leftovers(folder), Vec::<String>::new());
 }
