@@ -2,7 +2,7 @@
 
 Lịch sử bản TypeScript (1.0.0–1.0.9) nằm trong `CHANGELOG.md` của [cmm-cmm/Kapybara-Git-Type-Stript](https://github.com/cmm-cmm/Kapybara-Git-Type-Stript).
 
-## Chưa phát hành
+## 2.7.0 · 2026-12-26
 
 - **Một kiểu loading ở mọi nơi:**
   - Dòng trạng thái, hộp thoại đang mở, dòng repo và khung chưa có dữ liệu dùng chung một spinner và một cách nói. Dòng trạng thái ghi việc đang chạy, thanh tiến độ, `2/4` repo đã xong, repo đang chạy và số giây. Thanh chỉ đi tới, không chạy qua lại.

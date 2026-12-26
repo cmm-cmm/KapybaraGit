@@ -86,7 +86,7 @@ Pull, fetch, push, Pull all, kiểm tra kết nối và tình trạng tag trên 
 
 Đo bản release trên Linux (4 nhân), 40 repo mẫu, cùng một script cho cả hai bản. Git được bọc để mỗi tiến trình chậm thêm 45 ms (như Windows) ở các dòng có ghi, và lệnh mạng trả lời sau thời gian đã ghi.
 
-| Tình huống | 2.6.0 | Bản này |
+| Tình huống | 2.6.0 | 2.7.0 |
 |---|---|---|
 | Thẻ Branch có dữ liệu, tính từ khung hình đầu tiên (40 repo, Git +45 ms, remote 1 s) | 1,98 s | 0,38 s |
 | Fetch 8 repo (remote 1 s) | 2,21 s | 1,17 s |
