@@ -37,6 +37,17 @@ fn succeed(command: &mut Command) {
     assert!(output.status.success(), "{command:?}: {}", String::from_utf8_lossy(&output.stderr));
 }
 
+/// Copies a program that a test starts right after. On Unix `cp` does it: while this process had
+/// the copy open for writing, a program started by another test's thread could inherit the file,
+/// and Linux refuses to start a file that is open for writing ("Text file busy").
+pub fn place(program: &Path, to: &Path) {
+    if cfg!(windows) {
+        std::fs::copy(program, to).unwrap();
+    } else {
+        succeed(Command::new("cp").arg(program).arg(to));
+    }
+}
+
 impl Release {
     pub fn new(name: &str) -> Release {
         let dir = std::env::temp_dir().join(format!("kapygit-update-{name}-{}", std::process::id()));
@@ -81,7 +92,7 @@ impl Release {
         let folder = format!("kapygit-{NEW}-{TARGET}");
         let staging = self.dir.join("staging");
         std::fs::create_dir_all(staging.join(&folder)).unwrap();
-        std::fs::copy(&self.fresh, staging.join(&folder).join(EXE)).unwrap();
+        place(&self.fresh, &staging.join(&folder).join(EXE));
         std::fs::create_dir_all(self.downloads()).unwrap();
         let file = format!("{folder}.{}", if cfg!(windows) { "zip" } else { "tar.gz" });
         let archive = self.downloads().join(&file);
@@ -107,7 +118,7 @@ impl Release {
         let folder = self.dir.join("my tools");
         std::fs::create_dir_all(&folder).unwrap();
         let exe = folder.join(EXE);
-        std::fs::copy(env!("CARGO_BIN_EXE_kapygit"), &exe).unwrap();
+        place(Path::new(env!("CARGO_BIN_EXE_kapygit")), &exe);
         exe
     }
 
@@ -119,7 +130,7 @@ impl Release {
         let package = modules.join("kapygit").join("node_modules").join("@cmm_cmm").join("kapygit-test");
         let exe = package.join("bin").join(EXE);
         std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
-        std::fs::copy(env!("CARGO_BIN_EXE_kapygit"), &exe).unwrap();
+        place(Path::new(env!("CARGO_BIN_EXE_kapygit")), &exe);
         let command = if cfg!(windows) { prefix.join("kapygit.cmd") } else { prefix.join("bin").join("kapygit") };
         std::fs::create_dir_all(command.parent().unwrap()).unwrap();
         std::fs::write(&command, "launcher").unwrap();
